@@ -1071,14 +1071,13 @@ export const makeVcsDriverShape = Effect.fn("makeGitVcsDriverShape")(function* (
   // Set fsync first: Git 2.36 ignores unknown batch without resetting the method.
   // Batch fully flushes refs and equals fsync on macOS HFS+/APFS and Windows NTFS/ReFS.
   // Keep per-object fsync elsewhere; VcsProcess retries unsupported macOS full flushes with plain fsync.
+  const batchFsync = hostPlatform === "darwin" || hostPlatform === "win32";
   const durableWrite = [
     "-c",
     "core.fsync=objects,reference",
     "-c",
     "core.fsyncMethod=fsync",
-    ...(hostPlatform === "darwin" || hostPlatform === "win32"
-      ? ["-c", "core.fsyncMethod=batch"]
-      : []),
+    ...(batchFsync ? ["-c", "core.fsyncMethod=batch"] : []),
   ] as const;
 
   // Checkpoints must handle existing paths beyond Windows MAX_PATH, even when
@@ -1274,6 +1273,21 @@ export const makeVcsDriverShape = Effect.fn("makeGitVcsDriverShape")(function* (
             ),
           ),
       );
+      // With batch fsync Git writes packs below a nested directory, then renames them into
+      // the object store's pack directory. Git expects that destination to exist.
+      if (batchFsync) {
+        yield* fileSystem.makeDirectory(path.join(privateObjects, "pack")).pipe(
+          Effect.mapError(
+            (cause) =>
+              new VcsCheckpointStorageError({
+                operation,
+                cwd: input.cwd,
+                stage: "isolate",
+                cause,
+              }),
+          ),
+        );
+      }
       // git-lfs's clean filter copies each file into <lfs.storage>/tmp while hashing it and strands
       // that copy when killed. Give it storage that is removed with the capture's private objects.
       const privateLfs = path.join(privateObjects, "lfs");

@@ -1438,10 +1438,10 @@ const program = Effect.gen(function* () {
             rawOutput: {
               action: {
                 type: "search",
-                query: "t3 code",
+                query: "Sunbringer",
                 sources: [
                   { type: "url", url: "https://github.com/poppinzhang/Sunbringer" },
-                  { type: "url", url: "https://github.com/poppinzhang/Sunbringer" },
+                  { type: "url", url: "https://github.com/poppinzhang/Sunbringer/releases" },
                   { type: "url", url: "https://github.com/poppinzhang/Sunbringer" },
                 ],
               },

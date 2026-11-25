@@ -308,7 +308,13 @@ it.effect.each(["interrupt", "timeout", "success"] as const)(
       const sharedPack = path.join(cwd, ".git/objects/pack/tmp_pack_other_operation");
       yield* fs.writeFileString(sharedPack, "owned by another Git operation");
       let objectDirectory = path.join(cwd, ".git/objects");
+      const platform = yield* HostProcess.Platform;
       const captureDriver = yield* GitVcsDriver.makeVcsDriverShape().pipe(
+        // Exercise Git's nested batch-fsync packs on Linux CI as well.
+        Effect.provideService(
+          HostProcess.Platform,
+          platform === "linux" && stop === "success" ? "darwin" : platform,
+        ),
         Effect.provideService(VcsProcess.VcsProcess, {
           run: (input) => {
             if (input.args.includes("add") && input.env?.GIT_OBJECT_DIRECTORY)
@@ -331,12 +337,12 @@ it.effect.each(["interrupt", "timeout", "success"] as const)(
           ),
         ),
       );
-      const packs = (yield* fs.readDirectory(path.join(objectDirectory, "pack"))).filter(
-        (name) => name.startsWith("tmp_pack_") && name !== "tmp_pack_other_operation",
+      const packs = (yield* fs.readDirectory(objectDirectory, { recursive: true })).filter((file) =>
+        path.basename(file).startsWith("tmp_pack_"),
       );
       assert.strictEqual(packs.length, 1);
       assert.isAbove(
-        Number((yield* fs.stat(path.join(objectDirectory, "pack", packs[0]!))).size),
+        Number((yield* fs.stat(path.join(objectDirectory, packs[0]!))).size),
         1024 * 1024,
       );
       // An overlapping capture publishes the same large blob while the first
@@ -380,7 +386,7 @@ it.effect.each(["interrupt", "timeout", "success"] as const)(
         sharedPackBytes,
       );
       assert.strictEqual((yield* git(["rev-parse", concurrentRef])).stdout, concurrentOid);
-      assert.isFalse(yield* fs.exists(path.join(objectDirectory, "pack", packs[0]!)));
+      assert.isFalse(yield* fs.exists(path.join(objectDirectory, packs[0]!)));
       assert.isFalse(yield* fs.exists(objectDirectory));
       assert.strictEqual(yield* fs.readFileString(sharedPack), "owned by another Git operation");
       if (stop !== "success")

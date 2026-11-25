@@ -167,12 +167,21 @@ it.effect("runs background Git in its own lane so user commands never queue behi
   Effect.gen(function* () {
     const gate = yield* Deferred.make<void>();
     const starts = yield* Queue.unbounded<string>();
+    let activeBackground = 0;
+    let peakBackground = 0;
     const spawner = ChildProcessSpawner.make((command) =>
       Effect.gen(function* () {
-        yield* Queue.offer(
-          starts,
-          ChildProcess.isStandardCommand(command) ? String(command.args[0]) : "",
-        );
+        const lane = ChildProcess.isStandardCommand(command) ? String(command.args[0]) : "";
+        if (lane === "background") {
+          activeBackground++;
+          peakBackground = Math.max(peakBackground, activeBackground);
+          yield* Effect.addFinalizer(() =>
+            Effect.sync(() => {
+              activeBackground--;
+            }),
+          );
+        }
+        yield* Queue.offer(starts, lane);
         return ChildProcessSpawner.makeHandle({
           ...makeSuccessfulHandle("ok"),
           exitCode: Deferred.await(gate).pipe(Effect.as(ChildProcessSpawner.ExitCode(0))),
@@ -196,8 +205,7 @@ it.effect("runs background Git in its own lane so user commands never queue behi
       concurrency: "unbounded",
     }).pipe(Effect.forkChild);
 
-    yield* TestClock.adjust("2 seconds");
-    const started = yield* Queue.takeAll(starts);
+    const started = yield* Queue.takeN(starts, 6);
     assert.deepStrictEqual([...started].toSorted(), [
       "background",
       "background",
@@ -209,6 +217,7 @@ it.effect("runs background Git in its own lane so user commands never queue behi
     yield* Deferred.succeed(gate, undefined);
     assert.equal((yield* Fiber.join(background)).length, 12);
     assert.equal((yield* Fiber.join(foreground)).length, 4);
+    assert.equal(peakBackground, 2);
   }).pipe(Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
 );
 

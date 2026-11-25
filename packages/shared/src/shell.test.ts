@@ -132,7 +132,7 @@ describe("readEnvironmentFromLoginShell", () => {
           encoding: "utf8",
           env: { PATH: process.env.PATH },
         }).trim();
-        NodeFS.copyFileSync(printenv, NodePath.join(tools, "printenv"));
+        NodeFS.symlinkSync(printenv, NodePath.join(tools, "printenv"));
         vi.stubEnv("PATH", tools);
         const shellPath = NodePath.join(home, "bin");
         const bashEnv = NodePath.join(home, "env.bash");
@@ -150,11 +150,11 @@ describe("readEnvironmentFromLoginShell", () => {
           readEnvironmentFromLoginShell(
             "/bin/bash",
             ["XDG_DATA_HOME", "PATH"],
-            // Non-interactive bash reads only BASH_ENV, not the host's /etc startup files that -il runs.
+            // Load only this profile, independent of the host's login and non-interactive startup files.
             (file, [, command = ""], options) =>
-              NodeChildProcess.execFileSync(file, ["-c", command], {
+              NodeChildProcess.execFileSync(file, ["-c", `. "$1"; ${command}`, "bash", bashEnv], {
                 ...options,
-                env: { HOME: home, PATH: tools, TERM: "dumb", BASH_ENV: bashEnv },
+                env: { HOME: home, PATH: tools, TERM: "dumb" },
               }),
           ),
         ).toEqual({ PATH: shellPath });
