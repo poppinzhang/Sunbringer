@@ -123,5 +123,12 @@
   "8af79268f2349f4c": "Copiar dirección de correo",
   "a9f9254d458e49fe": "Copiar imagen",
   "9c1b20fbc881de5d": "Configuración de escritorio",
-  "1b14230874f19eb9": "Imágenes"
+  "1b14230874f19eb9": "Imágenes",
+  "e632aac04674913c": "{origin} quiere usar tu cámara y tu micrófono",
+  "379c230d24c9b5c5": "{origin} quiere usar tu micrófono",
+  "576ac67fdb145936": "{origin} quiere usar tu cámara",
+  "2001dd0ff82f0507": "macOS ha impedido que Sunbringer use tu cámara y tu micrófono",
+  "f52e8b2b791440b6": "macOS ha impedido que Sunbringer use tu micrófono",
+  "47fcceb1298a8165": "macOS ha impedido que Sunbringer use tu cámara",
+  "b656092b392b0140": "Permite Sunbringer en Ajustes del Sistema › Privacidad y seguridad y, después, reinicia Sunbringer."
 }

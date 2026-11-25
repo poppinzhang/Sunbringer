@@ -123,5 +123,12 @@
   "8af79268f2349f4c": "Copier l’adresse e-mail",
   "a9f9254d458e49fe": "Copier l’image",
   "9c1b20fbc881de5d": "Configuration du bureau",
-  "1b14230874f19eb9": "Images"
+  "1b14230874f19eb9": "Images",
+  "e632aac04674913c": "{origin} veut utiliser votre caméra et votre micro",
+  "379c230d24c9b5c5": "{origin} veut utiliser votre micro",
+  "576ac67fdb145936": "{origin} veut utiliser votre caméra",
+  "2001dd0ff82f0507": "macOS a empêché Sunbringer d’utiliser votre caméra et votre micro",
+  "f52e8b2b791440b6": "macOS a empêché Sunbringer d’utiliser votre micro",
+  "47fcceb1298a8165": "macOS a empêché Sunbringer d’utiliser votre caméra",
+  "b656092b392b0140": "Autorisez Sunbringer dans Réglages Système › Confidentialité et sécurité, puis redémarrez Sunbringer."
 }
