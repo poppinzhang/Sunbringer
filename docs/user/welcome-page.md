@@ -17,9 +17,9 @@ unreadable settings with defaults.
 
 ## Agents
 
-Sunbringer lists the agents it found on the computer first, ready ones on top.
-**Add more agents** lists every other agent Sunbringer supports, A to Z. When no agent
-is found, it reads **Set up an agent** and opens by itself:
+A new server starts with an empty provider list. Under **Set up an agent**, choose
+**Add** next to a detected CLI or **Browse** to choose another provider.
+Registered agents appear on the Welcome page with their setup status.
 
 - **Turn on** enables an agent that is off on this computer, including one only
   some projects use. Sunbringer then checks whether it is installed and signed in.
@@ -34,7 +34,7 @@ is found, it reads **Set up an agent** and opens by itself:
   when it can.
 - Other agents, and agents that could not load, open their page in
   **Settings → Providers**.
-- **Browse** opens the ACP Registry for more agents.
+- **Browse** opens the provider catalog, including the ACP Registry.
 
 On the desktop app, when the folder of the `sunbringer` command is not on your `PATH`,
 **Add to PATH** adds one line to your shell's startup file.
@@ -67,9 +67,7 @@ A large or malformed history can reach the scan limit. Sunbringer keeps the
 projects it found and warns when projects or conversations may be missing.
 
 Imported projects include Claude, Codex and Pi conversations active within the last
-30 days. You can continue those conversations in Sunbringer. Pi is off by default:
-open **Add more agents** and select **Turn on** next to Pi, and the page looks for
-its sessions too. Pi sessions
+30 days. You can continue those conversations in Sunbringer. Add Pi to scan its sessions too. Pi sessions
 are read from each enabled Pi provider's session directory, which follows
 `PI_CODING_AGENT_SESSION_DIR` and `PI_CODING_AGENT_DIR` in its environment. A
 Pi conversation imports its active branch, the one Pi reopens.

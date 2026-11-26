@@ -2,6 +2,7 @@ import { RegistryContext } from "@effect/atom-react";
 import {
   AuthOrchestrationOperateScope,
   AuthOrchestrationReadScope,
+  AuthProvidersManageScope,
   AuthTerminalOperateScope,
   EnvironmentId,
   ProjectId,
@@ -33,6 +34,7 @@ const state = vi.hoisted(() => ({
   createProject: vi.fn(),
   importThreads: vi.fn(),
   refreshProviders: vi.fn(),
+  mutateProviderInstance: vi.fn(),
   completeOnboarding: vi.fn(),
   onDone: vi.fn(),
   scan: vi.fn(),
@@ -76,6 +78,7 @@ vi.mock(import("../../state/server"), async (original) => {
       providersValueAtom: (() => state.providers) as never,
       configValueAtom: (() => state.config) as never,
       refreshProviders: "refreshProviders" as never,
+      mutateProviderInstance: "mutateProviderInstance" as never,
     },
   };
 });
@@ -108,7 +111,9 @@ vi.mock(import("../../onboarding/useProjectScans"), async (original) => {
         state.scan({ environmentId });
         return {
           environmentId,
-          data: (state.scanPending ? null : { candidates, truncated: false }) as never,
+          data: (state.scanPending
+            ? null
+            : { candidates, truncated: false, detectedProviderDrivers: ["codex"] }) as never,
           isPending: state.scanPending,
           error: state.scanError,
           refresh: state.refreshScan,
@@ -148,6 +153,7 @@ vi.mock(import("../../state/use-atom-command"), async (original) => ({
       | "createProject"
       | "importThreads"
       | "refreshProviders"
+      | "mutateProviderInstance"
       | "openTerminal"
       | "writeTerminal"
       | "closeTerminal",
@@ -315,6 +321,7 @@ function setup() {
     .mockReset()
     .mockResolvedValue(AsyncResult.success({ importedCount: 1, skippedCount: 0 }));
   state.refreshProviders.mockReset().mockResolvedValue(AsyncResult.success(undefined));
+  state.mutateProviderInstance.mockReset().mockResolvedValue(AsyncResult.success(undefined));
   state.completeOnboarding.mockReset().mockResolvedValue(undefined);
   state.onDone.mockReset();
   state.scan.mockReset();
@@ -329,6 +336,37 @@ function setup() {
   localStorage.removeItem(welcomeImportSelectionKey(primaryId));
   return now;
 }
+
+it("registers a detected CLI only when added and preserves an existing instance with its id", async () => {
+  using _now = setup();
+  appAtomRegistry.set(
+    sessionAtom(primaryId),
+    AsyncResult.success(session([AuthProvidersManageScope, AuthOrchestrationOperateScope])),
+  );
+  state.providers = Atom.make<ReadonlyArray<ServerProvider>>([]).pipe(Atom.keepAlive);
+  state.config = Atom.make({
+    settings: {
+      explicitProviderRegistration: true,
+      providerInstances: { codex: { driver: "grok", enabled: true } },
+    },
+  }).pipe(Atom.keepAlive);
+  await using screen = await mountWelcome();
+  const add = screen.getByRole("button", { name: "Add Codex" });
+  await expect.element(add).toBeVisible();
+  expect(state.mutateProviderInstance).not.toHaveBeenCalled();
+  await add.click();
+  expect(state.mutateProviderInstance).toHaveBeenCalledExactlyOnceWith({
+    environmentId: primaryId,
+    input: {
+      patch: {},
+      providerInstanceMutation: {
+        operation: "create",
+        instanceId: "codex_2",
+        instance: { driver: "codex", enabled: true, config: { setupMode: "existing" } },
+      },
+    },
+  });
+});
 
 it("rechecks after project creation and can retry its history without recreating the project", async () => {
   using _now = setup();

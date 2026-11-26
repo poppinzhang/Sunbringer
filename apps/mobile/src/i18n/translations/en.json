@@ -2995,7 +2995,6 @@
   "3485c3fb9ae5d7b5": "Select a diff",
   "1c5b96169d046438": "Refresh current diff",
   "4f4594d62378506e": "This connection cannot read local diffs.",
-  "a22bd02596f10c6c": "Could not save the {provider} account.",
   "ae4201340e2977d3": "Turned off",
   "9e8db85a88bbfa4a": "Signed in",
   "874d3705b30da727": "Not signed in",
@@ -5323,5 +5322,16 @@
   "3ee30a50b70fffab": "Withdrawn by {by}: {reason}",
   "201490988858b511": "withdrawn by {by}",
   "13b14784f8707ddd": "0 bytes",
-  "69150fe436b3a0c2": "{count, plural, one {{count} malformed or inconsistent usage record was skipped; usage may be incomplete.} other {{count} malformed or inconsistent usage records were skipped; usage may be incomplete.}}"
+  "69150fe436b3a0c2": "{count, plural, one {{count} malformed or inconsistent usage record was skipped; usage may be incomplete.} other {{count} malformed or inconsistent usage records were skipped; usage may be incomplete.}}",
+  "43c273bf883c4e86": "Provider removed",
+  "bba516da03c99f27": "Add this provider again in Settings to use it.",
+  "13fe5b32dfbe71fd": "Could not update provider settings.",
+  "6f7bec643199dcf9": "Add provider",
+  "daf14fa8c7bedb74": "No providers configured.",
+  "7138325d07b55041": "Could not check for running tasks.",
+  "1b28c6979709ad36": "Delete {provider} from Sunbringer?",
+  "f62db7ca5ce71d28": "Enabled",
+  "d5c87d2a23008f56": "Delete Provider",
+  "f3b97e7a63cd7cd3": "This removes the provider configuration from this server. Your installed agent and chat history are kept.",
+  "9d9fa6524c7b6d7b": "This provider has running tasks. Deleting the provider will stop them."
 }

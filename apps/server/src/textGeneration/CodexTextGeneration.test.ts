@@ -658,6 +658,7 @@ it.layer(layerCodexTextGenerationTest)("CodexTextGeneration", (it) => {
 const PREFLIGHT_PRIMARY_STATES = [
   "ready",
   "pending",
+  "removed with a stale ready snapshot",
   "exhausted",
   "not installed",
   "not installed, fallback disabled for project",
@@ -788,6 +789,11 @@ it.effect.each(PREFLIGHT_PRIMARY_STATES)("text generation preflight: %s", (prima
           }),
           ServerSettings.layerTest({
             providerInstances: {
+              ...(primaryState === "removed with a stale ready snapshot"
+                ? {}
+                : {
+                    [primary]: { driver: ProviderDriverKind.make("codex") },
+                  }),
               [fallback]: {
                 driver: ProviderDriverKind.make("claudeAgent"),
                 config: { customModels: [threadDefault.model] },
@@ -822,7 +828,10 @@ it.effect.each(PREFLIGHT_PRIMARY_STATES)("text generation preflight: %s", (prima
         projectId,
       })
       .pipe(Effect.exit);
-    if (primaryState === "disabled, fallback disabled for project") {
+    if (
+      primaryState === "disabled, fallback disabled for project" ||
+      primaryState === "removed with a stale ready snapshot"
+    ) {
       expect(Exit.isFailure(generated)).toBe(true);
       expect(calls).toEqual([]);
       return;

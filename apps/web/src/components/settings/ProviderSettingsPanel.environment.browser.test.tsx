@@ -38,7 +38,7 @@ const state = vi.hoisted(() => ({
   updateModelPreferences: vi.fn(),
   toggleFavorite: vi.fn(),
   mutateProviderInstance: vi.fn(),
-  confirm: vi.fn<() => Promise<boolean>>(),
+  activity: vi.fn(),
 }));
 
 vi.mock(import("../../state/server"), async (original) => {
@@ -54,6 +54,7 @@ vi.mock(import("../../state/server"), async (original) => {
     refreshProviders: "refresh",
     updateProvider: "update",
     uninstallAcpRegistryManagedBinary: "uninstall",
+    getProviderInstanceActivity: "activity",
     acceptAcpRegistryUrlAuth: "accept-url-auth",
   } as const;
   const labelled = Object.fromEntries(
@@ -87,17 +88,10 @@ vi.mock(import("../../state/use-atom-command"), async (original) => ({
       update: state.updateProvider,
       install: state.startInstall,
       uninstall: state.uninstall,
+      activity: state.activity,
       "accept-url-auth": state.acceptUrlAuth,
     })[command.label ?? ""] ?? vi.fn()) as never,
 }));
-vi.mock(import("~/localApi"), async (original) => {
-  const api = { dialogs: { confirm: state.confirm } };
-  return {
-    ...(await original()),
-    readLocalApi: (() => api) as never,
-    ensureLocalApi: (() => api) as never,
-  };
-});
 vi.mock(import("../../state/query"), async (original) => ({
   ...(await original()),
   useEnvironmentQuery: ((query: unknown) => ({
@@ -237,7 +231,14 @@ function panel(options?: {
 
 async function setup() {
   await page.viewport(1280, 900);
-  state.settings = DEFAULT_UNIFIED_SETTINGS;
+  state.settings = {
+    ...DEFAULT_UNIFIED_SETTINGS,
+    explicitProviderRegistration: true,
+    providerInstances: {
+      [codexId]: { driver: ProviderDriverKind.make("codex") },
+      [ProviderInstanceId.make("claudeAgent")]: { driver: ProviderDriverKind.make("claudeAgent") },
+    },
+  };
   state.canManageProviders = true;
   state.canWriteSettings = true;
   state.searchTargetId = null;
@@ -249,7 +250,7 @@ async function setup() {
   state.updateModelPreferences.mockReset();
   state.toggleFavorite.mockReset();
   state.mutateProviderInstance.mockReset().mockResolvedValue(AsyncResult.success({}));
-  state.confirm.mockReset().mockResolvedValue(false);
+  state.activity.mockReset().mockResolvedValue(AsyncResult.success({ hasActiveTasks: false }));
   state.refresh.mockReset().mockResolvedValue(AsyncResult.success(undefined));
   state.updateProvider.mockReset().mockResolvedValue(AsyncResult.success(undefined));
   state.startInstall.mockReset().mockResolvedValue(AsyncResult.success(undefined));
@@ -541,87 +542,60 @@ describe("EnvironmentProviderSettings account email", () => {
 });
 
 describe("EnvironmentProviderSettings instance removal", () => {
-  it("resets a configured default instance only once the user confirms", async () => {
-    await setup();
-    state.settings = {
-      ...DEFAULT_UNIFIED_SETTINGS,
-      providerInstances: {
-        [codexId]: {
-          driver: ProviderDriverKind.make("codex"),
-          enabled: true,
-          config: { binaryPath: "/opt/codex/bin/codex" },
-        },
-      },
-    };
-    await setProviders([provider()]);
-    await using _screen = await render(panel({ targetInstanceId: codexId }));
-    const reset = page.getByRole("button", { name: "Reset Codex provider settings to default" });
-    await userEvent.click(reset);
-
-    expect(state.mutateProviderInstance).not.toHaveBeenCalled();
-    expect(state.confirm).toHaveBeenCalledOnce();
-
-    state.confirm.mockResolvedValue(true);
-    await userEvent.click(reset);
-    await vi.waitFor(() =>
+  it.each([
+    [codexId, true],
+    [customId, false],
+  ] as const)(
+    "confirms removal of %s and warns only for running tasks",
+    async (instanceId, busy) => {
+      await setup();
+      state.settings = {
+        ...state.settings,
+        providerInstances: { [instanceId]: { driver: ProviderDriverKind.make("codex") } },
+      };
+      state.activity.mockResolvedValue(AsyncResult.success({ hasActiveTasks: busy }));
+      await using screen = await render(panel({ targetInstanceId: instanceId }));
+      const remove = screen.getByLabelText("Delete Provider", { exact: true });
+      await expect.element(remove).not.toHaveTextContent("Delete Provider");
+      await userEvent.hover(remove);
+      const tooltip = page.getByText("Delete Provider", { exact: true });
+      await expect.element(tooltip).toBeVisible();
+      expect(tooltip.element().getBoundingClientRect().bottom).toBeLessThanOrEqual(
+        remove.element().getBoundingClientRect().top,
+      );
+      await remove.click();
+      const dialog = page.getByRole("alertdialog");
+      const warning = dialog.getByText(
+        "This provider has running tasks. Deleting the provider will stop them.",
+      );
+      if (busy) {
+        await expect.element(warning).toBeVisible();
+      } else await expect.element(warning).not.toBeInTheDocument();
+      await dialog.getByRole("button", { name: "Cancel" }).click();
+      expect(state.mutateProviderInstance).not.toHaveBeenCalled();
+      await expect.element(dialog).not.toBeInTheDocument();
+      await remove.click();
+      const confirm = dialog.getByRole("button", { name: "Delete Provider" });
+      if (!busy) {
+        state.activity.mockResolvedValue(AsyncResult.success({ hasActiveTasks: true }));
+        await confirm.click();
+        await expect.element(warning).toBeVisible();
+        expect(state.mutateProviderInstance).not.toHaveBeenCalled();
+      }
+      await confirm.click();
       expect(state.mutateProviderInstance).toHaveBeenCalledWith({
         operation: "remove",
-        instanceId: codexId,
-      }),
-    );
-  });
+        instanceId,
+      });
+      expect(state.uninstall).not.toHaveBeenCalled();
 
-  it("warns that resetting an enabled default-off provider turns it off", async () => {
-    await setup();
-    const antigravityId = ProviderInstanceId.make("antigravity");
-    const antigravity = ProviderDriverKind.make("antigravity");
-    state.settings = {
-      ...DEFAULT_UNIFIED_SETTINGS,
-      providerInstances: {
-        [antigravityId]: {
-          driver: antigravity,
-          enabled: true,
-          config: { binaryPath: "/opt/antigravity/bin/agy" },
-        },
-      },
-    };
-    await setProviders([{ ...provider(), instanceId: antigravityId, driver: antigravity }]);
-    await using _screen = await render(panel({ targetInstanceId: antigravityId }));
-    await userEvent.click(page.getByRole("button", { name: /^Reset .* provider settings/ }));
-
-    expect(state.confirm).toHaveBeenCalledWith(
-      expect.stringContaining("It will also be turned off."),
-      {
-        variant: "destructive",
-      },
-    );
-    expect(state.mutateProviderInstance).not.toHaveBeenCalled();
-  });
-
-  it("deletes a custom instance only once the user confirms", async () => {
-    await setup();
-    state.settings = {
-      ...DEFAULT_UNIFIED_SETTINGS,
-      providerInstances: {
-        [customId]: { driver: ProviderDriverKind.make("codex"), enabled: true },
-      },
-    };
-    await using _screen = await render(panel({ targetInstanceId: customId }));
-    const remove = page.getByRole("button", { name: `Delete instance ${customId}` });
-    await userEvent.click(remove);
-
-    expect(state.mutateProviderInstance).not.toHaveBeenCalled();
-    expect(state.confirm).toHaveBeenCalledOnce();
-
-    state.confirm.mockResolvedValue(true);
-    await userEvent.click(remove);
-    await vi.waitFor(() =>
-      expect(state.mutateProviderInstance).toHaveBeenCalledWith({
-        operation: "remove",
-        instanceId: customId,
-      }),
-    );
-  });
+      state.settings = { ...state.settings, providerInstances: {} };
+      await screen.rerender(panel());
+      await expect
+        .element(page.getByRole("button", { name: "Select Codex" }))
+        .not.toBeInTheDocument();
+    },
+  );
 });
 
 describe("EnvironmentProviderSettings health check interval", () => {

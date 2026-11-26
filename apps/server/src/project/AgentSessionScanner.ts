@@ -3,11 +3,11 @@ import * as NodeSqlite from "node:sqlite";
 import * as NodeZlib from "node:zlib";
 
 import {
+  isManagedDriverAllowed,
   AgentSessionImportSource,
   AgentSessionScanError,
   ClaudeSettings,
   CodexSettings,
-  ProviderDriverKind,
   ProviderInstanceId,
   resolveProviderInstanceEnabled,
   type AgentSessionProjectCandidate,
@@ -39,6 +39,7 @@ import * as ServerConfig from "../config.ts";
 import * as ProcessRunner from "../processRunner.ts";
 import * as ProjectStore from "../orchestration-v2/ProjectStore.ts";
 import * as ProviderSessionRuntime from "../persistence/ProviderSessionRuntime.ts";
+import { detectInstalledProviderClis } from "../provider/providerCliInstallRecipe.ts";
 import { resolveCodexHomeLayout } from "../provider/Drivers/CodexHomeLayout.ts";
 import { mergeProviderInstanceEnvironment } from "@t3tools/provider-core/server/instanceEnvironment";
 import { expandHomePath } from "@t3tools/provider-core/server/pathExpansion";
@@ -1934,16 +1935,6 @@ export const make = Effect.gen(function* () {
           instanceId: ProviderInstanceId.make(instanceId),
           config,
         }));
-      if (!Object.hasOwn(settings.providerInstances, source)) {
-        const defaultInstance = {
-          instanceId: ProviderInstanceId.make(source),
-          config: { driver: ProviderDriverKind.make(source) },
-        };
-        if (resolveProviderInstanceEnabled(defaultInstance.config)) {
-          instances.push(defaultInstance);
-        }
-      }
-
       instances.sort((left, right) => {
         const leftDefault = left.instanceId === source ? 0 : 1;
         const rightDefault = right.instanceId === source ? 0 : 1;
@@ -2075,7 +2066,18 @@ export const make = Effect.gen(function* () {
   let cachedCandidates: Effect.Success<ReturnType<typeof collectCandidates>> | null = null;
 
   const scan: AgentSessionScanner["Service"]["scan"] = Effect.gen(function* () {
-    cachedCandidates = yield* collectCandidates();
+    const [collected, installed] = yield* Effect.all(
+      [
+        collectCandidates(),
+        detectInstalledProviderClis().pipe(
+          Effect.provideService(FileSystem.FileSystem, fileSystem),
+          Effect.provideService(Path.Path, path),
+          Effect.timeoutOrElse({ duration: "2 seconds", orElse: () => Effect.succeed([]) }),
+        ),
+      ],
+      { concurrency: 2 },
+    );
+    cachedCandidates = collected;
     const { candidates: raw, truncated } = cachedCandidates;
 
     const merged = new Map<
@@ -2167,6 +2169,9 @@ export const make = Effect.gen(function* () {
 
     return {
       candidates,
+      detectedProviderDrivers: installed.filter((driver) =>
+        isManagedDriverAllowed(serverSettings.managedPolicy, driver),
+      ),
       scannedAt: DateTime.formatIso(yield* DateTime.now),
       ...(truncated ? { truncated: true } : {}),
     };

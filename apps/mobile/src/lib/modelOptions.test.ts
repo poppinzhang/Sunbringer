@@ -658,6 +658,20 @@ describe("mobile model options", () => {
       } as unknown as ServerConfig;
     }
 
+    it("keeps a removed provider's saved selection unavailable after its snapshot disappears", () => {
+      const config = {
+        ...configWith({ ...DEFAULT_SERVER_SETTINGS, explicitProviderRegistration: true }),
+        providers: [],
+      };
+      const selection = { instanceId, model: "model-a" };
+      expect(resolveSelectableModelSelection(config, selection, projectId)).toBeNull();
+      expect(isModelSelectionUnavailable(config, selection, projectId)).toBe(true);
+      expect(buildModelOptions(config, selection, undefined, projectId)).toMatchObject([
+        { selection, isUnavailable: true },
+      ]);
+      expect(buildModelOptions(config, null, undefined, projectId)).toEqual([]);
+    });
+
     it("refuses to send a non-Antigravity model the project turned off", () => {
       const settings: ServerSettings = {
         ...DEFAULT_SERVER_SETTINGS,

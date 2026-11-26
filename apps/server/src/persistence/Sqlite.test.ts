@@ -214,6 +214,17 @@ const latestRecordedMigrationId = Effect.gen(function* () {
 const layerT3Home = ServerConfig.layerTest(process.cwd(), { prefix: "t3-sqlite-cli-" });
 
 it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("layerCliConfig", (it) => {
+  it.effect("records a fresh home before a CLI creates the server database", () =>
+    Effect.gen(function* () {
+      const { settingsPath } = yield* ServerConfig.ServerConfig;
+      const fs = yield* FileSystem.FileSystem;
+      yield* Effect.void.pipe(Effect.provide(SqlitePersistence.layerCliConfig));
+      assert.deepEqual(JSON.parse(yield* fs.readFileString(settingsPath)), {
+        explicitProviderRegistration: true,
+      });
+    }).pipe(Effect.scoped, Effect.provide(layerT3Home)),
+  );
+
   it.effect("does not migrate a T3 home a running server owns", () =>
     Effect.gen(function* () {
       const recorded = Math.max(...migrationManifest.map(([id]) => id)) - 1;

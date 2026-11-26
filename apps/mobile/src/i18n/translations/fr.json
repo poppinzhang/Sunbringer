@@ -2988,7 +2988,6 @@
   "3485c3fb9ae5d7b5": "Sélectionnez un diff",
   "1c5b96169d046438": "Actualiser le diff actuel",
   "4f4594d62378506e": "Cette connexion ne peut pas lire les diffs locaux.",
-  "a22bd02596f10c6c": "Impossible d’enregistrer le compte {provider}.",
   "ae4201340e2977d3": "Désactivé",
   "9e8db85a88bbfa4a": "Connecté",
   "874d3705b30da727": "Non connecté",
@@ -5315,5 +5314,16 @@
   "3ee30a50b70fffab": "Retirée par {by} : {reason}",
   "201490988858b511": "retirée par {by}",
   "13b14784f8707ddd": "0 octet",
-  "69150fe436b3a0c2": "{count, plural, one {{count} enregistrement d’utilisation mal formé ou incohérent a été ignoré ; l’utilisation peut être incomplète.} other {{count} enregistrements d’utilisation mal formés ou incohérents ont été ignorés ; l’utilisation peut être incomplète.}}"
+  "69150fe436b3a0c2": "{count, plural, one {{count} enregistrement d’utilisation mal formé ou incohérent a été ignoré ; l’utilisation peut être incomplète.} other {{count} enregistrements d’utilisation mal formés ou incohérents ont été ignorés ; l’utilisation peut être incomplète.}}",
+  "43c273bf883c4e86": "Fournisseur supprimé",
+  "bba516da03c99f27": "Ajoutez à nouveau ce fournisseur dans les réglages pour l’utiliser.",
+  "13fe5b32dfbe71fd": "Impossible de mettre à jour les réglages du fournisseur.",
+  "6f7bec643199dcf9": "Ajouter un fournisseur",
+  "daf14fa8c7bedb74": "Aucun fournisseur configuré.",
+  "7138325d07b55041": "Impossible de vérifier si des tâches sont en cours.",
+  "1b28c6979709ad36": "Supprimer {provider} de Sunbringer ?",
+  "f62db7ca5ce71d28": "Activé",
+  "d5c87d2a23008f56": "Supprimer le fournisseur",
+  "f3b97e7a63cd7cd3": "La configuration du fournisseur sera supprimée de ce serveur. Votre agent installé et votre historique de discussion seront conservés.",
+  "9d9fa6524c7b6d7b": "Des tâches sont en cours avec ce fournisseur. Sa suppression les arrêtera."
 }

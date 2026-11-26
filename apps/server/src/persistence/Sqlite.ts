@@ -144,8 +144,26 @@ const makeLayerConfig = <E, R>(
 ) =>
   Layer.unwrap(
     Effect.gen(function* () {
-      const { dbPath } = yield* ServerConfig.ServerConfig;
+      const { dbPath, settingsPath } = yield* ServerConfig.ServerConfig;
       yield* initializeV2Database(dbPath);
+      const fs = yield* FileSystem.FileSystem;
+      if (!(yield* fs.exists(dbPath))) {
+        // A pairing CLI can create the database before the server first reads its settings.
+        // Record a fresh home now. Existing settings and imported V1 databases keep their registrations.
+        const path = yield* Path.Path;
+        yield* fs.makeDirectory(path.dirname(settingsPath), { recursive: true });
+        yield* fs
+          .writeFileString(settingsPath, '{\n  "explicitProviderRegistration": true\n}\n', {
+            flag: "wx",
+            mode: 0o600,
+          })
+          .pipe(
+            Effect.catchIf(
+              (error) => error.reason._tag === "AlreadyExists",
+              () => Effect.void,
+            ),
+          );
+      }
       return fromPath(dbPath);
     }),
   );

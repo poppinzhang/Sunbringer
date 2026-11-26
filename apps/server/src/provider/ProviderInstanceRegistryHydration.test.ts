@@ -2,6 +2,7 @@ import {
   DEFAULT_SERVER_SETTINGS,
   ProjectId,
   ProviderDriverKind,
+  type ProviderInstanceConfigMap,
   ProviderInstanceId,
   SecretProviderId,
   SecretProviderKind,
@@ -87,7 +88,7 @@ describe("deriveProviderInstanceConfigMap", () => {
 
     const merged = deriveProviderInstanceConfigMap(settings);
 
-    expect(merged[instanceId]).toBeUndefined();
+    expect(merged).toEqual({});
   });
 
   it("ignores a project override that disables an instance, leaving the machine's config in charge", () => {
@@ -133,6 +134,36 @@ describe("seedDevReplayInstance", () => {
       ),
     );
 
+  effectIt.effect("seeds an isolated source checkout once and respects later deletion", () =>
+    Effect.gen(function* () {
+      const config = yield* ServerConfig.ServerConfig;
+      const service = yield* ServerSettingsService;
+      const start = seedDevReplayInstance().pipe(
+        Effect.provideService(ServerConfig.ServerConfig, {
+          ...config,
+          devUrl: new URL("http://localhost:5733"),
+        }),
+      );
+      yield* start;
+      expect(Object.keys((yield* service.getSettings).providerInstances)).toEqual([
+        DEV_REPLAY_INSTANCE_ID,
+      ]);
+      yield* service.updateProviderInstance({
+        operation: "remove",
+        instanceId: DEV_REPLAY_INSTANCE_ID,
+      });
+      yield* start;
+      expect((yield* service.getSettings).providerInstances).toEqual({});
+    }).pipe(
+      Effect.provide(
+        Layer.mergeAll(
+          ServerConfig.layerTest(process.cwd(), { prefix: "t3-dev-replay-first-seed-" }),
+          ServerSettingsService.layerTest({ providerInstances: {} }),
+        ).pipe(Layer.provideMerge(NodeServices.layer)),
+      ),
+    ),
+  );
+
   effectIt.effect("leaves settings alone outside dev", () =>
     seed(undefined).pipe(
       Effect.map((instance) =>
@@ -167,10 +198,10 @@ describe("layerSettingsWatcher", () => {
   const watch = (initial: ServerSettings | undefined) =>
     Effect.gen(function* () {
       const changes = yield* Queue.unbounded<ServerSettings>();
-      const reconciled = yield* Queue.unbounded<void>();
+      const reconciled = yield* Queue.unbounded<ProviderInstanceConfigMap>();
       let reloads = 0;
       const mutator = Layer.succeed(ProviderInstanceRegistryMutator, {
-        reconcile: () => Queue.offer(reconciled, undefined),
+        reconcile: (config) => Queue.offer(reconciled, config),
         reloadSecrets: () => Effect.sync(() => void reloads++),
         rebuild: () => Effect.void,
         applySecret: () => Effect.succeed([]),
@@ -188,6 +219,19 @@ describe("layerSettingsWatcher", () => {
           ),
       };
     });
+
+  effectIt.effect("reconciles a deletion even if the same id has already been added again", () =>
+    Effect.gen(function* () {
+      const settings = yield* ServerSettingsService;
+      const instance = { driver: ProviderDriverKind.make("codex") };
+      const create = settings.updateProviderInstance({ operation: "create", instanceId, instance });
+      const { change } = yield* watch(yield* create);
+      const removed = yield* settings.updateProviderInstance({ operation: "remove", instanceId });
+      const restored = yield* create;
+      expect((yield* change(removed))[instanceId]).toBeUndefined();
+      expect((yield* change(restored))[instanceId]).toEqual(instance);
+    }).pipe(Effect.scoped, Effect.provide(ServerSettingsService.layerTest())),
+  );
 
   effectIt.effect(
     "retries unreadable secrets when a secret provider changes, not when it is renamed",

@@ -146,6 +146,7 @@ export const ProviderSessionReleaseReason = Schema.Literals([
   "idle_timeout",
   "runtime_error",
   "manual_shutdown",
+  "provider_removed",
   "server_shutdown",
 ]);
 export type ProviderSessionReleaseReason = typeof ProviderSessionReleaseReason.Type;
@@ -266,6 +267,9 @@ export interface ProviderSessionManagerV2Shape {
   readonly close: (
     providerSessionId: ProviderSessionId,
   ) => Effect.Effect<void, ProviderSessionManagerV2Error>;
+  readonly getInstanceActivity: (
+    instanceId: ProviderInstanceId,
+  ) => Effect.Effect<{ readonly hasActiveTasks: boolean }, ProjectionStore.ProjectionStoreV2Error>;
   readonly closeInstance: (
     instanceId: ProviderInstanceId,
   ) => Effect.Effect<void, ProviderSessionManagerV2Error>;
@@ -377,7 +381,11 @@ function releaseStatusFor(
 function releasedRuntimeRequestStatusFor(
   reason: ProviderSessionReleaseReason,
 ): OrchestrationV2RuntimeRequest["status"] {
-  return reason === "manual_shutdown" || reason === "server_shutdown" ? "cancelled" : "expired";
+  return reason === "manual_shutdown" ||
+    reason === "provider_removed" ||
+    reason === "server_shutdown"
+    ? "cancelled"
+    : "expired";
 }
 
 function sessionKey(providerSessionId: ProviderSessionId): string {
@@ -970,8 +978,7 @@ export const layerWithOptions = (
       });
 
       // Read the session's provider threads as soon as it leaves the live map, before a
-      // replacement reports its own tasks. Keep OpenCode's background work: its background
-      // subagents share a server and can outlive the session.
+      // replacement reports its own tasks. Shared services can outlive ordinary disconnects.
       const readReleasedProviderThreads = Effect.fn(
         "ProviderSessionManager.readReleasedProviderThreads",
       )(
@@ -982,7 +989,8 @@ export const layerWithOptions = (
         }) {
           if (
             input.reason === "server_shutdown" ||
-            input.entry.runtime.backgroundTasksEndWithProcess !== true
+            (input.reason !== "provider_removed" &&
+              input.entry.runtime.backgroundTasksEndWithProcess !== true)
           ) {
             return [];
           }
@@ -1632,6 +1640,36 @@ export const layerWithOptions = (
             ),
           ),
         );
+
+      const stopRemovedSession = Effect.fn("ProviderSessionManager.stopRemovedSession")(function* (
+        entry: LiveSessionEntry,
+      ) {
+        const { exposedRuntime, runtime } = entry;
+        const providerSessionId = runtime.providerSessionId;
+        const live = (yield* Ref.get(sessions)).get(sessionKey(providerSessionId));
+        if (live?.runtime !== runtime) return;
+        // A shared external service can keep native tasks alive after its client disconnects.
+        const targets = yield* projectionStore.getSessionStopTargets(providerSessionId);
+        yield* Effect.forEach(
+          targets,
+          (target) =>
+            Effect.gen(function* () {
+              const thread = target.providerThread;
+              if (
+                !hasBusyTurn(live, thread.id) &&
+                thread.status !== "active" &&
+                !thread.pendingBackgroundTasks?.length &&
+                !(yield* (
+                  runtime.hasPendingBackgroundWorkForThread?.(thread, { includeSubagents: true }) ??
+                  Effect.succeed(false)
+                ))
+              )
+                return;
+              yield* exposedRuntime.interruptTurn({ ...target, requestRuntimeRestart: true });
+            }).pipe(logReleaseFailure(providerSessionId)),
+          { concurrency: 4, discard: true },
+        );
+      });
 
       const releaseIfStillIdle = Effect.fn("ProviderSessionManager.releaseIfStillIdle")(
         function* (input: {
@@ -3267,6 +3305,9 @@ export const layerWithOptions = (
                 return existing.exposedRuntime;
               }
 
+              const removed = registry.whenRemoved
+                ? yield* registry.whenRemoved(input.modelSelection.instanceId)
+                : undefined;
               const adapter = yield* registry.get(input.modelSelection.instanceId).pipe(
                 Effect.mapError(
                   (cause) =>
@@ -3319,6 +3360,21 @@ export const layerWithOptions = (
                   }),
                 )
                 .pipe(
+                  (open) =>
+                    removed === undefined
+                      ? open
+                      : Effect.raceFirst(
+                          open,
+                          removed.pipe(
+                            Effect.andThen(
+                              Effect.fail(
+                                new ProviderAdapterRegistry.ProviderAdapterRegistryLookupError({
+                                  instanceId: input.modelSelection.instanceId,
+                                }),
+                              ),
+                            ),
+                          ),
+                        ),
                   Effect.provideService(Scope.Scope, sessionScope),
                   // Bound scope close after cleanup; a wedged finalizer must not hold the open lock or interrupter.
                   Effect.onError(() =>
@@ -3409,6 +3465,33 @@ export const layerWithOptions = (
                 ),
               );
               yield* startEventPump(entry, sessionClosed);
+              if (removed !== undefined) {
+                yield* Effect.raceFirst(
+                  Effect.as(removed, true),
+                  Effect.as(Deferred.await(sessionClosed), false),
+                ).pipe(
+                  Effect.flatMap((wasRemoved) =>
+                    wasRemoved
+                      ? sessionOpen.withLock(
+                          input.providerSessionId,
+                          Effect.gen(function* () {
+                            if ((yield* Ref.get(sessions)).get(key)?.runtime !== runtime) return;
+                            yield* stopRemovedSession(entry).pipe(
+                              logReleaseFailure(input.providerSessionId),
+                            );
+                            yield* releaseEntry({
+                              providerSessionId: input.providerSessionId,
+                              reason: "provider_removed",
+                              detail: "The provider was deleted from this environment.",
+                            });
+                          }),
+                        )
+                      : Effect.void,
+                  ),
+                  logReleaseFailure(input.providerSessionId),
+                  Effect.forkIn(layerScope),
+                );
+              }
               yield* scheduleIdleRelease(input.providerSessionId);
               return exposedRuntime;
             }),
@@ -3447,6 +3530,24 @@ export const layerWithOptions = (
                 }),
             ),
           ),
+        getInstanceActivity: Effect.fn("ProviderSessionManager.getInstanceActivity")(
+          function* (instanceId) {
+            if (yield* projectionStore.hasActiveProviderRun(instanceId)) {
+              return { hasActiveTasks: true };
+            }
+            for (const entry of (yield* Ref.get(sessions)).values()) {
+              if (entry.runtime.instanceId !== instanceId) continue;
+              if (
+                entry.busyTurns.size > 0 ||
+                (entry.runtime.hasPendingBackgroundWork &&
+                  (yield* entry.runtime.hasPendingBackgroundWork))
+              ) {
+                return { hasActiveTasks: true };
+              }
+            }
+            return { hasActiveTasks: false };
+          },
+        ),
         closeInstance: Effect.fn("ProviderSessionManager.closeInstance")(
           function* (instanceId) {
             const active = [...(yield* Ref.get(sessions)).values()].filter(

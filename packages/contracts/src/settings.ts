@@ -48,11 +48,7 @@ import {
   PreviewViewportSetting,
   PreviewZoomFactor,
 } from "./preview.ts";
-import {
-  ProviderInstanceConfig,
-  ProviderInstanceId,
-  ProviderDriverKind,
-} from "./providerInstance.ts";
+import { ProviderInstanceConfig, ProviderInstanceId } from "./providerInstance.ts";
 import { PullRequestMergeMethod } from "./pullRequest.ts";
 import {
   CloudSpeechModelId,
@@ -1610,6 +1606,10 @@ export const ServerSettings = Schema.Struct({
     Schema.withDecodingDefault(Effect.succeed(null)),
   ),
 
+  /** Servers with explicit registration never synthesize missing instances. */
+  explicitProviderRegistration: Schema.Boolean.pipe(
+    Schema.withDecodingDefault(Effect.succeed(false)),
+  ),
   // Schema.Unknown preserves unknown-driver configs across versions; see providerInstance.ts.
   providerInstances: Schema.Record(ProviderInstanceId, ProviderInstanceConfig).pipe(
     Schema.withDecodingDefault(Effect.succeed({})),
@@ -1660,22 +1660,19 @@ export const providerInstanceConfigEnabledFlag = (config: unknown): boolean | un
   return typeof enabled === "boolean" ? enabled : undefined;
 };
 
-// Must match each driver's enabled decoding default.
-const DEFAULT_DISABLED_PROVIDER_DRIVERS: ReadonlySet<ProviderDriverKind> = new Set(
-  ["cursor", "grok", "fx", "kiro", "muse", "pi", "opencode", "antigravity"].map((driver) =>
-    ProviderDriverKind.make(driver),
-  ),
-);
-
-const DEFAULT_ENABLED_DEFAULT_INSTANCES: ReadonlySet<ProviderInstanceId> = new Set(
-  ["codex", "claudeAgent"].map((instanceId) => ProviderInstanceId.make(instanceId)),
-);
-
-export const isUnconfiguredDefaultInstanceEnabled = (instanceId: ProviderInstanceId): boolean =>
-  DEFAULT_ENABLED_DEFAULT_INSTANCES.has(instanceId);
-
-const defaultEnabledForDriver = (driver: ProviderDriverKind): boolean =>
-  !DEFAULT_DISABLED_PROVIDER_DRIVERS.has(driver);
+// Retained for reading older server snapshots and migrating their configured instances.
+const LEGACY_DISABLED_PROVIDER_DRIVERS = new Set([
+  "cursor",
+  "grok",
+  "fx",
+  "kiro",
+  "muse",
+  "pi",
+  "opencode",
+  "antigravity",
+]);
+export const legacyProviderEnabledByDefault = (driver: string): boolean =>
+  !LEGACY_DISABLED_PROVIDER_DRIVERS.has(driver);
 
 export const resolveProviderInstanceEnabled = (
   instance: Pick<ProviderInstanceConfig, "driver" | "enabled" | "config">,
@@ -1684,11 +1681,12 @@ export const resolveProviderInstanceEnabled = (
   if (instance.enabled === false || configEnabled === false) {
     return false;
   }
-  return instance.enabled ?? configEnabled ?? defaultEnabledForDriver(instance.driver);
+  return instance.enabled ?? configEnabled ?? true;
 };
 
 export const resolveProjectProviderInstanceEnabled = (
-  settings: Pick<ServerSettings, "providerInstances" | "projectSettingsOverrides">,
+  settings: Pick<ServerSettings, "providerInstances" | "projectSettingsOverrides"> &
+    Partial<Pick<ServerSettings, "explicitProviderRegistration">>,
   projectId: ProjectId | null,
   instanceId: ProviderInstanceId,
 ): boolean => {
@@ -1696,13 +1694,23 @@ export const resolveProjectProviderInstanceEnabled = (
     projectId === null
       ? undefined
       : settings.projectSettingsOverrides[projectId]?.providerInstances?.[instanceId]?.enabled;
-  if (override !== undefined) return override;
-  const instanceConfig = Object.hasOwn(settings.providerInstances, instanceId)
-    ? settings.providerInstances[instanceId]
-    : undefined;
-  return instanceConfig !== undefined
-    ? resolveProviderInstanceEnabled(instanceConfig)
-    : isUnconfiguredDefaultInstanceEnabled(instanceId);
+  if (Object.hasOwn(settings.providerInstances, instanceId)) {
+    const instance = settings.providerInstances[instanceId]!;
+    if (override !== undefined) return override;
+    if (
+      settings.explicitProviderRegistration !== true &&
+      instance.enabled === undefined &&
+      providerInstanceConfigEnabledFlag(instance.config) === undefined
+    ) {
+      return legacyProviderEnabledByDefault(instance.driver);
+    }
+    return resolveProviderInstanceEnabled(instance);
+  }
+  // Earlier remote servers advertise the two built-ins without a saved registration.
+  return (
+    settings.explicitProviderRegistration !== true &&
+    (override ?? (instanceId === "codex" || instanceId === "claudeAgent"))
+  );
 };
 
 /** The text generator a selection names, if any; it takes precedence over a provider instance. */
@@ -1779,6 +1787,7 @@ export const ServerSettingsOperation = Schema.Literals([
   "normalize",
   "check-exists",
   "create-provider-instance",
+  "update-missing-provider-instance",
   "read-file",
   "read-provider-history",
   "read-project-settings",
@@ -1814,6 +1823,9 @@ export class ServerSettingsError extends Schema.TaggedError<ServerSettingsError>
   },
 ) {
   override get message(): string {
+    if (this.operation === "update-missing-provider-instance") {
+      return "This provider instance is no longer registered on this server.";
+    }
     if (this.operation === "write-managed-setting") {
       return `${this.managedSetting ?? "This setting"} is managed by ${this.managedBy ?? "your organization"} and cannot be changed.`;
     }

@@ -115,17 +115,18 @@ export const make = Effect.gen(function* () {
             ?.supportsTextGeneration === false ||
           (selected.status === "error" &&
             (!selected.installed || selected.auth.status === "unauthenticated"))));
+    const readSettings = serverSettings.getSettings.pipe(
+      Effect.mapError(
+        (cause) =>
+          new TextGenerationError({
+            operation,
+            detail: "Could not read provider settings.",
+            cause,
+          }),
+      ),
+    );
     if (unusable || exhaustedUsageWindow(selected, now, selection.model)) {
-      const settings = yield* serverSettings.getSettings.pipe(
-        Effect.mapError(
-          (cause) =>
-            new TextGenerationError({
-              operation,
-              detail: "Could not read fallback model settings.",
-              cause,
-            }),
-        ),
-      );
+      const settings = yield* readSettings;
       const rejected = selection;
       const fallbackWhere = (sameInstance: boolean) =>
         fallbackTextGenerationModelSelection(
@@ -168,9 +169,21 @@ export const make = Effect.gen(function* () {
     }
     return yield* installationGate.execute(
       selection.instanceId,
-      resolveInstance(registry, operation, selection.instanceId).pipe(
-        Effect.flatMap((service) => invoke(service, selection)),
-      ),
+      Effect.gen(function* () {
+        // An installation can hold this request past deletion, before registry snapshots catch up.
+        const settings = yield* readSettings;
+        if (
+          !resolveProjectProviderInstanceEnabled(settings, projectId ?? null, selection.instanceId)
+        ) {
+          return yield* new TextGenerationError({
+            operation,
+            detail:
+              "This provider is unavailable. Choose a registered provider in Settings → Providers.",
+          });
+        }
+        const service = yield* resolveInstance(registry, operation, selection.instanceId);
+        return yield* invoke(service, selection);
+      }),
     );
   });
   return TextGeneration.of({

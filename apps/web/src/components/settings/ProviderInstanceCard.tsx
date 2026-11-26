@@ -9,7 +9,6 @@ import {
   ExternalLinkIcon,
   LayersIcon,
   PlusIcon,
-  Trash2Icon,
   XIcon,
   LockIcon,
   LockOpenIcon,
@@ -716,7 +715,6 @@ interface ProviderInstanceCardProps {
   readonly readOnly?: boolean | undefined;
   readonly canWriteSettings?: boolean;
   readonly onUpdate: (nextInstance: ProviderInstanceConfig) => Promise<boolean>;
-  readonly onDelete?: (() => void) | undefined;
   readonly headerAction?: ReactNode | undefined;
   readonly setup?: ReactNode;
   readonly runtime?: ReactNode;
@@ -791,7 +789,6 @@ export function ProviderInstanceCard({
   readOnly = false,
   canWriteSettings = true,
   onUpdate,
-  onDelete,
   headerAction,
   setup,
   runtime,
@@ -1007,10 +1004,6 @@ export function ProviderInstanceCard({
       badgeClassName="right-[-0.125rem] bottom-[-0.125rem] h-3 min-w-3 px-0.5 text-5xs"
     />
   );
-
-  const titleTailNode = headerAction ? (
-    <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center">{headerAction}</span>
-  ) : null;
 
   const versionCodeNode = versionLabel ? (
     <code className="text-xs text-muted-foreground">{versionLabel}</code>
@@ -1252,31 +1245,6 @@ export function ProviderInstanceCard({
             </span>
           </span>
         </div>
-        <span className="pointer-events-none relative flex h-5 shrink-0 items-center gap-1 *:pointer-events-auto">
-          {projectOverride?.value !== undefined ? (
-            <span className="flex items-center">
-              <ProjectOverrideInheritance
-                projectEnabled={projectOverride.value}
-                deviceEnabled={resolveProviderInstanceEnabled(instance)}
-              />
-              <SettingResetButton
-                ariaLabel={gt("Reset {provider} enablement to default", { provider: displayName })}
-                tooltip={gt("Reset to the device setting")}
-                disabled={readOnly || !canWriteSettings}
-                onClick={projectOverride.onReset}
-              />
-            </span>
-          ) : null}
-          {/* The policy refuses switching it on; switching it off stays the user's call. */}
-          <ManagedControl reason={enabled ? undefined : managedDriverReason}>
-            <Switch
-              checked={enabled}
-              disabled={readOnly || (projectOverride !== undefined && !canWriteSettings)}
-              onCheckedChange={(checked) => updateEnabled(Boolean(checked))}
-              aria-label={gt("Enable {provider}", { provider: displayName })}
-            />
-          </ManagedControl>
-        </span>
       </div>
     );
   }
@@ -1290,26 +1258,7 @@ export function ProviderInstanceCard({
       ) : null}
       {versionCodeNode}
       {versionActionNode}
-      <span
-        inert={readOnly}
-        aria-disabled={readOnly || undefined}
-        // Empty, it would still add a flex gap and pull the version off the column edge.
-        className={cn("inline-flex items-center gap-1 empty:hidden", readOnly && "opacity-50")}
-      >
-        {titleTailNode}
-        {onDelete ? (
-          <Button
-            type="button"
-            size="icon-xs"
-            variant="ghost-destructive"
-            disabled={readOnly}
-            onClick={onDelete}
-            aria-label={gt("Delete instance {instanceId}", { instanceId })}
-          >
-            <Trash2Icon />
-          </Button>
-        ) : null}
-      </span>
+      {headerAction}
     </div>
   );
 
@@ -1386,6 +1335,38 @@ export function ProviderInstanceCard({
     <>
       <SettingsSection title={displayName} icon={titleIconNode} headerAction={editorHeaderAction}>
         <SettingsRow title={gt("Status")} status={statusContent} />
+        <SettingsRow
+          title={gt("Enabled")}
+          control={
+            <span className="flex items-center gap-1">
+              {projectOverride?.value !== undefined ? (
+                <span className="flex items-center">
+                  <ProjectOverrideInheritance
+                    projectEnabled={projectOverride.value}
+                    deviceEnabled={resolveProviderInstanceEnabled(instance)}
+                  />
+                  <SettingResetButton
+                    ariaLabel={gt("Reset {provider} enablement to default", {
+                      provider: displayName,
+                    })}
+                    tooltip={gt("Reset to the device setting")}
+                    disabled={readOnly || !canWriteSettings}
+                    onClick={projectOverride.onReset}
+                  />
+                </span>
+              ) : null}
+              {/* The policy refuses switching it on; switching it off stays the user's call. */}
+              <ManagedControl reason={enabled ? undefined : managedDriverReason}>
+                <Switch
+                  checked={enabled}
+                  disabled={readOnly || (projectOverride !== undefined && !canWriteSettings)}
+                  onCheckedChange={(checked) => updateEnabled(Boolean(checked))}
+                  aria-label={gt("Enable {provider}", { provider: displayName })}
+                />
+              </ManagedControl>
+            </span>
+          }
+        />
         <SettingsRow
           title={gt("Display name")}
           control={

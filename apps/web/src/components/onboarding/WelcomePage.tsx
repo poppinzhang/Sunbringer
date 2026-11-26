@@ -3,12 +3,12 @@ import type {
   AgentSessionProjectCandidate,
   EnvironmentId,
   ProjectId,
-  ProviderInstanceId,
   ScopedProjectRef,
   ServerConfig,
   ServerProvider,
 } from "@t3tools/contracts";
 import { scopeProjectRef, scopeThreadRef } from "@t3tools/client-runtime/environment";
+import { deriveAvailableInstanceId } from "@t3tools/client-runtime/provider-instance-ids";
 import { resolveProviderInstanceDisplayName as agentName } from "@t3tools/client-runtime/state/provider-instance-display";
 import {
   isAtomCommandInterrupted,
@@ -22,6 +22,7 @@ import {
   AuthOrchestrationOperateScope,
   isManagedDriverAllowed,
   ProviderDriverKind,
+  ProviderInstanceId,
   ThreadId,
 } from "@t3tools/contracts";
 import { Link, useBlocker } from "@tanstack/react-router";
@@ -80,6 +81,7 @@ import { terminalEnvironment } from "../../state/terminal";
 import { useThreadRunningTerminalIds } from "../../state/terminalSessions";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { getProviderSummary } from "../settings/providerStatus";
+import { providerClients } from "../settings/providerDriverMeta";
 import { AddProviderInstanceDialog } from "../settings/AddProviderInstanceDialog";
 import { useDesktopCliCommand } from "../settings/CliCommandSettingsRow";
 import { CodexSetupSection } from "../settings/CodexSetupSection";
@@ -268,6 +270,7 @@ export function WelcomePage({
                 environmentId={environmentId}
                 label={label}
                 isPrimary={isPrimary}
+                detectedDrivers={scans[0]?.data?.detectedProviderDrivers ?? []}
                 onImportSourceEnabled={() => scans[0]?.refresh()}
               />
               <ProjectsSection
@@ -377,11 +380,13 @@ function AgentsSection({
   environmentId,
   label,
   isPrimary,
+  detectedDrivers,
   onImportSourceEnabled,
 }: {
   readonly environmentId: EnvironmentId;
   readonly label: string;
   readonly isPrimary: boolean;
+  readonly detectedDrivers: ReadonlyArray<ProviderDriverKind>;
   // The project scan only reads agents that are on, so turning one on can find more history.
   readonly onImportSourceEnabled: () => void;
 }) {
@@ -409,6 +414,46 @@ function AgentsSection({
   if (moreOpen === null && !checking && found.length === 0) setMoreOpen(true);
   const showMore = moreOpen ?? false;
   const acpAllowed = isManagedDriverAllowed(serverConfig?.managedPolicy, ACP_REGISTRY_DRIVER_KIND);
+  const canAdd =
+    serverConfig != null &&
+    serverConfig.managedPolicy?.limits?.providers?.allowedDrivers?.length !== 0;
+  const suggested = detectedDrivers.filter(
+    (driver) =>
+      serverConfig?.settings.explicitProviderRegistration &&
+      isManagedDriverAllowed(serverConfig.managedPolicy, driver) &&
+      !Object.values(serverConfig.settings.providerInstances).some(
+        (instance) => instance.driver === driver,
+      ),
+  );
+  const addDetected = async (driver: ProviderDriverKind) => {
+    if (!serverConfig) return;
+    const instanceId = ProviderInstanceId.make(
+      deriveAvailableInstanceId(
+        (id) => id,
+        driver,
+        new Set(Object.keys(serverConfig.settings.providerInstances)),
+      ),
+    );
+    const result = await persistProviderInstance({
+      operation: "create",
+      instanceId,
+      instance: {
+        driver,
+        enabled: true,
+        ...(driver === "codex" ? { config: { setupMode: "existing" } } : {}),
+      },
+    });
+    if (result._tag === "Success") {
+      if (isImportSource(driver)) onImportSourceEnabled();
+    } else if (!isAtomCommandInterrupted(result)) {
+      const error = squashAtomCommandFailure(result);
+      toastManager.add({
+        type: "error",
+        title: gt("Could not add provider instance"),
+        ...(error instanceof Error ? { description: error.message } : {}),
+      });
+    }
+  };
   const stateOf = (provider: ServerProvider) => welcomeAgentState(provider, serverConfig?.settings);
   const needsInstallOrSignIn = (provider: ServerProvider) => {
     const state = stateOf(provider);
@@ -481,6 +526,7 @@ function AgentsSection({
     };
     const result = await persistProviderInstance({
       operation: "upsert",
+      ...(serverConfig.settings.explicitProviderRegistration ? { requireExisting: true } : {}),
       instanceId: provider.instanceId,
       instance: turnedOnInstance(instance),
     });
@@ -625,6 +671,24 @@ function AgentsSection({
         </CollapsibleTrigger>
         <CollapsiblePanel>
           <div className="grid grid-cols-1 gap-x-8 sm:grid-cols-2">
+            {suggested.map((driver) => {
+              const name = providerClients.get(driver)?.label ?? driver;
+              return (
+                <div className="flex min-h-10 items-center gap-3" key={driver}>
+                  <ProviderInstanceIcon driverKind={driver} displayName={name} size="compact" />
+                  <span className="min-w-0 flex-1 truncate text-sm">{name}</span>
+                  <Button
+                    size="xs"
+                    variant="outline"
+                    disabled={!canManageProviders}
+                    aria-label={gt("Add {provider}", { provider: name })}
+                    onClick={() => void addDetected(driver)}
+                  >
+                    {gt("Add")}
+                  </Button>
+                </div>
+              );
+            })}
             {available.map((provider) => (
               <AgentRow
                 key={provider.instanceId}
@@ -635,13 +699,13 @@ function AgentsSection({
               />
             ))}
           </div>
-          {acpAllowed ? (
+          {canAdd ? (
             <div className="flex min-h-9 items-center gap-3">
               <RowIcon>
-                <ACPRegistryIcon className="size-4" />
+                <PlusIcon className="size-4" />
               </RowIcon>
               <span className="min-w-0 flex-1 text-sm text-muted-foreground">
-                <T>More agents in the ACP Registry</T>
+                <T>Add provider</T>
               </span>
               <Button
                 size="xs"
@@ -689,7 +753,6 @@ function AgentsSection({
           open
           environmentId={environmentId}
           environmentLabel={label}
-          showMoreProviders
           onOpenChange={setAddingProvider}
           onCreated={(_instanceId, driver) => {
             void refreshProviders({ environmentId, input: {} });
@@ -942,6 +1005,7 @@ function OnboardingCodexSetup({
     // One-instance upsert keeps a provider another client added in the meantime.
     void persistProviderInstance({
       operation: "upsert",
+      ...(serverConfig.settings.explicitProviderRegistration ? { requireExisting: true } : {}),
       instanceId,
       instance: { ...instance, enabled: true, config: { ...config, enabled: true, setupMode } },
     }).then((result) => {

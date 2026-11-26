@@ -1,7 +1,7 @@
 # Muse Code
 
 Open **Settings → Providers** in the web or desktop app, select the environment,
-and enable **Muse Code**. If Muse is missing, select the download icon beside its
+and add **Muse Code**. If Muse is missing, select the download icon beside its
 name. Sunbringer checks the installation and connects Muse to that instance.
 If you installed [Muse Code](https://dev.meta.ai/docs/muse-code) yourself, set
 **Binary path** if Sunbringer cannot find it.

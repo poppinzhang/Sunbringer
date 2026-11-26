@@ -5617,7 +5617,6 @@
     },
     " wird geprüft…"
   ],
-  "41c978af6006ea19": "Weitere Agenten in der ACP Registry",
   "2e2db5059c528f47": "Durchsuchen",
   "479c0cfec556167f": [
     "Suche nach Projekten in deinem ",
@@ -8639,7 +8638,6 @@
   "b4c59aa205b3d30a": "Aktivierung von {provider} auf Standard zurücksetzen",
   "65835a837c643c09": "Auf die Geräteeinstellung zurücksetzen",
   "aea940c95ef946b1": "{provider} aktivieren",
-  "74abd6f7968e9fe0": "Instanz {instanceId} löschen",
   "eee76b40711fd902": "Treiber",
   "21d0ef064eefa159": "Status",
   "f31ce60f3f118c0d": "Anzeigename",
@@ -8765,7 +8763,6 @@
   "d977f08241387762": "Argument {number} entfernen",
   "deb8ed2903a131cd": "Argument hinzufügen",
   "3b21cf1c0ea2f677": "Gib einen gültigen Wert ein. Er wurde nicht gespeichert.",
-  "dfac3cd90f4cbe3e": "Seine gespeicherten Einstellungen, einschließlich eines benutzerdefinierten Binärpfads, werden entfernt.",
   "c15071c17827273f": "Primäres Gerät",
   "a64eb0b2ecc1fda4": "Lokales Gerät",
   "fa072e0045d35118": "Remote-Gerät",
@@ -8787,13 +8784,7 @@
   "1bc94053b36b3f40": "{provider} konnte nicht aktualisiert werden",
   "5b39dc5c8173ee94": "Der Update-Befehl des Anbieters konnte nicht gestartet werden.",
   "53e1e3591fc1abc9": "Anbieterinstanz konnte nicht aktualisiert werden",
-  "6c5e88b695801eaf": "Die Anbieterinstanz {provider} entfernen?",
   "f0a89c94137fa080": "Anbieterinstanz konnte nicht gelöscht werden",
-  "c973a5fed2f69d5b": "Anbieter gelöscht, aber verwaltete Dateien sind noch vorhanden",
-  "fb74557390ec3874": "Bereinigung der verwalteten Binärdatei fehlgeschlagen.",
-  "645c01974c7f9b1c": "Den Anbieter {provider} auf die Standardwerte zurücksetzen?",
-  "1d93f73e64764962": "Er wird außerdem ausgeschaltet.",
-  "44eac2e9f0540171": "Anbieterinstanz konnte nicht zurückgesetzt werden",
   "e58b52d05807b929": "Anbieter werden aktualisiert",
   "1d7cade347f52bbd": "Eingeschränkte Berechtigungen",
   "c165e95dd1b35bfd": "Diese Sitzung kann die Anbieter von {environment} anzeigen, aber ihre Einstellungen nicht ändern.",
@@ -8808,7 +8799,6 @@
   "6d23b21d23259063": "Intervall der Anbieter-Zustandsprüfung erhöhen",
   "8188ba79577edefb": "Cursor-Konto",
   "bf587581b2a3d24d": "CURSOR_API_KEY wird verwendet. Entferne ihn aus der Umgebung dieses Anbieters, um die Browser-Anmeldung zu nutzen.",
-  "b0481e41f335f1d2": "Anbietereinstellungen für {provider} auf Standard zurücksetzen",
   "1a0c999db1e9896a": "Anbieter hinzufügen",
   "5f4280344b1853ea": "Anbieterstatus aktualisieren",
   "b298eb788d3443ee": "Antigravity-Einrichtung",
@@ -12201,5 +12191,11 @@
   "f3c70064a22a0c76": "{terminalLabel} Zeile {lineStart}",
   "8ba6febaabeb6f14": "{terminalLabel} Zeilen {lineStart}–{lineEnd}",
   "d3170aa2bb08efbd": "Speichere sie, um sie in einer App zu öffnen, die dieses Dateiformat unterstützt.",
-  "9610fb9f4d9849ec": "Google-Konto und Gemini Enterprise nutzen deinen bestehenden Tarif. Gemini-API-Schlüssel und Agent Platform rechnen pro Nutzung über deinen Schlüssel oder dein Google-Cloud-Projekt ab."
+  "9610fb9f4d9849ec": "Google-Konto und Gemini Enterprise nutzen deinen bestehenden Tarif. Gemini-API-Schlüssel und Agent Platform rechnen pro Nutzung über deinen Schlüssel oder dein Google-Cloud-Projekt ab.",
+  "b18d2785f68b7125": "Laufende Aufgaben konnten nicht geprüft werden",
+  "1b28c6979709ad36": "{provider} aus Sunbringer löschen?",
+  "d5c87d2a23008f56": "Anbieter löschen",
+  "ad4d34624c6845bb": "{provider} hinzufügen",
+  "9d9fa6524c7b6d7b": "Dieser Anbieter führt gerade Aufgaben aus. Wenn du ihn löschst, werden sie gestoppt.",
+  "f3b97e7a63cd7cd3": "Die Anbieterkonfiguration wird von diesem Server entfernt. Der installierte Agent und der Chatverlauf bleiben erhalten."
 }

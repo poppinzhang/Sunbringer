@@ -1,5 +1,5 @@
 import {
-  providerInstanceConfigEnabledFlag,
+  resolveProviderInstanceEnabled,
   ProviderInstanceId,
   type ProviderInstanceConfig,
   type ProviderInstanceConfigMap,
@@ -13,6 +13,7 @@ import {
   withSettingsSecrets,
 } from "@t3tools/contracts";
 import * as Context from "effect/Context";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Equal from "effect/Equal";
 import * as Exit from "effect/Exit";
@@ -37,6 +38,8 @@ export class ProviderInstanceRegistry extends Context.Service<
     readonly getInstance: (
       instanceId: ProviderInstanceId,
     ) => Effect.Effect<ProviderInstance | undefined>;
+    /** Resolves on unregister, including when the same id is subsequently added again. */
+    readonly whenRemoved?: (id: ProviderInstanceId) => Effect.Effect<Effect.Effect<void>>;
     readonly listInstances: Effect.Effect<ReadonlyArray<ProviderInstance>>;
     readonly listUnavailable: Effect.Effect<ReadonlyArray<ServerProvider>>;
     /** streamChanges subscribes on consumption; use subscribeChanges before forking to avoid missing the next publish. */
@@ -233,15 +236,6 @@ const carryCheckedSecret = <R>(
   };
 };
 
-/** Conflicting saved flags must preserve any explicit disable. */
-const resolveEntryEnabled = (entry: ProviderInstanceConfig, typedConfig: unknown): boolean => {
-  const rawConfigEnabled = providerInstanceConfigEnabledFlag(entry.config);
-  if (entry.enabled === false || rawConfigEnabled === false) {
-    return false;
-  }
-  return entry.enabled ?? providerInstanceConfigEnabledFlag(typedConfig) ?? true;
-};
-
 type BlockedReason = (driver: ProviderDriverKind) => string | undefined;
 
 // The enabled state `buildEntry` decodes, so a disabled instance never reads its secrets.
@@ -253,7 +247,7 @@ const isEntryEnabled = Effect.fn("ProviderInstanceRegistry.isEntryEnabled")(func
   if (!driver) return false;
   const decoder = Schema.decodeUnknownEffect(driver.configSchema);
   const decoded = yield* decoder(entry.config ?? driver.defaultConfig()).pipe(Effect.option);
-  return Option.isSome(decoded) && resolveEntryEnabled(entry, decoded.value);
+  return Option.isSome(decoded) && resolveProviderInstanceEnabled(entry);
 });
 
 const buildEntry = Effect.fn("ProviderInstanceRegistry.buildEntry")(function* <R>(input: {
@@ -334,7 +328,7 @@ const buildEntry = Effect.fn("ProviderInstanceRegistry.buildEntry")(function* <R
   }
 
   const typedConfig = decodeResult.success;
-  const enabled = resolveEntryEnabled(entry, typedConfig);
+  const enabled = resolveProviderInstanceEnabled(entry);
   if (deferSecrets && enabled && secretReferencesOf(driversById, entry).length > 0) {
     return {
       kind: "unavailable" as const,
@@ -617,14 +611,20 @@ export const makeProviderInstanceRegistry = Effect.fn(
     parentScope,
   });
   const configMapRef = yield* Ref.make(input.configMap);
+  const removals = new Map<ProviderInstanceId, Deferred.Deferred<void>>();
   const semaphore = yield* Semaphore.make(1);
   const reconcile: ProviderInstanceRegistryMutator.ProviderInstanceRegistryMutatorShape["reconcile"] =
     (configMap) =>
       semaphore.withPermits(1)(
-        Ref.set(configMapRef, configMap).pipe(
-          Effect.andThen(reconcileWithR(configMap)),
-          Effect.provideContext(driverContext),
-        ),
+        Effect.gen(function* () {
+          yield* Ref.set(configMapRef, configMap);
+          for (const [id, signal] of removals) {
+            if (Object.hasOwn(configMap, id)) continue;
+            removals.delete(id);
+            yield* Deferred.succeed(signal, undefined);
+          }
+          yield* reconcileWithR(configMap);
+        }).pipe(Effect.provideContext(driverContext)),
       );
 
   // Rebuilds an instance only when it was unavailable or its secrets changed, so a refresh does
@@ -748,6 +748,13 @@ export const makeProviderInstanceRegistry = Effect.fn(
 
   const registry: ProviderInstanceRegistry["Service"] = {
     getInstance: (id) => Ref.get(entries).pipe(Effect.map((map) => map.get(id)?.instance)),
+    whenRemoved: (id) =>
+      Effect.sync(() => {
+        if (!Object.hasOwn(Ref.getUnsafe(configMapRef), id)) return Effect.void;
+        const signal = removals.get(id) ?? Deferred.makeUnsafe<void>();
+        removals.set(id, signal);
+        return Deferred.await(signal);
+      }),
     listInstances: Ref.get(entries).pipe(
       Effect.map(
         (map) =>

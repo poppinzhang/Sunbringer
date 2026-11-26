@@ -36,6 +36,7 @@ import { useSettingsEnvironmentMenu } from "./components/SettingsEnvironmentFilt
 import { SettingsScreen } from "./components/SettingsScreen";
 import { SettingsSection } from "./components/SettingsSection";
 import { AddClaudeAccount, ClaudeAccount } from "./ClaudeAccounts";
+import { ProviderRegistrations } from "./ProviderRegistrations";
 import { CLAUDE_DRIVER } from "./claude-accounts";
 import { useSettingsEnvironmentFilter, type SettingsTarget } from "./settings-environment-filter";
 
@@ -94,6 +95,24 @@ function EnvironmentProviders({
   readonly environment: SettingsTarget;
   readonly providers: ReadonlyArray<ServerProvider>;
 }) {
+  if (environment.serverConfig.settings.explicitProviderRegistration) {
+    return (
+      <ProviderRegistrations
+        environment={environment}
+        providers={providers}
+        renderAccount={(provider) =>
+          canManageProvider(provider) ? (
+            <ProviderAccount environment={environment} provider={provider} divider={false} />
+          ) : provider.driver === CLAUDE_DRIVER ? (
+            <>
+              <ClaudeAccount environment={environment} provider={provider} />
+              <AddClaudeAccount environment={environment} />
+            </>
+          ) : null
+        }
+      />
+    );
+  }
   const accounts = providers.filter(canManageProvider);
   // Claude has no in-app sign-in; each account is its own instance on a signed-in config folder.
   const claudeAccounts = providers.filter(

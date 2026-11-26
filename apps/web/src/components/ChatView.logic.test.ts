@@ -720,6 +720,19 @@ describe("resolveComposerProviderSelection", () => {
     },
   );
 
+  it("keeps a thread on its removed account when another instance of the same driver is available", () => {
+    const other = entry("codex", "work");
+    const removed = ProviderInstanceId.make("codex");
+    const selection = resolveComposerProviderSelection({
+      entries: [other],
+      candidateInstanceIds: [removed],
+      lockedProvider: other.driverKind,
+      lockedInstanceId: removed,
+    });
+    expect(selection.selectedProviderEntry).toBeUndefined();
+    expect(selection.unavailableProviderInstanceId).toBe(removed);
+  });
+
   it("keeps a signed-out selection instead of silently switching providers", () => {
     const signedOutEntry = entry("antigravity", "google_work", {
       status: "error",

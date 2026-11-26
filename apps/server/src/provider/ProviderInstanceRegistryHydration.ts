@@ -1,5 +1,4 @@
 import {
-  defaultInstanceIdForDriver,
   ProviderDriverKind,
   ProviderInstanceId,
   providerInstanceConfigEnabledFlag,
@@ -57,13 +56,6 @@ export const deriveProviderInstanceConfigMap = (
 ): ProviderInstanceConfigMap => {
   const merged: Record<string, ProviderInstanceConfig> = { ...settings.providerInstances };
 
-  for (const driver of BUILT_IN_DRIVERS) {
-    if (driver.metadata.hasDefaultInstance === false) continue;
-    const instanceId = defaultInstanceIdForDriver(driver.driverKind);
-    if (instanceId in merged) continue;
-    merged[instanceId] = { driver: driver.driverKind };
-  }
-
   // Probe project-enabled instances even if disabled machine-wide; project threads can still route to them.
   for (const overrides of Object.values(settings.projectSettingsOverrides)) {
     for (const [rawInstanceId, projectOverride] of Object.entries(
@@ -101,16 +93,21 @@ export const seedDevReplayInstance = Effect.fn(
   const agentPath = yield* path.fromFileUrl(
     new URL("../../scripts/dev-replay-agent.ts", import.meta.url),
   );
-  if (!(yield* (yield* FileSystem.FileSystem).exists(agentPath))) return;
+  const fs = yield* FileSystem.FileSystem;
+  if (!(yield* fs.exists(agentPath))) return;
   const commandPath = yield* HostProcess.ExecutablePath;
   const serverSettings = yield* Settings.ServerSettingsService;
   const existing = (yield* serverSettings.getSettings).providerInstances[DEV_REPLAY_INSTANCE_ID];
+  const seedMarker = path.join(config.stateDir, ".dev-replay-seeded");
+  const seeded = yield* fs.exists(seedMarker);
+  if (seeded && !existing) return;
   const existingConfig = existing?.config as Record<string, unknown> | undefined;
   // Rewritten only when stale: the node and checkout paths can move.
   if (
     existingConfig?.commandPath === commandPath &&
     (existingConfig.commandArgs as ReadonlyArray<unknown> | undefined)?.[0] === agentPath
   ) {
+    if (!seeded) yield* fs.writeFileString(seedMarker, "");
     return;
   }
   // Keeps user edits, such as turning the provider off.
@@ -121,10 +118,13 @@ export const seedDevReplayInstance = Effect.fn(
     config: { ...existingConfig, source: "local", commandPath, commandArgs: [agentPath] },
   };
   yield* serverSettings.updateProviderInstance({
-    operation: "upsert",
+    ...(existing
+      ? { operation: "upsert" as const, requireExisting: true }
+      : { operation: "create" as const }),
     instanceId: DEV_REPLAY_INSTANCE_ID,
     instance,
   });
+  if (!seeded) yield* fs.writeFileString(seedMarker, "");
 });
 
 // A label is display-only, so only kind and config can change what a vault returns.
@@ -145,13 +145,20 @@ export const layerSettingsWatcher = (
       const serverSettings = yield* Settings.ServerSettingsService;
       let secretProviders = initialSettings && vaultConfigs(initialSettings);
       yield* settingsChanges.pipe(
-        Stream.runForEach(() =>
-          // The subscription predates the seed read, so a queued change can be
-          // older than the seed. A failed current read must leave the registry intact.
+        Stream.runForEach((published) =>
+          // Read fresh secrets, but observe every committed removal even when an id is re-added
+          // before hydration runs. A failed current read leaves the registry intact.
           serverSettings.getSettings.pipe(
             Effect.flatMap((current) =>
               Effect.gen(function* () {
-                yield* mutator.reconcile(deriveProviderInstanceConfigMap(current));
+                const providerInstances = Object.fromEntries(
+                  Object.entries(current.providerInstances).filter(([id]) =>
+                    Object.hasOwn(published.providerInstances, id),
+                  ),
+                );
+                yield* mutator.reconcile(
+                  deriveProviderInstanceConfigMap({ ...current, providerInstances }),
+                );
                 // Reconcile leaves instances parked on an unreadable secret alone,
                 // and a corrected secret provider is what can make them readable.
                 const next = vaultConfigs(current);
@@ -182,11 +189,19 @@ export const layer: Layer.Layer<
     yield* seedDevReplayInstance().pipe(
       Effect.catchCause((cause) => Effect.logWarning("Dev replay agent unavailable", cause)),
     );
-    // Subscribe before the seed read so saves during registry construction are queued.
-    const settingsChanges = yield* serverSettings.subscribeChanges;
-    const initialSettings: ServerSettings | undefined = yield* serverSettings.getSettings.pipe(
-      Effect.orElseSucceed(() => undefined),
-    );
+    const { initialSettings, settingsChanges } = yield* serverSettings
+      .withSettingsSnapshot((initialSettings) =>
+        serverSettings.subscribeChanges.pipe(
+          Effect.map((settingsChanges) => ({ initialSettings, settingsChanges })),
+        ),
+      )
+      .pipe(
+        Effect.catch(() =>
+          serverSettings.subscribeChanges.pipe(
+            Effect.map((settingsChanges) => ({ initialSettings: undefined, settingsChanges })),
+          ),
+        ),
+      );
     const initialConfigMap =
       initialSettings === undefined
         ? ({} as ProviderInstanceConfigMap)

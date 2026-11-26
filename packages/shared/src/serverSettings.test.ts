@@ -37,7 +37,7 @@ describe("fallbackTextGenerationModelSelection", () => {
   it("uses Big Pickle when only OpenCode is enabled", () => {
     expect(
       fallbackTextGenerationModelSelection({}, (instanceId) => instanceId === "opencode"),
-    ).toEqual({ instanceId: "opencode", model: "opencode/big-pickle" });
+    ).toBeNull();
     const threadDefault = {
       instanceId: ProviderInstanceId.make("opencode"),
       model: "opencode-go/glm-5.3",

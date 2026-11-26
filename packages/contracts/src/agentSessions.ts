@@ -1,6 +1,6 @@
 import * as Schema from "effect/Schema";
 import { IsoDateTime, NonNegativeInt, ProjectId, TrimmedNonEmptyString } from "./baseSchemas.ts";
-import { ProviderInstanceId } from "./providerInstance.ts";
+import { ProviderDriverKind, ProviderInstanceId } from "./providerInstance.ts";
 
 export const AgentSessionSource = Schema.Literals(["claudeAgent", "codex", "pi"]);
 export type AgentSessionSource = typeof AgentSessionSource.Type;
@@ -43,6 +43,7 @@ export type AgentSessionProjectCandidate = typeof AgentSessionProjectCandidate.T
 
 export const AgentSessionScanResult = Schema.Struct({
   candidates: Schema.Array(AgentSessionProjectCandidate),
+  detectedProviderDrivers: Schema.optionalKey(Schema.Array(ProviderDriverKind)),
   scannedAt: IsoDateTime,
   truncated: Schema.optional(Schema.Boolean),
 });

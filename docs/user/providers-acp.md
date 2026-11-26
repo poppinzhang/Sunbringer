@@ -6,7 +6,7 @@ own models, tools, and sign-in, while Sunbringer provides projects, threads, che
 delegation.
 
 Agents that Sunbringer supports as their own providers, such as Codex, Claude, Cursor, Grok, OpenCode,
-Pi, and [Antigravity](./providers-antigravity.md), don't appear in the Registry list. Enable them in
+Pi, and [Antigravity](./providers-antigravity.md), don't appear in the Registry list. Add them in
 **Settings → Providers** instead.
 
 Sunbringer prefers the current ACP v2 preview protocol and uses its richer messages, usage, plans,
@@ -48,8 +48,7 @@ Agents install under `tools/<agent-id>/<version>/` inside Sunbringer home. Sunbr
 provides one; entries without a checksum retain the Registry's HTTPS distribution guarantee.
 Registry `npx` and `uvx` packages use T3-owned npm prefixes and Python tool directories at the exact
 version published by the Registry. Their commands are available in a new server terminal for
-sign-in and direct use. Removing an agent's last provider instance removes T3-managed binary files
-but keeps package installs. To use an existing local binary, set **Executable override** explicitly.
+sign-in and direct use. Deleting a provider keeps the installed agent available for direct use. To use an existing local binary, set **Executable override** explicitly.
 
 Sunbringer checks the Registry for new versions in the background and installs them for Sunbringer-managed
 agents on the next provider check; a check is skipped while that agent is starting a session.

@@ -2700,6 +2700,18 @@ export const layerWsRpc = (
           Effect.map(serverSettings.getSettings, (settings) =>
             ServerSettings.redactServerSettingsForClient(settings, settingsClient),
           ),
+        [WS_METHODS.serverGetProviderInstanceActivity]: ({ instanceId }) =>
+          providerSessionManager.getInstanceActivity(instanceId).pipe(
+            Effect.mapError(
+              (cause) =>
+                new ProviderSetupError({
+                  instanceId,
+                  operation: "activity",
+                  detail: "Could not check the provider’s running tasks.",
+                  cause,
+                }),
+            ),
+          ),
         [WS_METHODS.serverUpdateSettings]:
           /* Request instrumentation already owns the span; keep this helper in that context. */
           Effect.fnUntraced(function* ({ patch, providerInstanceMutation }) {

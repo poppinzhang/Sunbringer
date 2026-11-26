@@ -1087,8 +1087,10 @@ describe("ProviderInstanceRegistry secret environment", () => {
     });
   });
 
-  it.effect("does not read the secrets of an instance its config decodes as disabled", () => {
-    const fixture = setup({ [secret.reference]: "sk-live" }, DisabledByDefaultConfig);
+  it.effect("does not read the secrets of an disabled by its saved config", () => {
+    const fixture = setup({ [secret.reference]: "sk-live" }, DisabledByDefaultConfig, {
+      enabled: false,
+    });
     return Effect.gen(function* () {
       const { mutator } = yield* fixture.makeGated;
       yield* mutator.reloadSecrets();

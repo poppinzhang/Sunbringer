@@ -9,7 +9,7 @@ extensions, skills, context files, and native session history.
    22.19 or newer; its platform installers can install Node if needed. Sunbringer supports Pi
    0.84.3 or newer.
 2. Run `pi` in a terminal, then `/login` to connect your model provider or configure its API key.
-3. Open Sunbringer Settings, enable Pi, and refresh the provider.
+3. Open Sunbringer Settings, add Pi, and refresh the provider.
 
 For an npm installation, use:
 

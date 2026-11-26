@@ -2993,7 +2993,6 @@
   "3485c3fb9ae5d7b5": "Diff auswählen",
   "1c5b96169d046438": "Aktuellen Diff aktualisieren",
   "4f4594d62378506e": "Diese Verbindung kann keine lokalen Diffs lesen.",
-  "a22bd02596f10c6c": "Das {provider}-Konto konnte nicht gespeichert werden.",
   "ae4201340e2977d3": "Ausgeschaltet",
   "9e8db85a88bbfa4a": "Angemeldet",
   "874d3705b30da727": "Nicht angemeldet",
@@ -5321,5 +5320,16 @@
   "3ee30a50b70fffab": "Zurückgezogen von {by}: {reason}",
   "201490988858b511": "zurückgezogen von {by}",
   "13b14784f8707ddd": "0 Byte",
-  "69150fe436b3a0c2": "{count, plural, one {{count} fehlerhafter oder inkonsistenter Nutzungseintrag wurde übersprungen; die Nutzung ist möglicherweise unvollständig.} other {{count} fehlerhafte oder inkonsistente Nutzungseinträge wurden übersprungen; die Nutzung ist möglicherweise unvollständig.}}"
+  "69150fe436b3a0c2": "{count, plural, one {{count} fehlerhafter oder inkonsistenter Nutzungseintrag wurde übersprungen; die Nutzung ist möglicherweise unvollständig.} other {{count} fehlerhafte oder inkonsistente Nutzungseinträge wurden übersprungen; die Nutzung ist möglicherweise unvollständig.}}",
+  "43c273bf883c4e86": "Anbieter gelöscht",
+  "bba516da03c99f27": "Füge diesen Anbieter in den Einstellungen erneut hinzu, um ihn zu verwenden.",
+  "13fe5b32dfbe71fd": "Die Anbietereinstellungen konnten nicht aktualisiert werden.",
+  "6f7bec643199dcf9": "Anbieter hinzufügen",
+  "daf14fa8c7bedb74": "Keine Anbieter konfiguriert.",
+  "7138325d07b55041": "Laufende Aufgaben konnten nicht abgefragt werden.",
+  "1b28c6979709ad36": "{provider} aus Sunbringer löschen?",
+  "f62db7ca5ce71d28": "Aktiviert",
+  "d5c87d2a23008f56": "Anbieter löschen",
+  "f3b97e7a63cd7cd3": "Die Anbieterkonfiguration wird von diesem Server entfernt. Der installierte Agent und der Chatverlauf bleiben erhalten.",
+  "9d9fa6524c7b6d7b": "Dieser Anbieter führt gerade Aufgaben aus. Wenn du ihn löschst, werden sie gestoppt."
 }

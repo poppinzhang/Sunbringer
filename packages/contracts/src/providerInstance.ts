@@ -90,6 +90,7 @@ export const ProviderInstanceMutation = Schema.Union([
   }),
   Schema.Struct({
     operation: Schema.Literal("upsert"),
+    requireExisting: Schema.optionalKey(Schema.Boolean),
     instanceId: ProviderInstanceId,
     instance: ProviderInstanceConfig,
   }),

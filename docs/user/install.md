@@ -146,12 +146,17 @@ before sharing.
 ## Providers
 
 Open **Settings → Providers** in the web or desktop app, select the environment,
-and enable the provider you want. Installation, login, and configuration belong
+and choose **Add provider**. Installation, login, and configuration belong
 to that environment's machine, even when you connect from a phone or another
 computer. If the agent is missing and your host supports automatic installation,
 select the download icon beside the provider's name. Sunbringer installs the CLI
 on that host, checks it, and connects it to the provider instance. Follow the
 provider's sign-in instructions if it needs an account.
+
+To remove an account or agent from this server, select its entry and choose
+**Delete Provider** in the details. Deleting it stops its running tasks and keeps
+the CLI installation and chat history. You can add it again later. To pause it
+and keep its configuration, turn off **Enabled** in the details.
 
 | Provider            | Install and authenticate                                                                                                                                  |
 | ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |

@@ -7,7 +7,7 @@ which models and account access are available through this agent.
 ## Set up Antigravity
 
 On web or desktop, open **Settings > Providers**, choose the environment that runs
-your project, and enable Antigravity. Install its runtime there, then choose
+your project, and add Antigravity. Install its runtime there, then choose
 **Sign in** and complete the browser sign-in. Wait for Sunbringer to confirm
 account access and load models before starting a thread. Once the runtime is installed,
 you can also sign in from **Settings > Providers** in the mobile app.

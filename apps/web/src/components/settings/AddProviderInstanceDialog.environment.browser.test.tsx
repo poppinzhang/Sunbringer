@@ -10,7 +10,7 @@ const actions = vi.hoisted(() => ({
   canManageProviders: true,
 }));
 const settingsHooks = vi.hoisted(() => ({
-  read: vi.fn(() => ({ providerInstances: {} })),
+  read: vi.fn(() => ({ providerInstances: {}, explicitProviderRegistration: true })),
   mutate: vi.fn(),
   useMutation: vi.fn(),
 }));
@@ -143,7 +143,9 @@ function setup() {
   actions.canManageProviders = true;
   actions.toast.mockReset();
   actions.onOpenChange.mockReset();
-  settingsHooks.read.mockReset().mockReturnValue({ providerInstances: {} });
+  settingsHooks.read
+    .mockReset()
+    .mockReturnValue({ providerInstances: {}, explicitProviderRegistration: true });
   settingsHooks.mutate.mockReset().mockResolvedValue({ _tag: "Success", value: {} });
   settingsHooks.useMutation.mockReset().mockReturnValue(settingsHooks.mutate);
 }
@@ -152,6 +154,7 @@ describe("AddProviderInstanceDialog environment routing", () => {
   it("chooses an unused identity for another account without replacing configured instances", async () => {
     setup();
     settingsHooks.read.mockReturnValue({
+      explicitProviderRegistration: true,
       providerInstances: { codex_2: { driver: "codex", enabled: false } },
     });
     await using _screen = await render(dialog());
@@ -160,7 +163,7 @@ describe("AddProviderInstanceDialog environment routing", () => {
     await click("Add instance");
     expect(settingsHooks.mutate).toHaveBeenCalledWith({
       operation: "create",
-      instanceId: "codex_3",
+      instanceId: "codex",
       instance: {
         driver: "codex",
         enabled: true,

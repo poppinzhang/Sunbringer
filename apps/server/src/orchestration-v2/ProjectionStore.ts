@@ -50,7 +50,7 @@ import type {
   OrchestrationV2ThreadProjection,
   OrchestrationV2TurnItem,
   ProviderThreadId,
-  ProviderTurnId,
+  ProviderSessionId,
   RunAttemptId,
 } from "@t3tools/contracts";
 import {
@@ -85,6 +85,7 @@ import {
   NodeId,
   ProjectId,
   ProviderInstanceId,
+  ProviderTurnId,
 } from "@t3tools/contracts";
 import { createOrchestrationV2TurnItemVisibility } from "@t3tools/shared/orchestrationV2Timeline";
 import {
@@ -636,6 +637,16 @@ export interface ProjectionStoreV2Shape {
   >;
   /** Threads that are not deleted, archived ones included. */
   readonly countThreads: () => Effect.Effect<number, ProjectionStoreV2Error>;
+  readonly getSessionStopTargets: (sessionId: ProviderSessionId) => Effect.Effect<
+    ReadonlyArray<{
+      readonly providerThread: OrchestrationV2ProviderThread;
+      readonly providerTurnId: ProviderTurnId;
+    }>,
+    ProjectionStoreV2Error
+  >;
+  readonly hasActiveProviderRun: (
+    instanceId: ProviderInstanceId,
+  ) => Effect.Effect<boolean, ProjectionStoreV2Error>;
   /** Every active thread, in shell order. */
   readonly listActiveShellIndex: () => Effect.Effect<
     ReadonlyArray<ActiveShellIndexEntry>,
@@ -9600,6 +9611,41 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, SqlClient.SqlClient> =
     const PENDING_ITEMS_INDEX = sql.literal(
       "INDEXED BY orchestration_v2_projection_turn_items_shell_pending_idx",
     );
+    const getSessionStopTargets = Effect.fn("ProjectionStore.getSessionStopTargets")(function* (
+      sessionId: ProviderSessionId,
+    ) {
+      const rows = yield* sql<{ readonly payload_json: string; readonly provider_turn_id: string }>`
+        SELECT thread.payload_json, turn.provider_turn_id
+        FROM orchestration_v2_projection_provider_threads thread
+        JOIN orchestration_v2_projection_provider_turns turn ON turn.provider_turn_id = (
+          SELECT provider_turn_id FROM orchestration_v2_projection_provider_turns
+          WHERE provider_thread_id = thread.provider_thread_id
+          ORDER BY ordinal DESC LIMIT 1
+        )
+        WHERE thread.provider_session_id = ${sessionId}
+      `;
+      return yield* Effect.forEach(rows, (row) =>
+        decodeProviderThreadPayload(row.payload_json).pipe(
+          Effect.map((providerThread) => ({
+            providerThread,
+            providerTurnId: ProviderTurnId.make(row.provider_turn_id),
+          })),
+        ),
+      );
+    }, Effect.mapError(shellSnapshotReadError));
+
+    const hasActiveProviderRun = Effect.fn("ProjectionStore.hasActiveProviderRun")(function* (
+      instanceId: ProviderInstanceId,
+    ) {
+      const rows = yield* sql`
+        SELECT 1 FROM orchestration_v2_projection_runs
+        WHERE status IN ('preparing', 'starting', 'running', 'waiting')
+          AND provider_instance_id = ${instanceId}
+        LIMIT 1
+      `;
+      return rows.length > 0;
+    }, Effect.mapError(shellSnapshotReadError));
+
     const listActiveShellIndex = Effect.fn("ProjectionStore.listActiveShellIndex")(function* () {
       const rows = yield* sql<{
         readonly thread_id: string;
@@ -9942,6 +9988,8 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, SqlClient.SqlClient> =
       getPullRequestSnapshot: readOnReader(getPullRequestSnapshot),
       listActiveSubagentThreadIds: readOnReader(listActiveSubagentThreadIds),
       countThreads: readOnReader(countThreads),
+      getSessionStopTargets: readOnReader(getSessionStopTargets),
+      hasActiveProviderRun: readOnReader(hasActiveProviderRun),
       listActiveShellIndex: readOnReader(listActiveShellIndex),
       listActiveThreads: readOnReader(listActiveThreads),
       readShellSnapshot: readOnReader(readShellSnapshot),

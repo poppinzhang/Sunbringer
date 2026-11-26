@@ -1,7 +1,7 @@
 # OpenCode
 
 Install and authenticate OpenCode on the machine running your environment, then
-enable it in **Settings > Providers**. See [provider setup](./install.md#providers).
+add it in **Settings > Providers**. See [provider setup](./install.md#providers).
 Sunbringer requires OpenCode 1.14.19 or newer, including when you connect an existing
 OpenCode server.
 

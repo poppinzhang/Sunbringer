@@ -2994,7 +2994,6 @@
   "3485c3fb9ae5d7b5": "Välj en diff",
   "1c5b96169d046438": "Uppdatera aktuell diff",
   "4f4594d62378506e": "Den här anslutningen kan inte läsa lokala diffar.",
-  "a22bd02596f10c6c": "Kunde inte spara {provider}-kontot.",
   "ae4201340e2977d3": "Avstängd",
   "9e8db85a88bbfa4a": "Inloggad",
   "874d3705b30da727": "Inte inloggad",
@@ -5321,5 +5320,16 @@
   "3ee30a50b70fffab": "Återkallad av {by}: {reason}",
   "201490988858b511": "återkallad av {by}",
   "13b14784f8707ddd": "0 byte",
-  "69150fe436b3a0c2": "{count, plural, one {{count} felaktig eller inkonsekvent användningspost hoppades över; användningen kan vara ofullständig.} other {{count} felaktiga eller inkonsekventa användningsposter hoppades över; användningen kan vara ofullständig.}}"
+  "69150fe436b3a0c2": "{count, plural, one {{count} felaktig eller inkonsekvent användningspost hoppades över; användningen kan vara ofullständig.} other {{count} felaktiga eller inkonsekventa användningsposter hoppades över; användningen kan vara ofullständig.}}",
+  "43c273bf883c4e86": "Leverantören har tagits bort",
+  "bba516da03c99f27": "Lägg till leverantören igen i inställningarna för att använda den.",
+  "13fe5b32dfbe71fd": "Det gick inte att uppdatera leverantörens inställningar.",
+  "6f7bec643199dcf9": "Lägg till leverantör",
+  "daf14fa8c7bedb74": "Inga leverantörer har konfigurerats.",
+  "7138325d07b55041": "Det gick inte att kontrollera om några uppgifter körs.",
+  "1b28c6979709ad36": "Ta bort {provider} från Sunbringer?",
+  "f62db7ca5ce71d28": "Aktiverad",
+  "d5c87d2a23008f56": "Ta bort leverantör",
+  "f3b97e7a63cd7cd3": "Leverantörens konfiguration tas bort från den här servern. Den installerade agenten och chatthistoriken sparas.",
+  "9d9fa6524c7b6d7b": "Den här leverantören har pågående uppgifter. Om du tar bort leverantören stoppas de."
 }

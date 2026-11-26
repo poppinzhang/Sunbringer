@@ -5625,7 +5625,6 @@
     },
     "…"
   ],
-  "41c978af6006ea19": "ACP Registry 中的更多智能体",
   "2e2db5059c528f47": "浏览",
   "479c0cfec556167f": [
     "正在从你的 ",
@@ -8655,7 +8654,6 @@
   "b4c59aa205b3d30a": "重置 {provider} 启用状态为默认值",
   "65835a837c643c09": "恢复设备设置",
   "aea940c95ef946b1": "启用 {provider}",
-  "74abd6f7968e9fe0": "删除实例 {instanceId}",
   "eee76b40711fd902": "驱动",
   "21d0ef064eefa159": "状态",
   "f31ce60f3f118c0d": "显示名称",
@@ -8781,7 +8779,6 @@
   "d977f08241387762": "移除参数 {number}",
   "deb8ed2903a131cd": "添加参数",
   "3b21cf1c0ea2f677": "请输入有效值，当前值未保存。",
-  "dfac3cd90f4cbe3e": "其已保存的设置（包括任何自定义可执行文件路径）将被移除。",
   "c15071c17827273f": "主要设备",
   "a64eb0b2ecc1fda4": "本地设备",
   "fa072e0045d35118": "远程设备",
@@ -8803,13 +8800,7 @@
   "1bc94053b36b3f40": "无法更新 {provider}",
   "5b39dc5c8173ee94": "无法启动提供方更新命令。",
   "53e1e3591fc1abc9": "无法更新提供方实例",
-  "6c5e88b695801eaf": "移除 {provider} 提供方实例？",
   "f0a89c94137fa080": "无法删除提供方实例",
-  "c973a5fed2f69d5b": "已删除提供方，但仍有托管文件残留",
-  "fb74557390ec3874": "清理托管可执行文件失败。",
-  "645c01974c7f9b1c": "将 {provider} 提供方重置为默认设置？",
-  "1d93f73e64764962": "它也会被关闭。",
-  "44eac2e9f0540171": "无法重置提供方实例",
   "e58b52d05807b929": "正在刷新提供方",
   "1d7cade347f52bbd": "权限受限",
   "c165e95dd1b35bfd": "此连接可以查看 {environment} 的提供方，但无法更改其设置。",
@@ -8824,7 +8815,6 @@
   "6d23b21d23259063": "增大提供方健康检查间隔",
   "8188ba79577edefb": "Cursor 账户",
   "bf587581b2a3d24d": "正在使用 CURSOR_API_KEY。若要用浏览器登录，请从此提供方的环境中移除该变量。",
-  "b0481e41f335f1d2": "重置 {provider} 提供方设置为默认值",
   "1a0c999db1e9896a": "添加提供方",
   "5f4280344b1853ea": "刷新提供方状态",
   "b298eb788d3443ee": "Antigravity 设置",
@@ -12214,5 +12204,11 @@
   "f3c70064a22a0c76": "{terminalLabel} 第 {lineStart} 行",
   "8ba6febaabeb6f14": "{terminalLabel} 第 {lineStart}–{lineEnd} 行",
   "d3170aa2bb08efbd": "保存后可在支持此格式文件的应用中打开。",
-  "9610fb9f4d9849ec": "Google 账户和 Gemini Enterprise 使用你现有的套餐。Gemini API 密钥和 Agent Platform 按用量向你的密钥或 Google Cloud 项目计费。"
+  "9610fb9f4d9849ec": "Google 账户和 Gemini Enterprise 使用你现有的套餐。Gemini API 密钥和 Agent Platform 按用量向你的密钥或 Google Cloud 项目计费。",
+  "b18d2785f68b7125": "无法检查正在执行的任务",
+  "1b28c6979709ad36": "从 Sunbringer 删除 {provider}？",
+  "d5c87d2a23008f56": "删除 Provider",
+  "ad4d34624c6845bb": "添加 {provider}",
+  "9d9fa6524c7b6d7b": "当前 Provider 有执行中的任务，删除 Provider 会导致任务停止。",
+  "f3b97e7a63cd7cd3": "将从这台服务器移除该 Provider 的配置。已安装的 Agent 和聊天记录都会保留。"
 }

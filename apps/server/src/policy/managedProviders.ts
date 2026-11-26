@@ -2,7 +2,6 @@ import {
   AntigravitySettings,
   ClaudeSettings,
   CodexSettings,
-  defaultInstanceIdForDriver,
   disallowedProviderMessage,
   type ManagedProviderInstance,
   type ManagedProviderLimits,
@@ -28,18 +27,12 @@ import type { ProviderClientDefinition } from "@t3tools/provider-core/client";
 interface KnownDriver {
   readonly label: string;
   readonly configFields: ReadonlySet<string>;
-  readonly hasDefaultInstance: boolean;
 }
 
-const known = (
-  driverKind: string,
-  label: string,
-  settingsSchema: { readonly fields: object },
-  hasDefaultInstance = true,
-) =>
+const known = (driverKind: string, label: string, settingsSchema: { readonly fields: object }) =>
   [
     ProviderDriverKind.make(driverKind),
-    { label, configFields: new Set(Object.keys(settingsSchema.fields)), hasDefaultInstance },
+    { label, configFields: new Set(Object.keys(settingsSchema.fields)) },
   ] as const;
 
 const PACKAGED_CLIENTS: ReadonlyArray<ProviderClientDefinition> = [
@@ -73,7 +66,7 @@ const KNOWN_DRIVERS: ReadonlyMap<ProviderDriverKind, KnownDriver> = new Map([
   known("claudeAgent", "Claude", ClaudeSettings),
   known("antigravity", "Antigravity", AntigravitySettings),
   ...PACKAGED_CLIENTS.map((client) =>
-    known(client.driverKind, client.label, client.settingsSchema, client.hasDefaultInstance),
+    known(client.driverKind, client.label, client.settingsSchema),
   ),
 ]);
 
@@ -390,12 +383,6 @@ export function makeManagedProviders(
     const providerInstances: Record<string, ProviderInstanceConfig> = {
       ...settings.providerInstances,
     };
-    // Default instances exist without a settings entry until the user edits one; pin them too.
-    for (const driver of pins.keys()) {
-      const instanceId = defaultInstanceIdForDriver(driver);
-      if (KNOWN_DRIVERS.get(driver)?.hasDefaultInstance === false) continue;
-      if (providerInstances[instanceId] === undefined) providerInstances[instanceId] = { driver };
-    }
     for (const [instanceId, instance] of Object.entries(providerInstances)) {
       const rule = rules.get(instance.driver);
       if (rule !== undefined) {
@@ -498,7 +485,7 @@ export function makeManagedProviders(
     stored: ProviderInstanceConfig | undefined,
     next: ProviderInstanceConfig,
     rule: DriverRule,
-  ): Locked | { readonly _tag: "Kept"; readonly instance: ProviderInstanceConfig | undefined } => {
+  ): Locked | { readonly _tag: "Kept"; readonly instance: ProviderInstanceConfig } => {
     const config = { ...configRecord(next) };
     const harmless = PIN_BYPASS_FIELDS.get(next.driver) ?? {};
     for (const field of [...rule.config, ...rule.fill]) {
@@ -524,12 +511,7 @@ export function makeManagedProviders(
       ...(Object.keys(config).length === 0 && stored?.config === undefined ? {} : { config }),
       ...(environment.length === 0 ? {} : { environment }),
     };
-    // A default instance the client echoed back with only pinned values stays implicit.
-    const echoedDefault =
-      stored === undefined &&
-      instanceId === defaultInstanceIdForDriver(next.driver) &&
-      Object.keys(kept).length === 1;
-    return { _tag: "Kept", instance: echoedDefault ? undefined : kept };
+    return { _tag: "Kept", instance: kept };
   };
 
   const vetWrite = (current: ServerSettings, next: ServerSettings): ProviderWriteVerdict => {
@@ -537,11 +519,8 @@ export function makeManagedProviders(
     for (const [instanceId, instance] of Object.entries(next.providerInstances)) {
       const stored = current.providerInstances[instanceId as ProviderInstanceId];
       // Clients echo instances with policy fields laid over them, so compare only whether it runs.
-      // A driver's default instance runs before it is configured.
       const wasEnabled =
-        stored !== undefined
-          ? stored.driver === instance.driver && resolveProviderInstanceEnabled(stored)
-          : instanceId === defaultInstanceIdForDriver(instance.driver);
+        stored?.driver === instance.driver && resolveProviderInstanceEnabled(stored);
       if (
         !isDriverAllowed(instance.driver) &&
         resolveProviderInstanceEnabled(instance) &&
@@ -565,7 +544,7 @@ export function makeManagedProviders(
         rule,
       );
       if (vetted._tag === "Locked") return vetted;
-      if (vetted.instance !== undefined) providerInstances[instanceId] = vetted.instance;
+      providerInstances[instanceId] = vetted.instance;
     }
     // A project can switch an instance on for itself; that is enabling it too.
     for (const [projectId, overrides] of Object.entries(next.projectSettingsOverrides)) {

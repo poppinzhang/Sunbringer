@@ -1,27 +1,19 @@
-import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
 import { useGT } from "gt-react-native";
 import type { MenuAction } from "@react-native-menu/menu";
 import {
-  isAtomCommandInterrupted,
-  squashAtomCommandFailure,
-} from "@t3tools/client-runtime/state/runtime";
-import {
   isManagedSettingPath,
   type ProviderInstanceId,
-  type ProviderInstanceMutation,
   type ServerProvider,
 } from "@t3tools/contracts";
-import { useRef, useState } from "react";
+import { useState } from "react";
 import { TextInput, View } from "react-native";
-import { m } from "../../i18n/messages";
 
 import * as Dialog from "../../components/ui/Dialog";
 import { AppText as Text } from "../../components/ui/AppText";
 import { ControlPill } from "../../components/ui/ControlPill";
 import { ListActionRow } from "../../components/ui/ListActionRow";
 import { Menu } from "../../components/ui/Menu";
-import { serverEnvironment } from "../../state/server";
-import { useAtomCommand } from "../../state/use-atom-command";
+import { useProviderInstanceMutation } from "./useProviderInstanceMutation";
 import {
   claudeConfigDir,
   DEFAULT_CLAUDE_INSTANCE_ID,
@@ -29,40 +21,6 @@ import {
   type ClaudeAccountDraft,
 } from "./claude-accounts";
 import type { SettingsTarget } from "./settings-environment-filter";
-
-function useProviderInstanceMutation(environment: SettingsTarget) {
-  const gt = useGT();
-  const mutate = useAtomCommand(serverEnvironment.mutateProviderInstance, {
-    reportFailure: false,
-    reportDefect: false,
-  });
-  const pendingRef = useRef(false);
-  const [pending, setPending] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  async function run(providerInstanceMutation: ProviderInstanceMutation) {
-    if (pendingRef.current) return false;
-    pendingRef.current = true;
-    setPending(true);
-    setError(null);
-    const result = await mutate({
-      environmentId: environment.environmentId,
-      input: { patch: {}, providerInstanceMutation },
-    });
-    pendingRef.current = false;
-    setPending(false);
-    if (result._tag === "Success") return true;
-    if (!isAtomCommandInterrupted(result)) {
-      const failure = squashAtomCommandFailure(result);
-      setError(
-        failure instanceof Error
-          ? (errorDisplayMessage(failure, m) ?? failure.message)
-          : gt("Could not save the {provider} account.", { provider: "Claude" }),
-      );
-    }
-    return false;
-  }
-  return { run, pending, error, setError };
-}
 
 export function ClaudeAccount({
   environment,
@@ -87,6 +45,7 @@ export function ClaudeAccount({
           ? gt("Not installed")
           : null;
   const removable =
+    !environment.serverConfig.settings.explicitProviderRegistration &&
     provider.instanceId !== DEFAULT_CLAUDE_INSTANCE_ID &&
     !isManagedSettingPath(
       environment.serverConfig.managedPolicy,

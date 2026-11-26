@@ -9,6 +9,7 @@ import {
   type ProviderInstanceMutation,
   defaultInstanceIdForDriver,
   isProviderDriverKind,
+  legacyProviderEnabledByDefault,
   ProviderDriverKind,
   ProviderInstanceId,
   resolveProviderInstanceEnabled,
@@ -206,12 +207,31 @@ export function applyProviderInstanceMutation(
   mutation: ProviderInstanceMutation,
 ): ServerSettings {
   const providerInstances = { ...settings.providerInstances };
-  if (mutation.operation === "upsert" || mutation.operation === "create") {
+  if (mutation.operation !== "remove") {
     providerInstances[mutation.instanceId] = mutation.instance;
-  } else {
-    delete providerInstances[mutation.instanceId];
+    return { ...settings, providerInstances };
   }
-  return { ...settings, providerInstances };
+  delete providerInstances[mutation.instanceId];
+  const projectSettingsOverrides = { ...settings.projectSettingsOverrides };
+  for (const [rawId, project] of Object.entries(projectSettingsOverrides)) {
+    if (
+      !project.providerInstances ||
+      !Object.hasOwn(project.providerInstances, mutation.instanceId)
+    )
+      continue;
+    const { providerInstances: overrides, ...rest } = project;
+    const remaining = { ...overrides };
+    delete remaining[mutation.instanceId];
+    const projectId = ProjectId.make(rawId);
+    if (Object.keys(remaining).length > 0) {
+      projectSettingsOverrides[projectId] = { ...rest, providerInstances: remaining };
+    } else if (Object.keys(rest).length > 0) {
+      projectSettingsOverrides[projectId] = rest;
+    } else {
+      delete projectSettingsOverrides[projectId];
+    }
+  }
+  return { ...settings, providerInstances, projectSettingsOverrides };
 }
 
 const secretProviderConfigGuards = new Map(
@@ -265,6 +285,19 @@ function ensureProviderInstanceMutationAllowed(
       }),
     );
   }
+  if (
+    mutation.operation === "upsert" &&
+    mutation.requireExisting &&
+    !Object.hasOwn(settings.providerInstances, mutation.instanceId)
+  ) {
+    return Effect.fail(
+      new ServerSettingsError({
+        settingsPath,
+        operation: "update-missing-provider-instance",
+        providerInstanceId: mutation.instanceId,
+      }),
+    );
+  }
   return Effect.void;
 }
 
@@ -311,7 +344,21 @@ const makeTest = Effect.fn("serverSettings.makeTest")(function* (
 ) {
   const { automaticGitFetchInterval, providerHealthRefreshInterval, ...overridesForMerge } =
     overrides;
-  const merged = deepMerge(DEFAULT_SERVER_SETTINGS, overridesForMerge);
+  const merged = deepMerge(
+    {
+      ...DEFAULT_SERVER_SETTINGS,
+      explicitProviderRegistration: true,
+      providerInstances: overridesForMerge.providerInstances
+        ? {}
+        : {
+            [ProviderInstanceId.make("codex")]: { driver: ProviderDriverKind.make("codex") },
+            [ProviderInstanceId.make("claudeAgent")]: {
+              driver: ProviderDriverKind.make("claudeAgent"),
+            },
+          },
+    },
+    overridesForMerge,
+  );
   const initialSettings = yield* normalizeServerSettings({
     ...merged,
     ...(automaticGitFetchInterval !== undefined
@@ -483,6 +530,41 @@ function migrateLegacySourceControlSettings(
   return { settings: { ...settings, sourceControlHosts }, secretMoves };
 }
 
+function migrateProviderRegistrations(
+  settings: ServerSettings,
+  existingInstallation: boolean,
+): ServerSettings {
+  const instances = { ...settings.providerInstances };
+  if (existingInstallation) {
+    for (const id of ["codex", "claudeAgent"]) {
+      const driver = ProviderDriverKind.make(id);
+      const instanceId = defaultInstanceIdForDriver(driver);
+      if (!Object.hasOwn(instances, instanceId)) instances[instanceId] = { driver };
+    }
+    for (const [rawId, instance] of Object.entries(instances)) {
+      if (instance.enabled === undefined && !legacyProviderEnabledByDefault(instance.driver)) {
+        instances[ProviderInstanceId.make(rawId)] = { ...instance, enabled: false };
+      }
+    }
+    // A project could previously turn on a built-in without creating a machine-wide registration.
+    for (const project of Object.values(settings.projectSettingsOverrides)) {
+      for (const [rawId, override] of Object.entries(project.providerInstances ?? {})) {
+        if (
+          override.enabled &&
+          !legacyProviderEnabledByDefault(rawId) &&
+          !Object.hasOwn(instances, rawId)
+        ) {
+          instances[ProviderInstanceId.make(rawId)] = {
+            driver: ProviderDriverKind.make(rawId),
+            enabled: false,
+          };
+        }
+      }
+    }
+  }
+  return { ...settings, explicitProviderRegistration: true, providerInstances: instances };
+}
+
 const HISTORY_RESTORED_DRIVERS: ReadonlySet<ProviderDriverKind> = new Set(
   ["cursor", "grok", "opencode"].map((driver) => ProviderDriverKind.make(driver)),
 );
@@ -530,7 +612,7 @@ function migrateLegacyProviderSettings(
     const enabled =
       explicitEnabled ??
       (HISTORY_RESTORED_DRIVERS.has(driver) && usedProviders.has(driver) ? true : undefined);
-    const driverDefault = resolveProviderInstanceEnabled({ driver, config: {} });
+    const driverDefault = legacyProviderEnabledByDefault(driver);
     if (Object.keys(config).length === 0 && (enabled === undefined || enabled === driverDefault)) {
       continue;
     }
@@ -571,11 +653,8 @@ function fallbackTextGenerationProvider(
   const fallback = fallbackTextGenerationModelSelection(
     settings.providerInstances,
     (instanceId, driver) =>
-      // A default instance id can be configured with another driver.
-      isDriverAllowed(settings.providerInstances[instanceId]?.driver ?? driver) &&
-      resolveProviderInstanceEnabled(
-        settings.providerInstances[instanceId] ?? { driver, config: {} },
-      ),
+      isDriverAllowed(driver) &&
+      resolveProviderInstanceEnabled(settings.providerInstances[instanceId]!),
     { defaultModelSelection: settings.defaultModelSelection },
   );
   return fallback === null ? settings : { ...settings, textGenerationModelSelection: fallback };
@@ -710,7 +789,7 @@ function foldLegacyProjectSettings(
 }
 
 const make = Effect.gen(function* () {
-  const { settingsPath } = yield* ServerConfig.ServerConfig;
+  const { settingsPath, dbPath } = yield* ServerConfig.ServerConfig;
   const fs = yield* FileSystem.FileSystem;
   const pathService = yield* Path.Path;
   const secretStore = yield* ServerSecretStore.ServerSecretStore;
@@ -737,16 +816,17 @@ const make = Effect.gen(function* () {
   const emitChange = (settings: ServerSettings) =>
     PubSub.publish(changesPubSub, settings).pipe(Effect.asVoid);
 
-  const readConfigExists = fs.exists(settingsPath).pipe(
-    Effect.mapError(
-      (cause) =>
-        new ServerSettingsError({
-          settingsPath,
-          operation: "check-exists",
-          cause,
-        }),
-    ),
-  );
+  const exists = (filePath: string) =>
+    fs.exists(filePath).pipe(
+      Effect.mapError(
+        (cause) =>
+          new ServerSettingsError({
+            settingsPath,
+            operation: "check-exists",
+            cause,
+          }),
+      ),
+    );
 
   const readRawConfig = fs.readFileString(settingsPath).pipe(
     Effect.mapError(
@@ -761,7 +841,7 @@ const make = Effect.gen(function* () {
 
   // The file before this write, parsed; only read when policy defaults need it.
   const readStoredSettings = Effect.gen(function* () {
-    if (!(yield* readConfigExists)) return undefined;
+    if (!(yield* exists(settingsPath))) return undefined;
     const parsed = decodeSettingsFileJsonExit(yield* readRawConfig);
     return Exit.isSuccess(parsed) ? parsed.value : undefined;
   });
@@ -831,7 +911,8 @@ const make = Effect.gen(function* () {
     let legacySourceControl: Parameters<typeof migrateLegacySourceControlSettings>[1] = {};
     let parseFailure = Option.none<unknown>();
 
-    if (yield* readConfigExists) {
+    const settingsFileExists = yield* exists(settingsPath);
+    if (settingsFileExists) {
       const file = decodeSettingsFile(yield* readRawConfig, managed);
       if (file.legacy !== undefined) {
         legacyProviders = file.legacy.providers;
@@ -910,9 +991,13 @@ const make = Effect.gen(function* () {
         ? settings
         : migrateLegacyProviderSettings(settings, legacyProviders, providerHistory),
     );
+    const registered =
+      loaded.explicitProviderRegistration || !settingsFileTrusted
+        ? loaded
+        : migrateProviderRegistrations(loaded, settingsFileExists || (yield* exists(dbPath)));
     const folded = settingsFileTrusted
-      ? foldLegacyProjectSettings(loaded, legacyProjectRows)
-      : loaded;
+      ? foldLegacyProjectSettings(registered, legacyProjectRows)
+      : registered;
     // Remove retired keys only after copying secrets and writing the new file; failures retry on next load.
     const legacySecretsCopied = yield* Effect.forEach(
       settingsFileTrusted
@@ -942,9 +1027,9 @@ const make = Effect.gen(function* () {
       ? yield* moveInlineSettingsSecrets(sourceControlMigration.settings)
       : folded;
     if (
-      migrated !== loaded ||
-      (settingsFileTrusted && legacyProviders !== undefined) ||
-      hasLegacySourceControl
+      settingsFileTrusted &&
+      legacySecretsCopied &&
+      (migrated !== loaded || legacyProviders !== undefined || hasLegacySourceControl)
     ) {
       yield* writeSettingsAtomically(migrated);
       for (const move of sourceControlMigration.secretMoves) {
@@ -1418,6 +1503,8 @@ const make = Effect.gen(function* () {
     }
 
     const startup = Effect.gen(function* () {
+      // Finish first-read migrations before subscribing to the files they may rewrite.
+      yield* getSettingsFromCache;
       yield* startWatcher;
       yield* reloadSettings;
     });

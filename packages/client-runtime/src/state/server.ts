@@ -1604,6 +1604,10 @@ export function createServerEnvironmentAtoms<R, E>(
       tag: WS_METHODS.providerInstallSubscribe,
       idleTtlMs: 0,
     }),
+    getProviderInstanceActivity: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:provider:activity",
+      tag: WS_METHODS.serverGetProviderInstanceActivity,
+    }),
     startProviderInstall: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:provider:install-start",
       tag: WS_METHODS.providerInstallStart,

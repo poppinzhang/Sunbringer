@@ -102,6 +102,16 @@ function isProviderEnabledForProject(
     : provider.enabled;
 }
 
+function isUnregistered(
+  config: T3ServerConfig | null | undefined,
+  instanceId: ModelSelection["instanceId"],
+) {
+  return (
+    config?.settings?.explicitProviderRegistration === true &&
+    !Object.hasOwn(config.settings.providerInstances, instanceId)
+  );
+}
+
 function isProjectDisabledOverride(
   config: T3ServerConfig | null | undefined,
   instanceId: ModelSelection["instanceId"],
@@ -196,7 +206,10 @@ export function isModelSelectionUnavailable(
   const provider = config.providers.find(
     (candidate) => candidate.instanceId === selection.instanceId,
   );
-  if (isDisabledForProject(config, provider, selection.instanceId, projectId)) {
+  if (
+    isUnregistered(config, selection.instanceId) ||
+    isDisabledForProject(config, provider, selection.instanceId, projectId)
+  ) {
     return true;
   }
   const driver =
@@ -219,6 +232,12 @@ export function describeUnavailableModelSelection(
   selection: ModelSelection,
   projectId: ProjectId | null,
 ): { readonly title: string; readonly detail: string } {
+  if (isUnregistered(config, selection.instanceId)) {
+    return {
+      title: m(msg("Provider removed")),
+      detail: m(msg("Add this provider again in Settings to use it.")),
+    };
+  }
   const provider = config?.providers.find(
     (candidate) => candidate.instanceId === selection.instanceId,
   );
@@ -263,6 +282,7 @@ export function resolveSelectableModelSelection(
   if (!selection || !config) {
     return selection;
   }
+  if (isUnregistered(config, selection.instanceId)) return null;
   const provider = config.providers.find(
     (candidate) => candidate.instanceId === selection.instanceId,
   );

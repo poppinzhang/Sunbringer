@@ -5618,7 +5618,6 @@
     },
     "…"
   ],
-  "41c978af6006ea19": "Mais agentes no ACP Registry",
   "2e2db5059c528f47": "Navegar",
   "479c0cfec556167f": [
     "Procurando projetos no seu histórico do ",
@@ -8638,7 +8637,6 @@
   "b4c59aa205b3d30a": "Redefinir a ativação do {provider} para o padrão",
   "65835a837c643c09": "Redefinir para a configuração do dispositivo",
   "aea940c95ef946b1": "Ativar {provider}",
-  "74abd6f7968e9fe0": "Excluir a instância {instanceId}",
   "eee76b40711fd902": "Driver",
   "21d0ef064eefa159": "Status",
   "f31ce60f3f118c0d": "Nome de exibição",
@@ -8764,7 +8762,6 @@
   "d977f08241387762": "Remover argumento {number}",
   "deb8ed2903a131cd": "Adicionar argumento",
   "3b21cf1c0ea2f677": "Informe um valor válido. Ele não foi salvo.",
-  "dfac3cd90f4cbe3e": "As configurações salvas dele, incluindo qualquer caminho de binário personalizado, serão removidas.",
   "c15071c17827273f": "Dispositivo principal",
   "a64eb0b2ecc1fda4": "Dispositivo local",
   "fa072e0045d35118": "Dispositivo remoto",
@@ -8786,13 +8783,7 @@
   "1bc94053b36b3f40": "Não foi possível atualizar o {provider}",
   "5b39dc5c8173ee94": "Não foi possível iniciar o comando de atualização do provedor.",
   "53e1e3591fc1abc9": "Não foi possível atualizar a instância do provedor",
-  "6c5e88b695801eaf": "Remover a instância do provedor {provider}?",
   "f0a89c94137fa080": "Não foi possível excluir a instância do provedor",
-  "c973a5fed2f69d5b": "Provedor excluído, mas os arquivos gerenciados permanecem",
-  "fb74557390ec3874": "A limpeza do binário gerenciado falhou.",
-  "645c01974c7f9b1c": "Redefinir o provedor {provider} para os padrões?",
-  "1d93f73e64764962": "Ele também será desativado.",
-  "44eac2e9f0540171": "Não foi possível redefinir a instância do provedor",
   "e58b52d05807b929": "Atualizando provedores",
   "1d7cade347f52bbd": "Permissões limitadas",
   "c165e95dd1b35bfd": "Esta sessão pode ver os provedores de {environment}, mas não pode alterar as configurações deles.",
@@ -8807,7 +8798,6 @@
   "6d23b21d23259063": "Aumentar o intervalo de verificação dos provedores",
   "8188ba79577edefb": "Conta do Cursor",
   "bf587581b2a3d24d": "Usando CURSOR_API_KEY. Remova-a do ambiente deste provedor para entrar pelo navegador.",
-  "b0481e41f335f1d2": "Redefinir as configurações do provedor {provider} para o padrão",
   "1a0c999db1e9896a": "Adicionar provedor",
   "5f4280344b1853ea": "Atualizar status do provedor",
   "b298eb788d3443ee": "Configuração do Antigravity",
@@ -12200,5 +12190,11 @@
   "f3c70064a22a0c76": "{terminalLabel} linha {lineStart}",
   "8ba6febaabeb6f14": "{terminalLabel} linhas {lineStart}–{lineEnd}",
   "d3170aa2bb08efbd": "Salve-o para abrir em um app compatível com este formato.",
-  "9610fb9f4d9849ec": "Conta Google e Gemini Enterprise usam seu plano atual. Chave de API do Gemini e Agent Platform cobram por uso na sua chave ou projeto do Google Cloud."
+  "9610fb9f4d9849ec": "Conta Google e Gemini Enterprise usam seu plano atual. Chave de API do Gemini e Agent Platform cobram por uso na sua chave ou projeto do Google Cloud.",
+  "b18d2785f68b7125": "Não foi possível verificar as tarefas em andamento",
+  "1b28c6979709ad36": "Excluir {provider} do Sunbringer?",
+  "d5c87d2a23008f56": "Excluir provedor",
+  "ad4d34624c6845bb": "Adicionar {provider}",
+  "9d9fa6524c7b6d7b": "Este provedor tem tarefas em execução. Excluir o provedor irá interrompê-las.",
+  "f3b97e7a63cd7cd3": "A configuração do provedor será removida deste servidor. O agente instalado e o histórico de conversas serão mantidos."
 }

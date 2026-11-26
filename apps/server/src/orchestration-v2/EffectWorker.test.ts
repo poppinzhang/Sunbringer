@@ -120,6 +120,7 @@ function layerExecutorFor(input: {
         get: () => Effect.succeedNone,
         isLive: () => Effect.succeed(false),
         close: () => Effect.void,
+        getInstanceActivity: () => Effect.die("unused getInstanceActivity"),
         closeInstance: () => Effect.void,
         release: () => record("release"),
         detach: () => record("detach"),

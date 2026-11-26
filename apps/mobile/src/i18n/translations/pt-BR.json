@@ -2988,7 +2988,6 @@
   "3485c3fb9ae5d7b5": "Selecione um diff",
   "1c5b96169d046438": "Atualizar o diff atual",
   "4f4594d62378506e": "Esta conexão não pode ler diffs locais.",
-  "a22bd02596f10c6c": "Não foi possível salvar a conta do {provider}.",
   "ae4201340e2977d3": "Desativado",
   "9e8db85a88bbfa4a": "Conectado",
   "874d3705b30da727": "Não conectado",
@@ -5315,5 +5314,16 @@
   "3ee30a50b70fffab": "Retirada por {by}: {reason}",
   "201490988858b511": "retirada por {by}",
   "13b14784f8707ddd": "0 bytes",
-  "69150fe436b3a0c2": "{count, plural, one {{count} registro de uso malformado ou inconsistente foi ignorado; o uso pode estar incompleto.} other {{count} registros de uso malformados ou inconsistentes foram ignorados; o uso pode estar incompleto.}}"
+  "69150fe436b3a0c2": "{count, plural, one {{count} registro de uso malformado ou inconsistente foi ignorado; o uso pode estar incompleto.} other {{count} registros de uso malformados ou inconsistentes foram ignorados; o uso pode estar incompleto.}}",
+  "43c273bf883c4e86": "Provedor excluído",
+  "bba516da03c99f27": "Adicione este provedor novamente nas configurações para usá-lo.",
+  "13fe5b32dfbe71fd": "Não foi possível atualizar as configurações do provedor.",
+  "6f7bec643199dcf9": "Adicionar provedor",
+  "daf14fa8c7bedb74": "Nenhum provedor configurado.",
+  "7138325d07b55041": "Não foi possível verificar se há tarefas em execução.",
+  "1b28c6979709ad36": "Excluir {provider} do Sunbringer?",
+  "f62db7ca5ce71d28": "Ativado",
+  "d5c87d2a23008f56": "Excluir provedor",
+  "f3b97e7a63cd7cd3": "A configuração do provedor será removida deste servidor. O agente instalado e o histórico de conversas serão mantidos.",
+  "9d9fa6524c7b6d7b": "Este provedor tem tarefas em execução. Excluir o provedor irá interrompê-las."
 }

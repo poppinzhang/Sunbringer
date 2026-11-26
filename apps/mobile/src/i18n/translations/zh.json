@@ -2989,7 +2989,6 @@
   "3485c3fb9ae5d7b5": "选择差异",
   "1c5b96169d046438": "刷新当前差异",
   "4f4594d62378506e": "此连接无法读取本地差异。",
-  "a22bd02596f10c6c": "无法保存 {provider} 账户。",
   "ae4201340e2977d3": "已关闭",
   "9e8db85a88bbfa4a": "已登录",
   "874d3705b30da727": "未登录",
@@ -5302,5 +5301,16 @@
   "3ee30a50b70fffab": "已由 {by} 撤回：{reason}",
   "201490988858b511": "已由 {by} 撤回",
   "13b14784f8707ddd": "0 字节",
-  "69150fe436b3a0c2": "{count, plural, other {已跳过 {count} 条格式错误或不一致的用量记录；用量可能不完整。}}"
+  "69150fe436b3a0c2": "{count, plural, other {已跳过 {count} 条格式错误或不一致的用量记录；用量可能不完整。}}",
+  "43c273bf883c4e86": "Provider 已删除",
+  "bba516da03c99f27": "在设置中重新添加这个 Provider 即可使用。",
+  "13fe5b32dfbe71fd": "无法更新 Provider 设置。",
+  "6f7bec643199dcf9": "添加 Provider",
+  "daf14fa8c7bedb74": "尚未配置 Provider。",
+  "7138325d07b55041": "无法检查是否有正在执行的任务。",
+  "1b28c6979709ad36": "从 Sunbringer 删除 {provider}？",
+  "f62db7ca5ce71d28": "已启用",
+  "d5c87d2a23008f56": "删除 Provider",
+  "f3b97e7a63cd7cd3": "将从这台服务器移除该 Provider 的配置。已安装的 Agent 和聊天记录都会保留。",
+  "9d9fa6524c7b6d7b": "当前 Provider 有执行中的任务，删除 Provider 会导致任务停止。"
 }

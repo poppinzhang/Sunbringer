@@ -811,6 +811,9 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
       const serverSettings = yield* ServerSettingsModule.ServerSettingsService;
       const next = yield* serverSettings.updateSettings({
         providerInstances: {
+          [ProviderInstanceId.make("claudeAgent")]: {
+            driver: ProviderDriverKind.make("claudeAgent"),
+          },
           [ProviderInstanceId.make("codex")]: {
             driver: ProviderDriverKind.make("codex"),
             enabled: false,
@@ -925,6 +928,83 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
           ServerSettingsModule.resolveSourceControlWriterModelSelection(restored, undefined, null),
           sourceControlWriterModelSelection,
         );
+      }).pipe(Effect.provide(layerServerSettings())),
+  );
+
+  it.effect("a delayed save cannot recreate a removed registration or its project overrides", () =>
+    Effect.gen(function* () {
+      const service = yield* ServerSettingsModule.ServerSettingsService;
+      const instanceId = ProviderInstanceId.make("muse");
+      const instance = { driver: ProviderDriverKind.make("muse") };
+      const projectId = ProjectId.make("project-a");
+      yield* service.updateProviderInstance({ operation: "create", instanceId, instance });
+      yield* service.updateSettings({
+        projectSettingsOverrides: {
+          [projectId]: {
+            defaultAutoPull: true,
+            providerInstances: { [instanceId]: { enabled: false } },
+          },
+        },
+      });
+      const removed = yield* service.updateProviderInstance({ operation: "remove", instanceId });
+      assert.deepEqual(removed.projectSettingsOverrides[projectId], { defaultAutoPull: true });
+      const stale = yield* service
+        .updateProviderInstance({
+          operation: "upsert",
+          requireExisting: true,
+          instanceId,
+          instance,
+        })
+        .pipe(Effect.flip);
+      assert.equal(stale.operation, "update-missing-provider-instance");
+      assert.deepEqual((yield* service.getSettings).providerInstances, {});
+      const added = yield* service.updateProviderInstance({
+        operation: "create",
+        instanceId,
+        instance,
+      });
+      assert.isTrue(resolveProviderInstanceEnabled(added.providerInstances[instanceId]!));
+    }).pipe(Effect.provide(layerServerSettings())),
+  );
+
+  it.effect("starts empty on a new installation", () =>
+    Effect.gen(function* () {
+      const service = yield* ServerSettingsModule.ServerSettingsService;
+      const settings = yield* service.getSettings;
+      assert.isTrue(settings.explicitProviderRegistration);
+      assert.deepEqual(settings.providerInstances, {});
+    }).pipe(Effect.provide(layerServerSettings())),
+  );
+
+  it.effect(
+    "retains implicit providers on a settings-less upgrade only until they are deleted",
+    () =>
+      Effect.gen(function* () {
+        const config = yield* ServerConfig.ServerConfig;
+        const fs = yield* FileSystem.FileSystem;
+        yield* fs.writeFileString(config.dbPath, "");
+        const upgraded = Layer.fresh(ServerSettingsModule.layer).pipe(
+          Layer.provide(Layer.merge(ServerSecretStore.layer, ManagedPolicy.layerTest())),
+        );
+        yield* Effect.gen(function* () {
+          const service = yield* ServerSettingsModule.ServerSettingsService;
+          assert.deepEqual(Object.keys((yield* service.getSettings).providerInstances).sort(), [
+            "claudeAgent",
+            "codex",
+          ]);
+          for (const id of ["codex", "claudeAgent"]) {
+            yield* service.updateProviderInstance({
+              operation: "remove",
+              instanceId: ProviderInstanceId.make(id),
+            });
+          }
+        }).pipe(Effect.provide(upgraded));
+        const afterRestart = yield* Effect.gen(function* () {
+          const service = yield* ServerSettingsModule.ServerSettingsService;
+          return yield* service.getSettings;
+        }).pipe(Effect.provide(upgraded));
+        assert.isTrue(afterRestart.explicitProviderRegistration);
+        assert.deepEqual(afterRestart.providerInstances, {});
       }).pipe(Effect.provide(layerServerSettings())),
   );
 
@@ -1090,7 +1170,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
     }).pipe(Effect.provide(layerServerSettings())),
   );
 
-  it.effect("keeps a default-off provider's new instance disabled and sparse on disk", () =>
+  it.effect("enables a new registered instance with no saved enablement flag", () =>
     Effect.gen(function* () {
       const serverConfig = yield* ServerConfig.ServerConfig;
       const fileSystem = yield* FileSystem.FileSystem;
@@ -1107,7 +1187,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
 
       const grok = next.providerInstances[ProviderInstanceId.make("grok")];
       assert.isDefined(grok);
-      assert.isFalse(resolveProviderInstanceEnabled(grok));
+      assert.isTrue(resolveProviderInstanceEnabled(grok));
       const persisted = JSON.parse(yield* fileSystem.readFileString(serverConfig.settingsPath));
       assert.isUndefined(persisted.providers);
       assert.isUndefined(persisted.providerInstances.grok.enabled);
@@ -1143,6 +1223,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
 
       assert.deepEqual(settings.providerInstances[ProviderInstanceId.make("cursor")], {
         driver: ProviderDriverKind.make("cursor"),
+        enabled: false,
         config: { enabled: "nope" },
       });
     }).pipe(Effect.provide(layerServerSettings())),
@@ -1229,6 +1310,8 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
       const original =
         '{"providerInstances":{"codex_personal":{"driver":"codex","environment":[{"name":"API_TOKEN","value":"inline-test-token","sensitive":true}],"config":{}}}}';
       yield* fs.writeFileString(config.settingsPath, original);
+      yield* service.getSettings;
+      const migrated = yield* fs.readFileString(config.settingsPath);
       const error = yield* Effect.flip(
         service.updateSettings({
           providerInstances: {
@@ -1242,7 +1325,11 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
       );
       assert.equal(error.operation, "write-secret");
       assert.strictEqual(error.cause, cause);
-      assert.equal(yield* fs.readFileString(config.settingsPath), original);
+      assert.equal(yield* fs.readFileString(config.settingsPath), migrated);
+      assert.equal(
+        JSON.parse(migrated).providerInstances.codex_personal.environment[0].value,
+        "inline-test-token",
+      );
       const settings = yield* service.getSettings;
       assert.equal(
         settings.providerInstances[instanceId]?.environment?.[0]?.value,
@@ -2816,12 +2903,15 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))(
           .pipe(Effect.flip);
         assert.equal(perProject.operation, "use-disallowed-provider");
 
-        // The client echoes a default instance that was running before it was configured.
-        yield* service.updateProviderInstance({
-          operation: "upsert",
-          instanceId: ProviderInstanceId.make("cursor"),
-          instance: { driver: cursor, enabled: true },
-        });
+        // An unregistered instance using the driver's name is subject to the same allow-list.
+        const rejectedDefault = yield* service
+          .updateProviderInstance({
+            operation: "upsert",
+            instanceId: ProviderInstanceId.make("cursor"),
+            instance: { driver: cursor, enabled: true },
+          })
+          .pipe(Effect.flip);
+        assert.equal(rejectedDefault.operation, "use-disallowed-provider");
 
         // Turning it off, or removing it, is still the user's call.
         yield* service.updateProviderInstance({
@@ -2904,7 +2994,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))(
         const claudeInstance = effective.providerInstances[claudeId];
         assert.deepEqual(claudeInstance?.environment, [bedrock, userVariable]);
         assert.deepEqual(claudeInstance?.config, { binaryPath: "/opt/claude/bin/claude" });
-        // The implicit default Codex instance gets the unlocked default too.
+        // The migrated registration inherits the policy pin.
         assert.deepEqual(effective.providerInstances[codexId]?.config, {
           launchArgs: "-c model_provider=gateway",
         });
@@ -2952,7 +3042,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))(
           environment: [{ ...bedrock, value: "0" }, { ...bedrock, value: "2" }, userVariable],
           config: { binaryPath: "/usr/local/bin/claude" },
         });
-        assert.isUndefined(stored.providerInstances[codexId]);
+        assert.deepEqual(stored.providerInstances[codexId], { driver: codex });
 
         // Unlocked fields are the user's to override.
         yield* service.updateProviderInstance({

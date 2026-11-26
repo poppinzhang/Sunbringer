@@ -599,6 +599,7 @@ export const WS_METHODS = {
   peerLinksPairClient: "peerLinks.pairClient",
   peerLinksPairLink: "peerLinks.pairLink",
   serverGetSettings: "server.getSettings",
+  serverGetProviderInstanceActivity: "server.getProviderInstanceActivity",
   serverUpdateSettings: "server.updateSettings",
   serverDiscoverSourceControl: "server.discoverSourceControl",
   serverCheckSecretSource: "server.checkSecretSource",
@@ -1009,6 +1010,15 @@ const WsServerGetSettingsRpc = Rpc.make(WS_METHODS.serverGetSettings, {
   success: ServerSettings,
   error: Schema.Union([ServerSettingsError, EnvironmentAuthorizationError]),
 });
+
+const WsServerGetProviderInstanceActivityRpc = Rpc.make(
+  WS_METHODS.serverGetProviderInstanceActivity,
+  {
+    payload: Schema.Struct({ instanceId: ProviderInstanceId }),
+    success: Schema.Struct({ hasActiveTasks: Schema.Boolean }),
+    error: ProviderSetupRpcError,
+  },
+);
 
 const WsServerUpdateSettingsRpc = Rpc.make(WS_METHODS.serverUpdateSettings, {
   payload: Schema.Struct({
@@ -2479,6 +2489,7 @@ export const WsRpcGroup = RpcGroup.make(
   WsServerGetStorageCleanupReportRpc,
   WsServerGetDatabaseStorageRpc,
   WsServerGetSettingsRpc,
+  WsServerGetProviderInstanceActivityRpc,
   WsServerReclaimDatabaseSpaceRpc,
   WsServerUpdateSettingsRpc,
   WsPeerLinksListRpc,

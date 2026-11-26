@@ -510,11 +510,12 @@ export function resolveComposerProviderSelection(input: {
     ? (input.entries.find((entry) => entry.instanceId === input.lockedInstanceId)
         ?.continuationGroupKey ?? null)
     : null;
-  // Missing metadata must not move Antigravity history into another Google profile.
+  // A removed account cannot supply a continuation identity for an existing conversation.
   const requiresExactInstance =
-    input.lockedProvider === "antigravity" &&
+    input.lockedProvider !== null &&
     input.lockedInstanceId != null &&
-    lockedContinuationGroupKey === null;
+    (!input.entries.some((entry) => entry.instanceId === input.lockedInstanceId) ||
+      (input.lockedProvider === "antigravity" && lockedContinuationGroupKey === null));
   const compatibleEntries = input.entries.filter(
     (entry) =>
       (!input.lockedProvider || entry.driverKind === input.lockedProvider) &&

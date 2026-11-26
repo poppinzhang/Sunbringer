@@ -1,4 +1,4 @@
-import type { ProviderDriverKind } from "@t3tools/contracts";
+import { ProviderDriverKind } from "@t3tools/contracts";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import { resolveCommandPath } from "@t3tools/shared/shell";
 import * as Effect from "effect/Effect";
@@ -168,4 +168,24 @@ export const resolveInstalledProviderCli = Effect.fn("resolveInstalledProviderCl
   const directory = override ? path.join(override, ...overrideSegments) : defaultDirectory;
   if (!directory || !path.isAbsolute(directory)) return null;
   return yield* resolveCommandPath(path.join(directory, recipe.binaryName), { env });
+});
+
+/** Welcome can suggest a CLI without creating a provider session or invoking the executable. */
+export const detectInstalledProviderClis = Effect.fn("detectInstalledProviderClis")(function* () {
+  const env = yield* HostProcess.Environment;
+  const platform = yield* HostProcess.Platform;
+  const candidates = [...installers].map(([driver, { binaryName }]) => ({ driver, binaryName }));
+  candidates.push({ driver: "antigravity", binaryName: "agy" });
+  const detected = yield* Effect.forEach(
+    candidates,
+    ({ driver, binaryName }) =>
+      Effect.gen(function* () {
+        const kind = ProviderDriverKind.make(driver);
+        if (yield* resolveCommandPath(binaryName, { env })) return kind;
+        const recipe = getProviderCliInstallRecipe(kind, platform);
+        return recipe && (yield* resolveInstalledProviderCli(recipe, env)) ? kind : null;
+      }),
+    { concurrency: 4 },
+  );
+  return detected.filter((kind) => kind !== null);
 });
