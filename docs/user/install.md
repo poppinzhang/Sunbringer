@@ -148,26 +148,28 @@ before sharing.
 Open **Settings → Providers** in the web or desktop app, select the environment,
 and enable the provider you want. Installation, login, and configuration belong
 to that environment's machine, even when you connect from a phone or another
-computer.
+computer. If the agent is missing and your host supports automatic installation,
+select the download icon beside the provider's name. Sunbringer installs the CLI
+on that host, checks it, and connects it to the provider instance. Follow the
+provider's sign-in instructions if it needs an account.
 
 | Provider            | Install and authenticate                                                                                                                                  |
 | ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Codex               | [Connect with ChatGPT](./providers-codex.md#connect-with-chatgpt), or install [Codex CLI](https://developers.openai.com/codex/cli) and run `codex login`. |
 | Claude              | Install [Claude Code](https://claude.com/product/claude-code), then run `claude auth login`.                                                              |
-| Cursor              | Install [Cursor CLI](https://cursor.com/cli), then run `agent login`.                                                                                     |
+| Cursor              | Sign in through **Settings → Providers → Cursor**. Sunbringer includes the [Cursor SDK](./cursor.md).                                                     |
 | Grok Build          | Install [Grok Build CLI](https://x.ai/cli), then run `grok login`.                                                                                        |
 | Kiro                | Install [Kiro CLI](https://kiro.dev/docs/cli/), then run `kiro-cli login`.                                                                                |
 | OpenCode            | Install [OpenCode](https://opencode.ai), then run `opencode auth login`.                                                                                  |
 | Antigravity         | Install and sign in with Google from Sunbringer's provider settings.                                                                                      |
 | Pi                  | Install [Pi](./providers-pi.md#set-up-pi) with Node.js 22.19 or newer, then run `pi` and `/login`.                                                        |
-| Muse Code           | Install [Muse Code](https://dev.meta.ai/docs/muse-code) on the server, run `muse login`, then enable it in Settings → Providers.                          |
+| Muse Code           | Enable [Muse Code](./providers-muse.md), install it from its provider card, then run `muse login` on the server.                                          |
 | fx                  | Install [fx](https://fx.sh) with `curl -fsSL https://fx.sh/setup.sh \| bash`, then run `fx login`.                                                        |
 | ACP Registry agents | Add GitHub Copilot and other [ACP agents](./providers-acp.md#add-an-agent) from **Settings → Providers → Add provider → Show more**.                      |
 
-Provider CLIs must be on the server's `PATH`. If Sunbringer cannot find one, set its
+If you installed a CLI yourself, Sunbringer looks for it on the server's `PATH`. If it cannot find it, set its
 **Binary path** in provider settings, especially when using a version manager.
-Cursor's executable is `cursor-agent`, although its login command is
-`agent login`. Codex connected through ChatGPT and Antigravity can use their
+Codex connected through ChatGPT and Antigravity can use their
 managed runtimes without a `PATH` entry.
 
 Sunbringer warns when a provider version has known compatibility problems with your

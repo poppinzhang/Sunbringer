@@ -1,4 +1,5 @@
 import {
+  AuthProvidersManageScope,
   EnvironmentId,
   ProviderDriverKind,
   ServerSelfUpdateError,
@@ -74,6 +75,7 @@ import {
   runDesktopCommitWithReconnectObserver,
 } from "./server.ts";
 import { errorDisplayMessage, errorI18nMessage } from "../errors/translatable.ts";
+import { createEnvironmentSessionAtoms } from "./session.ts";
 import { runAtomCommand } from "./runtime.ts";
 import { applyServerConfigProjection } from "./serverConfigProjection.ts";
 
@@ -1785,8 +1787,32 @@ describe("provider setup commands", () => {
       const atoms = createServerEnvironmentAtoms(runtime, {
         initialConfigValueAtom: () => Atom.make(CONFIG),
       });
-      const registry = yield* Effect.acquireRelease(Effect.sync(AtomRegistry.make), (registry) =>
-        Effect.sync(() => registry.dispose()),
+      const sessionAtom = createEnvironmentSessionAtoms(runtime).sessionStateAtom(
+        TARGET.environmentId,
+      );
+      const registry = yield* Effect.acquireRelease(
+        Effect.sync(() =>
+          AtomRegistry.make({
+            initialValues: [
+              Atom.initialValue(
+                sessionAtom,
+                AsyncResult.success({
+                  authenticated: true,
+                  auth: {
+                    policy: "remote-reachable",
+                    bootstrapMethods: [],
+                    sessionMethods: [],
+                    sessionCookieName: "test",
+                  },
+                  scopes: [AuthProvidersManageScope],
+                  permissions: [AuthProvidersManageScope],
+                }),
+                { skipInitialRun: true },
+              ),
+            ],
+          }),
+        ),
+        (registry) => Effect.sync(() => registry.dispose()),
       );
       const install = (instanceId: string) =>
         Effect.forkChild(

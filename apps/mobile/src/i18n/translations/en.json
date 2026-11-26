@@ -3152,6 +3152,8 @@
   "ba210d5161bffe73": "Update succeeded",
   "fd9f65b64402a21b": "Update unchanged",
   "8a30994baa079bb1": "Update {provider}",
+  "fc3150aaf93858c3": "Installing {name}",
+  "501b9d7d4a10350f": "Install {name}",
   "765b349b61bb515d": "This environment is no longer saved on this device.",
   "7489306a36fff015": "Connect this environment to manage it.",
   "d127f26d5bae862d": [

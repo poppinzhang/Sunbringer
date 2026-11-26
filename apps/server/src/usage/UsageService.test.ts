@@ -1529,6 +1529,12 @@ describe("UsageService", () => {
       const museStarted = yield* Deferred.make<void>();
       const museReady = yield* Deferred.make<MuseSdk.MuseSdkHost>();
       const museHome = NodePath.join(home, "muse");
+      const installDir = NodePath.join(home, "off-path");
+      const binary = NodePath.join(installDir, "muse");
+      yield* Effect.promise(async () => {
+        await NodeFSP.mkdir(installDir);
+        await NodeFSP.writeFile(binary, "", { mode: 0o755 });
+      });
       yield* Effect.promise(() =>
         NodeFSP.mkdir(NodePath.join(museHome, "sessions"), { recursive: true }),
       );
@@ -1556,10 +1562,13 @@ describe("UsageService", () => {
         return [pending, yield* Fiber.join(refresh)] as const;
       }).pipe(
         Effect.scoped,
-        Effect.provideService(SpawnExecutableResolution, (command: string) => command),
+        Effect.provideService(SpawnExecutableResolution, (command: string) =>
+          command === binary ? command : undefined,
+        ),
         Effect.provide(
           layerService({
             prefix: "usage-muse-pending",
+            environment: { PATH: home, MUSE_INSTALL_DIR: installDir },
             home,
             settings: {
               ...settings,
@@ -1575,10 +1584,11 @@ describe("UsageService", () => {
         ),
       );
       assert.strictEqual(totalOutputTokens(pending), 5);
-      assert.deepStrictEqual(museSources(pending), [["muse", "ok", true]]);
-      assert.deepStrictEqual(museSources(refreshed), [
-        [NodePath.join(museHome, "sessions"), "ok", undefined],
-      ]);
+      assert.deepStrictEqual(museSources(pending), [[binary, "ok", true]]);
+      const sessions = yield* Effect.promise(() =>
+        NodeFSP.realpath(NodePath.join(museHome, "sessions")),
+      );
+      assert.deepStrictEqual(museSources(refreshed), [[sessions, "ok", undefined]]);
     }),
   );
 

@@ -18,6 +18,7 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 
+import { makeHostCliInstallations } from "./hostCliInstallation.ts";
 import * as CodexInstallation from "./CodexInstallation.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as AntigravityInstallation from "./AntigravityInstallation.ts";
@@ -50,6 +51,7 @@ export class ProviderInstallation extends Context.Service<
 >()("t3/provider/providerInstallation") {}
 
 const make = Effect.fn("makeProviderInstallation")(function* () {
+  const hostCli = yield* makeHostCliInstallations();
   const antigravityInstallation = yield* AntigravityInstallation.AntigravityInstallation;
   const codexInstallation = yield* CodexInstallation.CodexInstallation;
   const instances = yield* ProviderInstanceRegistry.ProviderInstanceRegistry;
@@ -154,6 +156,8 @@ const make = Effect.fn("makeProviderInstallation")(function* () {
   });
 
   const start = Effect.fn("ProviderInstallation.start")(function* (input: ProviderSetupInput) {
+    const instance = yield* instances.getInstance(input.instanceId);
+    if (instance?.installCli) return yield* hostCli.start(instance.driverKind, input.instanceId);
     const { installation, driver } = yield* requireInstance(input.instanceId, "install", true);
     const started = yield* installation.start.pipe(Effect.mapError(failure(input.instanceId)));
     if (
@@ -189,6 +193,13 @@ const make = Effect.fn("makeProviderInstallation")(function* () {
   const cancel = Effect.fn("ProviderInstallation.cancel")(function* (
     input: ProviderInstallCancelInput,
   ) {
+    if ((yield* instances.getInstance(input.instanceId))?.installCli) {
+      return yield* new ProviderSetupError({
+        instanceId: input.instanceId,
+        operation: "cancel-install",
+        detail: "The official installer is running on the server and cannot be cancelled.",
+      });
+    }
     const { installation } = yield* requireInstance(input.instanceId, "cancel-install");
     return yield* installation
       .cancel(input.operationId)
@@ -199,19 +210,23 @@ const make = Effect.fn("makeProviderInstallation")(function* () {
   // lookup runs then, in the background, unless update checks are off.
   const subscribe = (input: ProviderSetupInput) =>
     Stream.unwrap(
-      requireInstance(input.instanceId, "observe-install").pipe(
-        Effect.tap(({ installation }) =>
-          settings.getSettings.pipe(
-            Effect.flatMap((current) =>
-              current.enableProviderUpdateChecks
-                ? Effect.forkDetach(installation.checkForUpdate)
-                : Effect.void,
+      Effect.gen(function* () {
+        const instance = yield* instances.getInstance(input.instanceId);
+        if (instance?.installCli) return hostCli.changes(instance.driverKind);
+        return yield* requireInstance(input.instanceId, "observe-install").pipe(
+          Effect.tap(({ installation }) =>
+            settings.getSettings.pipe(
+              Effect.flatMap((current) =>
+                current.enableProviderUpdateChecks
+                  ? Effect.forkDetach(installation.checkForUpdate)
+                  : Effect.void,
+              ),
+              Effect.ignore,
             ),
-            Effect.ignore,
           ),
-        ),
-        Effect.map(({ installation }) => installation.changes),
-      ),
+          Effect.map(({ installation }) => installation.changes),
+        );
+      }),
     );
 
   const remove = Effect.fn("ProviderInstallation.remove")(function* (input: ProviderSetupInput) {

@@ -27,6 +27,11 @@ import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
 import { HttpClient, HttpClientResponse } from "effect/http";
 
+import { resolveCommandPaths } from "@t3tools/shared/shell";
+import {
+  getProviderCliInstallRecipe,
+  resolveInstalledProviderCli,
+} from "../provider/providerCliInstallRecipe.ts";
 import { writeFileStringAtomically } from "@t3tools/shared/atomicWrite";
 import { formatMalformedUsageWarning } from "@t3tools/shared/usageFormat";
 import * as ServerConfig from "../config.ts";
@@ -373,16 +378,38 @@ export const make = Effect.gen(function* () {
     // History in the driver's default home stays counted after every instance moves elsewhere; readers dedupe shared directories.
     entries.push([ProviderInstanceId.make(driver.driverKind), {}, false]);
     const decodeConfig = Schema.decodeUnknownOption(driver.configSchema);
+    const recipe =
+      driver.usage?.kind === "transcripts" && driver.usage.locatesDirectoriesWithCli
+        ? getProviderCliInstallRecipe(driver.driverKind, hostPlatform)
+        : null;
+    const installed = recipe ? yield* resolveInstalledProviderCli(recipe, hostEnvironment) : null;
     return yield* Effect.forEach(
       entries,
       Effect.fnUntraced(function* ([instanceId, instance, configured]) {
+        const environment = yield* mergeProviderInstanceEnvironment(
+          instance.environment,
+          hostEnvironment,
+        );
+        let config = Option.getOrUndefined(decodeConfig(instance.config ?? {}));
+        // Usage also scans disabled accounts, so it cannot rely on a live provider instance.
+        if (
+          installed &&
+          recipe &&
+          config &&
+          typeof config === "object" &&
+          "binaryPath" in config &&
+          config.binaryPath === recipe.binaryName
+        ) {
+          const [onPath] = yield* resolveCommandPaths(recipe.binaryName, {
+            env: environment,
+            until: () => true,
+          });
+          if (!onPath) config = { ...config, binaryPath: installed };
+        }
         const instanceConfig: ProviderUsageInstance<Config> = {
           instanceId,
-          config: Option.getOrUndefined(decodeConfig(instance.config ?? {})),
-          environment: yield* mergeProviderInstanceEnvironment(
-            instance.environment,
-            hostEnvironment,
-          ),
+          config,
+          environment,
           configured,
         };
         return instanceConfig;

@@ -122,6 +122,7 @@ export const museUsageReader: ProviderUsageReader<
   kind: "transcripts",
   provider: "muse",
   format: museUsageFormat,
+  locatesDirectoriesWithCli: true,
   directories: Effect.fn("museUsageReader.directories")(function* (
     { config, environment },
     { awaitRefresh },

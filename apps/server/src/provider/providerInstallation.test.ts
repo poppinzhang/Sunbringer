@@ -1,15 +1,21 @@
+import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, describe, it } from "@effect/vitest";
 import {
   ProviderDriverKind,
   ProviderInstanceId,
   type ProviderInstallState,
+  type ServerProvider,
 } from "@t3tools/contracts";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Effect from "effect/Effect";
 import * as Deferred from "effect/Deferred";
 import * as SubscriptionRef from "effect/SubscriptionRef";
 import * as FileSystem from "effect/FileSystem";
+import * as Schema from "effect/Schema";
+import type * as Scope from "effect/Scope";
+import * as Option from "effect/Option";
+import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
 import * as Queue from "effect/Queue";
@@ -20,7 +26,9 @@ import * as CodexInstallation from "./CodexInstallation.ts";
 import * as AntigravityInstallation from "./AntigravityInstallation.ts";
 import { ProviderDriverError } from "@t3tools/provider-core/server/errors";
 import type { ProviderInstance } from "@t3tools/provider-core/server/driver";
+import { withHostCliInstallation } from "./hostCliDriver.ts";
 import * as ProviderInstallation from "./providerInstallation.ts";
+import * as ProviderInstanceRegistryMutator from "./ProviderInstanceRegistryMutator.ts";
 import * as ProviderInstanceRegistry from "./ProviderInstanceRegistry.ts";
 import * as ProviderRegistry from "./ProviderRegistry.ts";
 
@@ -62,6 +70,8 @@ const makeHarness = Effect.fn("providerInstallation.test.makeHarness")(function*
     instance?: ProviderInstance;
     others?: ReadonlyArray<ProviderInstance>;
     settings?: Parameters<typeof ServerSettings.layerTest>[0];
+    rebuild?: (ids: ReadonlyArray<ProviderInstanceId>) => Effect.Effect<ProviderInstance>;
+    refresh?: () => Effect.Effect<ReadonlyArray<ServerProvider>>;
   } = {},
 ) {
   const calls: string[] = [];
@@ -77,6 +87,20 @@ const makeHarness = Effect.fn("providerInstallation.test.makeHarness")(function*
   let watches = 0;
   const dependencies = Layer.mergeAll(
     ServerSettings.layerTest(input.settings),
+    NodeCrypto.layer,
+    Layer.mock(ProviderInstanceRegistryMutator.ProviderInstanceRegistryMutator)({
+      rebuild: (ids) =>
+        input.rebuild
+          ? input.rebuild(ids).pipe(
+              Effect.tap((rebuilt) =>
+                Effect.sync(() => {
+                  all[0] = rebuilt;
+                }),
+              ),
+              Effect.asVoid,
+            )
+          : Effect.void,
+    }),
     Layer.mock(ProviderInstanceRegistry.ProviderInstanceRegistry)({
       getInstance: (id) => Effect.succeed(all.find((entry) => entry.instanceId === id)),
       listInstances: Effect.succeed(all),
@@ -86,8 +110,8 @@ const makeHarness = Effect.fn("providerInstallation.test.makeHarness")(function*
         Effect.sync(() => {
           calls.push("refresh");
           refreshedInstances.push(id);
-          return [];
         }).pipe(
+          Effect.andThen(() => input.refresh?.() ?? Effect.succeed([])),
           Effect.tap(() => Deferred.succeed(refreshed, undefined)),
           Effect.tap(() =>
             id === all.at(-1)?.instanceId ? Queue.offer(lastRefreshes, undefined) : Effect.void,
@@ -166,6 +190,136 @@ const makeHarness = Effect.fn("providerInstallation.test.makeHarness")(function*
 });
 
 describe("provider installation routing", () => {
+  it.effect.each([0, 9])(
+    "runs a shared official installer once and checks the linked instance (version command exits %i)",
+    (versionExit) =>
+      Effect.gen(function* () {
+        const path = yield* Path.Path;
+        const fs = yield* FileSystem.FileSystem;
+        const home = yield* fs.makeTempDirectoryScoped({ prefix: "host-agent-install-" });
+        const directory = path.join(home, ".local", "bin");
+        const binary = path.join(directory, "muse");
+        const env = { HOME: home, PATH: home };
+        const id = ProviderInstanceId.make("my-muse");
+        const driverKind = ProviderDriverKind.make("muse");
+        const release = yield* Deferred.make<void>();
+        const processes: string[] = [];
+        const spawner = Layer.mock(ChildProcessSpawner.ChildProcessSpawner)({
+          exitCode: (command) =>
+            Effect.gen(function* () {
+              if (!ChildProcess.isStandardCommand(command))
+                return yield* Effect.die("Expected a standard command.");
+              processes.push(command.command);
+              if (command.command === binary) {
+                assert.deepEqual(command.args, ["--version"]);
+                return ChildProcessSpawner.ExitCode(versionExit);
+              }
+              assert.strictEqual(command.command, "bash");
+              assert.include(command.args.join(" "), "https://dev.meta.ai/install.sh");
+              assert.notProperty(command.options.env, "PROVIDER_TOKEN");
+              yield* Deferred.await(release);
+              yield* fs.makeDirectory(directory, { recursive: true }).pipe(Effect.orDie);
+              yield* fs.writeFileString(binary, "", { mode: 0o755 }).pipe(Effect.orDie);
+              return ChildProcessSpawner.ExitCode(0);
+            }),
+        });
+        const configSchema = Schema.Struct({ binaryPath: Schema.String });
+        const driver = withHostCliInstallation({
+          driverKind,
+          metadata: { displayName: "Muse Code" },
+          configSchema,
+          defaultConfig: () => ({ binaryPath: "muse" }),
+          create: ({ config, instanceId, enabled }) =>
+            Effect.sync(() => {
+              const installed = config.binaryPath === binary;
+              const checked = Effect.succeed<ServerProvider>({
+                instanceId,
+                driver: driverKind,
+                enabled,
+                installed,
+                version: installed ? "1.2.3" : null,
+                status: installed ? "ready" : "error",
+                auth: { status: "unknown" },
+                checkedAt: "2026-11-01T00:00:00.000Z",
+                models: [],
+                skills: [],
+                slashCommands: [],
+              });
+              return {
+                instanceId,
+                driverKind,
+                enabled,
+                displayName: undefined,
+                continuationIdentity: { driverKind, continuationKey: instanceId },
+                orchestrationAdapter: {} as ProviderInstance["orchestrationAdapter"],
+                textGeneration: {} as ProviderInstance["textGeneration"],
+                snapshot: {
+                  getSnapshot: checked,
+                  refresh: checked,
+                  streamChanges: Stream.fromEffect(checked),
+                  resolveMaintenance: () => Effect.die("unexpected update"),
+                  applyUsageLimits: () => Effect.void,
+                },
+              };
+            }),
+        });
+        const services = yield* Effect.context<FileSystem.FileSystem | Path.Path | Scope.Scope>();
+        const create = driver
+          .create({
+            instanceId: id,
+            enabled: true,
+            displayName: undefined,
+            config: driver.defaultConfig(),
+            environment: [{ name: "PROVIDER_TOKEN", value: "private", sensitive: true }],
+          })
+          .pipe(
+            Effect.provide(spawner),
+            Effect.provideService(HostProcess.Environment, env),
+            Effect.provideContext(services),
+            Effect.orDie,
+          );
+        let current = yield* create;
+        assert.isTrue((yield* current.snapshot.getSnapshot).setup?.canInstall);
+        const harness = yield* makeHarness({
+          instance: current,
+          rebuild: (ids) =>
+            create.pipe(
+              Effect.tap((rebuilt) =>
+                Effect.sync(() => {
+                  assert.deepEqual(ids, [id]);
+                  current = rebuilt;
+                }),
+              ),
+            ),
+          refresh: () => current.snapshot.refresh.pipe(Effect.map((snapshot) => [snapshot])),
+        });
+        const target = { instanceId: id };
+        const started = yield* harness.router.start(target);
+        assert.strictEqual((yield* harness.router.start(target)).operationId, started.operationId);
+        yield* Deferred.succeed(release, undefined);
+        const terminal = yield* Stream.runHead(
+          harness.router
+            .subscribe(target)
+            .pipe(
+              Stream.filter((state) => state.phase === "failed" || state.phase === "succeeded"),
+            ),
+        );
+        assert.deepEqual(processes, ["bash", binary]);
+        const settled = Option.getOrThrow(terminal);
+        if (versionExit === 0) {
+          assert.strictEqual(settled.phase, "succeeded");
+          assert.strictEqual(settled.installedVersion, "1.2.3");
+          assert.strictEqual((yield* current.snapshot.getSnapshot).installed, true);
+        } else {
+          assert.strictEqual(settled.phase, "failed");
+          assert.include(settled.message, "version check");
+        }
+      }).pipe(
+        Effect.provideService(HostProcess.Platform, "linux"),
+        Effect.provide(NodeServices.layer),
+      ),
+  );
+
   it.effect.each([
     { phase: "succeeded", enabled: true, checkFails: false, expectedChecks: 1 },
     { phase: "succeeded", enabled: true, checkFails: true, expectedChecks: 1 },

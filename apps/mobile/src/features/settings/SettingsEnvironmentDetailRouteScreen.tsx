@@ -28,6 +28,7 @@ import { ScreenScrollView } from "../../components/ui/ScreenScrollView";
 import { appAtomRegistry } from "../../state/atom-registry";
 import { environmentPresentations } from "../../state/presentation";
 import { serverEnvironment } from "../../state/server";
+import { useEnvironmentQuery } from "../../state/query";
 import { environmentSession, useEnvironmentScope, readEnvironmentScope } from "../../state/session";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { useRemoteConnections } from "../../state/use-remote-environment-registry";
@@ -75,6 +76,10 @@ function EnvironmentDetail({ environmentId }: { readonly environmentId: Environm
       .serverUpdateRequired === true;
   const updateServer = useAtomCommand(serverEnvironment.updateServer);
   const updateProvider = useAtomCommand(serverEnvironment.updateProvider);
+  const startInstall = useAtomCommand(serverEnvironment.startProviderInstall);
+  const canInstall = useAtomValue(
+    serverEnvironment.startProviderInstall.permissionAtom(environmentId),
+  );
   const refreshProviders = useAtomCommand(serverEnvironment.refreshProviders);
   const [connectionExpanded, setConnectionExpanded] = useState(false);
   const [pending, setPending] = useState<string | null>(null);
@@ -424,6 +429,24 @@ function EnvironmentDetail({ environmentId }: { readonly environmentId: Environm
                             </Text>
                           ) : null}
                         </View>
+                        {canInstall && !provider.installed && provider.setup?.canInstall ? (
+                          <ProviderInstallRow
+                            environmentId={environmentId}
+                            provider={provider}
+                            disabled={busy}
+                            pending={pending === provider.instanceId}
+                            onInstall={() =>
+                              void run(provider.instanceId, async () => {
+                                const result = await startInstall({
+                                  environmentId,
+                                  input: { instanceId: provider.instanceId },
+                                });
+                                if (AsyncResult.isFailure(result))
+                                  throw squashAtomCommandFailure(result);
+                              })
+                            }
+                          />
+                        ) : null}
                         {canUpdateEnvironmentProvider(provider) ? (
                           <SettingsActionRow
                             icon="arrow.up.circle"
@@ -444,5 +467,43 @@ function EnvironmentDetail({ environmentId }: { readonly environmentId: Environm
         )}
       </ScreenScrollView>
     </SettingsScreen>
+  );
+}
+
+function ProviderInstallRow({
+  environmentId,
+  provider,
+  disabled,
+  pending,
+  onInstall,
+}: {
+  readonly environmentId: EnvironmentId;
+  readonly provider: ServerProvider;
+  readonly disabled: boolean;
+  readonly pending: boolean;
+  readonly onInstall: () => void;
+}) {
+  const gt = useGT();
+  const installation = useEnvironmentQuery(
+    serverEnvironment.providerInstallState({
+      environmentId,
+      input: { instanceId: provider.instanceId },
+    }),
+  );
+  const phase = installation.data?.phase;
+  const installing =
+    pending || phase === "downloading" || phase === "extracting" || phase === "verifying";
+  const name = provider.displayName ?? provider.driver;
+  return (
+    <SettingsActionRow
+      icon="arrow.down.circle"
+      label={installing ? gt("Installing {name}", { name }) : gt("Install {name}", { name })}
+      description={
+        installation.error ?? (phase === "failed" ? installation.data?.message : null) ?? undefined
+      }
+      disabled={disabled || installation.error !== null}
+      loading={installing}
+      onPress={onInstall}
+    />
   );
 }

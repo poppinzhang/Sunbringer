@@ -78,6 +78,7 @@ import {
   settleCustomModelSave,
 } from "./customModelSaves.logic";
 import { getProviderRestartNotice } from "../ProviderUpdateLaunchNotification.logic";
+import type { useMissingProviderInstall } from "./useMissingProviderInstall";
 import {
   getProviderVersionAdvisoryPresentation,
   PROVIDER_STATUS_STYLES,
@@ -704,6 +705,7 @@ interface ProjectOverrideControl {
 }
 
 interface ProviderInstanceCardProps {
+  readonly install: ReturnType<typeof useMissingProviderInstall>;
   readonly instanceId: ProviderInstanceId;
   readonly instance: ProviderInstanceConfig;
   readonly driverOption: ProviderClientDefinition | undefined;
@@ -778,6 +780,7 @@ function useCustomModelSaves(
 /** Unknown drivers stay read-only to preserve fork config. projectOverride switches affect only the
  * project, not instance.enabled. */
 export function ProviderInstanceCard({
+  install,
   instanceId,
   instance,
   driverOption,
@@ -1052,7 +1055,29 @@ export function ProviderInstanceCard({
         ) : null}
       </>
     );
-  const versionAdvisoryNode = versionAdvisory ? (
+  const versionActionNode = install ? (
+    <Tooltip>
+      <TooltipTrigger
+        render={
+          <Button
+            size={mode === "list" ? "icon-micro" : "icon-xs"}
+            variant="ghost-muted"
+            className={mode === "list" ? "pointer-events-auto relative shrink-0" : undefined}
+            aria-label={install.label}
+            aria-disabled={install.busy || undefined}
+            onClick={install.onInstall}
+          >
+            {install.busy ? (
+              <Spinner size="sm" tone="muted" />
+            ) : (
+              <DownloadIcon className="size-3.5" />
+            )}
+          </Button>
+        }
+      />
+      <TooltipPopup side="top">{install.label}</TooltipPopup>
+    </Tooltip>
+  ) : versionAdvisory ? (
     <Popover>
       <Tooltip>
         <TooltipTrigger
@@ -1201,10 +1226,10 @@ export function ProviderInstanceCard({
                   {versionLabel}
                 </code>
               ) : null}
-              {versionAdvisoryNode}
+              {versionActionNode}
             </span>
             <span className="mt-0.5 flex items-start gap-1.5 text-xs leading-normal text-muted-foreground/80">
-              {statusDotNode && !updateProgress ? (
+              {statusDotNode && !install?.busy && !updateProgress ? (
                 <span className="flex h-[1.45em] shrink-0 items-center">{statusDotNode}</span>
               ) : null}
               <ProviderStatusDiagnostic detail={statusDiagnostic}>
@@ -1213,14 +1238,15 @@ export function ProviderInstanceCard({
                   aria-live="polite"
                   className="pointer-events-auto line-clamp-2 [overflow-wrap:anywhere]"
                 >
-                  {updateProgress ? (
-                    gt("Updating · {progress}", { progress: updateProgress })
-                  ) : (
-                    <>
-                      {summary.headline}
-                      {needsAttention && inlineStatusDetail ? ` · ${inlineStatusDetail}` : null}
-                    </>
-                  )}
+                  {install?.status ??
+                    (updateProgress ? (
+                      gt("Updating · {progress}", { progress: updateProgress })
+                    ) : (
+                      <>
+                        {summary.headline}
+                        {needsAttention && inlineStatusDetail ? ` · ${inlineStatusDetail}` : null}
+                      </>
+                    ))}
                 </span>
               </ProviderStatusDiagnostic>
             </span>
@@ -1263,7 +1289,7 @@ export function ProviderInstanceCard({
         </Badge>
       ) : null}
       {versionCodeNode}
-      {versionAdvisoryNode}
+      {versionActionNode}
       <span
         inert={readOnly}
         aria-disabled={readOnly || undefined}
@@ -1295,7 +1321,7 @@ export function ProviderInstanceCard({
           tabIndex={statusDiagnostic ? 0 : undefined}
           className="flex min-w-0 flex-wrap items-baseline gap-x-1.5"
         >
-          {editorStatusNode}
+          {install?.status ? <span role="status">{install.status}</span> : editorStatusNode}
         </div>
       </ProviderStatusDiagnostic>
       {restartNotice ? (

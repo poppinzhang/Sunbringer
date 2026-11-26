@@ -101,6 +101,7 @@ import { useManagedPolicy } from "~/state/managedPolicy";
 import { ExpandableText } from "./ExpandableText";
 import { IntervalSecondsField } from "./IntervalSecondsField";
 import { ProviderInstanceCard } from "./ProviderInstanceCard";
+import { useMissingProviderInstall } from "./useMissingProviderInstall";
 import { useSecretSources } from "./SecretSourceInput";
 import { TextGeneratorsSettings } from "./TextGeneratorsSettings";
 import { UsageProviderSettings } from "./UsageProviderSettings";
@@ -1348,6 +1349,12 @@ function ProviderInstanceRow({
     favorite.provider === instanceId ? Result.succeed(favorite.model) : Result.failVoid,
   );
   const resetLabel = driverOption?.label ?? String(driver);
+  const install = useMissingProviderInstall(
+    environmentId,
+    liveProvider,
+    !readOnly && (!showProjectOverride || projectOverrideEffectiveEnabled),
+    resetLabel,
+  );
   const projectOverride = showProjectOverride
     ? {
         value: projectOverrideValue,
@@ -1376,6 +1383,7 @@ function ProviderInstanceRow({
       }
       instanceId={instanceId}
       instance={instance}
+      install={install}
       driverOption={driverOption}
       liveProvider={liveProvider}
       mode={mode}

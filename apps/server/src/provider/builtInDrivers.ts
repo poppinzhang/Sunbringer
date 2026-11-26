@@ -17,6 +17,8 @@ import type {
 } from "@t3tools/provider-core/server/driver";
 import { KiroDriver, type KiroDriverEnv } from "@t3tools/provider-kiro/server";
 
+import { withHostCliInstallation } from "./hostCliDriver.ts";
+
 export type BuiltInDriversEnv =
   | AcpRegistryDriverEnv
   | AntigravityDriverEnv
@@ -31,16 +33,16 @@ export type BuiltInDriversEnv =
   | MuseDriverEnv;
 
 export const BUILT_IN_DRIVERS: ReadonlyArray<AnyProviderDriver<BuiltInDriversEnv>> = [
-  CodexDriver,
-  ClaudeDriver,
+  withHostCliInstallation(CodexDriver),
+  withHostCliInstallation(ClaudeDriver),
   CursorDriver,
-  GrokDriver,
-  FxDriver,
-  OpenCodeDriver,
+  withHostCliInstallation(GrokDriver),
+  withHostCliInstallation(FxDriver),
+  withHostCliInstallation(OpenCodeDriver),
   AntigravityDriver,
-  KiroDriver,
-  PiDriver,
-  MuseDriver,
+  withHostCliInstallation(KiroDriver),
+  withHostCliInstallation(PiDriver),
+  withHostCliInstallation(MuseDriver),
   AcpRegistryDriver,
 ];
 

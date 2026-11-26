@@ -1,0 +1,66 @@
+import * as NodeServices from "@effect/platform-node/NodeServices";
+import { assert, describe, it } from "@effect/vitest";
+import { ProviderDriverKind } from "@t3tools/contracts";
+import * as HostProcess from "@t3tools/shared/HostProcess";
+import { resolveCommandPath } from "@t3tools/shared/shell";
+import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
+import * as Path from "effect/Path";
+import {
+  getProviderCliInstallRecipe,
+  resolveInstalledProviderCli,
+} from "./providerCliInstallRecipe.ts";
+
+describe("provider CLI installation", () => {
+  it.effect.each(["linux", "win32"] as const)(
+    "discovers a fresh Muse launcher on %s before the server inherits the installer's PATH",
+    (platform) =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const recipe = getProviderCliInstallRecipe(ProviderDriverKind.make("muse"), platform);
+        assert.isNotNull(recipe);
+        const home = yield* fs.makeTempDirectoryScoped({ prefix: "provider-cli-install-" });
+        const isWindows = platform === "win32";
+        const directory = isWindows
+          ? path.join(home, "Programs", "muse")
+          : path.join(home, ".local", "bin");
+        const filename = isWindows ? "muse.CMD" : "muse";
+        const binary = path.join(directory, filename);
+        const oldPath = path.join(home, "old path");
+        const env = {
+          HOME: home,
+          LOCALAPPDATA: home,
+          USERPROFILE: home,
+          PATH: oldPath,
+          PATHEXT: ".cmd",
+        };
+        yield* fs.makeDirectory(oldPath);
+        assert.isNull(yield* resolveCommandPath("muse", { env }));
+        assert.isNull(yield* resolveInstalledProviderCli(recipe, env));
+
+        yield* fs.makeDirectory(directory, { recursive: true });
+        yield* fs.writeFileString(binary, "", { mode: 0o755 });
+        assert.strictEqual(yield* resolveInstalledProviderCli(recipe, env), binary);
+
+        const override = path.join(home, "custom install");
+        const customBinary = path.join(override, filename);
+        yield* fs.makeDirectory(override);
+        yield* fs.writeFileString(customBinary, "", { mode: 0o755 });
+        assert.strictEqual(
+          yield* resolveInstalledProviderCli(recipe, { ...env, MUSE_INSTALL_DIR: override }),
+          customBinary,
+        );
+      }).pipe(
+        Effect.provideService(HostProcess.Platform, platform),
+        Effect.provide(NodeServices.layer),
+      ),
+  );
+
+  it("only offers the fx installer where its stable release runs", () => {
+    const driver = ProviderDriverKind.make("fx");
+    assert.isNull(getProviderCliInstallRecipe(driver, "win32", "10.0"));
+    assert.isNull(getProviderCliInstallRecipe(driver, "darwin", "23.6.0"));
+    assert.isNotNull(getProviderCliInstallRecipe(driver, "darwin", "24.0.0"));
+  });
+});

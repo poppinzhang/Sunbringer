@@ -3145,6 +3145,8 @@
   "ba210d5161bffe73": "Mise à jour réussie",
   "fd9f65b64402a21b": "Mise à jour sans changement",
   "8a30994baa079bb1": "Mettre à jour {provider}",
+  "fc3150aaf93858c3": "Installation de {name}",
+  "501b9d7d4a10350f": "Installer {name}",
   "765b349b61bb515d": "Cet environnement n’est plus enregistré sur cet appareil.",
   "7489306a36fff015": "Connectez cet environnement pour le gérer.",
   "d127f26d5bae862d": [

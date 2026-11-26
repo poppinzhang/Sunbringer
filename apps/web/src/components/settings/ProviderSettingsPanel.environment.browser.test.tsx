@@ -31,6 +31,7 @@ const state = vi.hoisted(() => ({
   mutationEnvironmentIds: [] as string[],
   refresh: vi.fn(),
   updateProvider: vi.fn(),
+  startInstall: vi.fn(),
   uninstall: vi.fn(),
   acceptUrlAuth: vi.fn(),
   updateSettings: vi.fn(),
@@ -46,6 +47,7 @@ vi.mock(import("../../state/server"), async (original) => {
   const providers = Atom.make<ReadonlyArray<ServerProvider>>([]).pipe(Atom.keepAlive);
   state.providers = providers;
   const config = Atom.make(null);
+  const canInstall = Atom.make(true);
   const providerAuth = Atom.make(null);
   state.providerAuthQuery = providerAuth;
   const commandLabels = {
@@ -66,6 +68,11 @@ vi.mock(import("../../state/server"), async (original) => {
     serverEnvironment: {
       ...actual.serverEnvironment,
       ...labelled,
+      startProviderInstall: {
+        ...actual.serverEnvironment.startProviderInstall,
+        label: "install",
+        permissionAtom: () => canInstall,
+      },
       configValueAtom: (() => config) as never,
       providerAuthState: (() => providerAuth) as never,
       providersValueAtom: (() => providers) as never,
@@ -78,6 +85,7 @@ vi.mock(import("../../state/use-atom-command"), async (original) => ({
     ({
       refresh: state.refresh,
       update: state.updateProvider,
+      install: state.startInstall,
       uninstall: state.uninstall,
       "accept-url-auth": state.acceptUrlAuth,
     })[command.label ?? ""] ?? vi.fn()) as never,
@@ -244,6 +252,7 @@ async function setup() {
   state.confirm.mockReset().mockResolvedValue(false);
   state.refresh.mockReset().mockResolvedValue(AsyncResult.success(undefined));
   state.updateProvider.mockReset().mockResolvedValue(AsyncResult.success(undefined));
+  state.startInstall.mockReset().mockResolvedValue(AsyncResult.success(undefined));
   state.uninstall.mockReset().mockResolvedValue(AsyncResult.success({}));
   state.acceptUrlAuth.mockReset().mockResolvedValue(AsyncResult.success({ accepted: true }));
   await setProviders([]);
@@ -469,14 +478,34 @@ describe("EnvironmentProviderSettings routing", () => {
 });
 
 describe("EnvironmentProviderSettings provider list", () => {
-  it("selects a provider when its row is clicked near the edge", async () => {
+  it("installs from the icon and selects the provider only when the row itself is clicked", async () => {
     await setup();
-    await setProviders([provider()]);
+    const claude = {
+      ...provider(),
+      driver: ProviderDriverKind.make("claudeAgent"),
+      instanceId: ProviderInstanceId.make("claudeAgent"),
+      setup: { canInstall: true, canAuthenticate: false },
+    };
+    const { versionAdvisory: _advisory, ...missing } = claude;
+    await setProviders([
+      { ...missing, installed: false, version: null, status: "error", auth: { status: "unknown" } },
+    ]);
     await using _screen = await render(panel());
     const select = page.getByRole("button", { name: "Select Claude" });
     await expect.element(select).toHaveAttribute("aria-pressed", "false");
-    const row = page.elementLocator(select.element().closest('[data-slot="settings-row"]')!);
+    const install = page.getByRole("button", { name: "Install Claude" });
+    await userEvent.hover(install);
+    await expect.element(page.getByText("Install Claude", { exact: true })).toBeVisible();
+    await userEvent.click(install);
+    expect(state.startInstall).toHaveBeenCalledWith({
+      environmentId,
+      input: { instanceId: claude.instanceId },
+    });
+    await expect.element(select).toHaveAttribute("aria-pressed", "false");
+    await setProviders([claude]);
+    await expect.element(install).not.toBeInTheDocument();
 
+    const row = page.elementLocator(select.element().closest('[data-slot="settings-row"]')!);
     await userEvent.click(row, { position: { x: 3, y: 3 } });
 
     await expect.element(select).toHaveAttribute("aria-pressed", "true");

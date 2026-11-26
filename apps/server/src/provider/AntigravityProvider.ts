@@ -264,7 +264,7 @@ export const makeAntigravityProvider = Effect.fn("makeAntigravityProvider")(func
           : "Antigravity is disabled in Sunbringer settings.",
       },
     }),
-    setup: { canAuthenticate: true, canInstall: true },
+    setup: { canAuthenticate: true, canInstall: !settings.binaryPath },
     supportsConversationRollback: true,
     supportsTextGeneration: false,
     workspaceSnapshots: [],

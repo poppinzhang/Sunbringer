@@ -1,13 +1,13 @@
 # Muse Code
 
-Muse Code is disabled by default. Install
-[Muse Code](https://dev.meta.ai/docs/muse-code) on the machine hosting your
-environment, then run `muse login` as the account that runs Sunbringer.
-
 Open **Settings → Providers** in the web or desktop app, select the environment,
-and enable **Muse Code**. Set **Binary path** if Muse is not on the host's `PATH`.
-Refresh provider status after installation or login, then select Muse in a
-thread's model picker.
+and enable **Muse Code**. If Muse is missing, select the download icon beside its
+name. Sunbringer checks the installation and connects Muse to that instance.
+If you installed [Muse Code](https://dev.meta.ai/docs/muse-code) yourself, set
+**Binary path** if Sunbringer cannot find it.
+
+Run `muse login` as the account that runs Sunbringer on the host, then select
+Muse in a thread's model picker.
 
 Provider status does not check your login. If you are signed out, messages
 fail until you run `muse login` on the host.
@@ -58,8 +58,7 @@ itself. Manage them with `muse skills` on the host.
 Forking a Muse conversation starts a new session with a copy of the conversation
 context. Conversation rewind is unavailable.
 
-Install Muse and sign in on the host; in-app installation and sign-in are not
-available. Updates can run from **Settings → Providers** when Sunbringer recognizes
+Updates can run from **Settings → Providers** when Sunbringer recognizes
 the Muse launcher; otherwise update Muse on that host manually.
 
 To stop using Muse in an environment, disable it in **Settings → Providers**.
