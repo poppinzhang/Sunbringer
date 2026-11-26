@@ -4,9 +4,16 @@ Sunbringer is a minimal GUI for coding agents. A Node WebSocket server wraps pro
 
 You can think of Sunbringer as an open source "bring-your-own-subscription" alternative to apps like Claude Desktop, Codex App, Cursor Glass and Conductor.
 
-## Sunbringer is an independent fork
+## Independent fork and upstream tracking
 
-This repository is Sunbringer, a fully independent fork of T3 Code. It does not track or merge from upstream, so divergence from T3 Code is never a reason to keep, avoid, or reshape a change. Replace or delete inherited code whenever that gives the simplest correct result.
+Sunbringer is an independent project forked from its upstream repository:
+
+- **No upstream branding or trademarks.** Never use or re-introduce upstream names, logos, icons, wordmarks, or URLs. Use Sunbringer's own identity everywhere (`sunbringer` CLI, `sunbringer.json`, `SUNBRINGER_*` env vars, `sunbringer_*` MCP tools, bundle IDs, themes, and user-facing copy).
+- **Self-hosted only; removed upstream services.** Upstream's marketing site, account sign-in, cloud/relay networking, product analytics/telemetry, and hosted feedback reporting are intentionally removed. Keep Sunbringer local-first and self-hosted (localhost, LAN, SSH, Tailscale) without cloud account dependencies, and do not re-introduce those features.
+- **Selective, compatible upstream syncing.** Sunbringer tracks upstream for new features and bug fixes and integrates them selectively:
+  - Strip all upstream branding, trademarks, and identifiers during porting, mapping them to Sunbringer conventions.
+  - Skip commits—or omit hunks from mixed commits—that implement removed marketing, account/cloud networking, telemetry, feedback, or upstream release-numbering features, while keeping relevant local/self-hosted improvements.
+  - Adapt ported changes so they remain compatible with Sunbringer's existing settings, local state/migrations, wire contracts, translations, and self-hosted clients.
 
 ## Sunbringer design principles
 
@@ -64,7 +71,7 @@ The most common defect in this repo is a change that works on the path you teste
 - **Contracts.** Wire changes go in `packages/contracts` so server, web, mobile, and desktop follow.
 - **Reverse states.** Every way in needs a way out and a way to see it (snooze/unsnooze, close/reopen). A one-way door is a bug.
 - **Connection modes.** Local, remote, and SSH; multi-device and multi-environment.
-- **Languages.** Translate user-facing copy in `apps/{web,mobile}/src/i18n/translations` (`vp run i18n:generate` / `vp run i18n:check`) and `apps/marketing/src/i18n`. See [14_i18n.md](docs/internals/14_i18n.md).
+- **Languages.** Translate user-facing copy in `apps/{web,mobile}/src/i18n/translations` (`vp run i18n:generate` / `vp run i18n:check`). See [14_i18n.md](docs/internals/14_i18n.md).
 - **Docs.** Check whether the change makes existing guidance inaccurate. Follow [Documentation](#documentation).
 
 ## Dev servers and test data
@@ -117,7 +124,7 @@ Most code changes do not need an internal documentation change. Agents can read 
 ## Where code lives
 
 - `apps/server` - WebSocket, event-sourced orchestration (`Orchestrator` → `EventSink` → `EffectWorker`), providers, checkpointing. Read [02_effect-services.md](docs/internals/02_effect-services.md) and `.repos/effect/LLMS.md`.
-- `apps/web` - React/Vite UI. `apps/desktop` wraps it; `apps/mobile` is React Native; `apps/marketing` is the site.
+- `apps/web` - React/Vite UI. `apps/desktop` wraps it; `apps/mobile` is React Native.
 - `packages/contracts` - Effect/Schema wire contracts plus small derived helpers. No heavy runtime logic.
 - `packages/shared` - shared runtime utils, subpath exports, no barrel.
 - `packages/client-runtime` - client connection and domain state shared by web and mobile.
