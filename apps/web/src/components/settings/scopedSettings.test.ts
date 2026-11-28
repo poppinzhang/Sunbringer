@@ -914,6 +914,23 @@ describe("partial object patches at project scope", () => {
       },
     });
   });
+
+  it("starts a project's auto dispatch override from the groups it inherited", () => {
+    const codex = (model: string) => ({ instanceId: ProviderInstanceId.make("codex"), model });
+    const inherited = { ...DEFAULT_SERVER_SETTINGS.autoDispatch, orchestrator: [codex("planner")] };
+    const plan = planScopedSettingsPatch(
+      project,
+      [environment("Server", { settings: { autoDispatch: inherited } })],
+      { autoDispatch: { coding: [codex("coder")] } },
+    );
+    expect(plan.serverWrites.map((write) => write.patch)).toEqual([
+      {
+        projectSettingsOverrides: {
+          [projectId]: { autoDispatch: { ...inherited, coding: [codex("coder")] } },
+        },
+      },
+    ]);
+  });
 });
 
 it("routes legacy model preference keys exclusively to the selected environment", () => {

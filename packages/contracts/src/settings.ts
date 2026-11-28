@@ -1200,6 +1200,60 @@ export const WorktreeCleanup = Schema.NullOr(
 );
 export type WorktreeCleanup = typeof WorktreeCleanup.Type;
 
+export const MAX_AUTO_DISPATCH_GROUP_AGENTS = 3;
+
+/** Auto-dispatch groups in display order; the orchestrator hands work to the others. */
+export const AUTO_DISPATCH_GROUPS = [
+  "orchestrator",
+  "coding",
+  "uiDesign",
+  "writing",
+  "imageProcessing",
+  "modeling",
+  "supervision",
+  "costOptimization",
+  "other",
+] as const;
+export type AutoDispatchGroup = (typeof AUTO_DISPATCH_GROUPS)[number];
+
+const decodeAutoDispatchAgent = Schema.decodeUnknownOption(ModelSelection);
+const AutoDispatchAgents = Schema.Array(Schema.Unknown).pipe(
+  Schema.decodeTo(
+    Schema.Array(ModelSelection),
+    SchemaTransformation.transform<
+      ReadonlyArray<typeof ModelSelection.Encoded>,
+      ReadonlyArray<unknown>
+    >({
+      // A hand edit loses malformed or extra agents instead of resetting every setting.
+      decode: (values) =>
+        values
+          .filter((value): value is typeof ModelSelection.Encoded =>
+            Option.isSome(decodeAutoDispatchAgent(value)),
+          )
+          .slice(0, MAX_AUTO_DISPATCH_GROUP_AGENTS),
+      encode: (values) => values,
+    }),
+  ),
+  Schema.withDecodingDefault(Effect.succeed([])),
+);
+
+export const AutoDispatchSettings = Schema.Struct({
+  orchestrator: AutoDispatchAgents,
+  coding: AutoDispatchAgents,
+  uiDesign: AutoDispatchAgents,
+  writing: AutoDispatchAgents,
+  imageProcessing: AutoDispatchAgents,
+  modeling: AutoDispatchAgents,
+  supervision: AutoDispatchAgents,
+  costOptimization: AutoDispatchAgents,
+  other: AutoDispatchAgents,
+} satisfies Record<AutoDispatchGroup, unknown>);
+export type AutoDispatchSettings = typeof AutoDispatchSettings.Type;
+
+const AutoDispatchAgentsPatch = Schema.optionalKey(
+  Schema.Array(ModelSelection).check(Schema.isMaxLength(MAX_AUTO_DISPATCH_GROUP_AGENTS)),
+);
+
 export const PROJECT_SCOPED_SERVER_SETTING_KEYS = [
   "worktreeCleanup",
   "defaultModelSelection",
@@ -1228,6 +1282,8 @@ export const PROJECT_SCOPED_SERVER_SETTING_KEYS = [
   "continueThreadsAfterServerUpdate",
   "responseStreamingMode",
   "speechProjectCustomWords",
+  "autoDispatchEnabled",
+  "autoDispatch",
 ] as const;
 export type ProjectScopedServerSettingKey = (typeof PROJECT_SCOPED_SERVER_SETTING_KEYS)[number];
 
@@ -1266,6 +1322,8 @@ export const ProjectSettingsOverrides = Schema.Struct({
   continueThreadsAfterServerUpdate: Schema.optionalKey(Schema.Boolean),
   responseStreamingMode: Schema.optionalKey(ResponseStreamingMode),
   speechProjectCustomWords: Schema.optionalKey(SpeechCustomWords),
+  autoDispatchEnabled: Schema.optionalKey(Schema.Boolean),
+  autoDispatch: Schema.optionalKey(AutoDispatchSettings),
   providerInstances: Schema.optionalKey(
     Schema.Record(ProviderInstanceId, ProjectProviderInstanceOverride),
   ),
@@ -1468,6 +1526,9 @@ export const ServerSettings = Schema.Struct({
   defaultRuntimeMode: RuntimeMode.pipe(
     Schema.withDecodingDefault(Effect.succeed(DEFAULT_RUNTIME_MODE)),
   ),
+  autoDispatchEnabled: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
+  /** A project override holds every group, so it stops inheriting the environment's groups. */
+  autoDispatch: AutoDispatchSettings.pipe(Schema.withDecodingDefault(Effect.succeed({}))),
 
   projectSettingsOverrides: Schema.Record(
     ProjectId,
@@ -1940,6 +2001,21 @@ export const ServerSettingsPatch = Schema.Struct({
   defaultModelSelection: Schema.optionalKey(Schema.NullOr(ModelSelection)),
   defaultRuntimeMode: Schema.optionalKey(RuntimeMode),
   fallbackModelSelection: Schema.optionalKey(Schema.NullOr(ModelSelection)),
+  autoDispatchEnabled: Schema.optionalKey(Schema.Boolean),
+  /** Replaces each group it names; omitted groups keep their agents. */
+  autoDispatch: Schema.optionalKey(
+    Schema.Struct({
+      orchestrator: AutoDispatchAgentsPatch,
+      coding: AutoDispatchAgentsPatch,
+      uiDesign: AutoDispatchAgentsPatch,
+      writing: AutoDispatchAgentsPatch,
+      imageProcessing: AutoDispatchAgentsPatch,
+      modeling: AutoDispatchAgentsPatch,
+      supervision: AutoDispatchAgentsPatch,
+      costOptimization: AutoDispatchAgentsPatch,
+      other: AutoDispatchAgentsPatch,
+    } satisfies Record<AutoDispatchGroup, unknown>),
+  ),
   /** Replaces each project's override set; null removes it. Omitted providerInstances retains its stored value. */
   projectSettingsOverrides: Schema.optionalKey(
     Schema.Record(

@@ -169,6 +169,39 @@ it("drops a hand-edited non-string hidden tag and keeps the rest of the settings
   expect(settings.hideTaggedThreads).toBe(true);
 });
 
+describe("ServerSettings auto dispatch", () => {
+  const agent = (model: string) => ({ instanceId: "codex", model });
+
+  it("keeps the first three well-formed agents of a hand-edited group and the other settings", () => {
+    const projectId = ProjectId.make("project-a");
+    const handEdited = [agent("a"), "codex", { instanceId: "codex" }, agent("b"), agent("c")];
+    const settings = decodeServerSettings({
+      autoDispatch: { coding: [...handEdited, agent("d")] },
+      projectSettingsOverrides: { [projectId]: { autoDispatch: { other: handEdited } } },
+      hideTaggedThreads: true,
+    });
+
+    expect(settings.autoDispatch.coding).toEqual([agent("a"), agent("b"), agent("c")]);
+    expect(settings.autoDispatch.orchestrator).toEqual([]);
+    expect(settings.projectSettingsOverrides[projectId]?.autoDispatch).toEqual({
+      ...DEFAULT_SERVER_SETTINGS.autoDispatch,
+      other: [agent("a"), agent("b"), agent("c")],
+    });
+    expect(settings.hideTaggedThreads).toBe(true);
+  });
+
+  it("patches only the groups it names and refuses a fourth agent", () => {
+    expect(decodeServerSettingsPatch({ autoDispatch: { uiDesign: [agent("a")] } })).toEqual({
+      autoDispatch: { uiDesign: [agent("a")] },
+    });
+    expect(() =>
+      decodeServerSettingsPatch({
+        autoDispatch: { uiDesign: [agent("a"), agent("b"), agent("c"), agent("d")] },
+      }),
+    ).toThrow();
+  });
+});
+
 describe("ServerSettings secret providers", () => {
   const onePassword = (account: string) => ({
     kind: "one_password",

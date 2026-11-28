@@ -27,6 +27,7 @@ export type SettingsPath =
   | "/settings/keybindings"
   | "/settings/snap-shot"
   | "/settings/providers"
+  | "/settings/auto-dispatch"
   | "/settings/threads"
   | "/settings/browser"
   | "/settings/devices"
@@ -99,6 +100,7 @@ export const SETTINGS_SECTION_LABELS: Readonly<Record<SettingsPath, string>> = {
   "/settings/keybindings": msg("Keybindings"),
   "/settings/snap-shot": msg("SnapShots"),
   "/settings/providers": msg("Providers"),
+  "/settings/auto-dispatch": msg("Auto dispatch"),
   "/settings/threads": msg("Threads"),
   "/settings/browser": msg("Browser"),
   "/settings/devices": msg("Devices"),
@@ -149,6 +151,7 @@ const ALL_SETTINGS_NAV_GROUPS: ReadonlyArray<SettingsNavGroup> = [
     heading: msg("Agents"),
     paths: [
       "/settings/providers",
+      "/settings/auto-dispatch",
       "/settings/threads",
       "/settings/browser",
       "/settings/devices",
@@ -1090,6 +1093,31 @@ export const SETTINGS_SEARCH_ITEMS = [
     providerSettingsOnly: true,
   },
   {
+    id: "auto-dispatch-enabled",
+    title: msg("Auto dispatch"),
+    to: "/settings/auto-dispatch",
+    scope: "project-defaults",
+    searchTerms: [msg("auto dispatch on off enable disable switch")],
+  },
+  {
+    id: "auto-dispatch-orchestrator",
+    title: msg("Orchestrator model"),
+    to: "/settings/auto-dispatch",
+    scope: "project-defaults",
+    searchTerms: [msg("auto dispatch agents planner assign route tasks")],
+  },
+  {
+    id: "auto-dispatch-groups",
+    title: msg("Model groups"),
+    to: "/settings/auto-dispatch",
+    scope: "project-defaults",
+    searchTerms: [
+      msg(
+        "auto dispatch agents coding ui design writing text output image processing modeling supervision review cost optimization other tasks",
+      ),
+    ],
+  },
+  {
     id: "scheduled-tasks",
     title: msg("Scheduled tasks"),
     to: "/settings/scheduled-tasks",
@@ -1468,6 +1496,7 @@ const SETTINGS_CATEGORY_SCOPES: Readonly<Record<SettingsPath, SettingsSearchScop
   "/settings/snap-shot": null,
   "/settings/keybindings": null,
   "/settings/providers": null,
+  "/settings/auto-dispatch": null,
   "/settings/threads": null,
   "/settings/browser": null,
   "/settings/devices": null,
