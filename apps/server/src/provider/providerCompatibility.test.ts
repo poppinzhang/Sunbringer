@@ -147,9 +147,9 @@ describe("provider compatibility", () => {
     const supported = resolveProviderCompatibility(policies, antigravity, "1.5.11");
     assert.strictEqual(supported?.status, "supported");
     assert.strictEqual(supported?.recommendedRange, ">=1.5.12 <2");
-    // Stable releases before 0.1.10 cannot install the CLI, so they keep the policy they shipped with.
+    // Releases before 0.1.0 cannot install the CLI, so they keep the policy they shipped with.
     assert.strictEqual(
-      resolveProviderCompatibility(policies, antigravity, "1.4.5", "0.1.9")?.status,
+      resolveProviderCompatibility(policies, antigravity, "1.4.5", "0.0.45")?.status,
       "supported",
     );
   });

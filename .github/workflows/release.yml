@@ -481,7 +481,7 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: npm-launcher
-          path: npm-packages/t3.tgz
+          path: npm-packages/sunbringer.tgz
           if-no-files-found: error
           retention-days: 30
 
@@ -510,7 +510,7 @@ jobs:
       arch: arm64
       rust_target: aarch64-apple-darwin
       resource_key: darwin-arm64
-      cli_archive: true
+      cli_archive: ${{ vars.RELEASE_CLI_ARCHIVES == 'true' }}
       launch_check: true
       # desktop_mac_x64 saves the shared pnpm store; this job finishes last.
       save_pnpm_store: false
@@ -601,7 +601,7 @@ jobs:
       arch: x64
       rust_target: x86_64-pc-windows-msvc
       resource_key: win32-x64
-      cli_archive: true
+      cli_archive: ${{ vars.RELEASE_CLI_ARCHIVES == 'true' }}
 
   desktop_win_arm64:
     name: Desktop Windows arm64
@@ -621,7 +621,7 @@ jobs:
       arch: arm64
       rust_target: aarch64-pc-windows-msvc
       resource_key: win32-arm64
-      cli_archive: true
+      cli_archive: ${{ vars.RELEASE_CLI_ARCHIVES == 'true' }}
 
   release:
     name: Publish GitHub Release
@@ -690,26 +690,41 @@ jobs:
           path: release-assets
 
       - name: Download all CLI archives
+        if: vars.RELEASE_CLI_ARCHIVES == 'true'
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: cli-*
           merge-multiple: true
           path: release-assets
 
-      # Installers verify archives against this file, so it is written from the
-      # signed bytes that get uploaded, never from an earlier stage.
-      - name: Write CLI archive checksums
+      # Installers and archives are verified against this file, so it is written from the
+      # final bytes that get uploaded, never from an earlier stage.
+      - name: Write release checksums
         shell: bash
+        env:
+          RELEASE_CLI_ARCHIVES: ${{ vars.RELEASE_CLI_ARCHIVES }}
         run: |
           set -euo pipefail
           cd release-assets
           shopt -s nullglob
-          archives=(t3-*.tar.gz t3-*.zip)
-          if [[ ${#archives[@]} -eq 0 ]]; then
-            echo "No CLI archives were produced." >&2
+          rm -f builder-debug*.yml
+          if [[ "$RELEASE_CLI_ARCHIVES" == "true" ]]; then
+            cli_archives=(sunbringer-*.tar.gz sunbringer-*.zip)
+            if [[ ${#cli_archives[@]} -eq 0 ]]; then
+              echo "No CLI archives were produced." >&2
+              exit 1
+            fi
+          fi
+          files=(*.dmg *.zip *.AppImage *.deb *.exe)
+          if [[ "$RELEASE_CLI_ARCHIVES" == "true" ]]; then
+            files+=(*.tar.gz)
+          fi
+          if [[ ${#files[@]} -eq 0 ]]; then
+            echo "No release assets were produced." >&2
             exit 1
           fi
-          sha256sum "${archives[@]}" > SHA256SUMS
+          mapfile -t sorted < <(printf '%s\n' "${files[@]}" | LC_ALL=C sort -u)
+          sha256sum "${sorted[@]}" > SHA256SUMS
           cat SHA256SUMS
 
       # Always runs, even after a failed step, and keeps that failure.
@@ -746,6 +761,8 @@ jobs:
       - id: release_files
         name: Resolve release asset list
         shell: bash
+        env:
+          RELEASE_CLI_ARCHIVES: ${{ vars.RELEASE_CLI_ARCHIVES }}
         run: |
           {
             echo 'files<<EOF'
@@ -758,7 +775,9 @@ jobs:
               echo 'release-assets/*.blockmap'
               echo 'release-assets/*.yml'
             fi
-            echo 'release-assets/*.tar.gz'
+            if [[ "$RELEASE_CLI_ARCHIVES" == "true" ]]; then
+              echo 'release-assets/*.tar.gz'
+            fi
             # A failed or timed-out fetch can leave partial bytes, so list the APK
             # only when this attempt's fetch succeeded and Play had one ready.
             if [[ "${{ steps.android_apk.outcome }}" == "success" ]]; then
@@ -931,10 +950,10 @@ jobs:
   publish_cli:
     name: Publish CLI to npm
     needs: [preflight, build_bundle, release]
-    if: ${{ !failure() && !cancelled() && needs.preflight.result == 'success' && needs.release.result == 'success' && needs.preflight.outputs.release_channel != 'preview' && vars.RELEASE_NPM == 'true' }}
+    if: ${{ !failure() && !cancelled() && needs.preflight.result == 'success' && needs.release.result == 'success' && needs.preflight.outputs.release_channel != 'preview' && vars.RELEASE_NPM == 'true' && vars.RELEASE_CLI_ARCHIVES == 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
-    # npm's trusted publisher for `t3` names this environment, which admits only
+    # npm's trusted publisher for `sunbringer` names this environment, which admits only
     # main and v* tags.
     environment: production
     permissions:
@@ -980,9 +999,9 @@ jobs:
         env:
           RELEASE_VERSION: ${{ needs.preflight.outputs.version }}
         run: |
-          built="$(tar -xzOf npm-packages/t3.tgz package/package.json | jq -r .version)"
+          built="$(tar -xzOf npm-packages/sunbringer.tgz package/package.json | jq -r .version)"
           if [[ "$built" != "$RELEASE_VERSION" ]]; then
-            echo "::error::npm-launcher holds t3@$built, expected t3@$RELEASE_VERSION." >&2
+            echo "::error::npm-launcher holds sunbringer@$built, expected sunbringer@$RELEASE_VERSION." >&2
             exit 1
           fi
 
@@ -991,8 +1010,8 @@ jobs:
           DIST_TAG: ${{ needs.preflight.outputs.cli_dist_tag }}
         run: |
           # The ./ keeps npm from reading the path as a GitHub owner/repo spec.
-          if ! npm publish --access public --tag "$DIST_TAG" --provenance ./npm-packages/t3.tgz; then
-            echo "::error::npm publish failed. Make sure package t3 has a trusted publisher registered for .github/workflows/release.yml (see docs/operations/03_release.md)." >&2
+          if ! npm publish --access public --tag "$DIST_TAG" --provenance ./npm-packages/sunbringer.tgz; then
+            echo "::error::npm publish failed. Make sure package sunbringer has a trusted publisher registered for .github/workflows/release.yml (see docs/operations/03_release.md)." >&2
             exit 1
           fi
 
@@ -1010,7 +1029,7 @@ jobs:
   # dependency code, so that token never shares a runner with any.
   finalize:
     name: Finalize release
-    if: ${{ !failure() && !cancelled() && needs.preflight.result == 'success' && needs.release.result == 'success' && needs.preflight.outputs.release_channel == 'stable' }}
+    if: ${{ !failure() && !cancelled() && needs.preflight.result == 'success' && needs.release.result == 'success' && needs.preflight.outputs.release_channel == 'stable' && vars.RELEASE_FINALIZE == 'true' }}
     needs: [preflight, release]
     runs-on: ubuntu-24.04
     timeout-minutes: 10

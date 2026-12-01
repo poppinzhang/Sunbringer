@@ -18,10 +18,12 @@ Unified release workflow: `.github/workflows/release.yml`. Beta is a product lab
 
 ## Channel switches
 
-Only the GitHub release (desktop installers, CLI archives, update feed) ships by default. Every other channel is off until its repository variable is `true`, so a release needs no secrets to start with. Set the variable once the channel's credentials exist:
+Only the GitHub release (desktop installers, checksums, and desktop update manifests) ships by default. Every other channel is off until its repository variable is `true`, so a release needs no secrets to start with. Set the variable once the channel's credentials exist:
 
-- `RELEASE_NPM`: the npm launcher (`publish_cli`). Needs npm Trusted Publishing.
+- `RELEASE_CLI_ARCHIVES`: attach standalone CLI archives (`sunbringer-*.tar.gz` / `sunbringer-*.zip`) to the GitHub release (Linux CLI archives are always built internally for the Windows WSL runtime).
+- `RELEASE_NPM`: the npm launcher (`publish_cli`). Requires `RELEASE_CLI_ARCHIVES=true` and npm Trusted Publishing.
 - `RELEASE_AUR`: the AUR package. Needs `AUR_SSH_PRIVATE_KEY`.
+- `RELEASE_FINALIZE`: commit stable version bumps back to `main` (`finalize`). Needs `RELEASE_APP_ID` and `RELEASE_APP_PRIVATE_KEY`.
 - `RELEASE_DISCORD`: the release announcement. Needs the Discord webhook secrets.
 - `MOBILE_RELEASE`: mobile build workflows (EAS preview and production, showcase screenshots). Those workflows still target Blacksmith runners and a Blacksmith sticky disk; move them to runners this repository has before turning the variable on.
 
