@@ -123,7 +123,7 @@ const webSocketTicketPath = (use: AuthWebSocketTicketUse | undefined) =>
  * Its tickets are the unbound kind it always issued, so the bare path is the
  * right request there, not an error.
  */
-const issueWebSocketTicketWithFallback = <E, R>(
+export const issueWebSocketTicketWithFallback = <E, R>(
   use: AuthWebSocketTicketUse | undefined,
   issue: (
     use: AuthWebSocketTicketUse | undefined,
@@ -200,6 +200,15 @@ function rpcSocketUrl(wsBaseUrl: string): URL {
   }
   return url;
 }
+
+/** Native clients can set upgrade headers, so the bearer token stays out of the URL. */
+export const resolveDirectBearerWebSocketConnection = (input: {
+  readonly wsBaseUrl: string;
+  readonly bearerToken: string;
+}) => ({
+  socketUrl: rpcSocketUrl(input.wsBaseUrl).toString(),
+  socketHeaders: { authorization: `Bearer ${input.bearerToken}` },
+});
 
 export const resolveRemoteWebSocketConnectionUrl = Effect.fn(
   "clientRuntime.authorization.resolveRemoteWebSocketConnectionUrl",

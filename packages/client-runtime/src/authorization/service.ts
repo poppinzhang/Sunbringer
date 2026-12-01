@@ -8,6 +8,7 @@ import {
 import * as KeyedLock from "@t3tools/shared/KeyedLock";
 import {
   exchangeRemoteDpopAccessToken,
+  resolveDirectBearerWebSocketConnection,
   resolveRemoteDpopWebSocketConnectionUrl,
   resolveRemoteWebSocketConnectionUrl,
 } from "./remote.ts";
@@ -46,8 +47,17 @@ export interface AuthorizedRemoteEnvironment {
   readonly label: string;
   readonly httpBaseUrl: string;
   readonly socketUrl: string;
+  readonly socketHeaders?: Readonly<Record<string, string>>;
   readonly httpAuthorization: PreparedHttpAuthorization;
   readonly descriptor?: ExecutionEnvironmentDescriptor;
+}
+
+export interface RemoteEnvironmentAuthorizationOptions {
+  /**
+   * Send Bearer authorization directly on the WebSocket upgrade instead of minting a ticket first.
+   * Only enable when the runtime `Socket.WebSocketConstructor` accepts a `{ headers }` options object.
+   */
+  readonly directWebSocketHeaders?: boolean;
 }
 
 export class RemoteEnvironmentAuthorization extends Context.Service<
@@ -109,7 +119,9 @@ const fetchDescriptor = Effect.fn("clientRuntime.connection.remote.fetchDescript
   }).pipe(Effect.mapError(mapRemoteEnvironmentError));
 });
 
-const make = Effect.gen(function* () {
+const makeWithOptions = Effect.fn("RemoteEnvironmentAuthorization.make")(function* (
+  options: RemoteEnvironmentAuthorizationOptions = {},
+) {
   const signer = yield* Dpop.DpopSigner;
   const credentials = yield* ConnectionCredentialStore.ConnectionCredentialStore;
   const httpClient = yield* HttpClient.HttpClient;
@@ -168,19 +180,27 @@ const make = Effect.gen(function* () {
       readonly connectionMethod: "direct" | "ssh";
     }) {
       const descriptor = yield* verifyDirectEndpoint(input);
-      const socketUrl = yield* resolveRemoteWebSocketConnectionUrl({
-        wsBaseUrl: input.wsBaseUrl,
-        httpBaseUrl: input.httpBaseUrl,
-        bearerToken: input.bearerToken,
-      }).pipe(
-        Effect.mapError(mapRemoteEnvironmentError),
-        Effect.provideService(HttpClient.HttpClient, httpClient),
-      );
+      const socket =
+        options.directWebSocketHeaders === true
+          ? resolveDirectBearerWebSocketConnection({
+              wsBaseUrl: input.wsBaseUrl,
+              bearerToken: input.bearerToken,
+            })
+          : {
+              socketUrl: yield* resolveRemoteWebSocketConnectionUrl({
+                wsBaseUrl: input.wsBaseUrl,
+                httpBaseUrl: input.httpBaseUrl,
+                bearerToken: input.bearerToken,
+              }).pipe(
+                Effect.mapError(mapRemoteEnvironmentError),
+                Effect.provideService(HttpClient.HttpClient, httpClient),
+              ),
+            };
       return {
         environmentId: descriptor.environmentId,
         label: descriptor.label,
         httpBaseUrl: input.httpBaseUrl,
-        socketUrl,
+        ...socket,
         descriptor,
         httpAuthorization: {
           _tag: "Bearer" as const,
@@ -347,4 +367,7 @@ const make = Effect.gen(function* () {
   });
 });
 
-export const layer = Layer.effect(RemoteEnvironmentAuthorization, make);
+export const layerWithOptions = (options: RemoteEnvironmentAuthorizationOptions = {}) =>
+  Layer.effect(RemoteEnvironmentAuthorization, makeWithOptions(options));
+
+export const layer = layerWithOptions();

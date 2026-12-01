@@ -120,6 +120,9 @@ vi.mock(import("../../onboarding/useProjectScans"), async (original) => {
         };
       });
     },
+    // Installed CLIs are named without a project scan, so `state.scan` stays uncalled.
+    useDetectedProviderDrivers: (ids: readonly EnvironmentId[]) =>
+      ids.map(() => ["codex"] as never),
   };
 });
 vi.mock(import("../../state/terminal"), async (original) => {
@@ -286,12 +289,19 @@ async function click(label: string) {
   await act(async () => target.click());
 }
 
-async function mountWelcome() {
-  return render(
-    <RegistryContext.Provider value={appAtomRegistry}>
-      <WelcomePage environmentId={primaryId} onDone={state.onDone} />
-    </RegistryContext.Provider>,
+// Agent history is read only after "Find my projects", so most cases press it right away.
+async function mountWelcome({ findProjects = true } = {}) {
+  await using stack = new AsyncDisposableStack();
+  const screen = stack.use(
+    await render(
+      <RegistryContext.Provider value={appAtomRegistry}>
+        <WelcomePage environmentId={primaryId} onDone={state.onDone} />
+      </RegistryContext.Provider>,
+    ),
   );
+  if (findProjects && pageText().includes("Find my projects")) await click("Find my projects");
+  const owned = stack.move();
+  return Object.assign(screen, { [Symbol.asyncDispose]: () => owned.disposeAsync() });
 }
 
 // The mocked modules read `state`, so every test starts by replacing all of it.
@@ -337,6 +347,31 @@ function setup() {
   return now;
 }
 
+it("reads no agent history until Find my projects is pressed, which can also allow usage stats", async () => {
+  using _now = setup();
+  appAtomRegistry.set(state.config as Atom.Writable<unknown>, {
+    settings: { providerInstances: {} },
+  });
+  await using _screen = await mountWelcome({ findProjects: false });
+  expect(pageText()).toContain("Bring in your projects");
+  expect(state.scan).not.toHaveBeenCalled();
+
+  await click("Find my projects");
+  expect(state.scan).toHaveBeenCalledWith({ environmentId: primaryId });
+  expect(state.mutateProviderInstance).toHaveBeenCalledWith({
+    environmentId: primaryId,
+    input: {
+      patch: {},
+      providerInstanceMutation: {
+        operation: "upsert",
+        instanceId: readyClaude.instanceId,
+        instance: { driver: readyClaude.driver, usageAccess: "allowed" },
+      },
+    },
+  });
+  await vi.waitFor(() => button("Import 2 projects and start"));
+});
+
 it("registers a detected CLI only when added and preserves an existing instance with its id", async () => {
   using _now = setup();
   appAtomRegistry.set(
@@ -345,14 +380,17 @@ it("registers a detected CLI only when added and preserves an existing instance 
   );
   state.providers = Atom.make<ReadonlyArray<ServerProvider>>([]).pipe(Atom.keepAlive);
   state.config = Atom.make({
+    environment: { capabilities: { agentCliDetection: true } },
     settings: {
       explicitProviderRegistration: true,
-      providerInstances: { codex: { driver: "grok", enabled: true } },
+      providerInstances: { codex: { driver: "opencode", enabled: true } },
     },
   }).pipe(Atom.keepAlive);
   await using screen = await mountWelcome();
   const add = screen.getByRole("button", { name: "Add Codex" });
   await expect.element(add).toBeVisible();
+  // Offering an installed CLI reads no agent history.
+  expect(state.scan).not.toHaveBeenCalled();
   expect(state.mutateProviderInstance).not.toHaveBeenCalled();
   await add.click();
   expect(state.mutateProviderInstance).toHaveBeenCalledExactlyOnceWith({
@@ -447,11 +485,21 @@ it("waits for a ready agent to start, and Start without an agent still finishes 
   using _now = setup();
   appAtomRegistry.set(state.providers as Atom.Writable<ReadonlyArray<ServerProvider>>, []);
   await using _screen = await mountWelcome();
-  expect(button("Import 2 projects and start").disabled).toBe(true);
+  expect(button("Start").disabled).toBe(true);
+  // With no agent turned on there is no history to look through.
+  expect(pageText()).not.toContain("Find my projects");
+  expect(state.scan).not.toHaveBeenCalled();
 
   await click("Start without an agent");
   await vi.waitFor(() => expect(state.onDone).toHaveBeenCalledOnce());
-  expect(state.createProject).toHaveBeenCalledTimes(2);
+  expect(state.createProject).not.toHaveBeenCalled();
+});
+
+it("names only the agents that are turned on", async () => {
+  using _now = setup();
+  await using _screen = await mountWelcome({ findProjects: false });
+  expect(pageText()).toContain("read your Claude Code session history");
+  expect(pageText()).not.toContain("Pi");
 });
 
 it("blocks leaving the page until the imported projects have landed", async () => {

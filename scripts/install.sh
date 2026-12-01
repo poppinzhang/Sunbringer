@@ -386,7 +386,8 @@ fi
 first_t3="$(command -v sunbringer 2>/dev/null | tr -s / || true)"
 case "$first_t3" in "" | "${bin_dir}/sunbringer") first_t3= ;; esac
 if [ -n "$first_t3" ]; then
-  printf '  Another sunbringer at %s runs first, so run %s%s/sunbringer%s to use this one.\n\n' "$first_t3" "$bold" "$bin_dir" "$reset"
+  shown="$(printf '%sx' "${bin_dir}/sunbringer" | sed "s/'/'\\\\''/g")"
+  printf "  Another sunbringer at %s runs first, so run %s'%s'%s to use this one.\\n\\n" "$first_t3" "$bold" "${shown%x}" "$reset"
 else
   case ":${PATH}:" in
     *":${bin_dir}:"* | *":${bin_dir}/:"*) printf '  Run %ssunbringer%s to use Sunbringer here, or %ssunbringer up%s to use it from your other devices.\n\n' "$bold" "$reset" "$bold" "$reset" ;;

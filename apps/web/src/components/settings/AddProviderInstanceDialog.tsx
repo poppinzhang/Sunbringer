@@ -226,10 +226,9 @@ export function AddProviderInstanceDialog({
     instanceIdOverride ??
     deriveAvailableInstanceId(
       (candidateLabel) => {
-        if (!candidateLabel.trim() || candidateLabel === driverOption.label) {
-          return isAcpRegistry ? `${driver}_custom` : driver;
-        }
-        return deriveInstanceId(driver, candidateLabel);
+        const fallback = isAcpRegistry ? `${driver}_custom` : driver;
+        if (candidateLabel === driverOption.label) return fallback;
+        return deriveInstanceId(driver, candidateLabel) || fallback;
       },
       label,
       existingIds,
@@ -437,6 +436,13 @@ export function AddProviderInstanceDialog({
       }),
     });
     onOpenChange(false);
+  };
+  const handleIdentityKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.defaultPrevented || e.key !== "Enter" || e.repeat || e.nativeEvent.isComposing) return;
+    if (e.keyCode === 229 || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+    e.preventDefault();
+    if (isAcpRegistry) void handleSave();
+    else navigateToStep(wizardStep + 1);
   };
 
   if (addingChatGptAccount) {
@@ -673,6 +679,7 @@ export function AddProviderInstanceDialog({
                       placeholder={gt("e.g. Work")}
                       value={label}
                       onChange={(event) => setIdentityDraft({ label: event.target.value })}
+                      onKeyDown={handleIdentityKeyDown}
                     />
                   }
                 />
@@ -713,6 +720,7 @@ export function AddProviderInstanceDialog({
                       onChange={(event) => {
                         setIdentityDraft({ instanceIdOverride: event.target.value });
                       }}
+                      onKeyDown={handleIdentityKeyDown}
                       aria-invalid={showInstanceIdError}
                     />
                   }

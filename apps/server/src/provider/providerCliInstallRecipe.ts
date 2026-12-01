@@ -36,17 +36,6 @@ const installers = new Map<string, Installer>([
     },
   ],
   [
-    "grok",
-    {
-      binaryName: "grok",
-      unixUrl: "https://x.ai/cli/install.sh",
-      windowsUrl: "https://x.ai/cli/install.ps1",
-      unixDirectory: ["home", ".grok", "bin"],
-      windowsDirectory: ["home", ".grok", "bin"],
-      directoryOverride: ["GROK_BIN_DIR"],
-    },
-  ],
-  [
     "kiro",
     {
       binaryName: "kiro-cli",
