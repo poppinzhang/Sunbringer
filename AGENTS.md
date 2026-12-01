@@ -15,6 +15,8 @@ Sunbringer is an independent project forked from its upstream repository:
   - Skip commits—or omit hunks from mixed commits—that implement removed marketing, account/cloud networking, telemetry, feedback, or upstream release-numbering features, while keeping relevant local/self-hosted improvements.
   - Adapt ported changes so they remain compatible with Sunbringer's existing settings, local state/migrations, wire contracts, translations, and self-hosted clients.
 
+For an upstream review or sync, follow the [selective sync procedure](.agents/skills/sync-upstream/SKILL.md).
+
 ## Sunbringer design principles
 
 ### 1. Open at the core
