@@ -800,34 +800,34 @@ it.layer(NodeServices.layer)("t3 update checks the database before switching", (
     stderrInvalidUtf8: false,
   });
   const blockedReason =
-    "This database has migrations that sunbringer@0.1.8 does not know: 79_example.";
+    "This database has migrations that sunbringer@0.0.45 does not know: 79_example.";
 
   it.effect.each([
     {
       name: "installs an older target that accepts this database",
-      targetVersion: "0.1.8",
+      targetVersion: "0.0.45",
       launcherProtocol: 3,
       preflight: preflightOutput(
-        JSON.stringify({ status: "ready", version: "0.1.8", launcherProtocol: 3 }),
+        JSON.stringify({ status: "ready", version: "0.0.45", launcherProtocol: 3 }),
       ),
       failure: undefined,
     },
     {
       name: "refuses an older target the database is too new for",
-      targetVersion: "0.1.8",
+      targetVersion: "0.0.45",
       launcherProtocol: 3,
       preflight: preflightOutput(
-        JSON.stringify({ status: "blocked", version: "0.1.8", reason: blockedReason }),
+        JSON.stringify({ status: "blocked", version: "0.0.45", reason: blockedReason }),
       ),
       failure: blockedReason,
     },
     {
       name: "refuses an older target too old to check the database",
-      targetVersion: "0.1.8",
+      targetVersion: "0.0.45",
       launcherProtocol: 3,
       preflight: preflightOutput("", 1),
       failure:
-        "sunbringer@0.1.8 could not confirm it supports this database (its check exited with code 1), so sunbringer did not switch to it.",
+        "sunbringer@0.0.45 could not confirm it supports this database (its check exited with code 1), so sunbringer did not switch to it.",
     },
     {
       // Newer builds keep accepting the current launcher protocol, which may drop 3.
