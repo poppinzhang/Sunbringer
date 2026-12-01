@@ -76,6 +76,7 @@ import {
   LinkIcon,
   MessageSquareIcon,
   PaletteIcon,
+  PencilIcon,
   RotateCcwIcon,
   SettingsIcon,
   MonitorIcon,
@@ -89,6 +90,8 @@ import { openThreadFind } from "./chat/threadFindStore";
 import { dispatchPreviewAction } from "./preview/previewActionBus";
 import { previewBridge } from "./preview/previewBridge";
 import {
+  lazy,
+  Suspense,
   useDeferredValue,
   useEffect,
   useId,
@@ -98,6 +101,7 @@ import {
   type KeyboardEvent,
   type ReactNode,
 } from "react";
+import { flushSync } from "react-dom";
 import type { LegendListRef } from "@legendapp/list/react";
 import { useAtomValue } from "@effect/atom-react";
 
@@ -326,6 +330,8 @@ function openIntentView(
 
 const NEW_THREAD_NO_PROJECT_VALUE = "new-thread-in:no-project";
 
+const ImageAnnotationEditor = lazy(() => import("./imageAnnotation/ImageAnnotationEditor"));
+
 export function CommandPalette({ children }: { children: ReactNode }) {
   useCommandPaletteMount();
   const state = useCommandPaletteStore();
@@ -333,6 +339,16 @@ export function CommandPalette({ children }: { children: ReactNode }) {
   const openChildSearch = (mode: "files" | "content", context: CommandPaletteReturnContext) =>
     dispatchCommandPalette({ _tag: "OpenChildSearch", mode, context });
   const composerHandleRef = useRef<ChatComposerHandle | null>(null);
+  const [localImage, setLocalImage] = useState<{
+    name: string;
+    src: string;
+    mimeType: string;
+    returnFocus: HTMLElement | boolean;
+  } | null>(null);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- The editor owns this local file URL until it closes or the shell unmounts.
+  useEffect(() => {
+    if (localImage) return () => URL.revokeObjectURL(localImage.src);
+  }, [localImage]);
 
   return (
     <ComposerHandleContext value={composerHandleRef}>
@@ -363,13 +379,41 @@ export function CommandPalette({ children }: { children: ReactNode }) {
           setOpen={setOpen}
           openChildSearch={openChildSearch}
           initialContext={state.restoredSearch}
+          onAnnotateFile={(file) => {
+            setLocalImage({
+              name: file.name,
+              src: URL.createObjectURL(file),
+              mimeType: file.type,
+              returnFocus: getCommandPaletteReturnFocus(),
+            });
+            setOpen(false);
+          }}
         />
       </CommandDialog>
+      {localImage && (
+        <Suspense fallback={null}>
+          <ImageAnnotationEditor
+            src={localImage.src}
+            name={localImage.name}
+            mimeType={localImage.mimeType}
+            onClose={() => {
+              flushSync(() => setLocalImage(null));
+              if (
+                localImage.returnFocus instanceof HTMLElement &&
+                localImage.returnFocus.isConnected
+              ) {
+                localImage.returnFocus.focus({ preventScroll: true });
+              }
+            }}
+          />
+        </Suspense>
+      )}
     </ComposerHandleContext>
   );
 }
 
 function CommandPaletteDialog(props: {
+  readonly onAnnotateFile: (file: File) => void;
   readonly mode: SearchOverlayMode;
   readonly session: number;
   readonly openIntent: CommandPaletteOpenIntent | null;
@@ -421,6 +465,7 @@ function CommandPaletteDialog(props: {
           setOpen={props.setOpen}
           openChildSearch={props.openChildSearch}
           initialContext={props.initialContext}
+          onAnnotateFile={props.onAnnotateFile}
         />
       )}
     </CommandDialogPopup>
@@ -428,6 +473,7 @@ function CommandPaletteDialog(props: {
 }
 
 function OpenCommandPaletteDialog(props: {
+  readonly onAnnotateFile: (file: File) => void;
   readonly openIntent: CommandPaletteOpenIntent | null;
   readonly setOpen: (open: boolean) => void;
   readonly openChildSearch: (
@@ -438,6 +484,10 @@ function OpenCommandPaletteDialog(props: {
 }) {
   const gt = useGT();
   const messages = useMessages();
+  const annotationFileInputRef = useRef<HTMLInputElement>(null);
+  const chooseAnnotationImage = useStableCallback(async () => {
+    annotationFileInputRef.current?.click();
+  });
   const navigate = useNavigate();
   const pathname = useLocation({ select: (location) => location.pathname });
   const { openChildSearch, setOpen } = props;
@@ -1595,6 +1645,16 @@ function OpenCommandPaletteDialog(props: {
   }
 
   actionItems.push(...currentThreadActionItems);
+
+  actionItems.push({
+    kind: "action",
+    value: "action:annotate-image",
+    title: gt("Annotate an image…"),
+    icon: <PencilIcon className={ITEM_ICON_CLASS} />,
+    searchTerms: ["annotate", "image", "screenshot", "markup", "draw"],
+    keepOpen: true,
+    run: chooseAnnotationImage,
+  });
 
   actionItems.push({
     kind: "action",
@@ -3138,6 +3198,16 @@ function OpenCommandPaletteDialog(props: {
       showBackHint={isSubmenu}
       value={query}
     >
+      <input
+        ref={annotationFileInputRef}
+        type="file"
+        accept="image/*"
+        hidden
+        onChange={(event) => {
+          const file = event.currentTarget.files?.[0];
+          if (file) props.onAnnotateFile(file);
+        }}
+      />
       {newProjectPathPreview !== null ? (
         <NewProjectSummary
           name={newProjectName}

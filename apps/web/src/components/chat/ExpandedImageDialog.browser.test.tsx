@@ -119,6 +119,38 @@ describe("ExpandedImageDialog", () => {
     await vi.waitFor(() => expect(onClose).toHaveBeenCalledOnce());
   });
 
+  it("returns from annotating the selected image without navigating or closing its gallery", async () => {
+    const onClose = vi.fn();
+    const src = document.createElement("canvas").toDataURL();
+    await using screen = await render(
+      <ExpandedImageDialog
+        preview={{
+          images: [
+            { src, name: "first.png" },
+            { src, name: "second.png" },
+          ],
+          index: 0,
+        }}
+        onClose={onClose}
+      />,
+      // The gallery and editor are independent of the route.
+      { router: false },
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Next media" }));
+    const annotate = screen.getByRole("button", { name: "Annotate image" });
+    await userEvent.click(annotate);
+    const editor = page.getByRole("dialog", { name: "Annotate image" });
+    await expect.element(editor.getByText("second.png")).toBeVisible();
+    await expect
+      .element(editor.getByRole("img", { name: "Image annotation canvas" }))
+      .toBeVisible();
+    await userEvent.keyboard("{ArrowLeft}{Escape}");
+    await expect.element(editor).not.toBeInTheDocument();
+    await expect.element(annotate).toHaveFocus();
+    await expect.element(screen.getByRole("img", { name: "second.png" })).toBeVisible();
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
   it("scrolling pans the image while Ctrl+wheel zooms around the pointer", async () => {
     const canvas = document.createElement("canvas");
     canvas.width = 1600;

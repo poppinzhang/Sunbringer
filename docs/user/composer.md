@@ -423,6 +423,10 @@ save, or add it to chat.
 Select an image or video attachment or link to preview it. Playback support depends
 on your browser or device; save an unsupported video to open it in another app.
 
+On web and desktop, choose **Annotate image** in the image preview to draw rectangles, sketch,
+or add text. To mark up a screenshot from your computer, open the command palette and choose
+**Annotate an image…**. **Export PNG** saves a copy at the original image dimensions.
+
 On web and desktop, right-click media to save it or copy its path or URL. On mobile,
 touch and hold an image or video thumbnail and choose **Save or share**. On iOS,
 return to the thumbnail to open this menu after watching a full-screen video.

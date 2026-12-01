@@ -183,6 +183,46 @@ describe("CommandPalette open intents", () => {
     await expect.element(input).toHaveValue("acme");
   });
 
+  it("annotates a local image from the palette without an active thread", async () => {
+    setup();
+    await using screen = await render(
+      <CommandPalette>
+        <button onClick={() => openCommandPalette({ query: "annotate" })}>Commands</button>
+      </CommandPalette>,
+    );
+    const opener = screen.getByRole("button", { name: "Commands" });
+    await userEvent.click(opener);
+    const item = page.getByRole("option", { name: "Annotate an image…" });
+    await expect.element(item).toBeVisible();
+    const input = document.querySelector<HTMLInputElement>('input[type="file"]')!;
+    let openedPicker = false;
+    input.addEventListener(
+      "click",
+      (event) => {
+        event.preventDefault();
+        openedPicker = true;
+      },
+      { once: true },
+    );
+    await userEvent.click(item);
+    expect(openedPicker).toBe(true);
+    await expect.element(item).toBeVisible();
+
+    const canvas = document.createElement("canvas");
+    canvas.width = 19;
+    canvas.height = 31;
+    const jpeg = await new Promise<Blob>((resolve) =>
+      canvas.toBlob((blob) => resolve(blob!), "image/jpeg"),
+    );
+    await userEvent.upload(input, new File([jpeg], "device.jpg", { type: "image/jpeg" }));
+    const editor = page.getByRole("dialog", { name: "Annotate image" });
+    await expect.element(editor.getByText("device.jpg")).toBeVisible();
+    await expect.element(editor.getByText("19 × 31")).toBeVisible();
+    await userEvent.keyboard("{Escape}");
+    await expect.element(editor).not.toBeInTheDocument();
+    await expect.element(opener).toHaveFocus();
+  });
+
   it("opens a searched project's latest listed thread, not a newer subagent, delegated task, or parked thread", async () => {
     const environmentId = EnvironmentId.make("local");
     const projectId = ProjectId.make("acme");

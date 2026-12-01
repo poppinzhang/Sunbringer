@@ -1,7 +1,14 @@
-import { memo, useRef, useState, type ReactNode, type KeyboardEvent } from "react";
+import { lazy, memo, Suspense, useRef, useState, type ReactNode, type KeyboardEvent } from "react";
 import { flushSync } from "react-dom";
 import { useGT } from "gt-react";
-import { ChevronLeftIcon, ChevronRightIcon, ImageIcon, TextIcon, XIcon } from "lucide-react";
+import {
+  ChevronLeftIcon,
+  ChevronRightIcon,
+  ImageIcon,
+  PencilIcon,
+  TextIcon,
+  XIcon,
+} from "lucide-react";
 import { Button } from "../ui/button";
 import { Dialog, DialogPopup, DialogTitle } from "../ui/dialog";
 import type { ExpandedImageItem, ExpandedImagePreview } from "./ExpandedImagePreview";
@@ -27,6 +34,8 @@ import { expandedImageKey } from "./ExpandedImagePreview";
 import { registerThreadOverlay } from "./threadOverlayRetention";
 import { mediaReferenceFileName } from "@t3tools/client-runtime/media-reference";
 import { mediaMimeType, mediaMimeTypeFromExtension } from "@t3tools/shared/mediaPreview";
+
+const ImageAnnotationEditor = lazy(() => import("../imageAnnotation/ImageAnnotationEditor"));
 
 interface ExpandedImageDialogProps {
   preview: ExpandedImagePreview;
@@ -85,6 +94,8 @@ export const ExpandedImageDialog = memo(function ExpandedImageDialog({
 }: ExpandedImageDialogProps) {
   const gt = useGT();
   const [imageOffset, setImageOffset] = useState(0);
+  const [annotating, setAnnotating] = useState(false);
+  const annotateButtonRef = useRef<HTMLButtonElement>(null);
   const [failedImageSrc, setFailedImageSrc] = useState<string | null>(null);
   const [accessibilityDetailsSrc, setAccessibilityDetailsSrc] = useState<string | null>(null);
   const zoomableImageRef = useRef<ZoomableImageHandle>(null);
@@ -126,7 +137,12 @@ export const ExpandedImageDialog = memo(function ExpandedImageDialog({
   };
 
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-    if (event.defaultPrevented || isContextMenuOpen() || event.target instanceof HTMLVideoElement)
+    if (
+      annotating ||
+      event.defaultPrevented ||
+      isContextMenuOpen() ||
+      event.target instanceof HTMLVideoElement
+    )
       return;
     if (zoomableImageRef.current?.pan(event.key)) {
       event.preventDefault();
@@ -167,7 +183,7 @@ export const ExpandedImageDialog = memo(function ExpandedImageDialog({
       onOpenChange={(open, eventDetails) => {
         if (open) return;
         // Escape belongs to an open context menu first.
-        if (eventDetails.reason === "escape-key" && isContextMenuOpen()) {
+        if (annotating || (eventDetails.reason === "escape-key" && isContextMenuOpen())) {
           eventDetails.cancel();
           return;
         }
@@ -202,6 +218,18 @@ export const ExpandedImageDialog = memo(function ExpandedImageDialog({
         >
           <XIcon aria-hidden="true" />
         </Button>
+        {!isVideo && item.src && failedImageSrc !== item.src && !showingAccessibilityDetails && (
+          <Button
+            ref={annotateButtonRef}
+            size="sm"
+            variant="media-close"
+            className="absolute start-0 top-0 z-20"
+            onClick={() => setAnnotating(true)}
+          >
+            <PencilIcon aria-hidden="true" />
+            <span className="max-[15rem]:sr-only">{gt("Annotate image")}</span>
+          </Button>
+        )}
         {preview.images.length > 1 && (
           <Button
             type="button"
@@ -296,6 +324,19 @@ export const ExpandedImageDialog = memo(function ExpandedImageDialog({
           </Button>
         )}
       </DialogPopup>
+      {annotating && item.src ? (
+        <Suspense fallback={null}>
+          <ImageAnnotationEditor
+            src={item.src}
+            name={item.name}
+            mimeType={itemMimeType(item)}
+            onClose={() => {
+              flushSync(() => setAnnotating(false));
+              annotateButtonRef.current?.focus({ preventScroll: true });
+            }}
+          />
+        </Suspense>
+      ) : null}
     </Dialog>
   );
 });
