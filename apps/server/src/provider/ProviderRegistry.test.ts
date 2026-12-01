@@ -4686,22 +4686,18 @@ it.layer(
       seed: ContractServerSettings;
       saved: ContractServerSettings;
       current: ContractServerSettings;
+      publishBeforeSnapshot?: boolean;
       failCurrentRead?: boolean;
     }) {
       const changes = yield* PubSub.unbounded<ContractServerSettings | undefined>();
       const consume = yield* Deferred.make<void>();
       const drained: Array<Deferred.Deferred<void>> = [];
-      let readSeed = true;
       let failCurrentRead = false;
       const settings = yield* makeMutableServerSettingsService(input.current);
       const serverSettings = {
         ...settings,
-        getSettings: Effect.suspend(() => {
-          if (!readSeed) {
-            readSeed = true;
-            return PubSub.publish(changes, input.saved).pipe(Effect.as(input.seed));
-          }
-          return failCurrentRead
+        getSettings: Effect.suspend(() =>
+          failCurrentRead
             ? Effect.fail(
                 new ServerSettingsError({
                   settingsPath: "<memory>",
@@ -4709,8 +4705,19 @@ it.layer(
                   cause: new Error("secret materialization failed"),
                 }),
               )
-            : settings.getSettings;
-        }),
+            : settings.getSettings,
+        ),
+        withSettingsSnapshot: (use) =>
+          Effect.gen(function* () {
+            if (input.publishBeforeSnapshot) {
+              yield* PubSub.publish(changes, input.saved);
+            }
+            const result = yield* use(input.seed);
+            if (!input.publishBeforeSnapshot) {
+              yield* PubSub.publish(changes, input.saved);
+            }
+            return result;
+          }),
         streamChanges: Stream.empty,
         subscribeChanges: Effect.gen(function* () {
           const subscription = yield* PubSub.subscribe(changes);
@@ -4750,7 +4757,6 @@ it.layer(
           Layer.provideMerge(layerBackgroundPolicyAlwaysRun),
         ),
       );
-      readSeed = false;
       const services = yield* Layer.build(
         ProviderInstanceRegistryHydration.layer.pipe(
           Layer.provide(
@@ -4793,6 +4799,7 @@ it.layer(
           seed,
           saved: startupSettings("ghost_stale"),
           current: seed,
+          publishBeforeSnapshot: true,
         });
         assert.include(unavailable, "ghost_current");
         assert.notInclude(unavailable, "ghost_stale");

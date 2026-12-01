@@ -192,7 +192,7 @@ pub fn activate(pid: u32, title: &str) -> Result<()> {
     }
 }
 
-/// Waits for one Hyprland event, or explains that T3 Code never appeared before `deadline`.
+/// Waits for one Hyprland event, or explains that Sunbringer never appeared before `deadline`.
 fn next_event(events: &mut BufReader<UnixStream>, deadline: Instant) -> Result<()> {
     let not_visible = "Sunbringer did not become visible.";
     let left = deadline.checked_duration_since(Instant::now());
@@ -263,7 +263,9 @@ mod tests {
             next_event(&mut events, deadline).unwrap_err().to_string(),
             "Sunbringer did not become visible."
         );
-        hyprland.write_all(b"openwindow>>1,1,t3,Sunbringer\n").unwrap();
+        hyprland
+            .write_all(b"openwindow>>1,1,t3,Sunbringer\n")
+            .unwrap();
         assert!(next_event(&mut events, deadline).is_ok());
         drop(hyprland);
         assert_eq!(

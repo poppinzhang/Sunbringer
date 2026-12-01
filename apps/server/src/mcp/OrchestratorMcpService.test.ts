@@ -3539,7 +3539,9 @@ describe("OrchestratorMcpService provider resolution", () => {
       });
 
     const on = (
-      autoDispatch: NonNullable<Parameters<typeof delegate>[0]["settings"]>["autoDispatch"],
+      autoDispatch: NonNullable<
+        NonNullable<Parameters<typeof delegate>[0]["settings"]>["autoDispatch"]
+      >,
     ) => ({
       autoDispatchEnabled: true,
       autoDispatch,
