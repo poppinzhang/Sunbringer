@@ -12266,5 +12266,8 @@
   "e40a60c51d2175be": "Det gick inte att exportera bilden som PNG.",
   "9d5407d71a19e7dd": "Dra för att panorera bilden.",
   "27fb8c918418604d": "Visa i faktisk storlek",
-  "bb5f7552b73c93b1": "Panorera bild"
+  "bb5f7552b73c93b1": "Panorera bild",
+  "39b5135508b91484": "Inställt i automatisk fördelning.",
+  "3e007d081ed4c4b9": "Inga orkestreringsmodeller tillgängliga",
+  "1f64edfcf47adde0": "{status, select, inProgress {Listar uppgiftsgrupper} completed {Listade uppgiftsgrupper} failed {Kunde inte lista uppgiftsgrupper} declined {Avböjde att lista uppgiftsgrupper} stopped {Slutade lista uppgiftsgrupper} other {Listar uppgiftsgrupper}}"
 }

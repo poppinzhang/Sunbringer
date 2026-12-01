@@ -315,6 +315,8 @@ export type GuestMessageAttribution = typeof GuestMessageAttribution.Type;
 export const OrchestrationMessageContext = Schema.Struct({
   version: Schema.Literal(1),
   guest: Schema.optional(GuestMessageAttribution),
+  /** Sent to the auto dispatch orchestrator: the provider is also asked to split the work into delegated tasks. */
+  autoDispatch: Schema.optional(Schema.Literal(true)),
   records: Schema.Array(Schema.Unknown)
     .check(
       Schema.isMaxLength(COMPOSER_CONTEXT_MAX_RECORDS),

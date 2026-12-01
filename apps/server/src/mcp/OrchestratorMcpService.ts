@@ -1,4 +1,5 @@
 import {
+  type AutoDispatchTaskGroup,
   CommandId,
   type RunId,
   idleCompactionOf,
@@ -28,6 +29,7 @@ import {
   type OrchestratorMcpRequestSecretResult,
   type OrchestratorMcpDeleteScheduledTaskResult,
   type OrchestratorMcpListScheduledTasksResult,
+  type OrchestratorMcpListTaskGroupsResult,
   type OrchestratorMcpScheduledTask,
   type OrchestratorMcpScheduleTaskInput,
   type OrchestratorMcpScheduleTaskResult,
@@ -87,6 +89,7 @@ import * as Exit from "effect/Exit";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Ref from "effect/Ref";
+import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 
@@ -113,6 +116,7 @@ import {
   runOutcome,
 } from "../orchestration-v2/RestartBackgroundNote.ts";
 import * as ThreadManagementService from "../orchestration-v2/ThreadManagementService.ts";
+import { dispatchableTaskGroups } from "../orchestration-v2/autoDispatch.ts";
 import { placeholderThreadTitle } from "../orchestration-v2/placeholderThreadTitle.ts";
 import * as ThreadLaunchService from "../orchestration-v2/ThreadLaunchService.ts";
 import * as GitVcsDriver from "../vcs/GitVcsDriver.ts";
@@ -179,6 +183,9 @@ export interface OrchestratorMcpServiceShape {
     scope: McpInvocationScope,
     input: OrchestratorMcpDelegateTaskInput,
   ) => Effect.Effect<OrchestratorMcpDelegateTaskResult, OrchestratorMcpFailure>;
+  readonly listTaskGroups: (
+    scope: McpInvocationScope,
+  ) => Effect.Effect<OrchestratorMcpListTaskGroupsResult, OrchestratorMcpFailure>;
   readonly taskStatus: (
     scope: McpInvocationScope,
     taskId: NodeId,
@@ -1670,7 +1677,7 @@ const make = Effect.gen(function* () {
     const instanceId =
       input.target?.providerInstanceId ??
       (input.target?.driverKind === undefined
-        ? input.parent.thread.modelSelection.instanceId
+        ? (input.inherited ?? input.parent.thread.modelSelection).instanceId
         : undefined);
     const resolved = resolveTarget({
       ...input,
@@ -1699,9 +1706,12 @@ const make = Effect.gen(function* () {
     readonly parent: Pick<OrchestrationV2ThreadProjection, "thread">;
     readonly target: OrchestratorMcpTarget | undefined;
     readonly providers: ReadonlyArray<ServerProvider>;
+    /** An auto dispatch agent the child inherits in place of the parent's model. */
+    readonly inherited?: ModelSelection | undefined;
     /** Receipt replays bypass current settings because they start no work. Dispatch must reuse the checked command ID. */
     readonly skipProjectEnablementFilter?: boolean;
   }): Effect.fn.Return<ResolvedTarget, OrchestratorMcpFailure> {
+    const inheritedSelection = input.inherited ?? input.parent.thread.modelSelection;
     const requestedInstanceId = input.target?.providerInstanceId;
     const requestedDriver = input.target?.driverKind;
     const orchestrationCapableInstanceIds = yield* loadOrchestrationCapableInstanceIds();
@@ -1723,7 +1733,7 @@ const make = Effect.gen(function* () {
         (candidate) => providerConstraints(candidate, true).length === 0,
       );
       const inheritedCandidate = healthyCandidates.find(
-        (candidate) => candidate.instanceId === input.parent.thread.modelSelection.instanceId,
+        (candidate) => candidate.instanceId === inheritedSelection.instanceId,
       );
       const orderedCandidates = [
         ...(inheritedCandidate === undefined ? [] : [inheritedCandidate]),
@@ -1750,7 +1760,7 @@ const make = Effect.gen(function* () {
         );
       }
     }
-    instanceId ??= input.parent.thread.modelSelection.instanceId;
+    instanceId ??= inheritedSelection.instanceId;
 
     const provider = input.providers.find((candidate) => candidate.instanceId === instanceId);
     if (provider === undefined) {
@@ -1776,7 +1786,6 @@ const make = Effect.gen(function* () {
       );
     }
 
-    const inheritedSelection = input.parent.thread.modelSelection;
     const requestedModel = input.target?.model;
     const antigravityTarget =
       requestedModel === undefined ? undefined : antigravitySuffixedModel(provider, requestedModel);
@@ -1792,7 +1801,10 @@ const make = Effect.gen(function* () {
         `Provider ${instanceId} has no model available for inheritance.`,
       );
     }
-    if (requestedModel !== undefined) yield* requireAdvertisedModel(provider, model);
+    // The parent's model is running; a model saved in settings may have left the catalog since.
+    if (requestedModel !== undefined || input.inherited !== undefined) {
+      yield* requireAdvertisedModel(provider, model);
+    }
     const advertised = advertisedModel(provider, model);
     const descriptors = advertised?.capabilities?.optionDescriptors;
     const requestedOptions = yield* validateModelOptions(provider, model, input.target?.options);
@@ -1826,6 +1838,65 @@ const make = Effect.gen(function* () {
       modelSelection: { instanceId, model, ...(options === undefined ? {} : { options }) },
       supportedRuntimeModes: provider.supportedRuntimeModes,
     };
+  });
+
+  const projectSettings = (projectId: ProjectId) =>
+    serverSettings.getSettings.pipe(
+      Effect.map((settings) => resolveProjectSettings(settings, projectId).settings),
+      Effect.mapError(() => failure("orchestration_error", "Unable to read server settings.")),
+    );
+
+  /** The project's auto dispatch agents for a kind of task, in the user's order; an empty group uses `other`'s. */
+  const autoDispatchAgents = Effect.fn("OrchestratorMcpService.autoDispatchAgents")(function* (
+    projectId: ProjectId,
+    group: AutoDispatchTaskGroup,
+  ) {
+    const { autoDispatchEnabled, autoDispatch } = yield* projectSettings(projectId);
+    if (!autoDispatchEnabled) return [];
+    return autoDispatch[group].length > 0 ? autoDispatch[group] : autoDispatch.other;
+  });
+
+  /** The child inherits the group's first agent that can run; with none listed, the parent's model. */
+  const resolveGroupTarget = Effect.fn("OrchestratorMcpService.resolveGroupTarget")(function* (
+    input: Parameters<typeof resolveTargetRechecking>[0],
+    group: AutoDispatchTaskGroup,
+  ) {
+    const { target } = input;
+    const namesModel =
+      target?.providerInstanceId !== undefined ||
+      target?.driverKind !== undefined ||
+      target?.model !== undefined;
+    const agents = namesModel
+      ? []
+      : yield* autoDispatchAgents(input.parent.thread.projectId, group);
+    let refusal: OrchestratorMcpFailure | undefined;
+    for (const inherited of agents) {
+      const enabledForProject =
+        input.skipProjectEnablementFilter === true ||
+        (yield* threadManagement.isProviderInstanceEnabledForProject({
+          projectId: input.parent.thread.projectId,
+          instanceId: inherited.instanceId,
+        }));
+      const resolved = enabledForProject
+        ? yield* Effect.result(resolveTargetRechecking({ ...input, inherited }))
+        : Result.fail(
+            failure(
+              "provider_unavailable",
+              `Provider instance ${inherited.instanceId} is not enabled for this project.`,
+            ),
+          );
+      if (Result.isSuccess(resolved)) return resolved.success;
+      const { code } = resolved.failure;
+      if (code !== "provider_unavailable" && code !== "model_unavailable") {
+        return yield* resolved.failure;
+      }
+      refusal ??= resolved.failure;
+    }
+    if (refusal === undefined) return yield* resolveTargetRechecking(input);
+    return yield* failure(
+      refusal.code,
+      `Auto dispatch has no agent that can run a ${group} task. ${refusal.message}`,
+    );
   });
 
   const requestKey = (clientRequestId: string | undefined): Effect.Effect<string> =>
@@ -2861,6 +2932,12 @@ const make = Effect.gen(function* () {
         },
       };
     }),
+    listTaskGroups: Effect.fn("OrchestratorMcpService.listTaskGroups")(function* (callerScope) {
+      yield* requireCapability(callerScope);
+      const scope = yield* requireThreadScope(callerScope, "list_task_groups");
+      const { thread } = yield* loadCallerRecords(scope.thread.threadId, []);
+      return dispatchableTaskGroups(yield* projectSettings(thread.projectId));
+    }),
     delegateTask: Effect.fn("OrchestratorMcpService.delegateTask")(function* (callerScope, input) {
       const environmentId =
         input.target === undefined
@@ -2869,6 +2946,12 @@ const make = Effect.gen(function* () {
       if (input.target !== undefined && environmentId !== undefined) {
         yield* requireCapability(callerScope);
         const scope = yield* requireThreadScope(callerScope, "delegate_task");
+        if (input.group !== undefined) {
+          return yield* failure(
+            "invalid_request",
+            "`group` picks from this environment's auto dispatch models, so it cannot go with `target.environmentId`. Omit `group`; `target.providerInstanceId` and `target.model` choose the model there.",
+          );
+        }
         // The task's child runs as an ordinary thread there; this thread keeps the task.
         const { taskId } = yield* remoteDelegation.delegate(scope, {
           ...input,
@@ -2909,13 +2992,16 @@ const make = Effect.gen(function* () {
         operation: "delegate-task",
       });
       const isRetryOfAcceptedDelegation = yield* threadManagement.hasReceipt(commandId);
-      const target = yield* resolveTargetRechecking({
+      const targetInput = {
         parent,
         target: input.target,
         providers,
         cwd: yield* parentWorkspaceCwd(parent),
         skipProjectEnablementFilter: isRetryOfAcceptedDelegation,
-      });
+      };
+      const target = yield* input.group === undefined
+        ? resolveTargetRechecking(targetInput)
+        : resolveGroupTarget(targetInput, input.group);
       const runtimeMode = yield* resolveRuntimeMode(
         parent.thread.runtimeMode,
         input.runtimeMode,

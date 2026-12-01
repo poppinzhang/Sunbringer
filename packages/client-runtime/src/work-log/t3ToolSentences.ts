@@ -170,6 +170,14 @@ const T3_TOOL_SENTENCES: ReadonlyMap<string, T3ToolSentence> = new Map<string, T
     },
   ],
   [
+    "List\nListing\nListed\ntask groups",
+    {
+      detail: msg(
+        "{status, select, inProgress {Listing task groups} completed {Listed task groups} failed {Failed to list task groups} declined {Declined to list task groups} stopped {Stopped listing task groups} other {Listing task groups}}",
+      ),
+    },
+  ],
+  [
     "Get\nGetting\nGot\norchestration capabilities",
     {
       detail: msg(

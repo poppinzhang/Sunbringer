@@ -351,7 +351,7 @@ export function layerWithRegistry<Error>(
   const layerProvidedRegistry = registryLayer.pipe(
     Layer.provide(Layer.merge(layerContinuationRequests, McpProviderSessions.layer)),
   );
-  const layerServerSettings = Layer.unwrap(
+  const layerTestSettings = Layer.unwrap(
     Effect.map(ManagedPolicy.fromDocument("/test/policy.json", options.managedPolicy), (policy) =>
       ServerSettings.layerTest(
         {
@@ -364,6 +364,24 @@ export function layerWithRegistry<Error>(
       ),
     ),
   ).pipe(Layer.orDie);
+  // A server builds its adapters from its registered providers and treats an unregistered
+  // instance as removed, holding its queued runs. Register every adapter the scenario serves.
+  const layerServerSettings = Layer.effectDiscard(
+    Effect.gen(function* () {
+      const settings = yield* ServerSettings.ServerSettingsService;
+      const adapters = yield* ProviderAdapterRegistry.ProviderAdapterRegistryV2;
+      const registered = (yield* settings.getSettings).providerInstances;
+      for (const instanceId of yield* adapters.list()) {
+        if (Object.hasOwn(registered, instanceId)) continue;
+        const { driver } = yield* adapters.get(instanceId);
+        yield* settings.updateProviderInstance({
+          operation: "create",
+          instanceId,
+          instance: { driver },
+        });
+      }
+    }).pipe(Effect.orDie),
+  ).pipe(Layer.provideMerge(layerTestSettings), Layer.provide(layerProvidedRegistry));
   const layerEffectOutboxProvided = EffectOutbox.layer.pipe(Layer.provide(layerDatabase));
   const wrapProjectionStore = options.wrapProjectionStore;
   const layerProjectionStore =

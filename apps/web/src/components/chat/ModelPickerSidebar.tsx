@@ -7,6 +7,8 @@ import { ProviderInstanceIcon } from "./ProviderInstanceIcon";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { cn } from "~/lib/utils";
 import type { MessageResolver } from "../../i18n/messages";
+import { APP_BASE_NAME } from "../../branding";
+import { AppMark } from "../AppIcon";
 import {
   isProviderInstancePickerReady,
   shouldShowInstanceBadge,
@@ -44,21 +46,26 @@ function describeUnavailableInstance(
   );
 }
 
+/** The tab listing the auto-dispatch orchestrator's models. */
+export const AUTO_DISPATCH_PICKER_TAB = "autoDispatch" as const;
+export type ModelPickerTab = ProviderInstanceId | "favorites" | typeof AUTO_DISPATCH_PICKER_TAB;
+
 const PICKER_TOOLTIP_SIDE = "left" as const;
 const PICKER_TOOLTIP_SIDE_OFFSET = 8;
 
 export const ModelPickerSidebar = memo(function ModelPickerSidebar(props: {
-  selectedInstanceId: ProviderInstanceId | "favorites";
-  onSelectInstance: (instanceId: ProviderInstanceId | "favorites") => void;
+  selectedInstanceId: ModelPickerTab;
+  onSelectInstance: (instanceId: ModelPickerTab) => void;
   onFocusSearch: () => void;
   instanceEntries: ReadonlyArray<ProviderInstanceEntry>;
   showFavorites?: boolean;
+  showAutoDispatch?: boolean;
   disabledInstanceIds?: ReadonlySet<ProviderInstanceId>;
   selectableUnavailableInstanceIds?: ReadonlySet<ProviderInstanceId>;
   getDisabledInstanceTooltip?: (entry: ProviderInstanceEntry) => string;
 }) {
   const m = useMessages();
-  const handleSelect = (instanceId: ProviderInstanceId | "favorites") => {
+  const handleSelect = (instanceId: ModelPickerTab) => {
     props.onSelectInstance(instanceId);
   };
   const showFavorites = props.showFavorites ?? true;
@@ -84,6 +91,7 @@ export const ModelPickerSidebar = memo(function ModelPickerSidebar(props: {
     props.instanceEntries,
     props.selectedInstanceId,
     showFavorites,
+    props.showAutoDispatch,
   ]);
 
   return (
@@ -109,6 +117,32 @@ export const ModelPickerSidebar = memo(function ModelPickerSidebar(props: {
               className="pointer-events-none absolute right-1 z-10 h-5 w-0.75 rounded-full bg-primary transition-[top] duration-200 ease-out"
               style={{ top: selectedIndicatorTop }}
             />
+          ) : null}
+          {props.showAutoDispatch ? (
+            <div className="relative w-full" data-model-picker-provider={AUTO_DISPATCH_PICKER_TAB}>
+              <Tooltip>
+                <TooltipTrigger
+                  render={
+                    <Toolbar.Button
+                      className="relative isolate flex w-full cursor-pointer aspect-square items-center justify-center rounded-md transition-colors hover:bg-foreground/10 focus-visible:bg-foreground/10 focus-visible:outline-none"
+                      onClick={() => handleSelect(AUTO_DISPATCH_PICKER_TAB)}
+                      type="button"
+                      aria-label={APP_BASE_NAME}
+                      aria-pressed={props.selectedInstanceId === AUTO_DISPATCH_PICKER_TAB}
+                    >
+                      <AppMark className="size-5 shrink-0" />
+                    </Toolbar.Button>
+                  }
+                />
+                <TooltipPopup
+                  side={PICKER_TOOLTIP_SIDE}
+                  sideOffset={PICKER_TOOLTIP_SIDE_OFFSET}
+                  align="center"
+                >
+                  {APP_BASE_NAME}
+                </TooltipPopup>
+              </Tooltip>
+            </div>
           ) : null}
           {showFavorites ? (
             <>

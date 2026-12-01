@@ -575,6 +575,14 @@ export function buildMessageContext(input: {
   return records.length === 0 ? undefined : { version: 1, records };
 }
 
+/** Marks a message sent to the auto dispatch orchestrator; the server then asks it to split the work up. */
+export function withAutoDispatch(
+  context: OrchestrationMessageContext | undefined,
+  autoDispatch: boolean,
+): OrchestrationMessageContext | undefined {
+  return autoDispatch ? { version: 1, records: [], ...context, autoDispatch: true } : context;
+}
+
 export function asKnownContextRecord(
   record: ComposerContextRecord | undefined,
 ): KnownComposerContextRecord | undefined {

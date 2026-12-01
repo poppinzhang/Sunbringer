@@ -5,6 +5,8 @@ import type { Dispatch } from "react";
 import type { ComposerThreadTarget, DraftSessionState } from "../../composerDraftStore";
 import { useStableCallback } from "../../hooks/useStableCallback";
 import { useApplyThreadModelPick } from "./useApplyThreadModelPick";
+import type { ProviderModelPickOptions } from "./autoDispatchPick";
+import * as Equal from "effect/Equal";
 import {
   type EnvironmentId,
   type ModelSelection,
@@ -134,7 +136,7 @@ export function useComposerSelection(input: ComposerSelectionInput) {
   const onProviderModelSelect = (
     instanceId: ProviderInstanceId,
     model: string,
-    options?: { focusComposer?: boolean },
+    options?: ProviderModelPickOptions,
   ) => {
     if (!activeThread) return;
     cancelHeldComposerSend(composerTargetKey(composerDraftTarget));
@@ -188,7 +190,9 @@ export function useComposerSelection(input: ComposerSelectionInput) {
       !resolvedModel ||
       (instanceId === shownInstanceId &&
         shownSelection.instanceId === instanceId &&
-        shownSelection.model === resolvedModel)
+        shownSelection.model === resolvedModel &&
+        (options?.modelOptions === undefined ||
+          Equal.equals(shownSelection.options ?? [], options.modelOptions)))
     ) {
       // Re-picking the shown model keeps its options and saves it again if that save failed.
       if (resolvedModel && !isLocalDraftThread) applyThreadModelPick(composerDraftTarget);
@@ -200,7 +204,8 @@ export function useComposerSelection(input: ComposerSelectionInput) {
     const threadSelection = activeThread.modelSelection;
     // This pick replaces the stored options, so the thread's own model carries them over.
     const pickOptions =
-      rememberedOptions !== undefined && rememberedOptions.length > 0
+      options?.modelOptions ??
+      (rememberedOptions !== undefined && rememberedOptions.length > 0
         ? rememberedOptions
         : threadSelection.instanceId === instanceId &&
             entry !== undefined &&
@@ -210,7 +215,7 @@ export function useComposerSelection(input: ComposerSelectionInput) {
               { instanceId, model: resolvedModel },
             )
           ? threadSelection.options
-          : undefined;
+          : undefined);
     const nextModelSelection: ModelSelection =
       pickOptions !== undefined && pickOptions.length > 0
         ? { instanceId, model: resolvedModel, options: [...pickOptions] }

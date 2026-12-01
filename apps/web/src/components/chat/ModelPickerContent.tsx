@@ -2,6 +2,7 @@ import { T, useGT, useLocale, useMessages } from "gt-react";
 import { useLegendListRef } from "~/hooks/useLegendListRef";
 import {
   ANTIGRAVITY_DEFAULT_MODEL,
+  type ModelSelection,
   type ProviderInstanceId,
   type EnvironmentId,
   type ProviderDriverKind,
@@ -29,7 +30,12 @@ import {
 } from "react";
 import { ChevronRightIcon } from "lucide-react";
 import { ModelListRow } from "./ModelListRow";
-import { ModelPickerSidebar } from "./ModelPickerSidebar";
+import {
+  AUTO_DISPATCH_PICKER_TAB,
+  ModelPickerSidebar,
+  type ModelPickerTab,
+} from "./ModelPickerSidebar";
+import { APP_BASE_NAME } from "../../branding";
 import { useProviderWorkspaceSnapshotRefresh } from "./useProviderWorkspaceSnapshotRefresh";
 import { getProviderStatusMessage, hasProviderSetup } from "./ProviderStatusBanner";
 import {
@@ -146,12 +152,14 @@ function shouldOfferModelPickerSetup(
 
 function adjacentModelPickerProvider(input: {
   entries: ReadonlyArray<ProviderInstanceEntry>;
-  selectedInstanceId: ProviderInstanceId | "favorites";
+  selectedInstanceId: ModelPickerTab;
   direction: 1 | -1;
   disabledInstanceIds: ReadonlySet<ProviderInstanceId> | undefined;
   selectableUnavailableInstanceIds: ReadonlySet<ProviderInstanceId> | undefined;
+  includeAutoDispatch: boolean;
 }) {
-  const providers: Array<ProviderInstanceId | "favorites"> = [
+  const providers: Array<ModelPickerTab> = [
+    ...(input.includeAutoDispatch ? [AUTO_DISPATCH_PICKER_TAB] : []),
     "favorites",
     ...input.entries
       .filter(
@@ -344,6 +352,14 @@ function WindowKeyDownListener({ onKeyDown }: { onKeyDown: (event: KeyboardEvent
   return null;
 }
 
+export interface ModelPickerAutoDispatch {
+  /** The orchestrator's agents, listed under a Sunbringer tab above the providers. */
+  readonly agents: ReadonlyArray<ModelSelection>;
+  /** The shown model was picked from that tab. */
+  readonly active: boolean;
+  readonly onSelect: (agent: ModelSelection) => void;
+}
+
 export const ModelPickerContent = memo(function ModelPickerContent(props: {
   environmentId: EnvironmentId | null;
   /** Keeps the open provider tab's catalog fresh for this directory. */
@@ -370,6 +386,7 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
   onFocusEffort?: () => void;
   /** Closes the list column, inside the popup's fixed height. */
   listFooter?: ReactNode;
+  autoDispatch?: ModelPickerAutoDispatch | undefined;
 }) {
   const gt = useGT();
   const messages = useMessages();
@@ -435,38 +452,43 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
       activeEntry,
       modelOptionsByInstance.get(props.activeInstanceId) ?? [],
     );
-  const [selectedInstanceId, setSelectedInstanceId] = useState<ProviderInstanceId | "favorites">(
-    () => {
-      if (
-        props.lockedProvider !== null ||
-        activeInstanceHasSelectableUnavailableModel ||
-        activeInstanceNeedsSetup
-      ) {
-        return props.activeInstanceId;
-      }
-      const hasPickableFavorite = favorites.some((favorite) => {
-        const entry = instanceEntries.find((entry) => entry.instanceId === favorite.provider);
-        return (
-          entry !== undefined &&
-          (modelOptionsByInstance.get(favorite.provider) ?? []).some(
-            (option) =>
-              option.slug === favorite.model &&
-              shouldIncludeModelPickerOption({
-                entry,
-                option,
-                activeInstanceId: props.activeInstanceId,
-                activeModel: activeModelSlug,
-              }),
-          )
-        );
-      });
-      return hasPickableFavorite ? "favorites" : props.activeInstanceId;
-    },
-  );
+  const autoDispatch = props.autoDispatch;
+  const showAutoDispatch = autoDispatch !== undefined && autoDispatch.agents.length > 0;
+  const [selectedInstanceId, setSelectedInstanceId] = useState<ModelPickerTab>(() => {
+    if (showAutoDispatch && autoDispatch.active) return AUTO_DISPATCH_PICKER_TAB;
+    if (
+      props.lockedProvider !== null ||
+      activeInstanceHasSelectableUnavailableModel ||
+      activeInstanceNeedsSetup
+    ) {
+      return props.activeInstanceId;
+    }
+    const hasPickableFavorite = favorites.some((favorite) => {
+      const entry = instanceEntries.find((entry) => entry.instanceId === favorite.provider);
+      return (
+        entry !== undefined &&
+        (modelOptionsByInstance.get(favorite.provider) ?? []).some(
+          (option) =>
+            option.slug === favorite.model &&
+            shouldIncludeModelPickerOption({
+              entry,
+              option,
+              activeInstanceId: props.activeInstanceId,
+              activeModel: activeModelSlug,
+            }),
+        )
+      );
+    });
+    return hasPickableFavorite ? "favorites" : props.activeInstanceId;
+  });
+  const providerTab =
+    selectedInstanceId === "favorites" || selectedInstanceId === AUTO_DISPATCH_PICKER_TAB
+      ? null
+      : selectedInstanceId;
   const { scanning: workspaceModelsScanning } = useProviderWorkspaceSnapshotRefresh({
     environmentId: props.environmentId,
     gitCwd: props.workspaceCwd ?? null,
-    instanceId: selectedInstanceId === "favorites" ? undefined : selectedInstanceId,
+    instanceId: providerTab ?? undefined,
   });
   const favoritesSet = new Set(favorites.map((fav) => providerModelKey(fav.provider, fav.model)));
   const [expandedLegacyInstances, setExpandedLegacyInstances] = useState(
@@ -496,7 +518,7 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
     searchInputRef.current?.focus({ preventScroll: true });
   };
 
-  const handleSelectInstance = (instanceId: ProviderInstanceId | "favorites") => {
+  const handleSelectInstance = (instanceId: ModelPickerTab) => {
     setSelectedInstanceId(instanceId);
     // Focusing the search on touch raises the on-screen keyboard on every provider tap.
     if (window.matchMedia("(pointer: coarse)").matches) return;
@@ -532,6 +554,16 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
   ): string | null => {
     if (getModelDisabledReason?.(instanceId, modelSlug)) {
       return null;
+    }
+    const agent =
+      selectedInstanceId === AUTO_DISPATCH_PICKER_TAB && searchQuery.trim().length === 0
+        ? autoDispatch?.agents.find(
+            (candidate) => candidate.instanceId === instanceId && candidate.model === modelSlug,
+          )
+        : undefined;
+    if (agent && autoDispatch) {
+      autoDispatch.onSelect(agent);
+      return modelSlug;
     }
     const options = modelOptionsByInstance.get(instanceId);
     if (!options) {
@@ -643,8 +675,8 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
   const isSearching = searchQuery.trim().length > 0;
   // Fit the tallest tab so switching tabs never resizes the popup and moves the rail under the cursor.
   const tallestTabUnits = (() => {
-    const unitsByTab = new Map<ProviderInstanceId | "favorites", number>();
-    const addRow = (tab: ProviderInstanceId | "favorites") => {
+    const unitsByTab = new Map<ModelPickerTab, number>();
+    const addRow = (tab: ModelPickerTab) => {
       const previous = unitsByTab.get(tab);
       unitsByTab.set(
         tab,
@@ -663,6 +695,8 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
       }
     }
     for (const instanceId of tabsWithLegacyRow) addRow(instanceId);
+    if (showAutoDispatch)
+      for (const _agent of autoDispatch.agents) addRow(AUTO_DISPATCH_PICKER_TAB);
     for (const [instanceId, subProviders] of subProvidersByInstance) {
       for (const _subProvider of subProviders) addRow(instanceId);
     }
@@ -716,6 +750,16 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
       }));
     }
 
+    if (selectedInstanceId === AUTO_DISPATCH_PICKER_TAB) {
+      const modelByKey = new Map(
+        result.map((model) => [modelPickerModelKey(model.instanceId, model.slug), model] as const),
+      );
+      return (autoDispatch?.agents ?? []).flatMap((agent) => {
+        const model = modelByKey.get(modelPickerModelKey(agent.instanceId, agent.model));
+        return model && matchesLockedProvider(model) ? [model] : [];
+      });
+    }
+
     if (lockedProvider !== null) {
       result = result.filter((m) => matchesLockedProvider(m));
       if (selectedInstanceId === "favorites") {
@@ -737,7 +781,7 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
   })();
 
   const legacySection = (() => {
-    if (isSearching || selectedInstanceId === "favorites") {
+    if (isSearching || providerTab === null) {
       return null;
     }
     const currentModels: ModelPickerItem[] = [];
@@ -751,10 +795,10 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
       return null;
     }
     return {
-      key: modelPickerLegacySectionKey(selectedInstanceId),
+      key: modelPickerLegacySectionKey(providerTab),
       currentModels,
       legacyModels,
-      isExpanded: expandedLegacyInstances.has(selectedInstanceId),
+      isExpanded: expandedLegacyInstances.has(providerTab),
     };
   })();
 
@@ -762,10 +806,8 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
   // backend as a collapsible heading. Search and Favorites stay flat.
   const subProviderSections = (() => {
     const subProviders =
-      isSearching || selectedInstanceId === "favorites"
-        ? undefined
-        : subProvidersByInstance.get(selectedInstanceId);
-    if (!subProviders || selectedInstanceId === "favorites") return null;
+      isSearching || providerTab === null ? undefined : subProvidersByInstance.get(providerTab);
+    if (!subProviders || providerTab === null) return null;
     const { ungrouped, groups } = groupModelsBySubProvider(
       filteredModels,
       subProviders,
@@ -774,7 +816,7 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
     return {
       ungrouped,
       sections: groups.map(({ subProvider, models }) => {
-        const key = modelPickerSubProviderSectionKey(selectedInstanceId, subProvider.name);
+        const key = modelPickerSubProviderSectionKey(providerTab, subProvider.name);
         return {
           key,
           name: subProvider.name,
@@ -807,10 +849,9 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
     ];
   })();
 
-  const selectedEntry =
-    selectedInstanceId === "favorites" ? undefined : entryByInstanceId.get(selectedInstanceId);
+  const selectedEntry = providerTab === null ? undefined : entryByInstanceId.get(providerTab);
   const providerSetupEntries =
-    !isSearching && canOpenProviderSetup
+    !isSearching && canOpenProviderSetup && selectedInstanceId !== AUTO_DISPATCH_PICKER_TAB
       ? instanceEntries.filter(
           (entry) =>
             matchesLockedProvider(entry) &&
@@ -891,11 +932,16 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
       .filter((entry) => shouldShowInstanceBadge(entry, instanceEntries))
       .map((entry) => entry.instanceId),
   );
+  // Elsewhere the shown model is marked as picked; on the Sunbringer tab only a pick made there is.
+  const pickedModelKey =
+    selectedInstanceId === AUTO_DISPATCH_PICKER_TAB && autoDispatch?.active !== true
+      ? null
+      : activeModelKey;
   const modelListExtraData = {
     badgedInstanceIds,
     favoritesSet,
     modelJumpLabelByKey,
-    activeModelKey,
+    pickedModelKey,
     selectedModelKeySet,
   };
 
@@ -923,11 +969,16 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
         direction: command === "modelPicker.nextProvider" ? 1 : -1,
         disabledInstanceIds: lockedDisabledInstanceIds,
         selectableUnavailableInstanceIds,
+        includeAutoDispatch: showAutoDispatch,
       });
       setSearchQuery("");
       handleSelectInstance(next);
       announce(
-        next === "favorites" ? gt("Favorites") : (entryByInstanceId.get(next)?.displayName ?? next),
+        next === "favorites"
+          ? gt("Favorites")
+          : next === AUTO_DISPATCH_PICKER_TAB
+            ? APP_BASE_NAME
+            : (entryByInstanceId.get(next)?.displayName ?? next),
         "model-picker",
       );
       return;
@@ -983,6 +1034,7 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
             onFocusSearch={focusSearchInput}
             instanceEntries={sidebarInstanceEntries}
             showFavorites
+            showAutoDispatch={showAutoDispatch}
             {...(selectableUnavailableInstanceIds ? { selectableUnavailableInstanceIds } : {})}
             {...(lockedDisabledInstanceIds
               ? {
@@ -1006,7 +1058,7 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
           open
           virtualized
           multiple={onToggleModel !== undefined}
-          value={onToggleModel ? [...selectedModelKeySet] : activeModelKey}
+          value={onToggleModel ? [...selectedModelKeySet] : pickedModelKey}
           onItemHighlighted={(modelKey, eventDetails) => {
             highlightedModelKeyRef.current = typeof modelKey === "string" ? modelKey : null;
             if (eventDetails.reason === "keyboard" && eventDetails.index >= 0) {
@@ -1227,7 +1279,7 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
                     isSelected={
                       selectedModelKeys !== undefined
                         ? selectedModelKeySet.has(modelKey)
-                        : modelKey === activeModelKey
+                        : modelKey === pickedModelKey
                     }
                     favoriteStarOnHover={selectedInstanceId === "favorites" && !isSearching}
                     showInstanceBadge={badgedInstanceIds.has(model.instanceId)}
@@ -1246,9 +1298,11 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
               emptyLabel={
                 selectedInstanceId === "favorites" && !isSearching
                   ? gt("No favorites yet")
-                  : workspaceModelsScanning
-                    ? gt("Searching project models...")
-                    : gt("No models found")
+                  : selectedInstanceId === AUTO_DISPATCH_PICKER_TAB && !isSearching
+                    ? gt("No orchestrator models available")
+                    : workspaceModelsScanning
+                      ? gt("Searching project models...")
+                      : gt("No models found")
               }
               onRequestClose={onRequestClose}
               onOpenProviderSetup={onOpenProviderSetup}

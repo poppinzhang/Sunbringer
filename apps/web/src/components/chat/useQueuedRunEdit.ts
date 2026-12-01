@@ -188,6 +188,7 @@ async function submitQueuedRunEdit(input: {
           attachments: uploads,
           context: {
             version: 1,
+            ...(editing.context?.autoDispatch === true ? { autoDispatch: true as const } : {}),
             records: [
               ...new Map(
                 [...keptRecords, ...newRecords].map(

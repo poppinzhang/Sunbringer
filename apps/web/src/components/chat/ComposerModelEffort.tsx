@@ -535,7 +535,11 @@ function NoEffortRow() {
 }
 
 /** The model picker's effort column: the selected model's levels and its other options. */
-export function ComposerEffortColumn(props: { traits: TraitsSelectionInput | null }) {
+export function ComposerEffortColumn(props: {
+  traits: TraitsSelectionInput | null;
+  /** Shows the levels read-only under this note, when another setting chose them. */
+  lockedReason?: string | null | undefined;
+}) {
   const gt = useGT();
   const messages = useMessages();
   const picker = use(DockedPickerContext);
@@ -568,7 +572,18 @@ export function ComposerEffortColumn(props: { traits: TraitsSelectionInput | nul
         // Capture, so Up and Down on an option row move rows instead of opening its menu.
         onKeyDownCapture={moveBetweenRows}
       >
-        {props.traits ? <EffortLevels traits={props.traits} /> : <NoEffortRow />}
+        {!props.traits ? (
+          <NoEffortRow />
+        ) : props.lockedReason ? (
+          <>
+            <div className="px-2 pb-1.5 text-muted-foreground/80 text-xs">{props.lockedReason}</div>
+            <div inert className="flex flex-col gap-0.5 opacity-64">
+              <EffortLevels traits={props.traits} />
+            </div>
+          </>
+        ) : (
+          <EffortLevels traits={props.traits} />
+        )}
       </div>
     </>
   );
@@ -740,14 +755,27 @@ export function ModelPickerSpeedFooter(props: { traits: TraitsSelectionInput }) 
 /** The model picker's footer: speed stays one click away, permissions sit one menu deeper. */
 export function ComposerPickerFooter(props: {
   traits: TraitsSelectionInput | null;
+  /** Speed came with the model from another setting, so it shows read-only. */
+  speedLocked?: boolean;
   runtimeMode: RuntimeMode;
   runtimeModeOptions: ReadonlyArray<RuntimeModeOption>;
   onRuntimeModeChange: (mode: RuntimeMode) => void;
 }) {
+  const speed = props.traits ? (
+    <>
+      <SpeedControl traits={props.traits} />
+      <UltracodeControl traits={props.traits} />
+    </>
+  ) : null;
   return (
     <div className={PICKER_FOOTER}>
-      {props.traits ? <SpeedControl traits={props.traits} /> : null}
-      {props.traits ? <UltracodeControl traits={props.traits} /> : null}
+      {props.speedLocked && speed ? (
+        <div inert className="flex flex-wrap items-center gap-2 opacity-64">
+          {speed}
+        </div>
+      ) : (
+        speed
+      )}
       <PermissionsMenu
         runtimeMode={props.runtimeMode}
         options={props.runtimeModeOptions}

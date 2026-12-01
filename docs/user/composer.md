@@ -139,6 +139,21 @@ returns to the remembered selection.
 
 Leaving reasoning level or service tier unset uses the provider's own configuration.
 
+## Auto dispatch
+
+Auto dispatch has one model split your request into subtasks and hand each one to the model
+you chose for that kind of work.
+
+1. In **Settings → Auto dispatch**, turn it on. Add a model under **Orchestration** and add
+   models to the groups you want, such as **Coding** or **Writing**.
+2. In the composer's model picker, open the **Sunbringer** tab and pick the orchestrator.
+3. Send your request. The orchestrator starts a subagent for each subtask, runs independent
+   subtasks at the same time, and reports the combined result.
+
+A subtask whose group has no model runs on the **Other tasks** model, or on the orchestrator's
+model when that group is empty too. Picking a model from another tab sends your next messages
+without auto dispatch. Auto dispatch is available on web and desktop.
+
 ## Quote an assistant response
 
 On web and desktop, select text within one assistant response and choose

@@ -2,6 +2,7 @@ import type { ChatComposerProps } from "./ChatComposer";
 import type { PromptUltrathink } from "./TraitsPicker";
 import type { ProviderInstanceEntry } from "../../providerInstances";
 import { type AppModelOption } from "../../modelSelection";
+import { useAtomValue } from "@effect/atom-react";
 import { useGT, useMessages } from "gt-react";
 import { CircleAlertIcon } from "lucide-react";
 import { CompactComposerControlsMenu } from "./CompactComposerControlsMenu";
@@ -18,6 +19,7 @@ import {
   type ProviderInstanceId,
   type RuntimeMode,
   type ServerProvider,
+  type ThreadId,
 } from "@t3tools/contracts";
 import type { EffortDisplay } from "@t3tools/contracts/settings";
 import { cn } from "~/lib/utils";
@@ -30,6 +32,9 @@ import {
   describeComposerEffort,
 } from "./ComposerModelEffort";
 import type { useComposerProviderModel } from "./useComposerProviderModel";
+import { appAtomRegistry } from "../../rpc/atomRegistry";
+import { AppMark } from "../AppIcon";
+import { activeAutoDispatchAgent, autoDispatchPickAtom } from "./autoDispatchPick";
 import { resolveComposerControlsOwnership } from "./composerControlsOwnership";
 
 /**
@@ -87,6 +92,9 @@ export function ComposerControlsBar(props: {
   onModelPickerOpenChange: (open: boolean) => void;
   modelPickerIconClassName: string | undefined;
   getModelDisabledReason: ChatComposerProps["getModelDisabledReason"];
+  /** The auto-dispatch orchestrator's agents for this thread's project; empty while it is off. */
+  autoDispatchAgents: ReadonlyArray<ModelSelection>;
+  autoDispatchThreadId: ThreadId | null;
 }) {
   const {
     environmentId,
@@ -165,6 +173,34 @@ export function ComposerControlsBar(props: {
     onPromptEdit,
   });
   const effort = describeComposerEffort(traitsInput, props.effortDisplay, controlSize, m);
+  const autoDispatchPickAtomForThread = autoDispatchPickAtom(props.autoDispatchThreadId ?? "");
+  const autoDispatchAgent = activeAutoDispatchAgent(
+    useAtomValue(autoDispatchPickAtomForThread),
+    props.autoDispatchAgents,
+    { instanceId: selectedInstanceId, model: selectedModel },
+  );
+  // Any other pick leaves the Sunbringer tab, so its locked effort no longer applies.
+  const pickProviderModel: typeof onProviderModelSelect = (instanceId, model, options) => {
+    if (options?.modelOptions === undefined) {
+      appAtomRegistry.set(autoDispatchPickAtomForThread, null);
+    }
+    onProviderModelSelect(instanceId, model, options);
+  };
+  const autoDispatch =
+    props.autoDispatchAgents.length > 0
+      ? {
+          agents: props.autoDispatchAgents,
+          active: autoDispatchAgent !== null,
+          onSelect: (agent: ModelSelection) => {
+            appAtomRegistry.set(autoDispatchPickAtomForThread, agent);
+            onMultipleModelSelectionsChange(null);
+            onProviderModelSelect(agent.instanceId, agent.model, {
+              modelOptions: agent.options ?? [],
+            });
+          },
+        }
+      : undefined;
+  const effortLockedReason = autoDispatchAgent ? gt("Set in Auto dispatch.") : null;
   const restingBlockDefs = showModeBlock
     ? [
         {
@@ -197,7 +233,9 @@ export function ComposerControlsBar(props: {
       multipleModelSelections={multipleModelSelections}
       onMultipleModelSelectionsChange={onMultipleModelSelectionsChange}
       selectedModelSelection={selectedModelSelection}
-      onProviderModelSelect={onProviderModelSelect}
+      onProviderModelSelect={pickProviderModel}
+      autoDispatch={autoDispatch}
+      {...(autoDispatchAgent ? { triggerIcon: <AppMark className="size-4 shrink-0" /> } : {})}
       activeInstanceId={
         providerCatalogPending
           ? (activeThreadModelSelection?.instanceId ?? selectedInstanceId)
@@ -224,10 +262,11 @@ export function ComposerControlsBar(props: {
       triggerShortcuts={
         pickerOwnsModeShortcut ? "composer.effort composer.mode" : "composer.effort"
       }
-      effortColumn={<ComposerEffortColumn traits={traitsInput} />}
+      effortColumn={<ComposerEffortColumn traits={traitsInput} lockedReason={effortLockedReason} />}
       footer={
         <ComposerPickerFooter
           traits={traitsInput}
+          speedLocked={autoDispatchAgent !== null}
           runtimeMode={compatibleRuntimeMode}
           runtimeModeOptions={compatibleRuntimeModeOptions}
           onRuntimeModeChange={handleRuntimeModeChange}

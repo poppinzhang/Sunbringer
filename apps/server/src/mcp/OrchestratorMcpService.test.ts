@@ -4,6 +4,7 @@ import { assert, describe, it } from "@effect/vitest";
 import {
   CommandId,
   ContextTransferId,
+  DEFAULT_SERVER_SETTINGS,
   EnvironmentId,
   GitCommandError,
   isLiveSubagentShell,
@@ -11,6 +12,7 @@ import {
   NodeId,
   ORCHESTRATOR_MCP_RUNNING_TASK_NEXT,
   type OrchestratorMcpCapabilitiesResult,
+  type OrchestratorMcpDelegateTaskInput,
   type OrchestratorMcpListScheduledTasksInput,
   type Project,
   OrchestratorMcpTarget,
@@ -2213,6 +2215,11 @@ describe("OrchestratorMcpService provider resolution", () => {
           }),
           ServerSettings.layerTest({
             providerInstances: {
+              [codexInstanceId]: { driver: ProviderDriverKind.make("codex"), enabled: true },
+              [ProviderInstanceId.make("claudeAgent")]: {
+                driver: ProviderDriverKind.make("claudeAgent"),
+                enabled: true,
+              },
               [ProviderInstanceId.make("pi")]: {
                 driver: ProviderDriverKind.make("pi"),
                 enabled: true,
@@ -3276,6 +3283,274 @@ describe("OrchestratorMcpService provider resolution", () => {
       }).pipe(Effect.provide(layerOrchestratorService.pipe(Layer.provide(layerDependencies))));
     }),
   );
+
+  describe("delegating to an auto dispatch group", () => {
+    const claudeInstanceId = ProviderInstanceId.make("claudeAgent");
+    const codex: ServerProvider = {
+      ...providerSnapshot({
+        instanceId: codexInstanceId,
+        driver: ProviderDriverKind.make("codex"),
+      }),
+      models: ["gpt-5.4", "gpt-5.4-mini"].map((slug) => ({
+        slug,
+        name: slug,
+        isCustom: false,
+        capabilities: null,
+      })),
+    };
+    const claude = (enabled = true) =>
+      providerSnapshot({
+        instanceId: claudeInstanceId,
+        driver: ProviderDriverKind.make("claudeAgent"),
+        model: "sonnet",
+        enabled,
+      });
+    const parentModel = { instanceId: codexInstanceId, model: "gpt-5.4" };
+    const sonnet = {
+      instanceId: claudeInstanceId,
+      model: "sonnet",
+      options: [{ id: "effort", value: "high" }],
+    };
+    const mini = { instanceId: codexInstanceId, model: "gpt-5.4-mini" };
+
+    /** Delegates from the codex gpt-5.4 parent; `selections` are the models its children were given. */
+    const delegate = (input: {
+      readonly settings: Parameters<typeof ServerSettings.layerTest>[0];
+      readonly providers?: ReadonlyArray<ServerProvider>;
+      readonly offForProject?: ProviderInstanceId;
+      readonly call: Pick<OrchestratorMcpDelegateTaskInput, "group" | "target">;
+    }) =>
+      Effect.gen(function* () {
+        const selections = yield* Ref.make<ReadonlyArray<unknown>>([]);
+        const task = {
+          id: taskId,
+          threadId: parentThreadId,
+          runId: parentRunId,
+          parentNodeId,
+          origin: "app_owned",
+          createdBy: "agent",
+          driver: ProviderDriverKind.make("codex"),
+          providerInstanceId: codexInstanceId,
+          providerThreadId: null,
+          childThreadId,
+          nativeTaskRef: null,
+          prompt: "Summarize the diff.",
+          title: null,
+          model: "gpt-5.4",
+          status: "running",
+          result: null,
+          startedAt: null,
+          completedAt: null,
+        };
+        let delegated = false;
+        const layerDependencies = Layer.mergeAll(
+          NodeServices.layer,
+          NodeCrypto.layer,
+          Layer.mock(ThreadManagementService.ThreadManagementService)({
+            hasReceipt: () => Effect.succeed(false),
+            getThreadRecords: (threadId) =>
+              Effect.succeed(
+                threadId === parentThreadId
+                  ? parentProjection(delegated ? [task] : [])
+                  : childProjection,
+              ),
+            isProviderInstanceEnabledForProject: ({ instanceId }) =>
+              Effect.succeed(instanceId !== input.offForProject),
+            dispatch: (command) =>
+              Ref.update(selections, (seen) => [
+                ...seen,
+                (command as { readonly modelSelection: unknown }).modelSelection,
+              ]).pipe(
+                Effect.andThen(
+                  Effect.sync(() => {
+                    delegated = true;
+                  }),
+                ),
+                Effect.as({
+                  sequence: 1,
+                  storedEvents: [
+                    {
+                      sequence: 1,
+                      commandId: null,
+                      event: { type: "subagent.updated", payload: task },
+                    },
+                  ],
+                } as never),
+              ),
+          }),
+          providerRegistryLayer(input.providers ?? [codex, claude()]),
+          adapterRegistryLayer([codexInstanceId, claudeInstanceId]),
+          Layer.mock(ProjectService.ProjectService)({ getById: () => Effect.succeedNone }),
+          Layer.mock(SecretRequests.SecretRequests)({}),
+          Layer.mock(RemoteDelegation.RemoteDelegation)({}),
+          Layer.mock(ScheduledTaskService.ScheduledTaskService)({}),
+          ServerSettings.layerTest(input.settings),
+        );
+        return yield* Effect.gen(function* () {
+          const service = yield* OrchestratorMcpService.OrchestratorMcpService;
+          const outcome = yield* Effect.result(
+            service.delegateTask(scope, {
+              task: "Summarize the diff.",
+              mode: "async",
+              clientRequestId: "delegate-group-1",
+              ...input.call,
+            }),
+          );
+          return { outcome, selections: yield* Ref.get(selections) };
+        }).pipe(Effect.provide(layerOrchestratorService.pipe(Layer.provide(layerDependencies))));
+      });
+
+    const on = (
+      autoDispatch: NonNullable<Parameters<typeof delegate>[0]["settings"]>["autoDispatch"],
+    ) => ({
+      autoDispatchEnabled: true,
+      autoDispatch,
+    });
+
+    it.effect.each<Parameters<typeof delegate>[0] & { name: string; child: unknown }>([
+      {
+        name: "the group's first agent, with the options saved for it",
+        settings: on({ coding: [sonnet, mini] }),
+        call: { group: "coding" },
+        child: sonnet,
+      },
+      {
+        name: "the next agent when the first one's provider cannot run",
+        settings: on({ coding: [sonnet, mini] }),
+        providers: [codex, claude(false)],
+        call: { group: "coding" },
+        child: mini,
+      },
+      {
+        name: "the next agent when the project turned the first one's provider off",
+        settings: on({ coding: [sonnet, mini] }),
+        offForProject: claudeInstanceId,
+        call: { group: "coding" },
+        child: mini,
+      },
+      {
+        name: "the next agent when the first one's model left the catalog",
+        settings: on({ coding: [{ instanceId: claudeInstanceId, model: "retired" }, mini] }),
+        call: { group: "coding" },
+        child: mini,
+      },
+      {
+        name: "the other group's agent when its own group lists none",
+        settings: on({ other: [mini] }),
+        call: { group: "coding" },
+        child: mini,
+      },
+      {
+        name: "the parent's model when no group lists an agent",
+        settings: on({}),
+        call: { group: "coding" },
+        child: parentModel,
+      },
+      {
+        name: "the parent's model while auto dispatch is off",
+        settings: { autoDispatchEnabled: false, autoDispatch: { coding: [sonnet] } },
+        call: { group: "coding" },
+        child: parentModel,
+      },
+      {
+        name: "the model its target names, on the parent's provider",
+        settings: on({ coding: [sonnet] }),
+        call: { group: "coding", target: { model: "gpt-5.4-mini" } },
+        child: mini,
+      },
+      {
+        name: "the agent from the project's own groups",
+        settings: {
+          autoDispatch: { coding: [sonnet] },
+          projectSettingsOverrides: {
+            [projectId]: on({ ...DEFAULT_SERVER_SETTINGS.autoDispatch, coding: [mini] }),
+          },
+        },
+        call: { group: "coding" },
+        child: mini,
+      },
+    ])("gives the child $name", ({ child, ...input }) =>
+      Effect.gen(function* () {
+        const { outcome, selections } = yield* delegate(input);
+        assert.isTrue(Result.isSuccess(outcome));
+        assert.deepEqual(selections, [child]);
+      }),
+    );
+
+    it.effect("lists the task groups of the caller's project", () =>
+      Effect.gen(function* () {
+        const groups = yield* Effect.gen(function* () {
+          const service = yield* OrchestratorMcpService.OrchestratorMcpService;
+          return yield* service.listTaskGroups(scope);
+        }).pipe(
+          Effect.provide(
+            layerOrchestratorService.pipe(
+              Layer.provide(
+                Layer.mergeAll(
+                  NodeServices.layer,
+                  NodeCrypto.layer,
+                  Layer.mock(ThreadManagementService.ThreadManagementService)({
+                    getThreadRecords: () => Effect.succeed(parentProjection([])),
+                  }),
+                  providerRegistryLayer([codex]),
+                  adapterRegistryLayer([codexInstanceId]),
+                  Layer.mock(ProjectService.ProjectService)({}),
+                  Layer.mock(SecretRequests.SecretRequests)({}),
+                  Layer.mock(RemoteDelegation.RemoteDelegation)({}),
+                  Layer.mock(ScheduledTaskService.ScheduledTaskService)({}),
+                  ServerSettings.layerTest({
+                    autoDispatchEnabled: true,
+                    autoDispatch: { coding: [sonnet] },
+                    projectSettingsOverrides: {
+                      [projectId]: on({ ...DEFAULT_SERVER_SETTINGS.autoDispatch, writing: [mini] }),
+                    },
+                  }),
+                ),
+              ),
+            ),
+          ),
+        );
+        assert.isTrue(groups.autoDispatch);
+        assert.deepEqual(
+          groups.groups.map(({ group }) => group),
+          ["writing", "other"],
+        );
+      }),
+    );
+
+    it.effect("names the first agent's refusal when none of the group can run", () =>
+      Effect.gen(function* () {
+        const { outcome, selections } = yield* delegate({
+          settings: on({ coding: [sonnet] }),
+          providers: [codex, claude(false)],
+          call: { group: "coding" },
+        });
+        assert.deepEqual(selections, []);
+        if (!Result.isFailure(outcome))
+          return assert.fail("Expected the delegation to be refused.");
+        assert.equal(outcome.failure.code, "provider_unavailable");
+        assert.include(outcome.failure.message, "no agent that can run a coding task");
+        assert.include(outcome.failure.message, "Provider instance is disabled.");
+      }),
+    );
+
+    it.effect("refuses a group for a task in a linked environment", () =>
+      Effect.gen(function* () {
+        const { outcome, selections } = yield* delegate({
+          settings: on({ coding: [sonnet] }),
+          call: {
+            group: "coding",
+            target: { environmentId: EnvironmentId.make("environment:elsewhere") },
+          },
+        });
+        assert.deepEqual(selections, []);
+        if (!Result.isFailure(outcome))
+          return assert.fail("Expected the delegation to be refused.");
+        assert.equal(outcome.failure.code, "invalid_request");
+        assert.include(outcome.failure.message, "target.environmentId");
+      }),
+    );
+  });
 
   it.effect.each(["async", "wait"] as const)(
     "prepares a delegated child whose %s caller goes away after its run commits",

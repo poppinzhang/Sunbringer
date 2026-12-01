@@ -5325,5 +5325,6 @@
   "f62db7ca5ce71d28": "Activé",
   "d5c87d2a23008f56": "Supprimer le fournisseur",
   "f3b97e7a63cd7cd3": "La configuration du fournisseur sera supprimée de ce serveur. Votre agent installé et votre historique de discussion seront conservés.",
-  "9d9fa6524c7b6d7b": "Des tâches sont en cours avec ce fournisseur. Sa suppression les arrêtera."
+  "9d9fa6524c7b6d7b": "Des tâches sont en cours avec ce fournisseur. Sa suppression les arrêtera.",
+  "1f64edfcf47adde0": "{status, select, inProgress {Liste des groupes de tâches} completed {Groupes de tâches listés} failed {Impossible de lister les groupes de tâches} declined {Refus de lister les groupes de tâches} stopped {Arrêt de la liste des groupes de tâches} other {Liste des groupes de tâches}}"
 }

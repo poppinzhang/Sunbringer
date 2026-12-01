@@ -19,6 +19,7 @@ import {
   OrchestratorMcpFailure,
   OrchestratorMcpListScheduledTasksInput,
   OrchestratorMcpListScheduledTasksResult,
+  OrchestratorMcpListTaskGroupsResult,
   OrchestratorMcpSaveScheduledTaskInput,
   OrchestratorMcpScheduleTaskResult,
   OrchestratorMcpTaskCancelInput,
@@ -98,6 +99,20 @@ const DelegateTaskTool = Tool.make("delegate_task", {
   .annotate(Tool.Title, "Delegate a child task")
   .annotate(Tool.Destructive, true)
   .annotate(Tool.OpenWorld, true)
+  .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenFromOutsideClients);
+
+const ListTaskGroupsTool = Tool.make("list_task_groups", {
+  description:
+    "List the kinds of work to split a task into. Pass a subtask's kind as `delegate_task` `group`; with the user's auto dispatch on, it runs on their model for that kind. `other` takes what fits no listed kind.",
+  success: OrchestratorMcpListTaskGroupsResult,
+  failure: OrchestratorMcpFailure,
+  failureMode: "return",
+  dependencies,
+})
+  .annotate(Tool.Title, "List task groups")
+  .annotate(Tool.Readonly, true)
+  .annotate(Tool.Destructive, false)
+  .annotate(Tool.Idempotent, true)
   .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenFromOutsideClients);
 
 const TaskStatusTool = Tool.make("task_status", {
@@ -365,6 +380,7 @@ const EnvironmentUnlinkTool = Tool.make("sunbringer_environment_unlink", {
 export const OrchestratorToolkit = Toolkit.make(
   OrchestratorCapabilitiesTool,
   DelegateTaskTool,
+  ListTaskGroupsTool,
   TaskStatusTool,
   TaskCancelTool,
   WorkflowStopTool,

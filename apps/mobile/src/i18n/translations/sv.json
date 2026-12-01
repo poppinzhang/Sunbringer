@@ -5331,5 +5331,6 @@
   "f62db7ca5ce71d28": "Aktiverad",
   "d5c87d2a23008f56": "Ta bort leverantör",
   "f3b97e7a63cd7cd3": "Leverantörens konfiguration tas bort från den här servern. Den installerade agenten och chatthistoriken sparas.",
-  "9d9fa6524c7b6d7b": "Den här leverantören har pågående uppgifter. Om du tar bort leverantören stoppas de."
+  "9d9fa6524c7b6d7b": "Den här leverantören har pågående uppgifter. Om du tar bort leverantören stoppas de.",
+  "1f64edfcf47adde0": "{status, select, inProgress {Listar uppgiftsgrupper} completed {Listade uppgiftsgrupper} failed {Kunde inte lista uppgiftsgrupper} declined {Avböjde att lista uppgiftsgrupper} stopped {Slutade lista uppgiftsgrupper} other {Listar uppgiftsgrupper}}"
 }

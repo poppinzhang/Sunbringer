@@ -4,6 +4,7 @@ import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell
 import {
   EnvironmentId,
   ProviderDriverKind,
+  type ModelSelection,
   ProviderInstanceId,
   RunId,
   ThreadId,
@@ -83,6 +84,7 @@ function Picker(props: {
   thread: EnvironmentThreadShell;
   runtime: Parameters<typeof useComposerSelection>[0]["activeRuntime"];
   model?: string;
+  modelOptions?: NonNullable<ModelSelection["options"]>;
   draftTarget?: Parameters<typeof useComposerSelection>[0]["composerDraftTarget"];
 }) {
   const { onProviderModelSelectStable } = useComposerSelection({
@@ -107,7 +109,13 @@ function Picker(props: {
   return (
     <button
       type="button"
-      onClick={() => onProviderModelSelectStable(cursor, props.model ?? stored.model)}
+      onClick={() =>
+        onProviderModelSelectStable(
+          cursor,
+          props.model ?? stored.model,
+          props.modelOptions ? { modelOptions: props.modelOptions } : undefined,
+        )
+      }
     >
       Pick the model
     </button>
@@ -126,6 +134,31 @@ it("keeps a Cursor thread's stored model and options when the user re-picks its 
       .getComposerDraft(scopeThreadRef(environmentId, thread.id));
     expect(draft?.modelSelectionByProvider[cursor] ?? thread.modelSelection).toEqual(stored);
   });
+});
+
+it("applies a Sunbringer agent's options when it re-picks the shown model", async () => {
+  const { setModelSelection } = setup();
+  setModelSelection.mockResolvedValue(AsyncResult.success(undefined));
+  const thread = cursorThread("thread-cursor-dispatch");
+  appAtomRegistry.set(shellAtom(thread.id), thread);
+  const agentOptions = [{ id: "effort", value: "high" }];
+  await using _screen = await render(
+    <AppAtomRegistryProvider>
+      <Picker thread={thread} runtime={null} modelOptions={agentOptions} />
+    </AppAtomRegistryProvider>,
+  );
+  await page.getByRole("button", { name: "Pick the model" }).click();
+
+  await vi.waitFor(() =>
+    expect(setModelSelection).toHaveBeenCalledWith(
+      expect.objectContaining({
+        input: {
+          threadId: thread.id,
+          modelSelection: createModelSelection(cursor, stored.model, agentOptions),
+        },
+      }),
+    ),
+  );
 });
 
 it("switches back to the thread's stored model while the session runs on another instance", async () => {

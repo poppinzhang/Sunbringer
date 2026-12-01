@@ -12260,5 +12260,8 @@
   "e40a60c51d2175be": "Das Bild konnte nicht als PNG exportiert werden.",
   "9d5407d71a19e7dd": "Ziehen, um das Bild zu verschieben.",
   "27fb8c918418604d": "In Originalgröße anzeigen",
-  "bb5f7552b73c93b1": "Bild verschieben"
+  "bb5f7552b73c93b1": "Bild verschieben",
+  "39b5135508b91484": "In der automatischen Verteilung festgelegt.",
+  "3e007d081ed4c4b9": "Keine Orchestrator-Modelle verfügbar",
+  "1f64edfcf47adde0": "{status, select, inProgress {Aufgabengruppen werden aufgelistet} completed {Aufgabengruppen aufgelistet} failed {Aufgabengruppen konnten nicht aufgelistet werden} declined {Auflisten der Aufgabengruppen abgelehnt} stopped {Auflisten der Aufgabengruppen abgebrochen} other {Aufgabengruppen werden aufgelistet}}"
 }

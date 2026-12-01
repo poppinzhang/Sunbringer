@@ -1202,9 +1202,8 @@ export type WorktreeCleanup = typeof WorktreeCleanup.Type;
 
 export const MAX_AUTO_DISPATCH_GROUP_AGENTS = 3;
 
-/** Auto-dispatch groups in display order; the orchestrator hands work to the others. */
-export const AUTO_DISPATCH_GROUPS = [
-  "orchestrator",
+/** The groups a task can be dispatched to, in display order. */
+export const AUTO_DISPATCH_TASK_GROUPS = [
   "coding",
   "uiDesign",
   "writing",
@@ -1214,6 +1213,10 @@ export const AUTO_DISPATCH_GROUPS = [
   "costOptimization",
   "other",
 ] as const;
+export type AutoDispatchTaskGroup = (typeof AUTO_DISPATCH_TASK_GROUPS)[number];
+
+/** Auto-dispatch groups in display order; the orchestrator hands work to the others. */
+export const AUTO_DISPATCH_GROUPS = ["orchestrator", ...AUTO_DISPATCH_TASK_GROUPS] as const;
 export type AutoDispatchGroup = (typeof AUTO_DISPATCH_GROUPS)[number];
 
 const decodeAutoDispatchAgent = Schema.decodeUnknownOption(ModelSelection);

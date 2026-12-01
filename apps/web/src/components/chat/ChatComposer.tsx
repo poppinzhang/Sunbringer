@@ -60,6 +60,7 @@ import { serializeComposerFileLink } from "@t3tools/shared/composerTrigger";
 import { type FolderDropTarget, folderDropTarget, resolveDroppedFolderPath } from "./folderDrop";
 import { splitTransferredFiles } from "./workspaceFileDrop";
 import { createModelSelection, normalizeModelSlug } from "@t3tools/shared/model";
+import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
 import { USAGE_LIMITS_COMMAND } from "@t3tools/shared/usageLimits";
 import {
   memo,
@@ -304,6 +305,12 @@ import {
 } from "./preparingComposerImages";
 import { HELD_COMPOSER_SEND_BANNER_ID } from "./ComposerHeldSendBanner";
 import { ComposerControlsBar } from "./ComposerControlsBar";
+import { appAtomRegistry } from "../../rpc/atomRegistry";
+import {
+  activeAutoDispatchAgent,
+  autoDispatchPickAtom,
+  type ProviderModelPickOptions,
+} from "./autoDispatchPick";
 import { composerCommandKeyHandler } from "./composerCommandKey";
 import { promptSuggestionToAccept, usePromptSuggestion } from "./usePromptSuggestion";
 import { useFreshSessionArmed } from "./freshSessionArms";
@@ -361,6 +368,8 @@ export interface ChatComposerHandle {
     environmentContexts: EnvironmentContextRecord[];
     selectedPromptEffort: string | null;
     selectedModelSelection: ModelSelection;
+    /** The model shown is the orchestrator picked from the Sunbringer tab. */
+    autoDispatch: boolean;
     multipleModelSelections: ReadonlyArray<ModelSelection> | null;
     providerAvailable: boolean;
     selectedProvider: ProviderDriverKind;
@@ -507,7 +516,7 @@ export interface ChatComposerProps {
   onProviderModelSelect: (
     instanceId: ProviderInstanceId,
     model: string,
-    options?: { focusComposer?: boolean },
+    options?: ProviderModelPickOptions,
   ) => void;
   onOpenProviderSetup: (instanceId: ProviderInstanceId) => void;
   getModelDisabledReason: (instanceId: ProviderInstanceId, model: string) => string | null;
@@ -522,6 +531,8 @@ export interface ChatComposerProps {
 
 const NO_PROVIDER_SKILLS: ServerProvider["skills"] = [];
 const NO_PROVIDER_SLASH_COMMANDS: ServerProvider["slashCommands"] = [];
+
+const NO_AUTO_DISPATCH_AGENTS: ReadonlyArray<ModelSelection> = [];
 
 export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps) {
   const gt = useGT();
@@ -2690,6 +2701,10 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     : composerControlsCollapsed
       ? 0
       : expandedControlsIconOnlyBlockCount;
+  const projectSettings = resolveProjectSettings(settings, activeProjectId).settings;
+  const autoDispatchAgents = projectSettings.autoDispatchEnabled
+    ? projectSettings.autoDispatch.orchestrator
+    : NO_AUTO_DISPATCH_AGENTS;
   const composerControls = (
     <ComposerControlsBar
       environmentId={environmentId}
@@ -2737,6 +2752,8 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       onModelPickerOpenChange={setIsComposerModelPickerOpen}
       modelPickerIconClassName={composerProviderState.modelPickerIconClassName}
       getModelDisabledReason={getModelDisabledReason}
+      autoDispatchAgents={autoDispatchAgents}
+      autoDispatchThreadId={activeThreadId}
     />
   );
   // An open question owns the space above the composer. Only a machine problem,
@@ -3499,6 +3516,12 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
         environmentContexts: composerEnvironmentContexts,
         selectedPromptEffort,
         selectedModelSelection,
+        autoDispatch:
+          activeAutoDispatchAgent(
+            appAtomRegistry.get(autoDispatchPickAtom(activeThreadId ?? "")),
+            autoDispatchAgents,
+            selectedModelSelection,
+          ) !== null,
         multipleModelSelections:
           routeKind === "draft" && multipleModelSelections !== null
             ? multipleModelSelections.map((selection) =>
@@ -3569,6 +3592,8 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       selectedInstanceId,
       reportedModelSelection,
       selectedModelSelection,
+      activeThreadId,
+      autoDispatchAgents,
       multipleModelSelections,
       setMultipleModelSelections,
       routeKind,

@@ -5325,5 +5325,6 @@
   "f62db7ca5ce71d28": "Ativado",
   "d5c87d2a23008f56": "Excluir provedor",
   "f3b97e7a63cd7cd3": "A configuração do provedor será removida deste servidor. O agente instalado e o histórico de conversas serão mantidos.",
-  "9d9fa6524c7b6d7b": "Este provedor tem tarefas em execução. Excluir o provedor irá interrompê-las."
+  "9d9fa6524c7b6d7b": "Este provedor tem tarefas em execução. Excluir o provedor irá interrompê-las.",
+  "1f64edfcf47adde0": "{status, select, inProgress {Listando os grupos de tarefas} completed {Listou os grupos de tarefas} failed {Falha ao listar os grupos de tarefas} declined {Recusou-se a listar os grupos de tarefas} stopped {Parou de listar os grupos de tarefas} other {Listando os grupos de tarefas}}"
 }

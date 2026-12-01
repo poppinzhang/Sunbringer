@@ -44,6 +44,7 @@ import {
 } from "./orchestrationV2.ts";
 import { ProviderOptionSelection, ProviderOptionSelectionValue } from "./model.ts";
 import { ProviderDriverKind, ProviderInstanceId } from "./providerInstance.ts";
+import { AUTO_DISPATCH_TASK_GROUPS } from "./settings.ts";
 
 const OrchestratorMcpPrompt = TrimmedNonEmptyString.check(Schema.isMaxLength(120_000));
 const OrchestratorMcpTitle = TrimmedNonEmptyString.check(Schema.isMaxLength(512));
@@ -168,11 +169,28 @@ export const OrchestratorMcpTerminalDelegatedTaskStatus = Schema.Literals([
 export type OrchestratorMcpTerminalDelegatedTaskStatus =
   typeof OrchestratorMcpTerminalDelegatedTaskStatus.Type;
 
+const OrchestratorMcpTaskGroup = Schema.Literals(AUTO_DISPATCH_TASK_GROUPS);
+
+export const OrchestratorMcpListTaskGroupsResult = Schema.Struct({
+  /** Whether the user's auto dispatch is on for the caller's project. */
+  autoDispatch: Schema.Boolean,
+  groups: Schema.Array(
+    Schema.Struct({ group: OrchestratorMcpTaskGroup, description: Schema.String }),
+  ),
+});
+export type OrchestratorMcpListTaskGroupsResult = typeof OrchestratorMcpListTaskGroupsResult.Type;
+
 export const OrchestratorMcpDelegateTaskInput = Schema.Struct({
   task: OrchestratorMcpPrompt,
   // Some providers send the whole target object as JSON text.
   target: Schema.optional(
     Schema.Union([OrchestratorMcpTarget, Schema.fromJsonString(OrchestratorMcpTarget)]),
+  ),
+  group: Schema.optional(
+    OrchestratorMcpTaskGroup.annotate({
+      description:
+        "Kind of work, from `list_task_groups`. With the user's auto dispatch on, the child runs on their model for it. `supervision`: reviews others' work. `costOptimization`: simple tasks. A `target` provider or model wins. Not with `target.environmentId`.",
+    }),
   ),
   title: Schema.optional(OrchestratorMcpTitle),
   role: Schema.optional(OrchestratorMcpTaskRole),

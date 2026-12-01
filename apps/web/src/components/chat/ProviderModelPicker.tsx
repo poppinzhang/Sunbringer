@@ -1,5 +1,6 @@
 import {
   ANTIGRAVITY_DEFAULT_MODEL,
+  type ModelSelection,
   type ProviderInstanceId,
   type EnvironmentId,
   type ProviderDriverKind,
@@ -22,7 +23,11 @@ import { Popover, PopoverPopup, PopoverTrigger } from "../ui/popover";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { cn } from "~/lib/utils";
 import { useMediaQuery } from "../../hooks/useMediaQuery";
-import { ModelPickerContent, resolveModelPickerSelectedModel } from "./ModelPickerContent";
+import {
+  type ModelPickerAutoDispatch,
+  ModelPickerContent,
+  resolveModelPickerSelectedModel,
+} from "./ModelPickerContent";
 import { retainedModelWhileProviderLocked } from "./ProviderModelPicker.logic";
 import { ChatGptSharingControl } from "./ChatGptSharingControl";
 import { ProviderInstanceIcon } from "./ProviderInstanceIcon";
@@ -111,7 +116,7 @@ export const ProviderModelPicker = memo(function ProviderModelPicker(props: {
   popupAlign?: "start" | "end";
   triggerClassName?: string;
   triggerLabel?: string;
-  /** Leads `triggerLabel` in place of the model's provider icon. */
+  /** Shown in place of the model's provider icon, such as a plus on an add control. */
   triggerIcon?: ReactNode;
   triggerAriaLabel?: string;
   onOpenChange?: (open: boolean) => void;
@@ -132,6 +137,7 @@ export const ProviderModelPicker = memo(function ProviderModelPicker(props: {
   footer?: ReactNode;
   /** Opens a docked popup below the trigger, flipping above when short of room. */
   dockedBelow?: boolean;
+  autoDispatch?: ModelPickerAutoDispatch | undefined;
 }) {
   const composerFloatingLayerProps = useComposerMenuProps();
   const [uncontrolledIsMenuOpen, setUncontrolledIsMenuOpen] = useState(false);
@@ -323,6 +329,19 @@ export const ProviderModelPicker = memo(function ProviderModelPicker(props: {
           : (props.getModelDisabledReason?.(instanceId, model) ?? null)
       }
       onInstanceModelChange={handleInstanceModelChange}
+      {...(props.autoDispatch
+        ? {
+            autoDispatch: {
+              ...props.autoDispatch,
+              // The agent's effort is set in Auto dispatch, so there is nothing left to pick here.
+              onSelect: (agent: ModelSelection) => {
+                if (props.disabled) return;
+                props.autoDispatch?.onSelect(agent);
+                setIsMenuOpen(false);
+              },
+            },
+          }
+        : {})}
       {...(docked
         ? {
             docked,
@@ -416,6 +435,10 @@ export const ProviderModelPicker = memo(function ProviderModelPicker(props: {
                 </span>
               ) : null}
             </span>
+          ) : props.triggerIcon ? (
+            <span data-chat-provider-model-picker-icon className="contents">
+              {props.triggerIcon}
+            </span>
           ) : activeEntry && props.triggerLabel === undefined ? (
             // Narrow compacted composers hide the provider icon before truncating the name.
             <span data-chat-provider-model-picker-icon className="contents">
@@ -435,9 +458,7 @@ export const ProviderModelPicker = memo(function ProviderModelPicker(props: {
                 )}
               />
             </span>
-          ) : (
-            (props.triggerIcon ?? null)
-          )}
+          ) : null}
           {props.isComposerOwned ? (
             <span {...triggerTextProps}>{triggerText}</span>
           ) : (

@@ -5333,5 +5333,6 @@
   "f62db7ca5ce71d28": "Enabled",
   "d5c87d2a23008f56": "Delete Provider",
   "f3b97e7a63cd7cd3": "This removes the provider configuration from this server. Your installed agent and chat history are kept.",
-  "9d9fa6524c7b6d7b": "This provider has running tasks. Deleting the provider will stop them."
+  "9d9fa6524c7b6d7b": "This provider has running tasks. Deleting the provider will stop them.",
+  "1f64edfcf47adde0": "{status, select, inProgress {Listing task groups} completed {Listed task groups} failed {Failed to list task groups} declined {Declined to list task groups} stopped {Stopped listing task groups} other {Listing task groups}}"
 }

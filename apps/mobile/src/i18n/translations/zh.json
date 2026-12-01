@@ -5312,5 +5312,6 @@
   "f62db7ca5ce71d28": "已启用",
   "d5c87d2a23008f56": "删除 Provider",
   "f3b97e7a63cd7cd3": "将从这台服务器移除该 Provider 的配置。已安装的 Agent 和聊天记录都会保留。",
-  "9d9fa6524c7b6d7b": "当前 Provider 有执行中的任务，删除 Provider 会导致任务停止。"
+  "9d9fa6524c7b6d7b": "当前 Provider 有执行中的任务，删除 Provider 会导致任务停止。",
+  "1f64edfcf47adde0": "{status, select, inProgress {正在列出任务分组} completed {已列出任务分组} failed {列出任务分组失败} declined {已拒绝列出任务分组} stopped {已停止列出任务分组} other {正在列出任务分组}}"
 }

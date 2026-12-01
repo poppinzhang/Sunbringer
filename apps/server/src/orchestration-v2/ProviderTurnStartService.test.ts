@@ -67,6 +67,7 @@ import * as ProviderAuthService from "../provider/ProviderAuthService.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as ContextHandoffService from "./ContextHandoffService.ts";
 import { withInlineContext } from "./ContextHandoffDelivery.ts";
+import { AUTO_DISPATCH_PROMPT } from "./autoDispatch.ts";
 import * as EventSink from "./EventSink.ts";
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import * as EffectOutbox from "./EffectOutbox.ts";
@@ -2692,6 +2693,28 @@ effectIt.effect.each(
       yield* harness.start;
       expect(harness.startTurn.mock.calls[0]?.[0].message.text).toBe("/goal all tests pass");
     }),
+);
+
+effectIt.effect("asks the provider to split up a message sent through auto dispatch", () =>
+  Effect.gen(function* () {
+    const harness = makeLocalCommandHarness({
+      text: "Build the page and document it",
+      sideChat: { contextRun: "delivered" },
+    });
+    const projection = harness.projection();
+    harness.setProjection({
+      ...projection,
+      messages: projection.messages.map((message) => ({
+        ...message,
+        context: { version: 1 as const, autoDispatch: true as const, records: [] },
+      })),
+    });
+    harness.tryHandlePromptCommand.mockReturnValue(Effect.succeed(false));
+    yield* harness.start;
+    expect(harness.startTurn.mock.calls[0]?.[0].message.text).toBe(
+      `Build the page and document it\n\n${AUTO_DISPATCH_PROMPT}`,
+    );
+  }),
 );
 
 effectIt.effect.each(["before-start", "during-fork"] as const)(
