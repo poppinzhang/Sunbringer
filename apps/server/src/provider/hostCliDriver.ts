@@ -2,6 +2,7 @@ import { ProviderSetupError, type ServerProvider } from "@t3tools/contracts";
 import type { ProviderDriver } from "@t3tools/provider-core/server/driver";
 import { mergeProviderInstanceEnvironment } from "@t3tools/provider-core/server/instanceEnvironment";
 import { stripAppImageRuntimeEnv } from "@t3tools/shared/appImageRuntimeEnv";
+import { quoteCliBinary } from "@t3tools/shared/cliArgs";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import { resolveCommandPaths, resolveSpawnCommand } from "@t3tools/shared/shell";
 import * as Effect from "effect/Effect";
@@ -34,9 +35,10 @@ export function withHostCliInstallation<
   return {
     ...driver,
     create: Effect.fn("HostCliDriver.create")(function* (input) {
+      const platform = yield* HostProcess.Platform;
       const recipe = getProviderCliInstallRecipe(
         driver.driverKind,
-        yield* HostProcess.Platform,
+        platform,
         yield* HostProcess.KernelRelease,
       );
       if (
@@ -70,13 +72,28 @@ export function withHostCliInstallation<
         fallback ? { ...input, config: { ...input.config, binaryPath: fallback } } : input,
       );
       const { snapshot } = instance;
+      // The user's shell misses that directory too, so a command the status tells them to run
+      // (`claude auth login`) has to name the path.
+      const nameFallback = (status: ServerProvider): ServerProvider => {
+        if (!fallback) return status;
+        const command = quoteCliBinary(fallback, platform === "win32");
+        return {
+          ...status,
+          executablePath: fallback,
+          ...(status.message
+            ? {
+                message: status.message.replaceAll(`\`${recipe.binaryName} `, `\`${command} `),
+              }
+            : {}),
+        };
+      };
       const withSetup = (status: ServerProvider): ServerProvider =>
         !status.installed && status.status === "error"
           ? {
               ...status,
               setup: { canAuthenticate: false, ...status.setup, canInstall: true },
             }
-          : status;
+          : nameFallback(status);
       const fail = (detail: string) =>
         new ProviderSetupError({ instanceId: input.instanceId, operation: "install", detail });
       const run = Effect.fn("HostCliDriver.run")(function* (

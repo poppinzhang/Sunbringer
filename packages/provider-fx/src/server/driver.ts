@@ -14,11 +14,13 @@ import * as ProviderLatestVersions from "@t3tools/provider-core/server/ProviderL
 import { type FxAdapterV2DriverEnv, makeFxAdapterV2Driver } from "./adapter.ts";
 import { ProviderDriverError } from "@t3tools/provider-core/server/errors";
 import {
+  FX_BUILT_IN_BACKENDS,
   buildInitialFxProviderSnapshot,
   checkFxProviderStatus,
   readFxDefaultChoice,
 } from "./status.ts";
 import { makeManagedServerProvider } from "@t3tools/provider-core/server/managedProvider";
+import { makeTerminalLoginAuth } from "@t3tools/provider-core/server/terminalLogin";
 import {
   defaultProviderContinuationIdentity,
   type ProviderDriver,
@@ -131,6 +133,23 @@ export const FxDriver: ProviderDriver<FxSettings, FxDriverEnv> = {
         Effect.provideService(Path.Path, path),
       ),
     );
+    const login = yield* makeTerminalLoginAuth({
+      instanceId,
+      // fx keeps one login per host user, shared by every fx instance.
+      credentialBinding: { owner: "provider", key: "fx:login" },
+      enabled,
+      executable: effectiveConfig.binaryPath || "fx",
+      // Each backend signs in with its own command, such as `fx login codex`.
+      methods: FX_BUILT_IN_BACKENDS.map((backend) => ({
+        id: backend.id,
+        name: backend.name,
+        description: null,
+        args: backend.login.split(" ").slice(1),
+      })),
+      cwd: host.paths.cwd,
+      environment: processEnv,
+      refresh: Effect.suspend(() => snapshot.refresh),
+    });
     const snapshotSettings = yield* makeProviderSnapshotSettingsSource(effectiveConfig);
     const snapshot = yield* makeManagedServerProvider<ProviderSnapshotSettings<FxSettings>>({
       resolveMaintenance,
@@ -141,6 +160,7 @@ export const FxDriver: ProviderDriver<FxSettings, FxDriverEnv> = {
         buildInitialFxProviderSnapshot(settings.provider).pipe(Effect.map(stampIdentity)),
       checkProvider: checkFxProviderStatus(effectiveConfig, processEnv).pipe(
         Effect.map(stampIdentity),
+        Effect.map(login.stampSnapshot),
         Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
         Effect.provideService(FileSystem.FileSystem, fileSystem),
         Effect.provideService(Path.Path, path),
@@ -200,6 +220,7 @@ export const FxDriver: ProviderDriver<FxSettings, FxDriverEnv> = {
       displayName,
       accentColor,
       enabled,
+      ...(login.controller ? { auth: login.controller } : {}),
       snapshot,
       snapshotForCwd: (cwd) =>
         !effectiveConfig.enabled

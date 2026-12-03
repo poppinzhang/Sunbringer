@@ -299,6 +299,9 @@ export const ServerProvider = Schema.Struct({
   // Version reported by the installed CLI for a local provider with a separate
   // server. Null means unknown; absence keeps legacy snapshots on `version`.
   installedVersion: Schema.optionalKey(Schema.NullOr(TrimmedNonEmptyString)),
+  // Set when the server runs the CLI from an install directory that is not on its PATH. A command
+  // shown to the user must name this path, because their shell will not find the bare name either.
+  executablePath: Schema.optionalKey(TrimmedNonEmptyString),
   status: ServerProviderState,
   auth: ServerProviderAuth,
   checkedAt: IsoDateTime,

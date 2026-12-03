@@ -269,6 +269,7 @@ interface CreateManagerOptions {
   >[0]["resolveProviderInstanceEnvironment"];
   managedBinaryCacheDir?: string;
   managedBinaryToolsDir?: string;
+  providerCliDirectories?: Effect.Effect<ReadonlyArray<string>>;
 }
 
 interface ManagerFixture {
@@ -328,6 +329,9 @@ const createManager = (
               managedBinaryCacheDir: options.managedBinaryCacheDir,
               managedBinaryToolsDir: options.managedBinaryToolsDir,
             }),
+        ...(options.providerCliDirectories === undefined
+          ? {}
+          : { providerCliDirectories: options.providerCliDirectories }),
       }).pipe(Effect.provideService(SpawnExecutableResolution, (command) => command));
       const eventsRef = yield* Ref.make<ReadonlyArray<TerminalEvent>>([]);
       const unsubscribe = yield* manager.subscribe((event) =>
@@ -2932,6 +2936,19 @@ it.layer(
       const spawnEnv = ptyAdapter.spawnInputs[0]?.env;
       expect(spawnEnv?.PATH).toBeUndefined();
       expect(spawnEnv?.Path).toBe(`C:\\Windows\\System32;${installBin}`);
+    }),
+  );
+
+  it.effect("appends installed agent CLI directories after the inherited PATH", () =>
+    Effect.gen(function* () {
+      const { manager, ptyAdapter } = yield* createManager(5, {
+        providerCliDirectories: Effect.succeed(["/home/dev/.local/bin", "/usr/bin"]),
+        env: { PATH: "/usr/bin:/bin", SHELL: "/bin/sh" },
+      }).pipe(Effect.provide(layerWithHostPlatform("linux")));
+
+      yield* manager.open(openInput());
+
+      expect(ptyAdapter.spawnInputs[0]?.env.PATH).toBe("/usr/bin:/bin:/home/dev/.local/bin");
     }),
   );
 

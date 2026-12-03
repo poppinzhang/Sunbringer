@@ -5,32 +5,21 @@ import {
   type ServerProvider,
   type ServerSettings,
 } from "@t3tools/contracts";
+import { quoteCliBinary } from "@t3tools/shared/cliArgs";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
 const decodeClaudeSettings = Schema.decodeUnknownOption(ClaudeSettings);
 const decodeCodexSettings = Schema.decodeUnknownOption(CodexSettings);
-const SAFE_SHELL_BINARY_PATTERN = /^[A-Za-z0-9_./:\\-]+$/;
 
 function quoteProviderBinary(
   binaryPath: string,
   fallback: string,
   platform: ExecutionEnvironmentPlatformOs,
 ): string {
-  if (
-    SAFE_SHELL_BINARY_PATTERN.test(binaryPath) &&
-    (platform === "windows" || !binaryPath.includes("\\"))
-  ) {
-    return binaryPath;
-  }
-  if (platform === "windows") return `& '${binaryPath.replaceAll("'", "''")}'`;
-  if (platform === "darwin" || platform === "linux") {
-    if (binaryPath.startsWith("~/") || binaryPath.startsWith("~\\")) {
-      return `~/'${binaryPath.slice(2).replaceAll("'", `'"'"'`)}'`;
-    }
-    return `'${binaryPath.replaceAll("'", `'"'"'`)}'`;
-  }
-  return fallback;
+  const quoted = quoteCliBinary(binaryPath, platform === "windows");
+  // Without a known shell, only a path that needs no quoting is safe to type.
+  return platform === "unknown" && quoted !== binaryPath ? fallback : quoted;
 }
 
 export function getOnboardingProviderState(provider: ServerProvider | undefined) {
@@ -70,17 +59,24 @@ export function resolveOnboardingProviderLoginCommand(
   platform: ExecutionEnvironmentPlatformOs,
 ): string {
   const instance = settings.providerInstances[provider.instanceId];
+  // The server runs the default command from its install directory when PATH lacks it.
+  const binary = (configured: string, name: string) =>
+    quoteProviderBinary(
+      configured === name ? (provider.executablePath ?? name) : configured,
+      name,
+      platform,
+    );
 
   if (provider.driver === "claudeAgent") {
     const config = decodeClaudeSettings(instance?.config ?? {});
-    const binaryPath = Option.isSome(config) ? config.value.binaryPath : "claude";
-    return `${quoteProviderBinary(binaryPath, "claude", platform)} auth login`;
+    const configured = Option.isSome(config) ? config.value.binaryPath : "claude";
+    return `${binary(configured, "claude")} auth login`;
   }
 
   if (provider.driver === "codex") {
     const config = decodeCodexSettings(instance?.config ?? {});
-    const binaryPath = Option.isSome(config) ? config.value.binaryPath : "codex";
-    return `${quoteProviderBinary(binaryPath, "codex", platform)} login`;
+    const configured = Option.isSome(config) ? config.value.binaryPath : "codex";
+    return `${binary(configured, "codex")} login`;
   }
 
   return provider.driver;

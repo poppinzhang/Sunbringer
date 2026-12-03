@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { parseCliArgs, tokenizeCliArgs } from "./cliArgs.ts";
+import { parseCliArgs, quoteCliBinary, tokenizeCliArgs } from "./cliArgs.ts";
 
 describe("tokenizeCliArgs", () => {
   it("preserves escaped double quotes outside quoted values", () => {
@@ -131,5 +131,29 @@ describe("parseCliArgs", () => {
         positionals: ["1.2.3"],
       },
     );
+  });
+});
+
+describe("quoteCliBinary", () => {
+  it("leaves a plain path as typed", () => {
+    expect(quoteCliBinary("/Users/dev/.local/bin/claude", false)).toBe(
+      "/Users/dev/.local/bin/claude",
+    );
+    expect(quoteCliBinary("C:\\Users\\dev\\.local\\bin\\claude.exe", true)).toBe(
+      "C:\\Users\\dev\\.local\\bin\\claude.exe",
+    );
+  });
+
+  it("quotes a path with spaces for the host's shell", () => {
+    expect(quoteCliBinary("/Users/Jo Dev/.local/bin/claude", false)).toBe(
+      "'/Users/Jo Dev/.local/bin/claude'",
+    );
+    expect(quoteCliBinary("C:\\Users\\Jo Dev\\.local\\bin\\claude.exe", true)).toBe(
+      "& 'C:\\Users\\Jo Dev\\.local\\bin\\claude.exe'",
+    );
+  });
+
+  it("keeps a leading tilde expandable", () => {
+    expect(quoteCliBinary("~/my tools/claude", false)).toBe("~/'my tools/claude'");
   });
 });

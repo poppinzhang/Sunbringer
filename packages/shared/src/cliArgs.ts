@@ -113,3 +113,18 @@ export function parseCliArgs(
 
   return { flags, positionals };
 }
+
+const SAFE_SHELL_BINARY_PATTERN = /^[A-Za-z0-9_./:\\-]+$/;
+
+/** A CLI path as typed at a prompt: PowerShell on Windows, a POSIX shell elsewhere. */
+export function quoteCliBinary(binaryPath: string, windows: boolean): string {
+  if (SAFE_SHELL_BINARY_PATTERN.test(binaryPath) && (windows || !binaryPath.includes("\\"))) {
+    return binaryPath;
+  }
+  if (windows) return `& '${binaryPath.replaceAll("'", "''")}'`;
+  const quote = (value: string) => `'${value.replaceAll("'", `'"'"'`)}'`;
+  // A quoted `~` does not expand.
+  return binaryPath.startsWith("~/") || binaryPath.startsWith("~\\")
+    ? `~/${quote(binaryPath.slice(2))}`
+    : quote(binaryPath);
+}

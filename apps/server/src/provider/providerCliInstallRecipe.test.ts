@@ -8,6 +8,7 @@ import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
 import {
   getProviderCliInstallRecipe,
+  installedProviderCliDirectories,
   resolveInstalledProviderCli,
 } from "./providerCliInstallRecipe.ts";
 
@@ -55,6 +56,32 @@ describe("provider CLI installation", () => {
         Effect.provideService(HostProcess.Platform, platform),
         Effect.provide(NodeServices.layer),
       ),
+  );
+
+  it.effect("lists each directory that holds an installed CLI once", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const home = yield* fs.makeTempDirectoryScoped({ prefix: "provider-cli-directories-" });
+      const env = { HOME: home, PATH: path.join(home, "old path") };
+      assert.deepEqual(yield* installedProviderCliDirectories(env), []);
+
+      const localBin = path.join(home, ".local", "bin");
+      const openCodeBin = path.join(home, ".opencode", "bin");
+      yield* fs.makeDirectory(localBin, { recursive: true });
+      yield* fs.makeDirectory(openCodeBin, { recursive: true });
+      for (const binary of [
+        path.join(localBin, "claude"),
+        path.join(localBin, "codex"),
+        path.join(openCodeBin, "opencode"),
+      ]) {
+        yield* fs.writeFileString(binary, "", { mode: 0o755 });
+      }
+      assert.deepEqual(yield* installedProviderCliDirectories(env), [localBin, openCodeBin]);
+    }).pipe(
+      Effect.provideService(HostProcess.Platform, "linux"),
+      Effect.provide(NodeServices.layer),
+    ),
   );
 
   it("only offers the fx installer where its stable release runs", () => {

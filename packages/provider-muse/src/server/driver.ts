@@ -7,6 +7,7 @@ import * as Ref from "effect/Ref";
 import * as Semaphore from "effect/Semaphore";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
+import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as HttpClient from "effect/http/HttpClient";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
@@ -22,6 +23,7 @@ import * as ProviderContinuationRequests from "@t3tools/provider-core/server/Pro
 import { checkMuseProviderStatus, makePendingMuseProvider } from "./status.ts";
 import * as ProviderEventLoggers from "@t3tools/provider-core/server/ProviderEventLoggers";
 import { makeManagedServerProvider } from "@t3tools/provider-core/server/managedProvider";
+import { makeTerminalLoginAuth } from "@t3tools/provider-core/server/terminalLogin";
 import type { ProviderUsageLimitsReport } from "@t3tools/provider-core/server/snapshot";
 import { makeUsageLimits } from "@t3tools/provider-core/server/usageLimits";
 import { enrichMuseSnapshot, latestMuseVersion, museMaintenance } from "./maintenance.ts";
@@ -57,7 +59,8 @@ export type MuseDriverEnv =
   | HttpClient.HttpClient
   | ProviderLatestVersions.ProviderLatestVersions
   | Path.Path
-  | ProviderEventLoggers.ProviderEventLoggers;
+  | ProviderEventLoggers.ProviderEventLoggers
+  | SecureRandom.SecureRandom;
 
 export const MuseDriver: ProviderDriver<
   MuseSettings,
@@ -128,6 +131,21 @@ export const MuseDriver: ProviderDriver<
             : provider,
         ),
       );
+    // An instance's own META_API_KEY overrides the saved login, so signing in would change nothing.
+    const login = processEnvironment.META_API_KEY?.trim()
+      ? undefined
+      : yield* makeTerminalLoginAuth({
+          instanceId,
+          // Muse keeps one login per host user.
+          credentialBinding: { owner: "provider", key: "muse:login" },
+          enabled,
+          executable: effectiveConfig.binaryPath,
+          methods: [{ id: "login", name: "Muse Code account", description: null, args: ["login"] }],
+          cwd,
+          environment: processEnvironment,
+          refresh: Effect.suspend(() => snapshot.refresh),
+        });
+    const stampLogin = login?.stampSnapshot ?? ((provider: ServerProvider) => provider);
     const snapshotSettings = yield* makeProviderSnapshotSettingsSource(effectiveConfig);
     const resolveInstallation = yield* makeCachedProviderMaintenanceResolution(
       resolveProviderMaintenanceCapabilitiesEffect(museMaintenance, {
@@ -173,6 +191,7 @@ export const MuseDriver: ProviderDriver<
         makePendingMuseProvider(settings.provider).pipe(Effect.map(stampIdentity)),
       checkProvider: checkMuseProviderStatus(effectiveConfig, processEnvironment, cwd).pipe(
         Effect.map(stampIdentity),
+        Effect.map(stampLogin),
         Effect.flatMap(withLatestUsage),
         Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
         Effect.provideService(FileSystem.FileSystem, fileSystem),
@@ -232,6 +251,7 @@ export const MuseDriver: ProviderDriver<
       displayName,
       accentColor,
       enabled,
+      ...(login?.controller ? { auth: login.controller } : {}),
       snapshot: { ...snapshot, resolveMaintenance, refreshUsage: Effect.void },
       orchestrationAdapter,
       textGeneration,

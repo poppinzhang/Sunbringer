@@ -159,6 +159,25 @@ export const resolveInstalledProviderCli = Effect.fn("resolveInstalledProviderCl
   return yield* resolveCommandPath(path.join(directory, recipe.binaryName), { env });
 });
 
+/** A shell needs these on its PATH to run the CLIs the server runs by path. */
+export const installedProviderCliDirectories = Effect.fn("installedProviderCliDirectories")(
+  function* (env: NodeJS.ProcessEnv) {
+    const path = yield* Path.Path;
+    const platform = yield* HostProcess.Platform;
+    const directories = yield* Effect.forEach(
+      [...installers.keys()],
+      (driver) =>
+        Effect.gen(function* () {
+          const recipe = getProviderCliInstallRecipe(ProviderDriverKind.make(driver), platform);
+          const executable = recipe ? yield* resolveInstalledProviderCli(recipe, env) : null;
+          return executable ? path.dirname(executable) : null;
+        }),
+      { concurrency: 4 },
+    );
+    return [...new Set(directories.filter((directory) => directory !== null))];
+  },
+);
+
 /** Welcome can suggest a CLI without creating a provider session or invoking the executable. */
 export const detectInstalledProviderClis = Effect.fn("detectInstalledProviderClis")(function* () {
   const env = yield* HostProcess.Environment;

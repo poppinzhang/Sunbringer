@@ -7,6 +7,7 @@ import {
   type ProviderInstallState,
   type ServerProvider,
 } from "@t3tools/contracts";
+import { quoteCliBinary } from "@t3tools/shared/cliArgs";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Effect from "effect/Effect";
 import * as Deferred from "effect/Deferred";
@@ -241,6 +242,9 @@ describe("provider installation routing", () => {
                 status: installed ? "ready" : "error",
                 auth: { status: "unknown" },
                 checkedAt: "2026-11-01T00:00:00.000Z",
+                ...(installed
+                  ? { message: "Muse Code returned no models. Run `muse login`." }
+                  : {}),
                 models: [],
                 skills: [],
                 slashCommands: [],
@@ -309,7 +313,14 @@ describe("provider installation routing", () => {
         if (versionExit === 0) {
           assert.strictEqual(settled.phase, "succeeded");
           assert.strictEqual(settled.installedVersion, "1.2.3");
-          assert.strictEqual((yield* current.snapshot.getSnapshot).installed, true);
+          const installed = yield* current.snapshot.getSnapshot;
+          assert.strictEqual(installed.installed, true);
+          // PATH still lacks the installer's directory, so the command to run names the binary.
+          assert.strictEqual(installed.executablePath, binary);
+          assert.strictEqual(
+            installed.message,
+            `Muse Code returned no models. Run \`${quoteCliBinary(binary, false)} login\`.`,
+          );
         } else {
           assert.strictEqual(settled.phase, "failed");
           assert.include(settled.message, "version check");

@@ -165,6 +165,34 @@ describe("resolveOnboardingProviderLoginCommand", () => {
     ).toBe(expectedCommand);
   });
 
+  it("names the install path when the server runs the default command from outside PATH", () => {
+    const provider: ServerProvider = {
+      ...readyCodex,
+      driver: ProviderDriverKind.make("claudeAgent"),
+      instanceId: ProviderInstanceId.make("claude"),
+      executablePath: "/Users/dev/.local/bin/claude",
+    };
+
+    expect(resolveOnboardingProviderLoginCommand(provider, DEFAULT_SERVER_SETTINGS, "darwin")).toBe(
+      "/Users/dev/.local/bin/claude auth login",
+    );
+    expect(
+      resolveOnboardingProviderLoginCommand(
+        provider,
+        {
+          ...DEFAULT_SERVER_SETTINGS,
+          providerInstances: {
+            [provider.instanceId]: {
+              driver: provider.driver,
+              config: { binaryPath: "/opt/claude-work/bin/claude" },
+            },
+          },
+        },
+        "darwin",
+      ),
+    ).toBe("/opt/claude-work/bin/claude auth login");
+  });
+
   it("uses the default command when an old server reports an unknown shell", () => {
     expect(
       resolveOnboardingProviderLoginCommand(

@@ -8,8 +8,8 @@ Run [fx](https://fx.sh) in Sunbringer using the fx login and backends configured
    ```bash
    curl -fsSL https://fx.sh/setup.sh | bash
    ```
-2. Run `fx login` on that machine.
-3. Enable **fx** in **Settings → Providers** and refresh (set **Binary path** if `fx` isn't on `PATH`).
+2. Run `fx login` on that machine, or sign in from Settings after the next step.
+3. Enable **fx** in **Settings → Providers** and refresh (set **Binary path** if `fx` isn't on `PATH`). To sign in here, choose a backend and **Sign in** in the provider's details.
 
 All fx instances on a machine share that machine's fx login.
 

@@ -51,7 +51,7 @@ const FX_MODEL_CAPABILITIES = createModelCapabilities({
 });
 
 /** fx's built-in backends, in the order its `provider` option lists them. */
-const FX_BUILT_IN_BACKENDS = [
+export const FX_BUILT_IN_BACKENDS = [
   { id: "gateway", name: "Vercel AI Gateway", login: "fx login" },
   { id: "codex", name: "Codex subscription", login: "fx login codex" },
   { id: "grok", name: "Grok subscription", login: "fx login grok" },

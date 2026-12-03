@@ -40,6 +40,7 @@ import {
   type ClaudeCapabilitiesProbe,
 } from "../ClaudeProvider.ts";
 import { makeManagedServerProvider } from "@t3tools/provider-core/server/managedProvider";
+import { makeTerminalLoginAuth } from "@t3tools/provider-core/server/terminalLogin";
 import * as ModelCatalog from "@t3tools/provider-core/server/ModelCatalog";
 import {
   resolveClaudeModelCatalog,
@@ -294,6 +295,44 @@ export const ClaudeDriver: ProviderDriver<ClaudeSettings, ClaudeDriverEnv, Path.
       Effect.map((result) => result.capabilities),
     );
 
+    // Claude keeps one login per home, so instances on the same home share this sign-in.
+    const login = yield* makeTerminalLoginAuth({
+      instanceId,
+      credentialBinding: { owner: "provider", key: continuationGroupKey },
+      enabled,
+      executable: effectiveConfig.binaryPath,
+      methods: [
+        {
+          id: "claudeai",
+          name: "Claude subscription",
+          description: "Sign in with a Claude Pro, Max, Team, or Enterprise account.",
+          args: ["auth", "login"],
+        },
+        {
+          id: "console",
+          name: "Anthropic Console",
+          description: "Sign in with an Anthropic Console account, billed for API usage.",
+          args: ["auth", "login", "--console"],
+        },
+      ],
+      logoutArgs: ["auth", "logout"],
+      // An API key, a cloud backend, a custom endpoint and an environment token all outlive
+      // `claude auth logout`.
+      canLogout: (provider) =>
+        provider.auth.type !== "apiKey" &&
+        provider.auth.type !== "bedrock" &&
+        provider.auth.type !== "customEndpoint" &&
+        !processEnv.CLAUDE_CODE_OAUTH_TOKEN?.trim(),
+      // Same directory as the status probes: packaged desktop builds start in $HOME, where
+      // `claude` wrappers that scope themselves to their cwd refuse to run.
+      cwd: stateDir,
+      environment: processEnv,
+      refresh: Ref.set(lastGoodCapabilities, undefined).pipe(
+        Effect.andThen(Cache.invalidateAll(capabilitiesProbeCache)),
+        Effect.andThen(Effect.suspend(() => snapshot.refresh)),
+      ),
+    });
+
     const checkProvider = catalogService.refreshInBackground.pipe(
       Effect.andThen(
         modelCatalog.pipe(
@@ -325,6 +364,7 @@ export const ClaudeDriver: ProviderDriver<ClaudeSettings, ClaudeDriverEnv, Path.
               : Effect.void,
           ),
           Effect.map(stampIdentity),
+          Effect.map(login.stampSnapshot),
         ),
       ),
       // Disabled, failed version checks and interruption never reach the probe.
@@ -521,6 +561,7 @@ export const ClaudeDriver: ProviderDriver<ClaudeSettings, ClaudeDriverEnv, Path.
       displayName,
       accentColor,
       enabled,
+      ...(login.controller ? { auth: login.controller } : {}),
       snapshot,
       invalidateCaches: Cache.invalidateAll(capabilitiesProbeCache),
       workspaceRescans: Stream.fromQueue(workspaceRescans),

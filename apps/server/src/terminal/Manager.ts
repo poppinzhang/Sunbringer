@@ -80,6 +80,7 @@ import * as ServerConfig from "../config.ts";
 import { mergeProviderInstanceEnvironment } from "@t3tools/provider-core/server/instanceEnvironment";
 import { resolveCodexHomeLayout } from "../provider/Drivers/CodexHomeLayout.ts";
 import { makeClaudeEnvironment } from "../provider/Drivers/ClaudeHome.ts";
+import { installedProviderCliDirectories } from "../provider/providerCliInstallRecipe.ts";
 import type { deriveProviderInstanceConfigMap } from "../provider/ProviderInstanceRegistryHydration.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import { increment, terminalSessionsTotal } from "../observability/Metrics.ts";
@@ -1810,6 +1811,8 @@ interface TerminalManagerOptions {
   env?: NodeJS.ProcessEnv;
   managedBinaryCacheDir?: string;
   managedBinaryToolsDir?: string;
+  /** Install directories of agent CLIs, read on each start so a fresh install needs no restart. */
+  providerCliDirectories?: Effect.Effect<ReadonlyArray<string>>;
   subprocessInspector?: TerminalSubprocessInspector;
   processTable?: Effect.Effect<
     ReadonlyArray<ResourceMonitorProcessTableEntry>,
@@ -1888,6 +1891,7 @@ export const make = Effect.fn("TerminalManager.make")(function* (
   const portDiscovery = yield* PortScanner.PortDiscovery;
   const nativeTelemetry = yield* NativeTelemetryClient.NativeTelemetryClient;
   const serverSettings = yield* ServerSettings.ServerSettingsService;
+  const fileSystem = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const resolveProviderInstanceEnvironment = Effect.fn(
     "terminal.resolveProviderInstanceEnvironment",
@@ -1910,6 +1914,12 @@ export const make = Effect.fn("TerminalManager.make")(function* (
     ),
     managedBinaryCacheDir: providerStatusCacheDir,
     managedBinaryToolsDir: path.join(baseDir, "tools"),
+    providerCliDirectories: Effect.gen(function* () {
+      return yield* installedProviderCliDirectories(yield* HostProcess.Environment);
+    }).pipe(
+      Effect.provideService(FileSystem.FileSystem, fileSystem),
+      Effect.provideService(Path.Path, path),
+    ),
     registerTerminalProcesses: portDiscovery.registerTerminalProcesses,
     unregisterTerminal: portDiscovery.unregisterTerminal,
     resolveProviderInstanceEnvironment,
@@ -3063,38 +3073,47 @@ export const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(func
               yield* HostProcess.HomeDirectory,
               session.threadId,
             );
-            // Append managed install directories so agent commands resolve without shadowing user/system tools.
-            if (
+            // Append agent install directories so agent commands resolve without shadowing user/system tools.
+            const managedDirectories =
               options.managedBinaryCacheDir !== undefined &&
               options.managedBinaryToolsDir !== undefined
-            ) {
-              const managedDirectories = yield* acpRegistryManagedBinaryDirectories({
-                cacheDir: options.managedBinaryCacheDir,
-                toolsDir: options.managedBinaryToolsDir,
+                ? yield* acpRegistryManagedBinaryDirectories({
+                    cacheDir: options.managedBinaryCacheDir,
+                    toolsDir: options.managedBinaryToolsDir,
+                    platform,
+                    architecture,
+                  }).pipe(
+                    Effect.provideService(FileSystem.FileSystem, fileSystem),
+                    Effect.provideService(Path.Path, path),
+                    withShellPreparationTimeout,
+                    Effect.catchTags({ TimeoutError: () => Effect.succeed([]) }),
+                  )
+                : [];
+            // An official installer's directory is often on no PATH, so `claude auth login` would
+            // not run in a terminal although the server runs the CLI.
+            const cliDirectories =
+              options.providerCliDirectories === undefined
+                ? []
+                : yield* options.providerCliDirectories.pipe(
+                    withShellPreparationTimeout,
+                    Effect.catchTags({ TimeoutError: () => Effect.succeed([]) }),
+                  );
+            const agentDirectories = [...managedDirectories, ...cliDirectories];
+            if (agentDirectories.length > 0) {
+              const delimiter = platform === "win32" ? ";" : ":";
+              const pathKey =
+                platform === "win32"
+                  ? (Object.keys(terminalEnv).find(
+                      (candidate) => candidate.toLowerCase() === "path",
+                    ) ?? "PATH")
+                  : "PATH";
+              const merged = mergePathEntries(
+                terminalEnv[pathKey],
+                agentDirectories.join(delimiter),
                 platform,
-                architecture,
-              }).pipe(
-                Effect.provideService(FileSystem.FileSystem, fileSystem),
-                Effect.provideService(Path.Path, path),
-                withShellPreparationTimeout,
-                Effect.catchTags({ TimeoutError: () => Effect.succeed([]) }),
               );
-              if (managedDirectories.length > 0) {
-                const delimiter = platform === "win32" ? ";" : ":";
-                const pathKey =
-                  platform === "win32"
-                    ? (Object.keys(terminalEnv).find(
-                        (candidate) => candidate.toLowerCase() === "path",
-                      ) ?? "PATH")
-                    : "PATH";
-                const merged = mergePathEntries(
-                  terminalEnv[pathKey],
-                  managedDirectories.join(delimiter),
-                  platform,
-                );
-                if (merged !== undefined) {
-                  terminalEnv[pathKey] = merged;
-                }
+              if (merged !== undefined) {
+                terminalEnv[pathKey] = merged;
               }
             }
             const spawnResult = yield* trySpawn(shellCandidates, terminalEnv, session);

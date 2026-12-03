@@ -1,4 +1,4 @@
-import { ProviderDriverKind, TextGenerationError } from "@t3tools/contracts";
+import { ProviderDriverKind, TextGenerationError, type ServerProvider } from "@t3tools/contracts";
 import { KiroSettings } from "../settings.ts";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as SecureRandom from "effect/crypto/SecureRandom";
@@ -6,7 +6,7 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
-import type * as ProviderHost from "@t3tools/provider-core/server/ProviderHost";
+import * as ProviderHost from "@t3tools/provider-core/server/ProviderHost";
 import {
   defaultProviderContinuationIdentity,
   type ProviderDriver,
@@ -18,6 +18,7 @@ import { expandHomePath } from "@t3tools/provider-core/server/pathExpansion";
 import { withInstanceIdentity } from "@t3tools/provider-core/server/instanceIdentity";
 import { makeManualOnlyProviderMaintenanceCapabilities } from "@t3tools/provider-core/server/maintenanceResolver";
 import { makeManagedServerProvider } from "@t3tools/provider-core/server/managedProvider";
+import { makeTerminalLoginAuth } from "@t3tools/provider-core/server/terminalLogin";
 import {
   haveProviderSnapshotSettingsChanged,
   makeProviderSnapshotSettingsSource,
@@ -102,6 +103,22 @@ export const KiroDriver: ProviderDriver<KiroSettings, KiroDriverEnv> = {
       enabled,
       binaryPath: expandHomePath(config.binaryPath, yield* HostProcess.HomeDirectory),
     } satisfies KiroSettings;
+    const host = yield* ProviderHost.ProviderHost;
+    // KIRO_API_KEY signs in without the saved login, so signing in would change nothing.
+    const login = processEnv.KIRO_API_KEY?.trim()
+      ? undefined
+      : yield* makeTerminalLoginAuth({
+          instanceId,
+          // Kiro keeps one login per host user.
+          credentialBinding: { owner: "provider", key: "kiro:login" },
+          enabled,
+          executable: effectiveConfig.binaryPath || "kiro-cli",
+          methods: [{ id: "login", name: "Kiro account", description: null, args: ["login"] }],
+          cwd: host.paths.cwd,
+          environment: processEnv,
+          refresh: Effect.suspend(() => snapshot.refresh),
+        });
+    const stampLogin = login?.stampSnapshot ?? ((provider: ServerProvider) => provider);
     const snapshotSettings = yield* makeProviderSnapshotSettingsSource(effectiveConfig);
     const snapshot = yield* makeManagedServerProvider<ProviderSnapshotSettings<KiroSettings>>({
       resolveMaintenance: () => Effect.succeed(MAINTENANCE),
@@ -112,6 +129,7 @@ export const KiroDriver: ProviderDriver<KiroSettings, KiroDriverEnv> = {
         buildInitialKiroProviderSnapshot(settings.provider).pipe(Effect.map(stampIdentity)),
       checkProvider: checkKiroProviderStatus(effectiveConfig, processEnv).pipe(
         Effect.map(stampIdentity),
+        Effect.map(stampLogin),
         Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
         Effect.provideService(SecureRandom.SecureRandom, crypto),
       ),
@@ -159,6 +177,7 @@ export const KiroDriver: ProviderDriver<KiroSettings, KiroDriverEnv> = {
       displayName,
       accentColor,
       enabled,
+      ...(login?.controller ? { auth: login.controller } : {}),
       snapshot,
       orchestrationAdapter,
       textGeneration: unsupportedTextGeneration,

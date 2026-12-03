@@ -8,7 +8,7 @@ Run the [Kiro CLI](https://kiro.dev/docs/cli/) (V3 engine) in Sunbringer with yo
    - macOS / Linux: `curl -fsSL https://cli.kiro.dev/install | bash`
    - Windows 11 (PowerShell): `irm 'https://cli.kiro.dev/install.ps1' | iex`
 2. Run `kiro-cli login` (or set `KIRO_API_KEY` in the instance's environment variables on Kiro Pro+).
-3. Open **Settings → Providers**, add **Kiro**, and refresh. Set **Binary path** if `kiro-cli` (typically `~/.local/bin`) isn't on `PATH`.
+3. Open **Settings → Providers**, add **Kiro**, and refresh. Set **Binary path** if `kiro-cli` (typically `~/.local/bin`) isn't on `PATH`. If you skipped step 2, choose **Sign in** in the provider's details.
 
 ## Models and custom agents
 
