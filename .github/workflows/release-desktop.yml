@@ -629,7 +629,7 @@ jobs:
           set -o pipefail
           log="$RUNNER_TEMP/build-desktop-artifact.log"
           if ! vp run dist:desktop:artifact "${args[@]}" 2>&1 | tee "$log"; then
-            summary="$(tail -n 20 "$log" | tr '\n' ' ' | sed 's/%/%25/g; s/\r/%0D/g')"
+            summary="$(grep -v '^ *at ' "$log" | tail -n 30 | tr '\n' ' ' | sed 's/%/%25/g; s/\r/%0D/g')"
             echo "::error::Build desktop artifact failed: ${summary:0:1500}"
             exit 1
           fi
