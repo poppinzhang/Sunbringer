@@ -5,6 +5,7 @@ import {
   ThreadId,
   type OrchestrationV2ServerCommand as OrchestrationCommand,
   PullRequestOperationError,
+  PullRequestUnavailableError,
   type OrchestrationProjectShell,
   type PullRequestActionInput,
   type PullRequestDiffResult,
@@ -26,9 +27,11 @@ import * as Base64Url from "effect/encoding/Base64Url";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Ref from "effect/Ref";
+import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import { McpSchema, type Tool } from "effect/ai";
 import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderSessions";
+import { PullRequestProviderError } from "@t3tools/source-control-core/server/PullRequestProvider";
 
 import * as GitManager from "../../../git/GitManager.ts";
 import * as Orchestrator from "../../../orchestration-v2/Orchestrator.ts";
@@ -47,7 +50,11 @@ import * as McpToolAccess from "../../McpToolAccess.ts";
 import * as McpToolAccessTestkit from "../../McpToolAccess.testkit.ts";
 import { listThreadPullRequests } from "./handlers.ts";
 import * as PullRequestsHandlers from "./handlers.ts";
-import { CHILD_PULL_REQUEST_REPORT_NEXT, PullRequestsToolkit } from "./tools.ts";
+import {
+  CHILD_PULL_REQUEST_REPORT_NEXT,
+  PullRequestForgeError,
+  PullRequestsToolkit,
+} from "./tools.ts";
 
 const PROJECT_ID = ProjectId.make("project-1");
 const THREAD_ID = ThreadId.make("thread-1");
@@ -1156,6 +1163,44 @@ describe("source control tools", () => {
     }),
   );
 
+  it.effect("a merge whose state cannot be read back is reported as done", () =>
+    Effect.gen(function* () {
+      const unreadable = new PullRequestOperationError({
+        operation: "summary",
+        detail: "GitHub returned an unreadable getPullRequestSummary response.",
+      });
+      const harness = yield* makeHarness({
+        thread: branchThread,
+        pullRequests: {
+          runAction: () => Effect.undefined,
+          summary: () => Effect.fail(unreadable),
+        },
+      });
+      const merged = yield* harness.call("pull_request_merge", { expectedHeadSha: "abc123" });
+      expect(merged).toMatchObject({ number: 42, state: null });
+      expect(merged.note).toContain("The host accepted the merge");
+      expect(merged.note).toContain(unreadable.message);
+      expect(merged.note).toContain("Do not merge again");
+      const auto = yield* harness.call("pull_request_merge", {
+        expectedHeadSha: "abc123",
+        auto: true,
+      });
+      expect(auto.note).toContain("Auto-merge is on");
+
+      const refused = yield* makeHarness({
+        thread: branchThread,
+        pullRequests: {
+          runAction: () => Effect.fail(unreadable),
+          summary: () => Effect.die("a refused merge has nothing to read back"),
+        },
+      });
+      const error = yield* refused
+        .call("pull_request_merge", { expectedHeadSha: "abc123" })
+        .pipe(Effect.flip);
+      expect(error._tag).toBe("PullRequestForgeError");
+    }),
+  );
+
   it.effect("a stack merge pins every open layer up to the PR", () =>
     Effect.gen(function* () {
       const actions: Array<PullRequestActionInput> = [];
@@ -1362,6 +1407,81 @@ describe("source control tools", () => {
     }),
   );
 
+  it.effect("keeps the forge's reason for a failure and its message", () =>
+    Effect.gen(function* () {
+      const isForgeError = Schema.is(PullRequestForgeError);
+      const forgeReason = (error: unknown) =>
+        isForgeError(error) ? (error.reason ?? "unnamed") : "not a forge error";
+      const providerError = (reason: PullRequestProviderError["reason"]) =>
+        new PullRequestProviderError({
+          provider: SourceControlProviderKind.make("gitlab"),
+          operation: "getChangeRequest",
+          reason,
+          detail: "glab said no.",
+        });
+      const failed = (error: PullRequestOperationError | PullRequestUnavailableError) =>
+        Effect.gen(function* () {
+          const harness = yield* makeHarness({
+            thread: branchThread,
+            pullRequests: { detail: () => Effect.fail(error) },
+          });
+          return yield* Effect.flip(harness.call("pull_request_read", {}));
+        });
+      const operation = (reason: PullRequestProviderError["reason"]) =>
+        new PullRequestOperationError({
+          operation: "detail",
+          detail: "glab said no.",
+          cause: providerError(reason),
+        });
+
+      const limited = yield* failed(operation("rate-limited"));
+      expect(forgeReason(limited)).toBe("rate-limited");
+      expect(limited.message).toBe("Pull request operation detail failed: glab said no.");
+      expect(
+        forgeReason(
+          yield* failed(
+            new PullRequestUnavailableError({
+              reason: "cli-unauthenticated",
+              cause: providerError("unauthenticated"),
+            }),
+          ),
+        ),
+      ).toBe("unauthenticated");
+      // A cause the forge layer could not name carries no reason.
+      expect(forgeReason(yield* failed(operation("failed")))).toBe("unnamed");
+      expect(
+        forgeReason(
+          yield* failed(new PullRequestOperationError({ operation: "detail", detail: "No." })),
+        ),
+      ).toBe("unnamed");
+
+      const list = yield* makeHarness({
+        thread: branchThread,
+        pullRequests: {
+          list: () =>
+            Effect.succeed({
+              viewers: {},
+              providers: [],
+              entries: [],
+              errors: [
+                {
+                  projectId: PROJECT_ID,
+                  projectTitle: "t3code",
+                  message: "t3tools/t3code could not be read.",
+                  reason: "rate-limited",
+                },
+              ],
+              truncated: false,
+              nextCursors: {},
+            }),
+        },
+      });
+      const unlisted = yield* Effect.flip(list.call("pull_request_list", {}));
+      expect(forgeReason(unlisted)).toBe("rate-limited");
+      expect(unlisted.message).toBe("t3tools/t3code could not be read.");
+    }),
+  );
+
   it.effect("says the branch was pushed and why the PR did not open", () =>
     Effect.gen(function* () {
       const harness = yield* makeHarness({
@@ -1378,6 +1498,7 @@ describe("source control tools", () => {
                   provider: SourceControlProviderKind.make("github"),
                   operation: "listChangeRequests",
                   cwd: "/repo",
+                  reason: "rate-limited",
                   detail:
                     "GitHub API rate limit exceeded. Requests resume at 2026-11-30 18:05:00 UTC.",
                 }),
@@ -1388,7 +1509,7 @@ describe("source control tools", () => {
       const error = yield* Effect.flip(
         harness.call("pull_request_create", { title: "Add tools", body: "Adds tools." }),
       );
-      expect(error).toMatchObject({ _tag: "PullRequestForgeError" });
+      expect(error).toMatchObject({ _tag: "PullRequestForgeError", reason: "rate-limited" });
       expect(error.message).toContain(
         "Pushed tools to origin/tools, but could not open the pull request.",
       );

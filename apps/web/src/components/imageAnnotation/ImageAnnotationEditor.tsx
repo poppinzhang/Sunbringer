@@ -85,9 +85,9 @@ function Editor({ src, name, mimeType, onClose }: EditorProps) {
       : undefined;
   const dirty = marks.at(-1) !== exportedMark || text.trim().length > 0;
   const tools = [
-    { kind: "rectangle", title: gt("Rectangle"), icon: SquareIcon },
-    { kind: "stroke", title: gt("Freehand"), icon: PencilIcon },
-    { kind: "text", title: gt("Text annotation"), icon: TypeIcon },
+    { kind: "rectangle", title: gt`Rectangle`, icon: SquareIcon },
+    { kind: "stroke", title: gt`Freehand`, icon: PencilIcon },
+    { kind: "text", title: gt`Text annotation`, icon: TypeIcon },
   ] as const;
 
   function addMark(mark: ImageAnnotation) {
@@ -150,12 +150,12 @@ function Editor({ src, name, mimeType, onClose }: EditorProps) {
   }
 
   const hint = pan
-    ? gt("Drag to pan the image.")
+    ? gt`Drag to pan the image.`
     : tool === "rectangle"
-      ? gt("Drag to draw a rectangle.")
+      ? gt`Drag to draw a rectangle.`
       : tool === "stroke"
-        ? gt("Draw on the image.")
-        : gt("Select a point on the image to add text.");
+        ? gt`Draw on the image.`
+        : gt`Select a point on the image to add text.`;
 
   return (
     <Dialog
@@ -191,7 +191,7 @@ function Editor({ src, name, mimeType, onClose }: EditorProps) {
         <div className="flex h-full min-h-0 flex-col overflow-hidden rounded-xl border bg-background text-foreground shadow-2xl">
           <header className="flex items-center gap-3 border-b px-3 py-2 sm:px-4">
             <div className="min-w-0 flex-1">
-              <DialogTitle>{gt("Annotate image")}</DialogTitle>
+              <DialogTitle>{gt`Annotate image`}</DialogTitle>
               <p className="truncate text-xs text-muted-foreground">{name}</p>
             </div>
             <Button
@@ -200,12 +200,12 @@ function Editor({ src, name, mimeType, onClose }: EditorProps) {
               onClick={exportImage}
             >
               <DownloadIcon />
-              {gt("Export PNG")}
+              {gt`Export PNG`}
             </Button>
             <Button
               size="icon-sm"
               variant="ghost"
-              aria-label={gt("Close annotation editor")}
+              aria-label={gt`Close annotation editor`}
               onClick={requestClose}
             >
               <XIcon />
@@ -236,7 +236,7 @@ function Editor({ src, name, mimeType, onClose }: EditorProps) {
               />
               <input
                 type="color"
-                aria-label={gt("Annotation color")}
+                aria-label={gt`Annotation color`}
                 value={color}
                 disabled={confirmDiscard}
                 className="absolute inset-0 size-full cursor-pointer opacity-0"
@@ -250,7 +250,7 @@ function Editor({ src, name, mimeType, onClose }: EditorProps) {
                     <Button
                       size="sm"
                       variant={actualSize ? "secondary" : "ghost"}
-                      aria-label={actualSize ? gt("Fit image") : gt("View at actual size")}
+                      aria-label={actualSize ? gt`Fit image` : gt`View at actual size`}
                       disabled={!image || !!textPoint || confirmDiscard}
                       onClick={() => {
                         setActualSize(!actualSize);
@@ -259,11 +259,9 @@ function Editor({ src, name, mimeType, onClose }: EditorProps) {
                     />
                   }
                 >
-                  {actualSize ? gt("Fit image") : "100%"}
+                  {actualSize ? gt`Fit image` : "100%"}
                 </TooltipTrigger>
-                <TooltipPopup>
-                  {actualSize ? gt("Fit image") : gt("View at actual size")}
-                </TooltipPopup>
+                <TooltipPopup>{actualSize ? gt`Fit image` : gt`View at actual size`}</TooltipPopup>
               </Tooltip>
               {actualSize && (
                 <Tooltip>
@@ -272,7 +270,7 @@ function Editor({ src, name, mimeType, onClose }: EditorProps) {
                       <Button
                         size="icon-sm"
                         variant={pan ? "secondary" : "ghost"}
-                        aria-label={gt("Pan image")}
+                        aria-label={gt`Pan image`}
                         aria-pressed={pan}
                         disabled={!!textPoint || confirmDiscard}
                         onClick={() => setPan(!pan)}
@@ -281,13 +279,13 @@ function Editor({ src, name, mimeType, onClose }: EditorProps) {
                   >
                     <HandIcon />
                   </TooltipTrigger>
-                  <TooltipPopup>{gt("Pan image")}</TooltipPopup>
+                  <TooltipPopup>{gt`Pan image`}</TooltipPopup>
                 </Tooltip>
               )}
               <Button
                 size="icon-sm"
                 variant="ghost"
-                aria-label={gt("Undo")}
+                aria-label={gt`Undo`}
                 disabled={!history.count || !!textPoint || confirmDiscard}
                 onClick={() => stepHistory(-1)}
               >
@@ -296,7 +294,7 @@ function Editor({ src, name, mimeType, onClose }: EditorProps) {
               <Button
                 size="icon-sm"
                 variant="ghost"
-                aria-label={gt("Redo")}
+                aria-label={gt`Redo`}
                 disabled={history.count === history.marks.length || !!textPoint || confirmDiscard}
                 onClick={() => stepHistory(1)}
               >
@@ -313,7 +311,7 @@ function Editor({ src, name, mimeType, onClose }: EditorProps) {
                 actualSize={actualSize}
                 panning={pan}
                 color={color}
-                label={gt("Image annotation canvas")}
+                label={gt`Image annotation canvas`}
                 onAddMark={addMark}
                 onPlaceText={placeText}
               />
@@ -322,9 +320,7 @@ function Editor({ src, name, mimeType, onClose }: EditorProps) {
                 role="status"
                 className="grid h-full place-content-center text-center text-sm text-muted-foreground"
               >
-                {loadFailed
-                  ? gt("Could not open this image for annotation.")
-                  : gt("Loading image…")}
+                {loadFailed ? gt`Could not open this image for annotation.` : gt`Loading image…`}
               </p>
             )}
           </div>
@@ -332,13 +328,13 @@ function Editor({ src, name, mimeType, onClose }: EditorProps) {
             {confirmDiscard ? (
               <>
                 <span role="alert" className="me-auto text-sm">
-                  {gt("Discard unsaved annotations?")}
+                  {gt`Discard unsaved annotations?`}
                 </span>
                 <Button size="sm" variant="outline" onClick={() => setConfirmDiscard(false)}>
-                  {gt("Keep editing")}
+                  {gt`Keep editing`}
                 </Button>
                 <Button size="sm" variant="destructive" onClick={onClose}>
-                  {gt("Discard")}
+                  {gt`Discard`}
                 </Button>
               </>
             ) : textPoint ? (
@@ -357,22 +353,22 @@ function Editor({ src, name, mimeType, onClose }: EditorProps) {
                     node?.focus();
                   }}
                   size="sm"
-                  aria-label={gt("Annotation text")}
-                  placeholder={gt("Annotation text")}
+                  aria-label={gt`Annotation text`}
+                  placeholder={gt`Annotation text`}
                   value={text}
                   onChange={(event) => setText(event.currentTarget.value)}
                 />
                 <Button size="sm" type="submit" disabled={!textMark}>
-                  {gt("Add text")}
+                  {gt`Add text`}
                 </Button>
                 <Button size="sm" variant="ghost" onClick={resetText}>
-                  {gt("Cancel")}
+                  {gt`Cancel`}
                 </Button>
               </form>
             ) : (
               <>
                 <span role="status" className="min-w-0 flex-1 text-xs text-muted-foreground">
-                  {exportFailed ? gt("Could not export this image as PNG.") : image ? hint : null}
+                  {exportFailed ? gt`Could not export this image as PNG.` : image ? hint : null}
                 </span>
                 {image && (
                   <span className="shrink-0 text-xs tabular-nums text-muted-foreground">

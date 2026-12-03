@@ -37,7 +37,7 @@ export function useProviderInstanceMutation(environment: SettingsTarget) {
       setError(
         failure instanceof Error
           ? (errorDisplayMessage(failure, m) ?? failure.message)
-          : gt("Could not update provider settings."),
+          : gt`Could not update provider settings.`,
       );
     }
     return false;

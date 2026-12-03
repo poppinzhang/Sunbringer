@@ -98,10 +98,10 @@ export function ProviderRegistrations({
         ? option.label
         : `${option.label} ${suggestedId.slice(driver.length + 1)}`;
     Dialog.prompt({
-      title: gt("Add provider"),
-      placeholder: gt("Name"),
+      title: gt`Add provider`,
+      placeholder: gt`Name`,
       initialValue: suggestedName,
-      confirmText: gt("Add"),
+      confirmText: gt`Add`,
       onConfirm: (value) => {
         const displayName = value.trim() || suggestedName;
         const instanceId = ProviderInstanceId.make(
@@ -135,7 +135,7 @@ export function ProviderRegistrations({
               className="min-w-0 flex-1"
               title={name}
               subtitle={
-                !resolveProviderInstanceEnabled(instance) ? gt("Turned off") : provider?.message
+                !resolveProviderInstanceEnabled(instance) ? gt`Turned off` : provider?.message
               }
               leading={
                 <ProviderIcon provider={instance.driver} iconUrl={provider?.iconUrl} size={20} />
@@ -144,13 +144,13 @@ export function ProviderRegistrations({
             />
             <IconButton
               icon="arrow.up"
-              accessibilityLabel={gt("Move {name} up", { name })}
+              accessibilityLabel={gt`Move ${{ name }} up`}
               disabled={!canMove || index === 0}
               onPress={() => move(index, -1)}
             />
             <IconButton
               icon="arrow.down"
-              accessibilityLabel={gt("Move {name} down", { name })}
+              accessibilityLabel={gt`Move ${{ name }} down`}
               disabled={!canMove || index === entries.length - 1}
               onPress={() => move(index, 1)}
             />
@@ -158,13 +158,13 @@ export function ProviderRegistrations({
         );
       })}
       {entries.length === 0 ? (
-        <AppText className="p-4 text-foreground-muted">{gt("No providers configured.")}</AppText>
+        <AppText className="p-4 text-foreground-muted">{gt`No providers configured.`}</AppText>
       ) : null}
       {availableDrivers.length > 0 ? (
         <Menu
           accessible
           accessibilityRole="button"
-          accessibilityLabel={gt("Add provider")}
+          accessibilityLabel={gt`Add provider`}
           actions={availableDrivers.map((option) => ({
             id: option.driverKind,
             title: option.label,
@@ -172,7 +172,7 @@ export function ProviderRegistrations({
           }))}
           onPressAction={({ nativeEvent }) => add(nativeEvent.event)}
         >
-          <ListRowLayout icon="plus" label={gt("Add provider")} disabled={pending} />
+          <ListRowLayout icon="plus" label={gt`Add provider`} disabled={pending} />
         </Menu>
       ) : null}
       {error ? (
@@ -234,7 +234,7 @@ function ProviderDetail({
     }
     if (!isAtomCommandInterrupted(result)) {
       const failure = squashAtomCommandFailure(result);
-      setError(errorDisplayMessage(failure, messages) ?? gt("Could not check for running tasks."));
+      setError(errorDisplayMessage(failure, messages) ?? gt`Could not check for running tasks.`);
     }
     return null;
   }
@@ -252,11 +252,7 @@ function ProviderDetail({
   }
   return (
     <Sheet
-      title={
-        hasActiveTasks === null
-          ? name
-          : gt("Delete {provider} from Sunbringer?", { provider: name })
-      }
+      title={hasActiveTasks === null ? name : gt`Delete ${{ provider: name }} from Sunbringer?`}
       onClose={onClose}
       dismissDisabled={pending || checking}
     >
@@ -269,7 +265,7 @@ function ProviderDetail({
           <ListSection>
             {children}
             <ListToggleRow
-              label={gt("Enabled")}
+              label={gt`Enabled`}
               disabled={
                 pending || checking || locked || !isManagedDriverAllowed(policy, instance.driver)
               }
@@ -291,7 +287,7 @@ function ProviderDetail({
             <ListActionRow
               icon="trash"
               tone="danger"
-              label={gt("Delete Provider")}
+              label={gt`Delete Provider`}
               disabled={pending || locked || !canCheckActivity}
               loading={checking}
               onPress={() => void deleteProvider()}
@@ -300,18 +296,16 @@ function ProviderDetail({
         ) : (
           <>
             <AppText className="text-foreground">
-              {gt(
-                "This removes the provider configuration from this server. Your installed agent and chat history are kept.",
-              )}
+              {gt`This removes the provider configuration from this server. Your installed agent and chat history are kept.`}
             </AppText>
             {hasActiveTasks ? (
               <AppText accessibilityRole="alert" className="text-danger-foreground">
-                {gt("This provider has running tasks. Deleting the provider will stop them.")}
+                {gt`This provider has running tasks. Deleting the provider will stop them.`}
               </AppText>
             ) : null}
             <View className="flex-row flex-wrap justify-end gap-2">
               <Button
-                label={gt("Cancel")}
+                label={gt`Cancel`}
                 disabled={pending || checking}
                 onPress={() => {
                   setError(null);
@@ -320,7 +314,7 @@ function ProviderDetail({
               />
               <Button
                 tone="danger"
-                label={gt("Delete Provider")}
+                label={gt`Delete Provider`}
                 loading={pending || checking}
                 onPress={() => void deleteProvider()}
               />

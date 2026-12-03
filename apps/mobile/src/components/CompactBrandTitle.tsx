@@ -29,9 +29,7 @@ export function CompactBrandTitle(
   const title = (
     <View
       aria-level={1}
-      accessibilityLabel={
-        props.accessibilityLabel ?? gt("{appName}, Threads", { appName: PRODUCT_NAME })
-      }
+      accessibilityLabel={props.accessibilityLabel ?? gt`${{ appName: PRODUCT_NAME }}, Threads`}
       accessible
       role="heading"
       className="flex-row items-center gap-1.5"

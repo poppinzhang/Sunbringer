@@ -1330,13 +1330,12 @@ it.effect.each(["sunbringer_thread_interrupt", "sunbringer_workflow_stop"])(
 );
 
 it.effect(
-  "sunbringer_background_wait marks work from a turn Claude started before T3 started its run",
+  "sunbringer_background_wait marks work from a turn Claude started before T3 started its run and reports unmatched tasks as task_not_found",
   () =>
     Effect.gen(function* () {
       const server = yield* McpServer.McpServer;
-      const result = yield* server
-        .callTool({ name: "sunbringer_background_wait", arguments: { taskIds: ["checks"] } })
-        .pipe(
+      const callWait = (taskIds: ReadonlyArray<string>) =>
+        server.callTool({ name: "sunbringer_background_wait", arguments: { taskIds } }).pipe(
           Effect.provideService(McpInvocationContext.McpInvocationContext, {
             ...scope,
             capabilities: new Set<McpInvocationContext.McpCapability>([
@@ -1346,7 +1345,10 @@ it.effect(
           }),
           Effect.provideService(McpSchema.McpServerClient, client),
         );
+      const result = yield* callWait(["checks"]);
       expect(result.structuredContent).toEqual({ matched: ["checks"], unmatched: [] });
+      const missing = yield* callWait(["missing"]);
+      expect(declaredFailure(missing)).toMatchObject({ code: "task_not_found" });
     }).pipe(
       Effect.provide(
         layerOrchestratorToolkit.pipe(
@@ -1356,8 +1358,15 @@ it.effect(
             Layer.mock(ThreadManagement.ThreadManagementService)({
               getThreadShell: (id) =>
                 Effect.succeed(McpToolAccessTestkit.liveThreadShell(id, { activeRunId: null })),
-              awaitBackgroundTasks: ({ taskIds }) =>
-                Effect.succeed({ matched: taskIds, unmatched: [] }),
+              awaitBackgroundTasks: ({ threadId, taskIds }) =>
+                taskIds.includes("checks")
+                  ? Effect.succeed({ matched: taskIds, unmatched: [] })
+                  : Effect.fail(
+                      new ThreadManagement.ThreadManagementBackgroundWaitError({
+                        threadId,
+                        reason: "unmatched",
+                      }),
+                    ),
             }),
           ),
           Layer.provide(ServerSettings.layerTest()),

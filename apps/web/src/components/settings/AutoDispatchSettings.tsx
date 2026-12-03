@@ -11,7 +11,7 @@ import {
 import { createModelSelection, pickModelSelection } from "@t3tools/shared/model";
 import { useNavigate } from "@tanstack/react-router";
 import * as Equal from "effect/Equal";
-import { msg, T, useGT, useMessages, Var } from "gt-react";
+import { msg, T, useGT, useMessages, Var, type Msg } from "gt-react";
 import { PlusIcon, XIcon } from "lucide-react";
 
 import { cn } from "../../lib/utils";
@@ -52,37 +52,37 @@ const TASK_GROUPS = AUTO_DISPATCH_GROUPS.filter(
   (group): group is TaskGroup => group !== "orchestrator",
 );
 
-const TASK_GROUP_COPY: Readonly<Record<TaskGroup, { title: string; description: string }>> = {
+const TASK_GROUP_COPY: Readonly<Record<TaskGroup, { title: string | Msg; description: string }>> = {
   coding: {
-    title: msg("Coding", { $context: "auto dispatch model group" }),
+    title: msg({ context: "auto dispatch model group" })`Coding`,
     description: msg("Writes, edits, and debugs code."),
   },
   uiDesign: {
-    title: msg("UI design", { $context: "auto dispatch model group" }),
+    title: msg({ context: "auto dispatch model group" })`UI design`,
     description: msg("Designs interfaces, layouts, and visual styles."),
   },
   writing: {
-    title: msg("Writing", { $context: "auto dispatch model group" }),
+    title: msg({ context: "auto dispatch model group" })`Writing`,
     description: msg("Writes docs, reports, and other text."),
   },
   imageProcessing: {
-    title: msg("Image processing", { $context: "auto dispatch model group" }),
+    title: msg({ context: "auto dispatch model group" })`Image processing`,
     description: msg("Creates, edits, and analyzes images."),
   },
   modeling: {
-    title: msg("Modeling", { $context: "auto dispatch model group" }),
+    title: msg({ context: "auto dispatch model group" })`Modeling`,
     description: msg("Builds 3D, data, and system models."),
   },
   supervision: {
-    title: msg("Supervision", { $context: "auto dispatch model group" }),
+    title: msg({ context: "auto dispatch model group" })`Supervision`,
     description: msg("Reviews the work of other agents and checks the results."),
   },
   costOptimization: {
-    title: msg("Cost optimization", { $context: "auto dispatch model group" }),
+    title: msg({ context: "auto dispatch model group" })`Cost optimization`,
     description: msg("Takes simple tasks to keep costs down."),
   },
   other: {
-    title: msg("Other tasks", { $context: "auto dispatch model group" }),
+    title: msg({ context: "auto dispatch model group" })`Other tasks`,
     description: msg("Takes tasks that fit no other group."),
   },
 };
@@ -169,9 +169,7 @@ export function AutoDispatchSettingsPanel() {
           settingKeys={["autoDispatchEnabled"]}
           mixed={enabledMixed}
           {...enabledSetting}
-          description={gt(
-            "Assigns tasks to the model groups below automatically. The groups can be edited only while this is on.",
-          )}
+          description={gt`Assigns tasks to the model groups below automatically. The groups can be edited only while this is on.`}
           control={
             <ScopedSwitch
               settingKeys={["autoDispatchEnabled"]}
@@ -184,12 +182,12 @@ export function AutoDispatchSettingsPanel() {
           }
         />
       </SettingsGroup>
-      <SettingsSection title={gt("Orchestration")} {...lock}>
+      <SettingsSection title={gt`Orchestration`} {...lock}>
         <AutoDispatchGroupRow
           editor={editor}
           group="orchestrator"
           {...setting("auto-dispatch-orchestrator")}
-          description={gt("Plans each request and assigns its tasks to the model groups below.")}
+          description={gt`Plans each request and assigns its tasks to the model groups below.`}
         />
       </SettingsSection>
       <SettingsSection id={groups.id} title={groups.title} {...lock}>
@@ -233,7 +231,7 @@ function AutoDispatchGroupRow({
         (agent, position) =>
           position !== index && agent.instanceId === instanceId && agent.model === model,
       )
-        ? gt("Already in this group")
+        ? gt`Already in this group`
         : editor.modelDisabledReason(instanceId, model);
 
   return (
@@ -245,14 +243,12 @@ function AutoDispatchGroupRow({
       title={title}
       description={description}
       status={
-        mixed
-          ? gt("Selected environments differ. Editing replaces this group on all of them.")
-          : null
+        mixed ? gt`Selected environments differ. Editing replaces this group on all of them.` : null
       }
       resetAction={
         agents.length > 0 || mixed ? (
           <SettingResetButton
-            ariaLabel={gt("Reset {title} to default", { title })}
+            ariaLabel={gt`Reset ${{ title }} to default`}
             onClick={() => save([])}
           />
         ) : null
@@ -265,8 +261,8 @@ function AutoDispatchGroupRow({
             key={index}
             editor={editor}
             agent={agent}
-            label={gt("{group} agent {number}", { group: title, number: index + 1 })}
-            removeLabel={gt("Remove {group} agent {number}", { group: title, number: index + 1 })}
+            label={gt`${{ group: title }} agent ${{ number: index + 1 }}`}
+            removeLabel={gt`Remove ${{ group: title }} agent ${{ number: index + 1 }}`}
             getModelDisabledReason={disabledReasonExcept(index)}
             onChange={(next) =>
               save(agents.map((candidate, position) => (position === index ? next : candidate)))
@@ -302,9 +298,9 @@ function AutoDispatchGroupRow({
                 editor.providers,
               )}
               disabled={full}
-              triggerLabel={gt("Add agent")}
+              triggerLabel={gt`Add agent`}
               triggerIcon={<PlusIcon className="size-3.5" />}
-              triggerAriaLabel={gt("Add agent to {group}", { group: title })}
+              triggerAriaLabel={gt`Add agent to ${{ group: title }}`}
               triggerClassName="px-2 text-xs font-medium text-muted-foreground sm:text-xs"
               getModelDisabledReason={disabledReasonExcept(null)}
               {...(editor.openProviderSetup

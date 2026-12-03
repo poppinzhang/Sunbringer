@@ -7,7 +7,7 @@ import type {
   SupervisorConnectionState,
 } from "./model.ts";
 import { mFallback, msg } from "gt-i18n";
-import type { MFunctionType } from "gt-i18n/types";
+import type { M } from "gt-i18n";
 
 export type ConnectionHopResult = "ok" | "failed" | "unchecked";
 
@@ -57,13 +57,13 @@ function headline(
   host: string,
   located: Located,
   failure: ConnectionAttemptError | null,
-  resolve: MFunctionType,
+  resolve: M,
 ): string {
   switch (located.cause) {
     case "offline":
       return resolve(msg("This device is offline"));
     case "outdated":
-      return resolve(msg("{host} runs an older Sunbringer", { host }));
+      return resolve(msg`${{ host }} runs an older Sunbringer`);
     case "clock_skew":
       return resolve(msg("This device's clock is off"));
     case null:
@@ -74,8 +74,8 @@ function headline(
       return resolve(msg("This device could not prepare the connection"));
     case "server":
       return failure?.reason === "authentication" || failure?.reason === "permission"
-        ? resolve(msg("Sunbringer on {host} did not accept this device", { host }))
-        : resolve(msg("Sunbringer on {host} did not answer", { host }));
+        ? resolve(msg`Sunbringer on ${{ host }} did not accept this device`)
+        : resolve(msg`Sunbringer on ${{ host }} did not answer`);
   }
 }
 
@@ -83,7 +83,7 @@ function steps(
   host: string,
   located: Located,
   failure: ConnectionAttemptError | null,
-  resolve: MFunctionType,
+  resolve: M,
 ): string[] {
   switch (located.cause) {
     case "offline":
@@ -91,13 +91,11 @@ function steps(
         resolve(msg("Connect this device to the internet. Sunbringer reconnects on its own.")),
       ];
     case "outdated":
-      return [resolve(msg("Update Sunbringer on {host}.", { host }))];
+      return [resolve(msg`Update Sunbringer on ${{ host }}.`)];
     case "clock_skew":
       return [
         resolve(
-          msg("Turn on automatic date and time on this device and on {host}, then retry.", {
-            host,
-          }),
+          msg`Turn on automatic date and time on this device and on ${{ host }}, then retry.`,
         ),
       ];
     case null:
@@ -107,22 +105,17 @@ function steps(
     case "device":
       return [
         resolve(msg("Restart Sunbringer on this device.")),
-        resolve(
-          msg("If it keeps failing, remove {host} from this device and add it again.", { host }),
-        ),
+        resolve(msg`If it keeps failing, remove ${{ host }} from this device and add it again.`),
       ];
     case "server":
       return failure?.reason === "authentication"
         ? [
             resolve(
-              msg(
-                "This device's sign-in to {host} expired or was revoked. Pair it again with a new pairing link from {host}.",
-                { host },
-              ),
+              msg`This device's sign-in to ${{ host }} expired or was revoked. Pair it again with a new pairing link from ${{ host }}.`,
             ),
           ]
         : [
-            resolve(msg("Make sure Sunbringer is running on {host}.", { host })),
+            resolve(msg`Make sure Sunbringer is running on ${{ host }}.`),
             resolve(msg("Retry. If it keeps failing, copy the diagnostics.")),
           ];
   }
@@ -130,12 +123,12 @@ function steps(
 
 const HOP_ORDER: ReadonlyArray<ConnectionHop> = ["device", "server"];
 
-function hopLabel(hop: ConnectionHop, host: string, resolve: MFunctionType): string {
+function hopLabel(hop: ConnectionHop, host: string, resolve: M): string {
   switch (hop) {
     case "device":
       return resolve(msg("This device"));
     case "server":
-      return resolve(msg("Sunbringer on {host}", { host }));
+      return resolve(msg`Sunbringer on ${{ host }}`);
   }
 }
 
@@ -145,7 +138,7 @@ function hopLabel(hop: ConnectionHop, host: string, resolve: MFunctionType): str
  */
 export function presentConnectionDiagnosis(
   input: ConnectionDiagnosisInput,
-  resolve: MFunctionType = mFallback,
+  resolve: M = mFallback,
 ): ConnectionDiagnosis | null {
   const located = locate(input);
   if (located === null) return null;
@@ -168,12 +161,12 @@ export function presentConnectionDiagnosis(
     if (value !== null && value !== undefined && value !== "") facts.push([label, String(value)]);
   };
   add(
-    resolve(msg("Cause", { $context: "diagnostics field label" })),
+    resolve(msg({ context: "diagnostics field label" })`Cause`),
     located.cause ?? failure?.reason,
   );
   add(resolve(msg("HTTP status")), failure?.httpStatus);
   add(
-    resolve(msg("Attempts", { $context: "diagnostics field label" })),
+    resolve(msg({ context: "diagnostics field label" })`Attempts`),
     input.state.attempt > 0 ? input.state.attempt : null,
   );
   add(
@@ -184,7 +177,7 @@ export function presentConnectionDiagnosis(
   );
   add(resolve(msg("App version")), input.clientVersion);
   add(resolve(msg("Host version")), input.serverVersion);
-  add(resolve(msg("Error", { $context: "diagnostics field label" })), failure?.detail);
+  add(resolve(msg({ context: "diagnostics field label" })`Error`), failure?.detail);
   add(resolve(msg("Trace ID")), failure?.traceId);
 
   return {

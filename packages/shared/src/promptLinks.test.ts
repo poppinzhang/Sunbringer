@@ -155,6 +155,11 @@ describe("link round trips", () => {
     expect(promptLinkAppPath("sunbringer://app/index.html")).toBeNull();
   });
 
+  it("normalizes a trailing slash on the web app's new-thread prompt links", () => {
+    const origin = "https://local.example.test:3773";
+    expect(promptLinkAppPath(`${origin}/new/?prompt=hi`, origin)).toBe("/new?prompt=hi");
+  });
+
   it("maps links in browsers without URL.canParse, such as Safari before 17", () => {
     const canParse = URL.canParse;
     Reflect.deleteProperty(URL, "canParse");

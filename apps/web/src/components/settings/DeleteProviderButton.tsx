@@ -57,7 +57,7 @@ export function DeleteProviderButton({
     const result = await getActivity({ environmentId, input: { instanceId } });
     if (result._tag === "Success") return result.value.hasActiveTasks;
     if (!isAtomCommandInterrupted(result))
-      toastManager.add({ type: "error", title: gt("Could not check running tasks") });
+      toastManager.add({ type: "error", title: gt`Could not check running tasks` });
     return null;
   };
   const open = async () => {
@@ -82,7 +82,7 @@ export function DeleteProviderButton({
       const error = squashAtomCommandFailure(result);
       toastManager.add({
         type: "error",
-        title: gt("Could not delete provider instance"),
+        title: gt`Could not delete provider instance`,
         ...(error instanceof Error ? { description: error.message } : {}),
       });
     }
@@ -96,14 +96,14 @@ export function DeleteProviderButton({
               size="icon-xs"
               variant="ghost-destructive"
               disabled={readOnly || pending}
-              aria-label={gt("Delete Provider")}
+              aria-label={gt`Delete Provider`}
               onClick={() => void open()}
             >
               <Trash2Icon className="text-destructive" />
             </Button>
           }
         />
-        <TooltipPopup side="top">{gt("Delete Provider")}</TooltipPopup>
+        <TooltipPopup side="top">{gt`Delete Provider`}</TooltipPopup>
       </Tooltip>
       <AlertDialog
         open={hasActiveTasks !== null}
@@ -113,30 +113,26 @@ export function DeleteProviderButton({
       >
         <AlertDialogPopup>
           <AlertDialogHeader>
-            <AlertDialogTitle>
-              {gt("Delete {provider} from Sunbringer?", { provider: name })}
-            </AlertDialogTitle>
+            <AlertDialogTitle>{gt`Delete ${{ provider: name }} from Sunbringer?`}</AlertDialogTitle>
             <AlertDialogDescription>
-              {gt(
-                "This removes the provider configuration from this server. Your installed agent and chat history are kept.",
-              )}
+              {gt`This removes the provider configuration from this server. Your installed agent and chat history are kept.`}
               {hasActiveTasks && (
                 <span role="alert" className="mt-2 block text-destructive">
-                  {gt("This provider has running tasks. Deleting the provider will stop them.")}
+                  {gt`This provider has running tasks. Deleting the provider will stop them.`}
                 </span>
               )}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogClose render={<Button variant="outline" disabled={pending} />}>
-              {gt("Cancel")}
+              {gt`Cancel`}
             </AlertDialogClose>
             <Button
               variant="destructive"
               disabled={readOnly || pending}
               onClick={() => void remove()}
             >
-              {gt("Delete Provider")}
+              {gt`Delete Provider`}
             </Button>
           </AlertDialogFooter>
         </AlertDialogPopup>

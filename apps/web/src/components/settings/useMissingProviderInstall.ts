@@ -39,14 +39,14 @@ export function useMissingProviderInstall(
   const phase = installation.data?.phase;
   const busy =
     starting || phase === "downloading" || phase === "extracting" || phase === "verifying";
-  const label = busy ? gt("Installing {name}", { name }) : gt("Install {name}", { name });
+  const label = busy ? gt`Installing ${{ name }}` : gt`Install ${{ name }}`;
   const status = busy
     ? phase === "verifying"
-      ? gt("Checking the downloaded runtime.")
+      ? gt`Checking the downloaded runtime.`
       : label
     : (startError ??
       (phase === "failed"
-        ? (installation.data?.message ?? gt("Provider setup failed."))
+        ? (installation.data?.message ?? gt`Provider setup failed.`)
         : installation.error));
 
   async function onInstall() {
@@ -59,7 +59,7 @@ export function useMissingProviderInstall(
       setStartError(
         error instanceof Error
           ? (errorDisplayMessage(error, m) ?? error.message)
-          : gt("Provider setup failed."),
+          : gt`Provider setup failed.`,
       );
     }
     setStarting(false);

@@ -24,7 +24,7 @@ export function ReorderButtons({
             variant="ghost-muted"
             disabled={!canMoveUp}
             onClick={() => onMove(-1)}
-            aria-label={gt("Move {name} up", { name })}
+            aria-label={gt`Move ${{ name }} up`}
           />
         }
         label={
@@ -42,7 +42,7 @@ export function ReorderButtons({
             variant="ghost-muted"
             disabled={!canMoveDown}
             onClick={() => onMove(1)}
-            aria-label={gt("Move {name} down", { name })}
+            aria-label={gt`Move ${{ name }} down`}
           />
         }
         label={

@@ -200,7 +200,7 @@ export function ComposerControlsBar(props: {
           },
         }
       : undefined;
-  const effortLockedReason = autoDispatchAgent ? gt("Set in Auto dispatch.") : null;
+  const effortLockedReason = autoDispatchAgent ? gt`Set in Auto dispatch.` : null;
   const restingBlockDefs = showModeBlock
     ? [
         {
@@ -300,7 +300,7 @@ export function ComposerControlsBar(props: {
       className="shrink-0"
     >
       <CircleAlertIcon className="size-4" />
-      {providerSetupInstanceId ? gt("Open provider settings") : gt("No provider available")}
+      {providerSetupInstanceId ? gt`Open provider settings` : gt`No provider available`}
     </ComposerControl>
   ) : (
     <>

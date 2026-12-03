@@ -108,30 +108,18 @@ export const homeOwnedMessage = (owner: Option.Option<HomeOwner>): string =>
       if (owner.serviceManaged) {
         return owner.serverVersion
           ? m(
-              msg(
-                "The Sunbringer background service is using this Sunbringer home (PID {pid}, port {port}, version {version}). Stop it with `sunbringer service uninstall`, passing `--base-dir` with this Sunbringer home, and reopen Sunbringer. You can also set a separate SUNBRINGER_HOME and pair with the running server.",
-              ),
-              variables,
+              msg`The Sunbringer background service is using this Sunbringer home (PID ${{ pid: variables.pid }}, port ${{ port: variables.port }}, version ${{ version: variables.version }}). Stop it with \`sunbringer service uninstall\`, passing \`--base-dir\` with this Sunbringer home, and reopen Sunbringer. You can also set a separate SUNBRINGER_HOME and pair with the running server.`,
             )
           : m(
-              msg(
-                "The Sunbringer background service is using this Sunbringer home (PID {pid}, port {port}). Stop it with `sunbringer service uninstall`, passing `--base-dir` with this Sunbringer home, and reopen Sunbringer. You can also set a separate SUNBRINGER_HOME and pair with the running server.",
-              ),
-              variables,
+              msg`The Sunbringer background service is using this Sunbringer home (PID ${{ pid: variables.pid }}, port ${{ port: variables.port }}). Stop it with \`sunbringer service uninstall\`, passing \`--base-dir\` with this Sunbringer home, and reopen Sunbringer. You can also set a separate SUNBRINGER_HOME and pair with the running server.`,
             );
       }
       return owner.serverVersion
         ? m(
-            msg(
-              "Another Sunbringer server (for example `sunbringer serve`, or one started over SSH) is using this Sunbringer home (PID {pid}, port {port}, version {version}). If a Sunbringer app on another machine started it over SSH, that app restarts it: remove or disconnect that SSH environment there, or quit that app. Then stop the server, and reopen Sunbringer. You can also set a separate SUNBRINGER_HOME and pair with the running server.",
-            ),
-            variables,
+            msg`Another Sunbringer server (for example \`sunbringer serve\`, or one started over SSH) is using this Sunbringer home (PID ${{ pid: variables.pid }}, port ${{ port: variables.port }}, version ${{ version: variables.version }}). If a Sunbringer app on another machine started it over SSH, that app restarts it: remove or disconnect that SSH environment there, or quit that app. Then stop the server, and reopen Sunbringer. You can also set a separate SUNBRINGER_HOME and pair with the running server.`,
           )
         : m(
-            msg(
-              "Another Sunbringer server (for example `sunbringer serve`, or one started over SSH) is using this Sunbringer home (PID {pid}, port {port}). If a Sunbringer app on another machine started it over SSH, that app restarts it: remove or disconnect that SSH environment there, or quit that app. Then stop the server, and reopen Sunbringer. You can also set a separate SUNBRINGER_HOME and pair with the running server.",
-            ),
-            variables,
+            msg`Another Sunbringer server (for example \`sunbringer serve\`, or one started over SSH) is using this Sunbringer home (PID ${{ pid: variables.pid }}, port ${{ port: variables.port }}). If a Sunbringer app on another machine started it over SSH, that app restarts it: remove or disconnect that SSH environment there, or quit that app. Then stop the server, and reopen Sunbringer. You can also set a separate SUNBRINGER_HOME and pair with the running server.`,
           );
     },
   });

@@ -44,10 +44,8 @@ const escapeHtml = (value: string) =>
 function helperHtml(permission: MacPermission, icon: string) {
   const title = escapeHtml(m(MAC_PERMISSION_SETUP_TITLES[permission]));
   const appName = Electron.app.getName();
-  const dragTitle = m(msg("↑ Drag {appName} into the list above"), { appName });
-  const dragLabel = m(msg("Drag {appName} to System Settings, or click to reveal in Finder"), {
-    appName,
-  });
+  const dragTitle = m(msg`↑ Drag ${{ appName }} into the list above`);
+  const dragLabel = m(msg`Drag ${{ appName }} to System Settings, or click to reveal in Finder`);
   return `<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'">
 <title>${title}</title><style>
