@@ -1,4 +1,4 @@
-import { TextGenerationError } from "@t3tools/contracts";
+import { TextGenerationError, type ServerProvider } from "@t3tools/contracts";
 import { FxSettings } from "../settings.ts";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import type * as SecureRandom from "effect/crypto/SecureRandom";
@@ -148,7 +148,8 @@ export const FxDriver: ProviderDriver<FxSettings, FxDriverEnv> = {
       })),
       cwd: host.paths.cwd,
       environment: processEnv,
-      refresh: Effect.suspend(() => snapshot.refresh),
+      // Annotated: `snapshot` is declared below and its type depends on this login.
+      refresh: Effect.suspend((): Effect.Effect<ServerProvider> => snapshot.refresh),
     });
     const snapshotSettings = yield* makeProviderSnapshotSettingsSource(effectiveConfig);
     const snapshot = yield* makeManagedServerProvider<ProviderSnapshotSettings<FxSettings>>({

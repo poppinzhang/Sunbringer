@@ -112,7 +112,7 @@ const makeHarness = (
             Effect.gen(function* () {
               if (!ChildProcess.isStandardCommand(command))
                 return yield* Effect.die("Expected a standard command.");
-              commands.push({ command: command.command, args: command.args });
+              commands.push({ command: command.command, args: command.args.map(String) });
               return ChildProcessSpawner.ExitCode(input.logoutExit ?? 0);
             }),
         }),

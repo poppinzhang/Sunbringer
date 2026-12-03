@@ -116,7 +116,8 @@ export const KiroDriver: ProviderDriver<KiroSettings, KiroDriverEnv> = {
           methods: [{ id: "login", name: "Kiro account", description: null, args: ["login"] }],
           cwd: host.paths.cwd,
           environment: processEnv,
-          refresh: Effect.suspend(() => snapshot.refresh),
+          // Annotated: `snapshot` is declared below and its type depends on this login.
+          refresh: Effect.suspend((): Effect.Effect<ServerProvider> => snapshot.refresh),
         });
     const stampLogin = login?.stampSnapshot ?? ((provider: ServerProvider) => provider);
     const snapshotSettings = yield* makeProviderSnapshotSettingsSource(effectiveConfig);

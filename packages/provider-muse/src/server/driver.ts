@@ -143,7 +143,8 @@ export const MuseDriver: ProviderDriver<
           methods: [{ id: "login", name: "Muse Code account", description: null, args: ["login"] }],
           cwd,
           environment: processEnvironment,
-          refresh: Effect.suspend(() => snapshot.refresh),
+          // Annotated: `snapshot` is declared below and its type depends on this login.
+          refresh: Effect.suspend((): Effect.Effect<ServerProvider> => snapshot.refresh),
         });
     const stampLogin = login?.stampSnapshot ?? ((provider: ServerProvider) => provider);
     const snapshotSettings = yield* makeProviderSnapshotSettingsSource(effectiveConfig);

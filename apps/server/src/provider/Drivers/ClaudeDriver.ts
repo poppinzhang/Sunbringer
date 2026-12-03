@@ -329,7 +329,8 @@ export const ClaudeDriver: ProviderDriver<ClaudeSettings, ClaudeDriverEnv, Path.
       environment: processEnv,
       refresh: Ref.set(lastGoodCapabilities, undefined).pipe(
         Effect.andThen(Cache.invalidateAll(capabilitiesProbeCache)),
-        Effect.andThen(Effect.suspend(() => snapshot.refresh)),
+        // Annotated: `snapshot` is declared below and its type depends on this login.
+        Effect.andThen(Effect.suspend((): Effect.Effect<ServerProvider> => snapshot.refresh)),
       ),
     });
 
