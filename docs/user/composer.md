@@ -91,6 +91,10 @@ you chose for that kind of work.
 3. Send your request. The orchestrator starts a subagent for each subtask, runs independent
    subtasks at the same time, and reports the combined result.
 
+Later messages in the same thread go to the orchestrator too. It sends a follow-up on earlier
+work to the subagent that did it, which still has its context, and starts a new subagent for
+new work or another kind of work.
+
 A subtask whose group has no model runs on the **Other tasks** model, or on the orchestrator's
 model when that group is empty too. Picking a model from another tab sends your next messages
 without auto dispatch. Auto dispatch is available on web and desktop.

@@ -73,7 +73,7 @@ import {
   withInlineContext,
 } from "./ContextHandoffDelivery.ts";
 import { isProviderCommand, outputInstructions } from "./runOutput.ts";
-import { withAutoDispatchPrompt } from "./autoDispatch.ts";
+import { isAutoDispatched, withAutoDispatchPrompt } from "./autoDispatch.ts";
 import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
 import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
 import * as ProjectionStore from "./ProjectionStore.ts";
@@ -1349,6 +1349,8 @@ export const layer: Layer.Layer<
             records: providerMessage.context?.records ?? [],
           }),
         ),
+        isAutoDispatched(providerMessage) &&
+          (yield* projectionStore.listAppOwnedChildThreadIds(input.threadId)).length > 0,
       );
       const slashCommand = isSlashCommandMessage(providerMessage);
       const goalDriver =

@@ -20,7 +20,7 @@ import * as Stream from "effect/Stream";
 
 import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
 import * as McpAppModelContext from "../mcpApps/McpAppModelContext.ts";
-import { withAutoDispatchPrompt } from "./autoDispatch.ts";
+import { isAutoDispatched, withAutoDispatchPrompt } from "./autoDispatch.ts";
 import * as EventSink from "./EventSink.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
 import * as ProviderSessionManager from "./ProviderSessionManager.ts";
@@ -474,6 +474,8 @@ export const layer: Layer.Layer<
                       records: message.context?.records ?? [],
                     }),
                   ),
+                  isAutoDispatched(message) &&
+                    (yield* projections.listAppOwnedChildThreadIds(input.threadId)).length > 0,
                 ),
                 attachments: message.attachments,
                 createdBy: message.createdBy,

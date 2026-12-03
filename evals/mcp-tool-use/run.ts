@@ -348,7 +348,10 @@ export const McpToolUseCase = Schema.Struct({
     forge: Schema.optional(Schema.Boolean),
     /** delegate_task `role` for a delegated child. T3 builds the child's first message from it. */
     delegateRole: Schema.optional(OrchestratorMcpTaskRole),
-    /** The user sent `prompt` through auto dispatch: T3 adds its request to split the work up. */
+    /**
+     * The user sent `prompt` through auto dispatch: T3 adds its request to split the work up, or,
+     * after a `delegate_task` in `priorTurns`, to continue an earlier subtask or start a new one.
+     */
     autoDispatch: Schema.optional(Schema.Boolean),
     context: Schema.optional(Schema.String),
     priorTurns: Schema.optional(
@@ -1244,6 +1247,10 @@ export const buildMessages = (sample: Sample) => {
     testCase.promptContext === undefined
       ? testCase.prompt
       : projectComposerContextForProvider({ text: testCase.prompt, ...testCase.promptContext }),
+    // T3 reads this from the thread's delegated tasks.
+    (testCase.setup.priorTurns ?? []).some((turn) =>
+      (turn.toolCalls ?? []).some((call) => call.tool === "delegate_task"),
+    ),
   );
   const prompt =
     sideChatContext === undefined ? userText : withInlineContext(sideChatContext, userText);

@@ -26,6 +26,7 @@ import * as Stream from "effect/Stream";
 
 import { CodexProviderCapabilitiesV2 } from "./Adapters/CodexAdapterV2.ts";
 import * as McpAppModelContext from "../mcpApps/McpAppModelContext.ts";
+import { AUTO_DISPATCH_FOLLOW_UP_PROMPT, AUTO_DISPATCH_PROMPT } from "./autoDispatch.ts";
 import * as EventSink from "./EventSink.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
 import type * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
@@ -128,6 +129,8 @@ function makeProjection(input: {
 
 function layerProjectionStore(
   getProviderControlContext: ProjectionStore.ProjectionStoreV2["Service"]["getProviderControlContext"],
+  listAppOwnedChildThreadIds: ProjectionStore.ProjectionStoreV2["Service"]["listAppOwnedChildThreadIds"] = () =>
+    Effect.die("unused listAppOwnedChildThreadIds"),
 ) {
   return Layer.succeed(
     ProjectionStore.ProjectionStoreV2,
@@ -175,7 +178,7 @@ function layerProjectionStore(
       hasPendingDelegatedCompletion: () => Effect.die("unused hasPendingDelegatedCompletion"),
       getSubagentCount: () => Effect.die("unused subagent count"),
       getRunCount: () => Effect.die("unused run count"),
-      listAppOwnedChildThreadIds: () => Effect.die("unused listAppOwnedChildThreadIds"),
+      listAppOwnedChildThreadIds,
       listLiveNestedThreads: () => Effect.die("unused listLiveNestedThreads"),
       getNextTurnItemOrdinal: () => Effect.die("unused ordinal read"),
       getTurnItem: () => Effect.die("unused turn item read"),
@@ -475,4 +478,95 @@ it.effect("steers a running turn with its sender and the thread's MCP app model 
       },
     ]);
   }),
+);
+
+it.effect.each([
+  { name: "split up", thread: "with no subtasks", children: [], prompt: AUTO_DISPATCH_PROMPT },
+  {
+    name: "continue a subtask or start a new one for",
+    thread: "that already delegated",
+    children: [ThreadId.make("thread:steer-earlier-subtask")],
+    prompt: AUTO_DISPATCH_FOLLOW_UP_PROMPT,
+  },
+])(
+  "asks the provider to $name a steer sent through auto dispatch in a thread $thread",
+  ({ children, prompt }) =>
+    Effect.gen(function* () {
+      const now = yield* DateTime.now;
+      const threadId = ThreadId.make("thread:steer-auto-dispatch");
+      const sessionId = ProviderSessionId.make("provider-session:steer-auto-dispatch");
+      const providerTurnId = ProviderTurnId.make("provider-turn:steer-auto-dispatch");
+      const attemptId = RunAttemptId.make("run-attempt:steer-auto-dispatch");
+      const messageId = MessageId.make("message:steer-auto-dispatch");
+      const providerThread = {
+        id: ProviderThreadId.make("provider-thread:steer-auto-dispatch"),
+        driver,
+        providerInstanceId,
+        providerSessionId: sessionId,
+      } as OrchestrationV2ProviderThread;
+      const projection = makeProjection({
+        now,
+        threadId,
+        providerThread,
+        providerTurnId,
+        attemptId,
+      });
+      const steered: Array<ProviderAdapter.ProviderAdapterV2SteerInput> = [];
+      const runtime = {
+        instanceId: providerInstanceId,
+        driver,
+        providerSessionId: sessionId,
+        steerTurn: (input: ProviderAdapter.ProviderAdapterV2SteerInput) =>
+          Effect.sync(() => void steered.push(input)),
+      } as unknown as ProviderAdapter.ProviderAdapterV2SessionRuntime;
+      const layerControl = ProviderTurnControlService.layer.pipe(
+        Layer.provide(
+          Layer.mergeAll(
+            layerProjectionStore(
+              () =>
+                Effect.succeed({
+                  providerThread,
+                  providerTurn: projection.providerTurns[0],
+                  attempt: projection.attempts[0],
+                  message: {
+                    id: messageId,
+                    role: "user",
+                    text: "Also cover the empty case",
+                    attachments: [],
+                    createdBy: "user",
+                    creationSource: "web",
+                    context: { version: 1, autoDispatch: true, records: [] },
+                  } as unknown as NonNullable<
+                    ProjectionStore.ProjectionProviderControlContext["message"]
+                  >,
+                  run: {
+                    id: RunId.make("run:steer-auto-dispatch"),
+                    status: "running",
+                    activeAttemptId: attemptId,
+                  } as OrchestrationV2Run,
+                }),
+              () => Effect.succeed(children),
+            ),
+            layerSessions(sessionId, runtime),
+            Layer.mock(EventSink.EventSinkV2)({}),
+            Layer.mock(McpAppModelContext.McpAppModelContext)({
+              forThread: () => Effect.succeed([]),
+            }),
+          ),
+        ),
+      );
+
+      yield* Effect.gen(function* () {
+        const control = yield* ProviderTurnControlService.ProviderTurnControlServiceV2;
+        yield* control.steer({
+          threadId,
+          providerSessionId: sessionId,
+          providerThreadId: providerThread.id,
+          providerTurnId,
+          messageId,
+        });
+      }).pipe(Effect.provide(layerControl));
+
+      assert.equal(steered[0]?.message.text, `Also cover the empty case\n\n${prompt}`);
+    }),
 );

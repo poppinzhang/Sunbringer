@@ -43,21 +43,39 @@ export const AUTO_DISPATCH_PROMPT = [
   "When every subtask is done, give the user the combined result. A request with no work to hand off, such as a question you can answer now, needs no subtask.",
 ].join("\n");
 
+/** For a thread that already ran subtasks: the request may continue one instead of starting anew. */
+export const AUTO_DISPATCH_FOLLOW_UP_PROMPT = [
+  "[Sunbringer: the user sent this through auto dispatch. This thread already ran subtasks.]",
+  "For each part of the request above, decide whether it continues an earlier subtask or is new work.",
+  "Continue an earlier subtask when the request corrects or extends that subtask's own work and is the same kind of work. Send to its child thread with `sunbringer_thread_send`: `threadId` is the `childThreadId` that `delegate_task` returned. The child remembers its own work but sees nothing of this thread. Give it the user's new request and any result or decision from here that it needs.",
+  "Start a new subtask for work of another kind, or work no earlier subtask did. Call `list_task_groups`, then `delegate_task` with the kind as `group`. A new child sees only `task`. Put everything it needs there, including the earlier results it builds on.",
+  "Start work that does not depend on other work together, so it runs in parallel. Start work that needs another's result only after that result arrives.",
+  "When all of it is done, give the user the combined result. A request with no work to hand off, such as a question you can answer now, needs no subtask.",
+].join("\n");
+
+type DispatchedMessage = {
+  readonly role: string;
+  readonly text: string;
+  readonly attachments?: ReadonlyArray<unknown> | undefined;
+  readonly context?: Pick<OrchestrationMessageContext, "autoDispatch"> | undefined;
+};
+
+/** Whether the provider is asked to hand this message's work to subtasks. A command it parses stays as sent. */
+export const isAutoDispatched = (message: DispatchedMessage): boolean =>
+  message.context?.autoDispatch === true &&
+  !isSlashCommandMessage(message) &&
+  !isProviderCommand(message);
+
 /**
- * The text a provider reads for a message, with the request to split it up after the user's own
- * words when they sent it through auto dispatch. A command the provider parses stays as sent.
+ * The text a provider reads for a message, with the request to hand its work to subtasks after the
+ * user's own words when they sent it through auto dispatch. `hasSubtasks`: the thread has child
+ * threads from earlier subtasks, so the request may continue one of them.
  */
 export const withAutoDispatchPrompt = (
-  message: {
-    readonly role: string;
-    readonly text: string;
-    readonly attachments?: ReadonlyArray<unknown> | undefined;
-    readonly context?: Pick<OrchestrationMessageContext, "autoDispatch"> | undefined;
-  },
+  message: DispatchedMessage,
   text: string,
+  hasSubtasks: boolean,
 ): string =>
-  message.context?.autoDispatch !== true ||
-  isSlashCommandMessage(message) ||
-  isProviderCommand(message)
-    ? text
-    : `${text}\n\n${AUTO_DISPATCH_PROMPT}`;
+  isAutoDispatched(message)
+    ? `${text}\n\n${hasSubtasks ? AUTO_DISPATCH_FOLLOW_UP_PROMPT : AUTO_DISPATCH_PROMPT}`
+    : text;

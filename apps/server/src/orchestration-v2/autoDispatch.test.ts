@@ -2,6 +2,7 @@ import { DEFAULT_SERVER_SETTINGS, ProviderInstanceId } from "@t3tools/contracts"
 import { describe, expect, it } from "vite-plus/test";
 
 import {
+  AUTO_DISPATCH_FOLLOW_UP_PROMPT,
   AUTO_DISPATCH_PROMPT,
   dispatchableTaskGroups,
   withAutoDispatchPrompt,
@@ -18,10 +19,23 @@ describe("withAutoDispatchPrompt", () => {
     { name: "a slash command", text: "/review src", context: sent, asked: false },
     { name: "a goal command", text: "/goal ship it", context: sent, asked: false },
   ])("asks the agent to split up only $name", ({ text, context, asked }) => {
-    expect(withAutoDispatchPrompt({ role: "user", text, context }, text)).toBe(
+    expect(withAutoDispatchPrompt({ role: "user", text, context }, text, false)).toBe(
       asked ? `${text}\n\n${AUTO_DISPATCH_PROMPT}` : text,
     );
   });
+
+  it.each([
+    { name: "a message sent through auto dispatch", text: "Fix it", context: sent, asked: true },
+    { name: "an ordinary message", text: "Fix it", context: undefined, asked: false },
+    { name: "a slash command", text: "/review src", context: sent, asked: false },
+  ])(
+    "in a thread with earlier subtasks, asks to continue one or start a new one only for $name",
+    ({ text, context, asked }) => {
+      expect(withAutoDispatchPrompt({ role: "user", text, context }, text, true)).toBe(
+        asked ? `${text}\n\n${AUTO_DISPATCH_FOLLOW_UP_PROMPT}` : text,
+      );
+    },
+  );
 });
 
 describe("dispatchableTaskGroups", () => {

@@ -69,7 +69,7 @@ import * as ProviderAuthService from "../provider/ProviderAuthService.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as ContextHandoffService from "./ContextHandoffService.ts";
 import { withInlineContext } from "./ContextHandoffDelivery.ts";
-import { AUTO_DISPATCH_PROMPT } from "./autoDispatch.ts";
+import { AUTO_DISPATCH_FOLLOW_UP_PROMPT, AUTO_DISPATCH_PROMPT } from "./autoDispatch.ts";
 import * as EventSink from "./EventSink.ts";
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import * as EffectOutbox from "./EffectOutbox.ts";
@@ -492,6 +492,8 @@ function makeLocalCommandHarness(input: {
   readonly recreatedBeforeDispatch?: boolean;
   readonly previousNativeSession?: boolean;
   readonly previousMessages?: ReadonlyArray<string>;
+  /** Child threads of the tasks this thread delegated before. */
+  readonly delegatedChildThreadIds?: ReadonlyArray<ThreadId>;
   readonly createdBy?: "agent" | "system";
   readonly scheduledTaskId?: ScheduledTaskId;
   readonly logoutFailure?: string;
@@ -1410,6 +1412,7 @@ function makeLocalCommandHarness(input: {
           getForkSourceRunIds: () => Effect.succeed(parentRecords.runs.map((run) => run.id)),
           getThreadRecords,
           getTurnStartContext,
+          listAppOwnedChildThreadIds: () => Effect.succeed(input.delegatedChildThreadIds ?? []),
           getTurnItem: () => Effect.succeed(null),
           getRuntimeRecoveryProjection,
           getRun,
@@ -2786,26 +2789,37 @@ effectIt.effect.each(
     }),
 );
 
-effectIt.effect("asks the provider to split up a message sent through auto dispatch", () =>
-  Effect.gen(function* () {
-    const harness = makeLocalCommandHarness({
-      text: "Build the page and document it",
-      sideChat: { contextRun: "delivered" },
-    });
-    const projection = harness.projection();
-    harness.setProjection({
-      ...projection,
-      messages: projection.messages.map((message) => ({
-        ...message,
-        context: { version: 1 as const, autoDispatch: true as const, records: [] },
-      })),
-    });
-    harness.tryHandlePromptCommand.mockReturnValue(Effect.succeed(false));
-    yield* harness.start;
-    expect(harness.startTurn.mock.calls[0]?.[0].message.text).toBe(
-      `Build the page and document it\n\n${AUTO_DISPATCH_PROMPT}`,
-    );
-  }),
+effectIt.effect.each([
+  { name: "split up", thread: "with no subtasks", children: [], prompt: AUTO_DISPATCH_PROMPT },
+  {
+    name: "continue a subtask or start a new one for",
+    thread: "that already delegated",
+    children: [ThreadId.make("thread:earlier-subtask")],
+    prompt: AUTO_DISPATCH_FOLLOW_UP_PROMPT,
+  },
+])(
+  "asks the provider to $name a message sent through auto dispatch in a thread $thread",
+  ({ children, prompt }) =>
+    Effect.gen(function* () {
+      const harness = makeLocalCommandHarness({
+        text: "Build the page and document it",
+        sideChat: { contextRun: "delivered" },
+        delegatedChildThreadIds: children,
+      });
+      const projection = harness.projection();
+      harness.setProjection({
+        ...projection,
+        messages: projection.messages.map((message) => ({
+          ...message,
+          context: { version: 1 as const, autoDispatch: true as const, records: [] },
+        })),
+      });
+      harness.tryHandlePromptCommand.mockReturnValue(Effect.succeed(false));
+      yield* harness.start;
+      expect(harness.startTurn.mock.calls[0]?.[0].message.text).toBe(
+        `Build the page and document it\n\n${prompt}`,
+      );
+    }),
 );
 
 effectIt.effect.each(["before-start", "during-fork"] as const)(
