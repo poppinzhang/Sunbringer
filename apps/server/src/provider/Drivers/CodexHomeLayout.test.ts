@@ -122,9 +122,14 @@ it.layer(NodeServices.layer)("CodexHomeLayout", (it) => {
           );
           yield* writeTextFile(path.join(sharedHome, "auth.json"), '{"shared":true}\n');
           yield* writeTextFile(path.join(sharedHome, "auth.lock"), "");
+          yield* writeTextFile(path.join(sharedHome, "auth.json.lock"), "");
           yield* fileSystem.makeDirectory(shadowHome, { recursive: true });
           yield* writeTextFile(path.join(shadowHome, "auth.json"), '{"shadow":true}\n');
           yield* writeTextFile(path.join(shadowHome, "auth.lock"), "");
+          yield* fileSystem.symlink(
+            path.join(sharedHome, "auth.json.lock"),
+            path.join(shadowHome, "auth.json.lock"),
+          );
           yield* fileSystem.symlink(
             path.join(sharedHome, "models_cache.json"),
             path.join(shadowHome, "models_cache.json"),
@@ -154,6 +159,9 @@ it.layer(NodeServices.layer)("CodexHomeLayout", (it) => {
           const authLockLinkResult = yield* fileSystem
             .readLink(path.join(shadowHome, "auth.lock"))
             .pipe(Effect.result);
+          const authJsonLockExists = yield* fileSystem.exists(
+            path.join(shadowHome, "auth.json.lock"),
+          );
 
           expect(sessionsTarget).toBe(path.join(sharedHome, "sessions"));
           expect(configTarget).toBe(path.join(sharedHome, "config.toml"));
@@ -162,6 +170,7 @@ it.layer(NodeServices.layer)("CodexHomeLayout", (it) => {
           expect(authLinkResult._tag).toBe("Failure");
           expect(authContents).toContain("shadow");
           expect(authLockLinkResult._tag).toBe("Failure");
+          expect(authJsonLockExists).toBe(false);
         }),
     );
 
@@ -221,7 +230,7 @@ it.layer(NodeServices.layer)("CodexHomeLayout", (it) => {
     );
 
     it.effect.skipIf(!symlinksSupported)(
-      "replaces a Codex-created local sqlite maintenance lock with the shared lock",
+      "replaces a Codex-created local runtime lock with the shared lock",
       () =>
         Effect.gen(function* () {
           const fileSystem = yield* FileSystem.FileSystem;
@@ -231,9 +240,13 @@ it.layer(NodeServices.layer)("CodexHomeLayout", (it) => {
           const shadowHome = path.join(shadowRoot, "shadow");
           const sharedLock = path.join(sharedHome, ".sqlite-maintenance.lock");
           const shadowLock = path.join(shadowHome, ".sqlite-maintenance.lock");
+          const sharedRolloutLock = path.join(sharedHome, "rollout-maintenance.lock");
+          const shadowRolloutLock = path.join(shadowHome, "rollout-maintenance.lock");
 
           yield* writeTextFile(sharedLock, "");
           yield* writeTextFile(shadowLock, "");
+          yield* writeTextFile(sharedRolloutLock, "");
+          yield* writeTextFile(shadowRolloutLock, "");
 
           const layout = yield* resolveCodexHomeLayout(
             decodeCodexSettings({
@@ -245,6 +258,63 @@ it.layer(NodeServices.layer)("CodexHomeLayout", (it) => {
           yield* materializeCodexShadowHome(layout);
 
           expect(yield* fileSystem.readLink(shadowLock)).toBe(sharedLock);
+          expect(yield* fileSystem.readLink(shadowRolloutLock)).toBe(sharedRolloutLock);
+        }),
+    );
+
+    it.effect.skipIf(!symlinksSupported)(
+      "keeps Codex per-home runtime state and top-level sqlite files local across homes",
+      () =>
+        Effect.gen(function* () {
+          const fileSystem = yield* FileSystem.FileSystem;
+          const path = yield* Path.Path;
+          const sharedHome = yield* makeTempDir("t3code-codex-shared-");
+          const shadowRoot = yield* makeTempDir("t3code-codex-shadow-root-");
+          const shadowHome = path.join(shadowRoot, "shadow");
+          const localEntries = [
+            ".sandbox_migration",
+            "installation_id",
+            ".codex-global-state.json",
+            ".codex-global-state.json.bak",
+            "session_index.jsonl",
+            "session_index.jsonl.lock",
+            "thread_history_1.sqlite",
+            "thread_history_1.sqlite-wal",
+            "thread_history_1.sqlite-shm",
+            "state_5.sqlite-journal",
+          ] as const;
+
+          yield* writeTextFile(path.join(sharedHome, "config.toml"), 'model = "gpt-5-codex"\n');
+          for (const entryName of localEntries) {
+            yield* writeTextFile(path.join(sharedHome, entryName), `shared:${entryName}`);
+            yield* writeTextFile(path.join(shadowHome, entryName), `shadow:${entryName}`);
+          }
+          yield* writeTextFile(path.join(sharedHome, "goals_1.sqlite"), "shared-only-sqlite");
+
+          const layout = yield* resolveCodexHomeLayout(
+            decodeCodexSettings({
+              homePath: sharedHome,
+              shadowHomePath: shadowHome,
+            }),
+          );
+
+          yield* materializeCodexShadowHome(layout);
+          yield* materializeCodexShadowHome(layout);
+
+          expect(yield* fileSystem.readLink(path.join(shadowHome, "config.toml"))).toBe(
+            path.join(sharedHome, "config.toml"),
+          );
+          for (const entryName of localEntries) {
+            const shadowPath = path.join(shadowHome, entryName);
+            expect(yield* fileSystem.readLink(shadowPath).pipe(Effect.result)).toMatchObject({
+              _tag: "Failure",
+            });
+            expect(yield* fileSystem.readFileString(shadowPath)).toBe(`shadow:${entryName}`);
+            expect(yield* fileSystem.readFileString(path.join(sharedHome, entryName))).toBe(
+              `shared:${entryName}`,
+            );
+          }
+          expect(yield* fileSystem.exists(path.join(shadowHome, "goals_1.sqlite"))).toBe(false);
         }),
     );
 

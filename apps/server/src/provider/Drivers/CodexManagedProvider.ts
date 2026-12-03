@@ -179,8 +179,17 @@ export const makeManagedCodexProvider = Effect.fn("makeManagedCodexProvider")(fu
             : {}),
         }),
       ),
-      Effect.catch(() =>
-        runtime.auth.read.pipe(
+      Effect.catch((error) =>
+        Effect.logWarning("Managed Codex provider check failed.", {
+          instanceId,
+          errorTag: error._tag,
+          ...(error._tag === "ProviderSetupError"
+            ? { operation: error.operation, detail: error.detail }
+            : error._tag === "ChatGptCatalogError"
+              ? { status: error.status }
+              : {}),
+        }).pipe(
+          Effect.andThen(runtime.auth.read),
           Effect.orElseSucceed(() => Option.none()),
           Effect.map((current) => ({
             ...base,
@@ -204,7 +213,10 @@ export const makeManagedCodexProvider = Effect.fn("makeManagedCodexProvider")(fu
             ...(Option.isSome(current) && current.value.scopes.includes("chatgpt.tokens.use.direct")
               ? { usageLimits }
               : {}),
-            message: "Could not check Codex right now. Retry, or reconnect in provider settings.",
+            message:
+              error._tag === "ProviderSetupError" && error.detail.trim().length > 0
+                ? error.detail
+                : "Could not check Codex right now. Retry, or reconnect in provider settings.",
           })),
         ),
       ),

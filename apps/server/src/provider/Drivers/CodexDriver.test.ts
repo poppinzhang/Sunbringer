@@ -114,6 +114,7 @@ it.layer(layerTest)("CodexDriver", (it) => {
       const instanceId = ProviderInstanceId.make("restored-managed-account");
       const credentials = new Map<string, Uint8Array>();
       const catalogTokens: Array<string | undefined> = [];
+      let failCatalog = false;
       const probeEntered = yield* Deferred.make<void>();
       const resumeProbe = yield* Deferred.make<void>();
       const secrets = ServerSecretStore.ServerSecretStore.of({
@@ -252,6 +253,9 @@ it.layer(layerTest)("CodexDriver", (it) => {
           expect(restored.models).toEqual([]);
           expect(restored.auth.email).toBe("replacement@example.test");
           expect(restored.auth.profileId).toBe("oaiapp_replacement");
+          expect(restored.message).toBe(
+            "The ChatGPT connection changed while checking Codex. Retry.",
+          );
           return;
         }
         expect(catalogTokens).toEqual(["Bearer dummy-owned-access"]);
@@ -266,8 +270,18 @@ it.layer(layerTest)("CodexDriver", (it) => {
         const runtimeScan = yield* instance.snapshotForCwd!(serverConfig.stateDir).pipe(
           Effect.exit,
         );
+        const failedRefresh = yield* instance.snapshot.refresh;
         failAcquire = false;
         expect(Exit.isFailure(runtimeScan)).toBe(true);
+        expect(failedRefresh.auth.status).toBe("authenticated");
+        expect(failedRefresh.message).toBe("Set up managed Codex before starting a session.");
+        failCatalog = true;
+        const catalogFailureRefresh = yield* instance.snapshot.refresh;
+        failCatalog = false;
+        expect(catalogFailureRefresh.auth.status).toBe("authenticated");
+        expect(catalogFailureRefresh.message).toBe(
+          "Could not check Codex right now. Retry, or reconnect in provider settings.",
+        );
         yield* Deferred.await(observedAccount);
 
         const threadId = ThreadId.make("managed-account-thread");
@@ -315,6 +329,9 @@ it.layer(layerTest)("CodexDriver", (it) => {
                 "https://api.openai.com/v1/models",
               ]).toContain(request.url);
               if (request.url.endsWith("/models")) {
+                if (failCatalog) {
+                  return HttpClientResponse.fromWeb(request, new Response(null, { status: 503 }));
+                }
                 catalogTokens.push(request.headers.authorization);
                 return HttpClientResponse.fromWeb(request, Response.json({ models: [] }));
               }
