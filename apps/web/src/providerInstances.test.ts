@@ -15,6 +15,7 @@ import {
   getDefaultProviderInstanceModel,
   isProviderInstancePickerReady,
   providerInstanceEntriesFor,
+  resolveAutoDispatchDefaultAgent,
   resolveDefaultProviderModelSelection,
   resolveSelectableProviderInstance,
   shouldShowInstanceBadge,
@@ -619,6 +620,33 @@ describe("resolveDefaultProviderModelSelection", () => {
         null,
       ),
     ).toBeNull();
+  });
+});
+
+describe("resolveAutoDispatchDefaultAgent", () => {
+  const codex = { instanceId: ProviderInstanceId.make("codex"), model: "gpt-5.5" };
+  const claude = { instanceId: ProviderInstanceId.make("claudeAgent"), model: "claude-opus" };
+  const settings = (autoDispatchEnabled: boolean) => ({
+    ...DEFAULT_SERVER_SETTINGS,
+    autoDispatchEnabled,
+    autoDispatch: { ...DEFAULT_SERVER_SETTINGS.autoDispatch, orchestrator: [codex, claude] },
+  });
+  const providers = (codexAvailable: boolean) => [
+    provider({
+      provider: ProviderDriverKind.make("codex"),
+      instanceId: "codex",
+      ...(codexAvailable ? {} : { availability: "unavailable" as const }),
+    }),
+    provider({ provider: ProviderDriverKind.make("claudeAgent"), instanceId: "claudeAgent" }),
+  ];
+
+  it("picks the first orchestrator while auto dispatch is on", () => {
+    expect(resolveAutoDispatchDefaultAgent(providers(true), settings(true), null)).toEqual(codex);
+    expect(resolveAutoDispatchDefaultAgent(providers(true), settings(false), null)).toBeNull();
+  });
+
+  it("skips an orchestrator whose provider cannot run", () => {
+    expect(resolveAutoDispatchDefaultAgent(providers(false), settings(true), null)).toEqual(claude);
   });
 });
 

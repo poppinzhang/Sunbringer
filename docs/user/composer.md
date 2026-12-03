@@ -65,7 +65,7 @@ Mobile keeps local copies of draft attachments so you can preview them and queue
 
 ## Custom models and defaults
 
-- **Remembered defaults**: Sunbringer remembers your last provider, model, and options for new threads. A project's configured model overrides this. Leaving reasoning level or service tier unset uses the provider's default.
+- **Remembered defaults**: Sunbringer remembers your last provider, model, and options for new threads. With [auto dispatch](#auto-dispatch) on, new threads start on its orchestrator instead. A default model set in Settings overrides both. Leaving reasoning level or service tier unset uses the provider's default.
 - **Custom models**: Add unlisted models in **Settings → Providers → Models** (web and desktop; not supported for Antigravity, which uses its account catalog).
 - **Rename a built-in model across all clients**: Add an entry in the server's `userdata/settings.json`:
 
@@ -87,7 +87,8 @@ you chose for that kind of work.
 
 1. In **Settings → Auto dispatch**, turn it on. Add a model under **Orchestration** and add
    models to the groups you want, such as **Coding** or **Writing**.
-2. In the composer's model picker, open the **Sunbringer** tab and pick the orchestrator.
+2. Start a new thread. It opens on the first orchestrator in the list. To use another one,
+   open the **Sunbringer** tab in the composer's model picker and pick it.
 3. Send your request. The orchestrator starts a subagent for each subtask, runs independent
    subtasks at the same time, and reports the combined result.
 
@@ -98,6 +99,9 @@ new work or another kind of work.
 A subtask whose group has no model runs on the **Other tasks** model, or on the orchestrator's
 model when that group is empty too. Picking a model from another tab sends your next messages
 without auto dispatch. Auto dispatch is available on web and desktop.
+
+If you set a default model in **Settings → Threads**, new threads start on that model. Pick the
+orchestrator from the **Sunbringer** tab to use auto dispatch in a thread.
 
 ## Quote an assistant response
 

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vite-plus/test";
-import type { EnvironmentId, ProjectId, RuntimeMode } from "@t3tools/contracts";
+import type { EnvironmentId, ModelSelection, ProjectId, RuntimeMode } from "@t3tools/contracts";
 
 const testState = vi.hoisted(() => {
   type ProjectFile = { readonly defaultThreadEnvMode?: "local" | "worktree" } | null;
@@ -17,9 +17,11 @@ const testState = vi.hoisted(() => {
   let targetSettings = {
     defaultThreadEnvMode: "local" as "local" | "worktree" | null,
     newWorktreesStartFromOrigin: false,
-    defaultModelSelection: null,
+    defaultModelSelection: null as ModelSelection | null,
     defaultRuntimeMode: "full-access" as RuntimeMode,
   };
+  let autoDispatchAgent: ModelSelection | null = null;
+  const setAtom = vi.fn();
   let storedDraft: {
     readonly draftId: string;
     readonly environmentId: string;
@@ -95,6 +97,16 @@ const testState = vi.hoisted(() => {
     get targetSettings() {
       return targetSettings;
     },
+    get autoDispatchAgent() {
+      return autoDispatchAgent;
+    },
+    enableAutoDispatch(agent: ModelSelection) {
+      autoDispatchAgent = agent;
+    },
+    configureDefaultModel(selection: ModelSelection) {
+      targetSettings = { ...targetSettings, defaultModelSelection: selection };
+    },
+    setAtom,
     reset(
       nextStoredDraft: typeof storedDraft,
       workspaceDefaults = {
@@ -119,6 +131,9 @@ const testState = vi.hoisted(() => {
         defaultModelSelection: null,
         defaultRuntimeMode: "full-access",
       };
+      autoDispatchAgent = null;
+      setAtom.mockClear();
+      draftStore.setModelSelection.mockClear();
       router.state.location.href = "/";
       router.navigate.mockClear();
       draftStore.setDraftThreadContext.mockClear();
@@ -152,6 +167,7 @@ vi.mock("../rpc/atomRegistry", () => ({
       atom === "connected-environment-ids"
         ? testState.connectedEnvironmentIds
         : testServerConfigs(),
+    set: testState.setAtom,
   },
 }));
 
@@ -218,9 +234,11 @@ vi.mock("../composerDraftStore", () => {
 vi.mock("../lib/chatThreadActions", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../lib/chatThreadActions")>()),
   hasExplicitComposerModelSelection: () => false,
-  resolveNewThreadModelSelectionOverride: () => null,
 }));
-vi.mock("../providerInstances", () => ({ resolveDefaultProviderModelSelection: () => null }));
+vi.mock("../providerInstances", () => ({
+  resolveDefaultProviderModelSelection: () => null,
+  resolveAutoDispatchDefaultAgent: () => testState.autoDispatchAgent,
+}));
 vi.mock("../lib/t3ProjectFileDefaults", () => ({
   readT3ProjectFile: () => testState.projectFileRead,
   peekT3ProjectFile: () => undefined,
@@ -268,6 +286,7 @@ vi.mock("../uiStateStore", () => ({
 }));
 vi.mock("./useSettings", () => ({ getClientSettings: () => ({}) }));
 
+import { autoDispatchPickAtom } from "../components/chat/autoDispatchPick";
 import { readPendingWorkspaceDefault } from "../lib/draftWorkspaceDefaults";
 import { resolveDefaultProjectRef, useNewThreadHandler } from "./useHandleNewThread";
 
@@ -365,6 +384,49 @@ describe.each([
     await pendingDefault;
 
     expect(testState.draftStore.setDraftThreadContext).not.toHaveBeenCalled();
+  });
+
+  it("starts on the auto dispatch orchestrator", async () => {
+    testState.reset(draft);
+    const orchestrator = { instanceId: "codex", model: "gpt-5.5" } as ModelSelection;
+    testState.enableAutoDispatch(orchestrator);
+
+    const opened = await useNewThreadHandler()({
+      environmentId: "environment-ssh" as EnvironmentId,
+      projectId: "project-remote" as ProjectId,
+    });
+
+    expect(testState.draftStore.setModelSelection).toHaveBeenCalledWith(
+      opened?.draftId,
+      orchestrator,
+      { replaceOptions: true },
+    );
+    expect(testState.setAtom).toHaveBeenCalledWith(
+      autoDispatchPickAtom(opened?.threadId ?? ""),
+      orchestrator,
+    );
+  });
+
+  it("starts on a configured default model instead of auto dispatch", async () => {
+    testState.reset(draft);
+    const configured = { instanceId: "claudeAgent", model: "claude-opus" } as ModelSelection;
+    testState.configureDefaultModel(configured);
+    testState.enableAutoDispatch({ instanceId: "codex", model: "gpt-5.5" } as ModelSelection);
+
+    const opened = await useNewThreadHandler()({
+      environmentId: "environment-ssh" as EnvironmentId,
+      projectId: "project-remote" as ProjectId,
+    });
+
+    expect(testState.draftStore.setModelSelection).toHaveBeenCalledWith(
+      opened?.draftId,
+      configured,
+      { replaceOptions: true },
+    );
+    expect(testState.setAtom).toHaveBeenCalledWith(
+      autoDispatchPickAtom(opened?.threadId ?? ""),
+      null,
+    );
   });
 
   it("sets the prompt before the draft shows", async () => {

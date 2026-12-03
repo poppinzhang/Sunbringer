@@ -387,3 +387,46 @@ it("opens the next provider's tooltip at once while moving down the picker sideb
   await act(() => vi.advanceTimersByTime(1));
   expect(second.element()).toHaveAttribute("data-popup-open");
 });
+
+it("spells the model out on a settings trigger and drops its family only in the composer", async () => {
+  const instanceId = ProviderInstanceId.make("antigravity");
+  const entries = deriveProviderInstanceEntries([
+    {
+      instanceId,
+      driver: ProviderDriverKind.make("antigravity"),
+      enabled: true,
+      installed: true,
+      version: null,
+      status: "ready",
+      auth: { status: "authenticated" },
+      checkedAt: "2026-01-01T00:00:00.000Z",
+      models: [],
+      slashCommands: [],
+      skills: [],
+    },
+  ]);
+  const options = new Map([[instanceId, [{ slug: "carbon", name: "Gemini 4 Carbon" }]]]);
+  const picker = (isComposerOwned: boolean) => (
+    <ProviderModelPicker
+      environmentId={null}
+      activeInstanceId={instanceId}
+      model="carbon"
+      lockedProvider={null}
+      instanceEntries={entries}
+      modelOptionsByInstance={options}
+      isComposerOwned={isComposerOwned}
+      onInstanceModelChange={() => {}}
+    />
+  );
+  const triggerText = (container: Element) =>
+    container.querySelector("[data-chat-provider-model-picker]")?.textContent;
+
+  await using settings = await render(picker(false));
+  expect(triggerText(settings.container)).toBe("Gemini 4 Carbon");
+  expect(settings.container.querySelector("[data-chat-provider-model-picker-icon] svg")).not.toBe(
+    null,
+  );
+
+  await using composer = await render(picker(true));
+  expect(triggerText(composer.container)).toBe("4 Carbon");
+});

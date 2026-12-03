@@ -27,6 +27,7 @@ import {
 import { ProviderModelPicker } from "../chat/ProviderModelPicker";
 import type { TraitsSelectionInput } from "../chat/TraitsPicker";
 import { Button } from "../ui/button";
+import { ReorderButtons } from "./ReorderButtons";
 import { ScopedSwitch } from "./ScopedSwitch";
 import { SettingsGroup } from "./SettingsGroup";
 import { useSearchableSetting } from "./settingsSearch";
@@ -271,6 +272,20 @@ function AutoDispatchGroupRow({
               save(agents.map((candidate, position) => (position === index ? next : candidate)))
             }
             onRemove={() => save(agents.filter((_, position) => position !== index))}
+            reorder={
+              agents.length > 1
+                ? {
+                    canMoveUp: index > 0,
+                    canMoveDown: index < agents.length - 1,
+                    onMove: (direction) => {
+                      const next = [...agents];
+                      const [moved] = next.splice(index, 1);
+                      if (moved) next.splice(index + direction, 0, moved);
+                      save(next);
+                    },
+                  }
+                : null
+            }
           />
         ))}
         {editor.addInstanceId ? (
@@ -325,6 +340,7 @@ function AutoDispatchAgentRow({
   getModelDisabledReason,
   onChange,
   onRemove,
+  reorder,
 }: {
   editor: AutoDispatchEditor;
   agent: ModelSelection;
@@ -333,6 +349,12 @@ function AutoDispatchAgentRow({
   getModelDisabledReason: (instanceId: ProviderInstanceId, model: string) => string | null;
   onChange: (next: ModelSelection) => void;
   onRemove: () => void;
+  /** Null while the group holds one agent, which has nowhere to move. */
+  reorder: {
+    canMoveUp: boolean;
+    canMoveDown: boolean;
+    onMove: (direction: -1 | 1) => void;
+  } | null;
 }) {
   const m = useMessages();
   const instanceEntry = editor.entries.find((entry) => entry.instanceId === agent.instanceId);
@@ -381,15 +403,12 @@ function AutoDispatchAgentRow({
           onChange(pickModelSelection(agent, instanceId, model))
         }
       />
-      <Button
-        variant="ghost-muted"
-        size="icon-sm"
-        className="ms-auto"
-        aria-label={removeLabel}
-        onClick={onRemove}
-      >
-        <XIcon />
-      </Button>
+      <span className="ms-auto flex shrink-0 items-center gap-0.5">
+        {reorder ? <ReorderButtons name={label} {...reorder} /> : null}
+        <Button variant="ghost-muted" size="icon-sm" aria-label={removeLabel} onClick={onRemove}>
+          <XIcon />
+        </Button>
+      </span>
     </div>
   );
 }

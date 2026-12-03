@@ -182,8 +182,13 @@ export const ProviderModelPicker = memo(function ProviderModelPicker(props: {
     (activeEntry?.driverKind === "opencode" || activeEntry?.driverKind === "antigravity"
       ? undefined
       : selectedInstanceOptions[0]);
+  // The tight composer drops the family its provider icon shows; elsewhere the model is spelled out.
+  const triggerModelName = (model: ModelEsque, driverKind: ProviderDriverKind | undefined) =>
+    props.isComposerOwned
+      ? getTriggerDisplayModelName(model, driverKind)
+      : getDisplayModelName(model);
   const triggerTitle = selectedModel
-    ? getTriggerDisplayModelName(selectedModel, activeEntry?.driverKind)
+    ? triggerModelName(selectedModel, activeEntry?.driverKind)
     : props.model === ANTIGRAVITY_DEFAULT_MODEL
       ? gt("Choose model")
       : props.model || gt("Choose model");
@@ -259,7 +264,7 @@ export const ProviderModelPicker = memo(function ProviderModelPicker(props: {
       ...selection,
       entry,
       label: model
-        ? withUnavailable(getTriggerDisplayModelName(model, entry?.driverKind), model.isUnavailable)
+        ? withUnavailable(triggerModelName(model, entry?.driverKind), model.isUnavailable)
         : selection.model,
       fullLabel: model
         ? withUnavailable(getDisplayModelName(model), model.isUnavailable)

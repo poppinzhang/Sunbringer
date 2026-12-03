@@ -2,8 +2,13 @@ import type { ScopedProjectRef } from "@t3tools/contracts";
 import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
 import { resolveNewThreadModelSelection } from "@t3tools/shared/usageLimits";
 
+import { autoDispatchPickAtom } from "../components/chat/autoDispatchPick";
 import { type DraftId, useComposerDraftStore } from "../composerDraftStore";
-import { resolveProjectDefaultProviderModelSelection } from "../providerInstances";
+import {
+  resolveAutoDispatchDefaultAgent,
+  resolveProjectDefaultProviderModelSelection,
+} from "../providerInstances";
+import { appAtomRegistry } from "../rpc/atomRegistry";
 import { readProject } from "../state/entities";
 import { readEnvironment, readEnvironmentProviders } from "../state/environments";
 import { hasExplicitComposerModelSelection } from "./chatThreadActions";
@@ -16,14 +21,22 @@ export function seedDraftModelSelection(draftId: DraftId, projectRef: ScopedProj
   const project = readProject(projectRef);
   const settings = readEnvironment(projectRef.environmentId)?.serverConfig?.settings;
   const providers = readEnvironmentProviders(projectRef.environmentId) ?? [];
-  const defaultSelection = settings
+  const projectSettings = settings
     ? resolveProjectSettings(settings, projectRef.projectId, project ?? undefined).settings
-        .defaultModelSelection
+    : null;
+  const configuredSelection = projectSettings
+    ? projectSettings.defaultModelSelection
     : (project?.defaultModelSelection ?? null);
+  const autoDispatchAgent =
+    configuredSelection || !projectSettings
+      ? null
+      : resolveAutoDispatchDefaultAgent(providers, projectSettings, projectRef.projectId);
   const resolution = resolveNewThreadModelSelection({
     defaultSelection:
-      defaultSelection ??
-      (useComposerDraftStore.getState().stickyActiveProvider !== null || !settings
+      configuredSelection ??
+      (autoDispatchAgent ||
+      useComposerDraftStore.getState().stickyActiveProvider !== null ||
+      !settings
         ? null
         : resolveProjectDefaultProviderModelSelection(providers, settings, projectRef.projectId)),
     fallbackSelection: settings?.fallbackModelSelection ?? null,
@@ -32,6 +45,10 @@ export function seedDraftModelSelection(draftId: DraftId, projectRef: ScopedProj
     projectId: projectRef.projectId,
     now: Date.now(),
   });
-  const selection = resolution.fallback ? resolution.selection : defaultSelection;
+  const selection = resolution.fallback
+    ? resolution.selection
+    : (configuredSelection ?? autoDispatchAgent);
   if (selection) store.setModelSelection(draftId, selection, { replaceOptions: true });
+  const threadId = store.getDraftSession(draftId)?.threadId;
+  if (threadId) appAtomRegistry.set(autoDispatchPickAtom(threadId), autoDispatchAgent);
 }

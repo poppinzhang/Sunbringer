@@ -299,3 +299,24 @@ export function resolveProjectDefaultProviderModelSelection(
   const model = entry ? getDefaultProviderInstanceModel(providers, entry.instanceId) : undefined;
   return entry && model ? { instanceId: entry.instanceId, model } : null;
 }
+
+/**
+ * The orchestrator a new thread starts on while auto dispatch is on: the first one listed whose
+ * provider can run. `settings` are the project's resolved settings.
+ */
+export function resolveAutoDispatchDefaultAgent(
+  providers: ReadonlyArray<ServerProvider>,
+  settings: ServerSettings,
+  projectId: ProjectId | null,
+): ModelSelection | null {
+  if (!settings.autoDispatchEnabled) return null;
+  const entries = providerInstanceEntriesFor(providers, settings, projectId);
+  return (
+    settings.autoDispatch.orchestrator.find((agent) =>
+      entries.some(
+        (entry) =>
+          entry.instanceId === agent.instanceId && isSelectableProviderInstanceEntry(entry),
+      ),
+    ) ?? null
+  );
+}
