@@ -21,7 +21,7 @@ For an upstream review or sync, follow the [selective sync procedure](.agents/sk
 
 ### 1. Open at the core
 
-Sunbringer's source code is available under the [MIT License](LICENSE). Keep development and the reasoning behind project decisions open to contributors.
+Sunbringer's source code is available under the [Apache License, Version 2.0](LICENSE). Code derived from upstream keeps its original MIT notices in [LICENSE-upstream](LICENSE-upstream). Keep development and the reasoning behind project decisions open to contributors.
 
 ### 2. Performance without compromise
 

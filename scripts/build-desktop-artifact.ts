@@ -3743,7 +3743,7 @@ const buildDesktopArtifactUnlocked = Effect.fn("buildDesktopArtifactUnlocked")(f
     packageManager: rootPackageJson.packageManager,
     description:
       "Sunbringer is an open-source desktop app for coding agents. Work with your existing agent subscriptions, review code changes, and run commands in your projects. Connect from desktop, web, or mobile to continue working remotely.",
-    license: "MIT",
+    license: "Apache-2.0",
     homepage: "https://github.com/poppinzhang/Sunbringer",
     author: "poppinzhang",
     main: "apps/desktop/dist-electron/boot.cjs",
