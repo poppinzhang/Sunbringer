@@ -30,7 +30,7 @@ It works with Claude Code, Codex, Cursor, OpenCode, Grok Build, Antigravity, Kir
 - **Remote ready.** Run agents on any machine. Connect over your local network or Tailscale; see [remote access](./docs/user/remote-access.md).
 - **Git built in.** Each thread can work in its own worktree. Review the diff, then commit, push, and open a pull request with one button.
 - **Fast.** Performance is a feature here. We measure it, and we treat a dropped frame as a bug.
-- **Open.** Source code is MIT licensed. If you don't like something, fork it under your own branding (see [Trademarks and forks](#trademarks-and-forks)).
+- **Open.** Sunbringer is licensed under the [Apache License, Version 2.0](./LICENSE). You can fork it under your own branding.
 
 ## Install
 
