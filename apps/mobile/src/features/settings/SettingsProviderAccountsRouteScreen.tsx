@@ -9,6 +9,7 @@ import {
 import {
   AuthProvidersManageScope,
   isManagedDriverAllowed,
+  sortProviderInstances,
   type ProviderAuthResponse,
   type ServerProvider,
 } from "@t3tools/contracts";
@@ -113,9 +114,13 @@ function EnvironmentProviders({
       />
     );
   }
-  const accounts = providers.filter(canManageProvider);
+  const orderedProviders = sortProviderInstances(
+    providers,
+    environment.serverConfig.settings.providerInstanceOrder,
+  );
+  const accounts = orderedProviders.filter(canManageProvider);
   // Claude has no in-app sign-in; each account is its own instance on a signed-in config folder.
-  const claudeAccounts = providers.filter(
+  const claudeAccounts = orderedProviders.filter(
     (provider) => provider.driver === CLAUDE_DRIVER && !canManageProvider(provider),
   );
   const canAddClaude = isManagedDriverAllowed(

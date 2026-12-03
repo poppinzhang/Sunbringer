@@ -270,6 +270,38 @@ describe("EnvironmentProviderSettings routing", () => {
     expect(state.updateSettings).not.toHaveBeenCalled();
   });
 
+  it("moves a legacy default past a custom instance without changing the open editor", async () => {
+    await setup();
+    state.settings = {
+      ...state.settings,
+      explicitProviderRegistration: false,
+      providerInstances: {
+        [customId]: { driver: ProviderDriverKind.make("codex"), displayName: "Work" },
+      },
+    };
+    await setProviders([provider()]);
+    await using screen = await render(panel());
+    const button = (name: string) => screen.getByRole("button", { name, exact: true });
+    await expect.element(button("Move Work up")).toBeDisabled();
+    await expect.element(button("Move Codex down")).toBeDisabled();
+    await button("Move Codex up").click();
+    expect(state.updateSettings).toHaveBeenCalledExactlyOnceWith({
+      providerInstanceOrder: [codexId, customId],
+    });
+    state.settings = { ...state.settings, ...state.updateSettings.mock.calls[0]![0] };
+    await screen.rerender(panel());
+    await expect.element(button("Move Codex up")).toBeDisabled();
+    await expect.element(button("Move Work down")).toBeDisabled();
+    await expect.element(button("Select Work")).toHaveAttribute("aria-pressed", "true");
+    await button("Move Codex down").click();
+    expect(state.updateSettings).toHaveBeenLastCalledWith({
+      providerInstanceOrder: [customId, codexId],
+    });
+    state.canWriteSettings = false;
+    await screen.rerender(panel());
+    await expect.element(button("Move Codex down")).toBeDisabled();
+  });
+
   it("updates one provider instance without sending a stale whole map", async () => {
     await setup();
     state.settings = {

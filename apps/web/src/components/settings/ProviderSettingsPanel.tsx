@@ -19,6 +19,7 @@ import {
 } from "@t3tools/client-runtime/state/runtime";
 import {
   defaultInstanceIdForDriver,
+  isManagedSettingPath,
   type EnvironmentId,
   type AcpRegistryUrlAuthAction,
   PROVIDER_DISPLAY_NAMES,
@@ -52,6 +53,9 @@ import {
   useToggleEnvironmentModelFavorite,
 } from "../../hooks/useSettings";
 import { useStableCallback } from "../../hooks/useStableCallback";
+import { orderedProviderRegistrations } from "@t3tools/shared/serverSettings";
+import { moveItemByOne } from "@t3tools/shared/Array";
+import { ReorderButtons } from "./ReorderButtons";
 import { DeleteProviderButton } from "./DeleteProviderButton";
 import { EnvironmentMachineIcon } from "../EnvironmentMachineIcon";
 import { cn } from "../../lib/utils";
@@ -698,19 +702,14 @@ export function EnvironmentProviderSettings({
     },
   );
 
-  const instances = new Map(Object.entries(settings.providerInstances));
-  // Older servers run Codex and Claude without a saved registration.
-  if (!settings.explicitProviderRegistration) {
-    for (const { instanceId, driver } of serverProviders) {
-      if ((instanceId === "codex" || instanceId === "claudeAgent") && !instances.has(instanceId)) {
-        instances.set(instanceId, { driver });
-      }
-    }
-  }
-  const rows = Array.from(instances, ([id, instance]) => ({
-    instanceId: ProviderInstanceId.make(id),
-    instance,
-  }));
+  const rows = orderedProviderRegistrations(settings, serverProviders);
+  const canUpdateSettings = useAtomValue(
+    serverEnvironment.updateSettings.permissionAtom(environmentId),
+  );
+  const canReorder =
+    canWriteSettings &&
+    canUpdateSettings &&
+    !isManagedSettingPath(managedPolicy, "providerInstanceOrder");
 
   const targetInstanceMissing =
     targetInstanceId !== undefined &&
@@ -719,6 +718,16 @@ export function EnvironmentProviderSettings({
   const selectedRow =
     rows.find((row) => row.instanceId === selectedInstanceId) ??
     (targetInstanceMissing ? null : (rows[0] ?? null));
+
+  const moveInstance = useStableCallback((instanceId: ProviderInstanceId, direction: -1 | 1) => {
+    if (!canReorder) return;
+    const ids = rows.map((row) => row.instanceId);
+    const providerInstanceOrder = moveItemByOne(ids, ids.indexOf(instanceId), direction);
+    if (providerInstanceOrder === ids) return;
+    // Keep the open editor on the same provider when its implicit first row moves.
+    if (selectedRow) setSelectedInstanceId(selectedRow.instanceId);
+    updateSettings({ providerInstanceOrder });
+  });
 
   const persistInstance = async (
     instanceId: ProviderInstanceId,
@@ -804,6 +813,7 @@ export function EnvironmentProviderSettings({
     updateModelPreferences: stableUpdateModelPreferences,
     toggleModelFavorite: stableToggleModelFavorite,
     selectInstance: setSelectedInstanceId,
+    moveInstance,
   };
   // resolveModelPreferences falls back to a fresh `[]`; keep it stable for the rows.
   const favorites = settings.favorites.length > 0 ? settings.favorites : NO_FAVORITES;
@@ -822,6 +832,8 @@ export function EnvironmentProviderSettings({
         explicitRegistration={settings.explicitProviderRegistration}
         mode={mode}
         selected={mode === "list" && selectedRow?.instanceId === row.instanceId}
+        canMoveUp={canReorder && row !== rows[0]}
+        canMoveDown={canReorder && row !== rows.at(-1)}
         readOnly={readOnly}
         canWriteSettings={canWriteSettings}
         liveProvider={serverProviders.find((candidate) => candidate.instanceId === row.instanceId)}
@@ -1104,6 +1116,7 @@ interface ProviderInstanceRowActions {
   ) => void;
   readonly updateModelPreferences: ReturnType<typeof useUpdateEnvironmentModelPreferences>;
   readonly toggleModelFavorite: ReturnType<typeof useToggleEnvironmentModelFavorite>;
+  readonly moveInstance: (instanceId: ProviderInstanceId, direction: -1 | 1) => void;
   readonly selectInstance: (instanceId: ProviderInstanceId) => void;
 }
 
@@ -1118,6 +1131,8 @@ function ProviderInstanceRow({
   explicitRegistration,
   mode,
   selected,
+  canMoveUp,
+  canMoveDown,
   readOnly,
   canWriteSettings,
   liveProvider,
@@ -1136,6 +1151,8 @@ function ProviderInstanceRow({
   readonly explicitRegistration: boolean;
   readonly mode: "list" | "editor";
   readonly selected: boolean;
+  readonly canMoveUp: boolean;
+  readonly canMoveDown: boolean;
   readonly readOnly: boolean;
   readonly canWriteSettings: boolean;
   readonly liveProvider: ServerProvider | undefined;
@@ -1285,10 +1302,16 @@ function ProviderInstanceRow({
       }
       onUpdate={(next) => actions.updateInstance(instanceId, instance, next)}
       headerAction={
-        mode === "editor" &&
-        (explicitRegistration ||
+        mode === "list" ? (
+          <ReorderButtons
+            name={providerInstanceName(instance)}
+            canMoveUp={canMoveUp}
+            canMoveDown={canMoveDown}
+            onMove={(direction) => actions.moveInstance(instanceId, direction)}
+          />
+        ) : explicitRegistration ||
           instanceId !== defaultInstanceIdForDriver(driver) ||
-          (driver !== "codex" && driver !== "claudeAgent")) ? (
+          (driver !== "codex" && driver !== "claudeAgent") ? (
           <DeleteProviderButton
             environmentId={environmentId}
             instanceId={instanceId}

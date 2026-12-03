@@ -622,12 +622,9 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
   const flatModels = (() => {
     const out: ModelPickerItem[] = [];
     const seenKeys = new Set<string>();
-    for (const [instanceId, models] of modelOptionsByInstance) {
-      const entry = entryByInstanceId.get(instanceId);
-      if (!entry) {
-        continue;
-      }
-      for (const model of models) {
+    for (const entry of instanceEntries) {
+      const { instanceId } = entry;
+      for (const model of modelOptionsByInstance.get(instanceId) ?? []) {
         const key = modelPickerModelKey(instanceId, model.slug);
         if (
           seenKeys.has(key) ||

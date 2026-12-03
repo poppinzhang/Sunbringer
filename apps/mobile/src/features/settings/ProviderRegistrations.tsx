@@ -10,6 +10,7 @@ import {
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
 import {
+  AuthSettingsWriteScope,
   isManagedDriverAllowed,
   isManagedSettingPath,
   ProviderInstanceId,
@@ -31,6 +32,10 @@ import { ListRowLayout } from "../../components/ui/ListRowLayout";
 import { ListSection } from "../../components/ui/ListSection";
 import { ListToggleRow } from "../../components/ui/ListToggleRow";
 import { Menu } from "../../components/ui/Menu";
+import { IconButton } from "../../components/ui/IconButton";
+import { orderedProviderRegistrations } from "@t3tools/shared/serverSettings";
+import { moveItemByOne } from "@t3tools/shared/Array";
+import { useEnvironmentScope } from "../../state/session";
 import { NavigationRow } from "../../components/ui/NavigationRow";
 import { ScreenScrollView } from "../../components/ui/ScreenScrollView";
 import { Sheet } from "../../components/ui/Sheet";
@@ -50,9 +55,23 @@ export function ProviderRegistrations({
 }) {
   const gt = useGT();
   const [selectedId, setSelectedId] = useState<ProviderInstanceId | null>(null);
-  const { run, pending, error } = useProviderInstanceMutation(environment);
+  const { run, saveOrder, pending, error } = useProviderInstanceMutation(environment);
   const { settings, managedPolicy } = environment.serverConfig;
-  const entries = Object.entries(settings.providerInstances);
+  const entries = orderedProviderRegistrations(settings, providers);
+  const canWriteSettings = useEnvironmentScope(environment.environmentId, AuthSettingsWriteScope);
+  const canUpdate = useAtomValue(
+    serverEnvironment.updateSettings.permissionAtom(environment.environmentId),
+  );
+  const canMove =
+    canWriteSettings &&
+    canUpdate &&
+    !pending &&
+    !isManagedSettingPath(managedPolicy, "providerInstanceOrder");
+  function move(index: number, direction: -1 | 1) {
+    const ids = entries.map((entry) => entry.instanceId);
+    const next = moveItemByOne(ids, index, direction);
+    if (canMove && next !== ids) void saveOrder(next);
+  }
   const selected = selectedId ? settings.providerInstances[selectedId] : undefined;
   const snapshots = new Map(providers.map((provider) => [provider.instanceId, provider]));
   const selectedProvider = selectedId ? snapshots.get(selectedId) : undefined;
@@ -103,26 +122,39 @@ export function ProviderRegistrations({
   }
   return (
     <>
-      {entries.map(([rawId, instance]) => {
-        const instanceId = ProviderInstanceId.make(rawId);
+      {entries.map(({ instanceId, instance }, index) => {
         const provider = snapshots.get(instanceId);
         const name =
           instance.displayName ??
           provider?.displayName ??
           providerClients.get(instance.driver)?.label ??
-          rawId;
+          instanceId;
         return (
-          <NavigationRow
-            key={instanceId}
-            title={name}
-            subtitle={
-              !resolveProviderInstanceEnabled(instance) ? gt("Turned off") : provider?.message
-            }
-            leading={
-              <ProviderIcon provider={instance.driver} iconUrl={provider?.iconUrl} size={20} />
-            }
-            onPress={() => setSelectedId(instanceId)}
-          />
+          <View key={instanceId} className="flex-row items-center pe-2">
+            <NavigationRow
+              className="min-w-0 flex-1"
+              title={name}
+              subtitle={
+                !resolveProviderInstanceEnabled(instance) ? gt("Turned off") : provider?.message
+              }
+              leading={
+                <ProviderIcon provider={instance.driver} iconUrl={provider?.iconUrl} size={20} />
+              }
+              onPress={() => setSelectedId(instanceId)}
+            />
+            <IconButton
+              icon="arrow.up"
+              accessibilityLabel={gt("Move {name} up", { name })}
+              disabled={!canMove || index === 0}
+              onPress={() => move(index, -1)}
+            />
+            <IconButton
+              icon="arrow.down"
+              accessibilityLabel={gt("Move {name} down", { name })}
+              disabled={!canMove || index === entries.length - 1}
+              onPress={() => move(index, 1)}
+            />
+          </View>
         );
       })}
       {entries.length === 0 ? (

@@ -1,5 +1,6 @@
 import {
   isProviderAvailable,
+  sortProviderInstances,
   type ProviderInstanceConfig,
   ProviderDriverKind,
   type ProviderInstanceId,
@@ -41,12 +42,12 @@ export function welcomeAgentState(
 
 /**
  * Splits a computer's allowed providers into agents already on it and agents the user can add.
- * Order inside each group is by state, then by the name the user sees. Agents still being
+ * Ready agents come first. Names break ties for agents without an explicit order. Agents still being
  * checked are listed with the ones to add, so a slow check never drops an agent.
  */
 export function groupWelcomeAgents(
   providers: ReadonlyArray<ServerProvider> | null | undefined,
-  settings: ComputerSettings | null | undefined,
+  settings: (ComputerSettings & Pick<ServerSettings, "providerInstanceOrder">) | null | undefined,
   nameOf: (provider: ServerProvider) => string,
   isAllowed: (provider: ServerProvider) => boolean,
 ) {
@@ -54,19 +55,17 @@ export function groupWelcomeAgents(
   const available: ServerProvider[] = [];
   let checking = providers == null;
   let readyCount = 0;
-  for (const provider of providers ?? []) {
-    if (!isAllowed(provider)) continue;
+  const byName = (providers ?? [])
+    .filter(isAllowed)
+    .sort((a, b) => nameOf(a).localeCompare(nameOf(b)));
+  for (const provider of sortProviderInstances(byName, settings?.providerInstanceOrder)) {
     const state = welcomeAgentState(provider, settings);
     if (state === "ready") readyCount += 1;
     if (state === "checking") checking = true;
     if (isFoundState(state)) found.push({ provider, state });
     else available.push(provider);
   }
-  const byName = (a: ServerProvider, b: ServerProvider) => nameOf(a).localeCompare(nameOf(b));
-  found.sort(
-    (a, b) => FOUND_ORDER[a.state] - FOUND_ORDER[b.state] || byName(a.provider, b.provider),
-  );
-  available.sort(byName);
+  found.sort((a, b) => FOUND_ORDER[a.state] - FOUND_ORDER[b.state]);
   return { checking, readyCount, found: found.map((entry) => entry.provider), available };
 }
 

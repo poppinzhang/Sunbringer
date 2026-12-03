@@ -8,6 +8,7 @@ import {
   isProviderAvailable,
   resolveProjectProviderInstanceEnabled,
   resolveTextGenerationSelectionEnabled,
+  sortProviderInstances,
   textGeneratorForSelection,
   isProviderTextGenerationCapable,
   type ModelSelection,
@@ -41,6 +42,31 @@ const ServerObservabilitySettingsJson = fromLenientJson(
 const decodeServerObservabilitySettingsJson = Schema.decodeUnknownOption(
   ServerObservabilitySettingsJson,
 );
+
+export function orderedProviderRegistrations(
+  settings: Pick<
+    ServerSettings,
+    "providerInstances" | "providerInstanceOrder" | "explicitProviderRegistration"
+  >,
+  providers: ReadonlyArray<ServerProvider>,
+) {
+  const instances = new Map(Object.entries(settings.providerInstances));
+  // Older servers run Codex and Claude without a saved registration.
+  if (!settings.explicitProviderRegistration) {
+    for (const { instanceId, driver } of providers) {
+      if ((instanceId === "codex" || instanceId === "claudeAgent") && !instances.has(instanceId)) {
+        instances.set(instanceId, { driver });
+      }
+    }
+  }
+  return sortProviderInstances(
+    Array.from(instances, ([id, instance]) => ({
+      instanceId: ProviderInstanceId.make(id),
+      instance,
+    })),
+    settings.providerInstanceOrder,
+  );
+}
 
 export function isModelSelectionProviderEnabled(
   settings: ServerSettings,

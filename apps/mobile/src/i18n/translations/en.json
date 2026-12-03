@@ -3170,6 +3170,8 @@
   "920d4f0b52508656": "In Settings",
   "00cc942bde4e82ff": "Show {tab}",
   "5ba2ea4db0bee827": "Hide {tab}",
+  "8101bb8e3c7427bf": "Move {name} up",
+  "bdedd5c7764a77a0": "Move {name} down",
   "c0e935e82c6c7ff0": "Move {tab} up",
   "5f562a95198fb06f": "Move {tab} down",
   "c72fe899b28f3f2f": "Reset tabs",

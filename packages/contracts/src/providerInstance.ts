@@ -22,6 +22,24 @@ export const isProviderDriverKind = Schema.is(ProviderDriverKind);
 export const ProviderInstanceId = slugSchema.pipe(Schema.brand("ProviderInstanceId"));
 export type ProviderInstanceId = typeof ProviderInstanceId.Type;
 
+/** Unlisted instances keep the caller's fallback order. Removed ids have no row to move. */
+export function sortProviderInstances<T extends { readonly instanceId: ProviderInstanceId }>(
+  instances: ReadonlyArray<T>,
+  order: ReadonlyArray<ProviderInstanceId> = [],
+): ReadonlyArray<T> {
+  if (order.length === 0) return instances;
+  const remaining = new Map(instances.map((instance) => [instance.instanceId, instance]));
+  const sorted: T[] = [];
+  for (const id of order) {
+    const instance = remaining.get(id);
+    if (instance) {
+      sorted.push(instance);
+      remaining.delete(id);
+    }
+  }
+  return [...sorted, ...remaining.values()];
+}
+
 export const ProviderInstanceEnvironmentVariableName = TrimmedNonEmptyString.check(
   Schema.isMaxLength(ENVIRONMENT_VARIABLE_NAME_MAX_CHARS),
   Schema.isPattern(ENVIRONMENT_VARIABLE_NAME_PATTERN),

@@ -21,6 +21,8 @@ const { Content, Action, mutate, activity } = vi.hoisted(() => ({
 vi.mock("react-native", () => ({ View: Content }));
 vi.mock("@effect/atom-react", () => ({ useAtomValue: () => true }));
 vi.mock("../../components/ProviderIcon", () => ({ ProviderIcon: () => null }));
+vi.mock("../../components/ui/IconButton", () => ({ IconButton: Action }));
+vi.mock("../../state/session", () => ({ useEnvironmentScope: () => true }));
 vi.mock("../../components/ui/Button", () => ({ Button: Action }));
 vi.mock("../../components/ui/ListActionRow", () => ({ ListActionRow: Action }));
 vi.mock("../../components/ui/NavigationRow", () => ({ NavigationRow: Action }));
@@ -58,6 +60,7 @@ vi.mock("../../components/ui/Dialog", () => ({
 vi.mock("../../state/server", () => ({
   serverEnvironment: {
     getProviderInstanceActivity: { permissionAtom: () => true },
+    updateSettings: { permissionAtom: () => true },
     mutateProviderInstance: mutate,
   },
 }));

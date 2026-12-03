@@ -1,4 +1,4 @@
-import { ArrowDownIcon, ArrowUpIcon, PencilIcon, PlusIcon, StarIcon, XIcon } from "lucide-react";
+import { PencilIcon, PlusIcon, StarIcon, XIcon } from "lucide-react";
 import { msg, T, useGT, useMessages } from "gt-react";
 import { memo, useEffect, useRef, useState } from "react";
 import {
@@ -14,6 +14,8 @@ import type { MessageResolver } from "../../i18n/messages";
 import { cn } from "../../lib/utils";
 import { sortModelsForProviderInstance } from "../../modelOrdering";
 import { MAX_CUSTOM_MODEL_LENGTH } from "../../modelSelection";
+import { ReorderButtons } from "./ReorderButtons";
+import { moveItemByOne } from "@t3tools/shared/Array";
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";
 import { Switch } from "../ui/switch";
@@ -302,9 +304,13 @@ export function ProviderModelsSection({
     const nextIndex = index + direction;
     if (index < 0 || nextIndex < 0 || nextIndex >= displayModels.length) return;
     if (groupOf(displayModels[index]!) !== groupOf(displayModels[nextIndex]!)) return;
-    const next = displayModels.map((model) => model.slug);
-    [next[index], next[nextIndex]] = [next[nextIndex]!, next[index]!];
-    onModelOrderChange(next);
+    onModelOrderChange(
+      moveItemByOne(
+        displayModels.map((model) => model.slug),
+        index,
+        direction,
+      ),
+    );
   };
 
   const handleToggleEdit = useStableCallback((slug: string) => {
@@ -612,44 +618,12 @@ const ProviderModelRow = memo(function ProviderModelRow({
       </span>
       <span className="flex shrink-0 items-center justify-end gap-0.5">
         {!isHidden && !isFiltering ? (
-          <>
-            <SharedTooltipTrigger
-              render={
-                <Button
-                  size="icon-micro"
-                  variant="ghost-muted"
-                  disabled={!canWritePreferences || !canMoveUp}
-                  onClick={() => onMove(model.slug, -1)}
-                  aria-label={gt("Move {name} up", { name: model.name })}
-                />
-              }
-              label={
-                <>
-                  <T>Move up</T>
-                </>
-              }
-            >
-              <ArrowUpIcon className="size-3" />
-            </SharedTooltipTrigger>
-            <SharedTooltipTrigger
-              render={
-                <Button
-                  size="icon-micro"
-                  variant="ghost-muted"
-                  disabled={!canWritePreferences || !canMoveDown}
-                  onClick={() => onMove(model.slug, 1)}
-                  aria-label={gt("Move {name} down", { name: model.name })}
-                />
-              }
-              label={
-                <>
-                  <T>Move down</T>
-                </>
-              }
-            >
-              <ArrowDownIcon className="size-3" />
-            </SharedTooltipTrigger>
-          </>
+          <ReorderButtons
+            name={model.name}
+            canMoveUp={canWritePreferences && canMoveUp}
+            canMoveDown={canWritePreferences && canMoveDown}
+            onMove={(direction) => onMove(model.slug, direction)}
+          />
         ) : null}
         {model.isCustom ? (
           <>

@@ -1,5 +1,6 @@
 import {
   DEFAULT_MODEL_BY_PROVIDER,
+  DEFAULT_SERVER_SETTINGS,
   ProjectId,
   ProviderDriverKind,
   ProviderInstanceId,
@@ -13,6 +14,7 @@ import {
   deriveProviderInstanceEntries,
   getDefaultProviderInstanceModel,
   isProviderInstancePickerReady,
+  providerInstanceEntriesFor,
   resolveDefaultProviderModelSelection,
   resolveSelectableProviderInstance,
   shouldShowInstanceBadge,
@@ -56,6 +58,27 @@ const model = (slug: string, isCustom = false, isDefault = false) => ({
   isCustom,
   ...(isDefault ? { isDefault: true } : {}),
   capabilities: {},
+});
+
+it("lets the saved picker order place a custom instance ahead of its driver default", () => {
+  const codex = ProviderDriverKind.make("codex");
+  const snapshots = [
+    provider({ provider: codex, instanceId: "codex_work" }),
+    provider({ provider: ProviderDriverKind.make("pi"), instanceId: "pi" }),
+    provider({ provider: codex, instanceId: "codex" }),
+  ];
+  const ids = (providerInstanceOrder: ReadonlyArray<ProviderInstanceId>) =>
+    providerInstanceEntriesFor(
+      snapshots,
+      { ...DEFAULT_SERVER_SETTINGS, providerInstanceOrder },
+      null,
+    ).map((entry) => entry.instanceId);
+  expect(ids([])).toEqual(["codex", "codex_work", "pi"]);
+  expect(ids([ProviderInstanceId.make("codex_work"), ProviderInstanceId.make("pi")])).toEqual([
+    "codex_work",
+    "pi",
+    "codex",
+  ]);
 });
 
 describe("isProviderInstancePickerReady", () => {

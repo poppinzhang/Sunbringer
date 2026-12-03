@@ -825,7 +825,13 @@ describe("synchronized mobile model visibility", () => {
   } as unknown as ServerConfig;
 
   it("applies server visibility and ordering independently to each provider instance", () => {
-    const options = buildModelOptions(config, null, undefined, null);
+    const options = buildModelOptions(
+      { ...config, settings: { ...config.settings, providerInstanceOrder: [other, provider] } },
+      null,
+      undefined,
+      null,
+    );
+    expect(groupByProvider(options).map((group) => group.providerKey)).toEqual([other, provider]);
     expect(
       options
         .filter((option) => option.providerKey === provider)

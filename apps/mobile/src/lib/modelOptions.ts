@@ -17,6 +17,7 @@ import {
   isManagedDriverAllowed,
   isProviderDriverKind,
   resolveProjectProviderInstanceEnabled,
+  sortProviderInstances,
 } from "@t3tools/contracts";
 import {
   buildExplicitProviderOptionSelectionsFromDescriptors,
@@ -405,7 +406,11 @@ export function buildModelOptions(
     };
   };
 
-  for (const provider of config?.providers ?? []) {
+  const providers = sortProviderInstances(
+    config?.providers ?? [],
+    config?.settings?.providerInstanceOrder,
+  );
+  for (const provider of providers) {
     if (
       !matchesLockedProvider(provider) ||
       isDriverDisallowed(config, provider.driver) ||

@@ -63,7 +63,11 @@ describe("groupWelcomeAgents", () => {
 
   it("uses this computer's settings and keeps agents that failed to load with the found ones", () => {
     const acpRegistry = ProviderDriverKind.make("acpRegistry");
-    const settings: Pick<ServerSettings, "providerInstances" | "projectSettingsOverrides"> = {
+    const settings: Pick<
+      ServerSettings,
+      "providerInstances" | "providerInstanceOrder" | "projectSettingsOverrides"
+    > = {
+      providerInstanceOrder: [ProviderInstanceId.make("registry")],
       providerInstances: {
         [ProviderInstanceId.make("pi")]: { driver: ProviderDriverKind.make("pi") },
         [ProviderInstanceId.make("registry")]: { driver: acpRegistry },
@@ -107,7 +111,7 @@ describe("groupWelcomeAgents", () => {
       allowAll,
     );
 
-    expect(names(groups.found)).toEqual(["Broken", "Codex", "Registry"]);
+    expect(names(groups.found)).toEqual(["Registry", "Broken", "Codex"]);
     expect(names(groups.available)).toEqual(["Pi"]);
     expect(groups.readyCount).toBe(0);
     expect(groups.checking).toBe(false);

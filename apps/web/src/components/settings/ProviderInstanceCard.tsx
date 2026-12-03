@@ -1294,6 +1294,7 @@ export function ProviderInstanceCard({
             </span>
           </span>
         </div>
+        <div className="relative flex shrink-0 items-center gap-0.5">{headerAction}</div>
       </div>
     );
   }

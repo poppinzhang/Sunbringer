@@ -3,7 +3,7 @@ import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
-import type { ProviderInstanceMutation } from "@t3tools/contracts";
+import type { ProviderInstanceId, ProviderInstanceMutation } from "@t3tools/contracts";
 import { useGT } from "gt-react-native";
 import { useRef, useState } from "react";
 import { m } from "../../i18n/messages";
@@ -20,21 +20,14 @@ export function useProviderInstanceMutation(environment: SettingsTarget) {
   const pendingRef = useRef(false);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  async function run(providerInstanceMutation: ProviderInstanceMutation) {
+  async function save(input: Parameters<typeof mutate>[0]["input"]) {
     if (pendingRef.current) return false;
     pendingRef.current = true;
     setPending(true);
     setError(null);
     const result = await mutate({
       environmentId: environment.environmentId,
-      input: {
-        patch: {},
-        providerInstanceMutation:
-          providerInstanceMutation.operation === "upsert" &&
-          environment.serverConfig.settings.explicitProviderRegistration
-            ? { ...providerInstanceMutation, requireExisting: true }
-            : providerInstanceMutation,
-      },
+      input,
     });
     pendingRef.current = false;
     setPending(false);
@@ -49,5 +42,18 @@ export function useProviderInstanceMutation(environment: SettingsTarget) {
     }
     return false;
   }
-  return { run, pending, error, setError };
+  function run(providerInstanceMutation: ProviderInstanceMutation) {
+    return save({
+      patch: {},
+      providerInstanceMutation:
+        providerInstanceMutation.operation === "upsert" &&
+        environment.serverConfig.settings.explicitProviderRegistration
+          ? { ...providerInstanceMutation, requireExisting: true }
+          : providerInstanceMutation,
+    });
+  }
+  function saveOrder(providerInstanceOrder: ReadonlyArray<ProviderInstanceId>) {
+    return save({ patch: { providerInstanceOrder } });
+  }
+  return { run, saveOrder, pending, error, setError };
 }
