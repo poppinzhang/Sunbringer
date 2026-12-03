@@ -493,10 +493,13 @@ jobs:
   # whole Linux job. Every job builds the desktop app; all but macOS x64 also
   # build the CLI archive for their platform, so a target either ships fully or
   # not at all.
+  # Serialize the two macOS targets on macos-26 so they do not compete for
+  # scarce Apple Silicon hosted runners simultaneously, and let arm64 reuse
+  # the pnpm store cached by desktop_mac_x64.
   desktop_mac_arm64:
     name: Desktop macOS arm64
-    needs: [preflight, build_bundle]
-    if: ${{ !cancelled() && needs.preflight.result == 'success' && needs.build_bundle.result == 'success' }}
+    needs: [preflight, build_bundle, desktop_mac_x64]
+    if: ${{ !cancelled() && needs.preflight.result == 'success' && needs.build_bundle.result == 'success' && needs.desktop_mac_x64.result == 'success' }}
     uses: ./.github/workflows/release-desktop.yml
     secrets: inherit
     with:
