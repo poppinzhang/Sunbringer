@@ -138,6 +138,28 @@ export function hydratePosixHome(
   }
 }
 
+const LOOPBACK_HOSTS = ["localhost", "127.0.0.1", "::1"];
+
+/**
+ * Providers call this server's MCP endpoint over HTTP. Codex takes the macOS system proxy and
+ * skips its bypass list, and a client with HTTP_PROXY alone proxies loopback too; the proxy
+ * answers 502. Only NO_PROXY stops both, and a desktop launch inherits none.
+ */
+export function exemptServerHostsFromProxy(env: NodeJS.ProcessEnv, bindHost?: string): void {
+  const hosts = bindHost ? [...LOOPBACK_HOSTS, bindHost] : LOOPBACK_HOSTS;
+  const spellings = ["NO_PROXY", "no_proxy"];
+  const set = spellings.filter((name) => env[name] !== undefined);
+  // Clients disagree on which spelling they read first, so an unset pair gets both.
+  for (const name of set.length > 0 ? set : spellings) {
+    const entries = (env[name] ?? "")
+      .split(",")
+      .map((entry) => entry.trim())
+      .filter((entry) => entry.length > 0);
+    if (entries.includes("*")) continue;
+    env[name] = [...entries, ...hosts.filter((host) => !entries.includes(host))].join(",");
+  }
+}
+
 export const fixPath = Effect.fn("fixPath")(function* (options?: {
   readonly shellEnvironmentPrepared?: boolean | undefined;
 }): Effect.fn.Return<void, never, FileSystem.FileSystem | Path.Path> {

@@ -13,6 +13,7 @@ import * as NodePath from "node:path";
 import { assert, it, vi } from "vite-plus/test";
 
 import {
+  exemptServerHostsFromProxy,
   fixPath,
   hydratePosixHome,
   refreshPathFromLoginShell,
@@ -20,6 +21,45 @@ import {
 } from "./os-jank.ts";
 
 vi.mock("node:child_process", { spy: true });
+
+const LOOPBACK_NO_PROXY = "localhost,127.0.0.1,::1";
+
+it.each<{
+  readonly label: string;
+  readonly env: NodeJS.ProcessEnv;
+  readonly bindHost?: string;
+  readonly expected: NodeJS.ProcessEnv;
+}>([
+  {
+    label: "sets both spellings when neither is set",
+    env: { HTTP_PROXY: "http://127.0.0.1:7890" },
+    expected: {
+      HTTP_PROXY: "http://127.0.0.1:7890",
+      NO_PROXY: LOOPBACK_NO_PROXY,
+      no_proxy: LOOPBACK_NO_PROXY,
+    },
+  },
+  {
+    label: "keeps the user's entries in the spelling they set",
+    env: { NO_PROXY: "corp.internal, 127.0.0.1" },
+    expected: { NO_PROXY: "corp.internal,127.0.0.1,localhost,::1" },
+  },
+  {
+    label: "leaves a wildcard alone",
+    env: { no_proxy: "*" },
+    expected: { no_proxy: "*" },
+  },
+  {
+    label: "adds the host the server is bound to",
+    env: { no_proxy: "" },
+    bindHost: "192.168.1.20",
+    expected: { no_proxy: `${LOOPBACK_NO_PROXY},192.168.1.20` },
+  },
+])("keeps the server's own hosts off proxies: $label", ({ env, bindHost, expected }) => {
+  exemptServerHostsFromProxy(env, bindHost);
+
+  assert.deepEqual(env, expected);
+});
 
 it("hydrates HOME independently of a blank process HOME", () => {
   const originalHome = process.env.HOME;
