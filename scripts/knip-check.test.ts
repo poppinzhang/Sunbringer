@@ -5,7 +5,13 @@ import * as NodePath from "node:path";
 import * as NodeProcess from "node:process";
 import { expect, it } from "vite-plus/test";
 
-it("agrees with an uncached run after a new file takes over an import or an imported type changes", () => {
+const withFixture = (
+  body: (fixture: {
+    write: (file: string, content: string) => void;
+    run: () => { status: number | null; output: string };
+    uncached: () => { status: number | null; output: string };
+  }) => void,
+) => {
   // Keeping the disposable project here gives it the same Effect installation as the scripts.
   const cwd = NodeFS.mkdtempSync(NodePath.join(import.meta.dirname, ".knip-test-"));
   const write = (file: string, content: string) => {
@@ -55,6 +61,14 @@ it("agrees with an uncached run after a new file takes over an import or an impo
       "apps/web/shape/index.ts",
       `import * as S from "effect/Schema"; export type Shape = typeof S.String;`,
     );
+    body({ write, run, uncached });
+  } finally {
+    NodeFS.rmSync(cwd, { recursive: true, force: true });
+  }
+};
+
+it("reuses its cache and agrees with an uncached run after a new file takes over an import", () => {
+  withFixture(({ write, run, uncached }) => {
     const first = run();
     expect(first.status, first.output).toBe(0);
     // A second run answers from both caches.
@@ -67,9 +81,16 @@ it("agrees with an uncached run after a new file takes over an import or an impo
     expect(takenOver.output).toContain("Value");
     expect(takenOver.output).not.toContain("shape.ts");
     expect(takenOver).toEqual(uncached());
+  });
+});
+
+it("agrees with an uncached run after an imported type changes", () => {
+  withFixture(({ write, run, uncached }) => {
+    write("apps/web/shape.ts", `export type Shape = { id: number };`);
+    const initial = run();
+    expect(initial.status, initial.output).toBe(1);
 
     // Only a file that entry.ts imports changes.
-    run();
     write(
       "apps/web/shape.ts",
       `import * as S from "effect/Schema"; export type Shape = typeof S.Number;`,
@@ -77,7 +98,5 @@ it("agrees with an uncached run after a new file takes over an import or an impo
     const schemaAgain = run();
     expect(schemaAgain.status, schemaAgain.output).toBe(0);
     expect(schemaAgain).toEqual(uncached());
-  } finally {
-    NodeFS.rmSync(cwd, { recursive: true, force: true });
-  }
+  });
 });
