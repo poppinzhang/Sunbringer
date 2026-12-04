@@ -7,6 +7,7 @@ import type {
   DesktopPreviewRecordingInputEvent,
   DesktopPreviewTabState,
   DesktopSnapShotEvent,
+  DesktopTrayTaskSelection,
 } from "@t3tools/contracts";
 import { contextBridge, ipcRenderer, webFrame, webUtils } from "electron";
 
@@ -42,6 +43,14 @@ try {
 
 // oxlint-disable-next-line t3code/no-global-process-runtime -- Electron exposes the client platform in its sandboxed preload process.
 const clientPlatform = process.platform;
+
+// A tray selection during a renderer reload can arrive before React has mounted its listener.
+const trayTaskListeners = new Set<(task: DesktopTrayTaskSelection) => void>();
+let pendingTrayTask: DesktopTrayTaskSelection | undefined;
+ipcRenderer.on(IpcChannels.TRAY_TASK_SELECTED_CHANNEL, (_event, task: DesktopTrayTaskSelection) => {
+  if (trayTaskListeners.size === 0) pendingTrayTask = task;
+  else for (const listener of trayTaskListeners) listener(task);
+});
 
 if (clientPlatform === "darwin") {
   // Native buttons ignore Chromium zoom; reserve native points even after reload.
@@ -115,6 +124,18 @@ contextBridge.exposeInMainWorld("desktopBridge", {
   restartAudioService: () => ipcRenderer.invoke(IpcChannels.RESTART_AUDIO_SERVICE_CHANNEL),
   setNotificationBadge: (badge) =>
     ipcRenderer.invoke(IpcChannels.SET_NOTIFICATION_BADGE_CHANNEL, badge),
+  setTrayTasks: (tasks) => ipcRenderer.invoke(IpcChannels.SET_TRAY_TASKS_CHANNEL, tasks),
+  onTrayTaskSelected: (listener) => {
+    trayTaskListeners.add(listener);
+    if (pendingTrayTask) {
+      const task = pendingTrayTask;
+      pendingTrayTask = undefined;
+      listener(task);
+    }
+    return () => {
+      trayTaskListeners.delete(listener);
+    };
+  },
   onNotificationBadgeClear: (listener) => {
     const handler = () => listener();
     ipcRenderer.on(IpcChannels.SET_NOTIFICATION_BADGE_CHANNEL, handler);

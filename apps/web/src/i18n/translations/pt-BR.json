@@ -5248,10 +5248,10 @@
   "6f6e4f0107905257": "Este link aponta para um pull request que o Sunbringer não consegue ler.",
   "7e2a2a42f64ae9aa": "Este link não tem prompt.",
   "4983b82bdd9a1c1c": "Este link aponta para um repositório que o Sunbringer não consegue ler.",
-  "f6dd82054d2c8b75": [
+  "be0526a8d2d082e3": [
     "Depois que você parar, ",
     ["environment"],
-    " envia a gravação para o OpenRouter. O OpenRouter escolhe quem executa seu modelo. O T3 solicita retenção zero de dados; sua conta do OpenRouter pode permitir retenção por segurança."
+    " envia a gravação para o OpenRouter. O OpenRouter escolhe quem executa seu modelo. O Sunbringer solicita retenção zero de dados; sua conta do OpenRouter pode permitir retenção por segurança."
   ],
   "3dddfb8a85fbfab9": [
     "Depois que você parar, ",
@@ -7224,19 +7224,19 @@
   "4b615738deb70c94": "Atualizar tudo",
   "fcd997c4fbc229c5": "Comando de atualização copiado",
   "8b21f11b7c0996f8": "Comando de reinício copiado",
-  "9aebed060b7e8b35": [
+  "bcdf83b3f6ae902b": [
     "Execute `",
     ["command"],
     "` em ",
     ["serverLabel"],
-    " e reinicie o t3 com as opções de sempre."
+    " e reinicie o sunbringer com as opções de sempre."
   ],
-  "966bdcf0e0beaf09": [
-    "Pare o t3 em ",
+  "664d631b4ddba1cd": [
+    "Pare o sunbringer em ",
     ["serverLabel"],
     " e reinicie com `",
     ["command"],
-    "` usando o mesmo subcomando e as mesmas opções. Isso não atualiza um comando t3 instalado."
+    "` usando o mesmo subcomando e as mesmas opções. Isso não atualiza um comando sunbringer instalado."
   ],
   "bb3c0629dd10fa7b": "Não foi possível copiar o comando de atualização",
   "10b29b2d7ab1adf0": [
@@ -8569,8 +8569,8 @@
   "1b97c33e42a717f1": "O ambiente do rascunho não está disponível para limpar a transcrição.",
   "1db011556ef33d67": "A transcrição original foi adicionada.",
   "6efe47ed9a984825": "Falha ao limpar a transcrição",
-  "148bdf408bc16284": "O comando t3 não está disponível.",
-  "1fd1fd941607f813": "Falha ao carregar o estado do comando t3.",
+  "597fa42b92eb3588": "O comando sunbringer não está disponível.",
+  "9ee636087390789d": "Falha ao carregar o estado do comando sunbringer.",
   "9b0bc9933df21dd0": "O acesso à rede do desktop não está disponível.",
   "cd762e21e23327b2": "Falha ao carregar o estado de exposição do servidor do desktop.",
   "fdc822182cb2f080": "Falha ao carregar os endpoints anunciados do desktop.",
@@ -9590,6 +9590,21 @@
   "c49793ad30124210": "Maximizar painel",
   "624adfca6a962529": ["Restaurar tamanho do painel (", ["shortcut"], ")"],
   "045ede436cff0fe1": ["Maximizar painel (", ["shortcut"], ")"],
+  "a6120779d758873e": "Nota do projeto",
+  "f1caa1e7e2a9273f": "Escreva uma nota…",
+  "ecf39990de6c126c": "Título",
+  "ddca30cbd8fd6ce8": "Lista com marcadores",
+  "ce9cd0f24de6eb85": "Lista de tarefas",
+  "d4429e336212ecba": "Formatação da nota",
+  "bf238f821c0a355c": "Notas do projeto",
+  "da538f16f19de0d3": "Carregando…",
+  "4bfd43c65af26c35": "Não foi possível carregar as notas.",
+  "c373e32649bb7038": "As alterações ainda não foram salvas.",
+  "580eac145cce76ba": "Esta nota foi editada em outro lugar.",
+  "375a6df4b22b3dd2": "Versão salva",
+  "ccf19e7ca15853d9": "Nota vazia",
+  "ffabb1ff16b27895": "Manter minhas alterações",
+  "d2f39ec64132b7e1": "Usar a versão salva",
   "6235ffd3f9e6e53e": "A API da área de transferência não está disponível ao copiar o plano.",
   "b2087513c8c98673": "Falha ao copiar o plano para a área de transferência.",
   "4ec45d8f95fdcfe2": "Não foi possível copiar o plano",
@@ -11476,7 +11491,6 @@
   "b0e67819483ba238": "Falha ao copiar a menção",
   "95acc5776c80a51d": "Abra um chat deste projeto e tente novamente.",
   "b5c3bd0f05b3cde3": "O chat não está pronto para receber entrada agora.",
-  "da538f16f19de0d3": "Carregando…",
   "4a60f865b23293c1": ["Pesquisar arquivos de ", ["projectName"]],
   "2a318dcf1e4415f9": [["error"], " Clique para tentar novamente."],
   "2610f6db57c5e312": ["Arquivos de ", ["projectName"]],
@@ -15256,7 +15270,7 @@
   "90f46dbf8782cfde": "Conectar",
   "2c2103f711ffceb5": "Tente entrar pelo navegador",
   "f2400365e53495c3": "Outras formas de conectar",
-  "90ad13e5c4703e22": "Use o T3 para desktop para voltar automaticamente",
+  "92b42dedcaf199b2": "Use o Sunbringer para desktop para voltar automaticamente",
   "ee07cdc25d1562d0": "Atualizar o Codex",
   "c4e68ca143d1cb28": "Trocar de conta",
   "d356add77d113720": "Desconectar",
@@ -15616,7 +15630,7 @@
   "e2ac02a6e1c73828": ["Falha ao enviar ", ["signal"], "."],
   "ce6972cd8f367f64": ["Não foi possível enviar ", ["signal"]],
   "ffdd21efa04271ce": "O processo já foi encerrado",
-  "9dc8e988e685158a": "O processo não é filho do T3 Server. Ele pode já ter sido encerrado.",
+  "548ad8744a719951": "O processo não é filho do Sunbringer Server. Ele pode já ter sido encerrado.",
   "ed33043f6024489c": "Conecte um ambiente para ver o diagnóstico.",
   "09dcfad3da6317c4": "Verificando acesso ao diagnóstico…",
   "3eb589386105b027": "Processos ativos",
@@ -17150,7 +17164,7 @@
   "400a0f9306c4cf67": "Renderer",
   "c087e1da0dc9378b": "Utilitário do Electron",
   "3cbac41eddac50a5": "Monitor",
-  "82d18b1120d49c38": "Processo do T3",
+  "4c1d06333e5bcd07": "Processo do Sunbringer",
   "addc78bb457301d6": "Bytes de armazenamento",
   "dbcb24b060cb8669": "Bytes lógicos",
   "002cdca641ce0cb6": "Todos os bytes de E/S",
@@ -17283,7 +17297,7 @@
   "cd6fd6913adfa373": "Contagem",
   "4d05417a58dd4fc2": "Nenhuma E/S instrumentada do aplicativo foi registrada ainda.",
   "ca04162de1fbce83": "Atualizar snapshot de telemetria",
-  "2b067fba95e3312b": "Consumo do sistema T3",
+  "024e3d3d2eb3e404": "Consumo do sistema Sunbringer",
   "68adbf70a881158a": "Contadores nativos ao vivo do servidor, provedores, terminais, processos do desktop e do próprio monitor.",
   "d8aa38c63052c605": "Tentar o monitor novamente",
   "1486685f8451aff4": "Estado do host",
@@ -17300,13 +17314,16 @@
     }
   ],
   "e3f32bcf2e8f7f4e": "Bytes lógicos por operação",
-  "1f9cf5bf4b81c465": "Os contadores nativos identificam qual processo está lendo ou gravando. Estes contadores no nível do aplicativo identificam operações conhecidas do T3 para que picos de processos possam ser correlacionados com caminhos específicos de persistência e log.",
+  "97bde6ae8b07cf0e": "Os contadores nativos identificam qual processo está lendo ou gravando. Estes contadores no nível do aplicativo identificam operações conhecidas do Sunbringer para que picos de processos possam ser correlacionados com caminhos específicos de persistência e log.",
   "7df42b68a7c35187": ["Reconectando: ", ["error"]],
   "03c0131f9b8891fe": ["Falha na conexão: ", ["error"]],
   "217b8df0fc8e3f8c": "A API da área de transferência não está disponível ao copiar a URL do MCP.",
   "1cd9f4b9279781b9": "Falha ao copiar a URL do MCP para a área de transferência.",
   "874677ba5dd6e121": "URL do MCP copiada",
-  "1c2db511899e1153": ["Adicione-a a um agente, ex.: claude mcp add --transport http t3 ", ["url"]],
+  "88379e395fe2ce00": [
+    "Adicione-a a um agente, ex.: claude mcp add --transport http sunbringer ",
+    ["url"]
+  ],
   "2fb402f2177b704f": "Não foi possível copiar a URL do MCP",
   "98bf1d8f67015315": "Não foi possível copiar o ID do trace",
   "5e7f506d8ccf54bb": "Reiniciando",
@@ -19799,7 +19816,7 @@
   "d503b7b5c884e329": "títulos gerados de threads prompt estilo personalizado nomenclatura renomear gerar novamente",
   "4a586e2689f2d497": "sobre verificar atualizações baixar instalar atualizar versão",
   "44d8a71d6a8af6ff": "canal de versões estável latest nightly pré-lançamento",
-  "57e546f4a6e5972e": "Comando t3",
+  "e2bb09cc443470b1": "Comando sunbringer",
   "53950e7deed2d40e": "cli terminal shell path instalar linha de comando",
   "85f5f7c3376675f8": "Página de boas-vindas",
   "52cc0414cbdbfbcf": "integração configuração primeira execução primeiros passos agentes importar projetos",

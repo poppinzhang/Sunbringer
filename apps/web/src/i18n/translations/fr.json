@@ -5259,10 +5259,10 @@
   "6f6e4f0107905257": "Ce lien désigne une pull request que Sunbringer ne peut pas lire.",
   "7e2a2a42f64ae9aa": "Ce lien ne contient aucun prompt.",
   "4983b82bdd9a1c1c": "Ce lien désigne un dépôt que Sunbringer ne peut pas lire.",
-  "f6dd82054d2c8b75": [
+  "be0526a8d2d082e3": [
     "Une fois l’enregistrement arrêté, ",
     ["environment"],
-    " l’envoie à OpenRouter. OpenRouter choisit qui exécute votre modèle. T3 demande une conservation nulle des données ; votre compte OpenRouter peut autoriser une conservation à des fins de sécurité."
+    " l’envoie à OpenRouter. OpenRouter choisit qui exécute votre modèle. Sunbringer demande une conservation nulle des données ; votre compte OpenRouter peut autoriser une conservation à des fins de sécurité."
   ],
   "3dddfb8a85fbfab9": [
     "Une fois l’enregistrement arrêté, ",
@@ -7248,19 +7248,19 @@
   "4b615738deb70c94": "Tout mettre à jour",
   "fcd997c4fbc229c5": "Commande de mise à jour copiée",
   "8b21f11b7c0996f8": "Commande de relance copiée",
-  "9aebed060b7e8b35": [
+  "bcdf83b3f6ae902b": [
     "Exécutez `",
     ["command"],
     "` sur ",
     ["serverLabel"],
-    ", puis redémarrez t3 avec vos options habituelles."
+    ", puis redémarrez sunbringer avec vos options habituelles."
   ],
-  "966bdcf0e0beaf09": [
-    "Arrêtez t3 sur ",
+  "664d631b4ddba1cd": [
+    "Arrêtez sunbringer sur ",
     ["serverLabel"],
     ", puis relancez-le avec `",
     ["command"],
-    "` en utilisant la même sous-commande et les mêmes options. Cela ne met pas à jour une commande t3 installée."
+    "` en utilisant la même sous-commande et les mêmes options. Cela ne met pas à jour une commande sunbringer installée."
   ],
   "bb3c0629dd10fa7b": "Impossible de copier la commande de mise à jour",
   "10b29b2d7ab1adf0": [
@@ -8568,8 +8568,8 @@
   "1b97c33e42a717f1": "L’environnement du brouillon n’est pas disponible pour nettoyer la transcription.",
   "1db011556ef33d67": "La transcription d’origine a été ajoutée.",
   "6efe47ed9a984825": "Échec du nettoyage de la transcription",
-  "148bdf408bc16284": "La commande t3 n’est pas disponible.",
-  "1fd1fd941607f813": "Échec du chargement de l’état de la commande t3.",
+  "597fa42b92eb3588": "La commande sunbringer n’est pas disponible.",
+  "9ee636087390789d": "Échec du chargement de l’état de la commande sunbringer.",
   "9b0bc9933df21dd0": "L’accès réseau de l’app desktop n’est pas disponible.",
   "cd762e21e23327b2": "Échec du chargement de l’état d’exposition du serveur desktop.",
   "fdc822182cb2f080": "Échec du chargement des points de terminaison desktop annoncés.",
@@ -9597,6 +9597,21 @@
   "c49793ad30124210": "Agrandir le panneau",
   "624adfca6a962529": ["Rétablir la taille du panneau (", ["shortcut"], ")"],
   "045ede436cff0fe1": ["Agrandir le panneau (", ["shortcut"], ")"],
+  "a6120779d758873e": "Note du projet",
+  "f1caa1e7e2a9273f": "Écrire une note…",
+  "ecf39990de6c126c": "Titre",
+  "ddca30cbd8fd6ce8": "Liste à puces",
+  "ce9cd0f24de6eb85": "Liste de tâches",
+  "d4429e336212ecba": "Mise en forme de la note",
+  "bf238f821c0a355c": "Notes du projet",
+  "da538f16f19de0d3": "Chargement…",
+  "4bfd43c65af26c35": "Impossible de charger les notes.",
+  "c373e32649bb7038": "Les modifications n’ont pas encore été enregistrées.",
+  "580eac145cce76ba": "Cette note a été modifiée ailleurs.",
+  "375a6df4b22b3dd2": "Version enregistrée",
+  "ccf19e7ca15853d9": "Note vide",
+  "ffabb1ff16b27895": "Garder mes modifications",
+  "d2f39ec64132b7e1": "Utiliser la version enregistrée",
   "6235ffd3f9e6e53e": "L’API Presse-papiers n’est pas disponible pour copier le plan.",
   "b2087513c8c98673": "Impossible de copier le plan dans le presse-papiers.",
   "4ec45d8f95fdcfe2": "Impossible de copier le plan",
@@ -11503,7 +11518,6 @@
   "b0e67819483ba238": "Échec de la copie de la mention",
   "95acc5776c80a51d": "Ouvrez une discussion pour ce projet et réessayez.",
   "b5c3bd0f05b3cde3": "La discussion n’est pas prête à recevoir une saisie pour le moment.",
-  "da538f16f19de0d3": "Chargement…",
   "4a60f865b23293c1": ["Rechercher dans les fichiers de ", ["projectName"]],
   "2a318dcf1e4415f9": [["error"], " Cliquez pour réessayer."],
   "2610f6db57c5e312": ["Fichiers de ", ["projectName"]],
@@ -15282,7 +15296,7 @@
   "90f46dbf8782cfde": "Se connecter",
   "2c2103f711ffceb5": "Essayer la connexion dans votre navigateur",
   "f2400365e53495c3": "Autres moyens de connexion",
-  "90ad13e5c4703e22": "Utilisez T3 desktop pour un retour automatique",
+  "92b42dedcaf199b2": "Utilisez Sunbringer desktop pour un retour automatique",
   "ee07cdc25d1562d0": "Mettre à jour Codex",
   "c4e68ca143d1cb28": "Changer de compte",
   "d356add77d113720": "Déconnecter",
@@ -15642,7 +15656,7 @@
   "e2ac02a6e1c73828": ["Échec de l’envoi de ", ["signal"], "."],
   "ce6972cd8f367f64": ["Impossible d’envoyer ", ["signal"]],
   "ffdd21efa04271ce": "Le processus est déjà terminé",
-  "9dc8e988e685158a": "Le processus n’est pas un enfant du serveur T3. Il est peut-être déjà terminé.",
+  "548ad8744a719951": "Le processus n’est pas un enfant du serveur Sunbringer. Il est peut-être déjà terminé.",
   "ed33043f6024489c": "Connectez un environnement pour voir les diagnostics.",
   "09dcfad3da6317c4": "Vérification de l’accès aux diagnostics…",
   "3eb589386105b027": "Processus actifs",
@@ -17187,7 +17201,7 @@
   "400a0f9306c4cf67": "Renderer",
   "c087e1da0dc9378b": "Utilitaire Electron",
   "3cbac41eddac50a5": "Moniteur",
-  "82d18b1120d49c38": "Processus T3",
+  "4c1d06333e5bcd07": "Processus Sunbringer",
   "addc78bb457301d6": "Octets de stockage",
   "dbcb24b060cb8669": "Octets logiques",
   "002cdca641ce0cb6": "Tous les octets d’E/S",
@@ -17320,7 +17334,7 @@
   "cd6fd6913adfa373": "Nombre",
   "4d05417a58dd4fc2": "Aucune E/S applicative instrumentée n’a encore été enregistrée.",
   "ca04162de1fbce83": "Actualiser l’instantané de télémétrie",
-  "2b067fba95e3312b": "Empreinte système de T3",
+  "024e3d3d2eb3e404": "Empreinte système de Sunbringer",
   "68adbf70a881158a": "Compteurs natifs en direct pour le serveur, les fournisseurs, les terminaux, les processus de bureau et le moniteur lui-même.",
   "d8aa38c63052c605": "Relancer le moniteur",
   "1486685f8451aff4": "État de l’hôte",
@@ -17337,14 +17351,14 @@
     }
   ],
   "e3f32bcf2e8f7f4e": "Octets logiques par opération",
-  "1f9cf5bf4b81c465": "Les compteurs natifs indiquent quel processus lit ou écrit. Ces compteurs applicatifs identifient des opérations T3 connues, pour relier les pics des processus à des chemins de persistance et de journalisation précis.",
+  "97bde6ae8b07cf0e": "Les compteurs natifs indiquent quel processus lit ou écrit. Ces compteurs applicatifs identifient des opérations Sunbringer connues, pour relier les pics des processus à des chemins de persistance et de journalisation précis.",
   "7df42b68a7c35187": ["Reconnexion : ", ["error"]],
   "03c0131f9b8891fe": ["Échec de la connexion : ", ["error"]],
   "217b8df0fc8e3f8c": "L’API Presse-papiers n’est pas disponible pour copier l’URL MCP.",
   "1cd9f4b9279781b9": "Impossible de copier l’URL MCP dans le presse-papiers.",
   "874677ba5dd6e121": "URL MCP copiée",
-  "1c2db511899e1153": [
-    "Ajoutez-la à un agent, par ex. claude mcp add --transport http t3 ",
+  "88379e395fe2ce00": [
+    "Ajoutez-la à un agent, par ex. claude mcp add --transport http sunbringer ",
     ["url"]
   ],
   "2fb402f2177b704f": "Impossible de copier l’URL MCP",
@@ -19860,7 +19874,7 @@
   "d503b7b5c884e329": "titres de fils générés prompt style personnalisé nommage renommer régénérer",
   "4a586e2689f2d497": "à propos rechercher des mises à jour télécharger installer mettre à niveau version",
   "44d8a71d6a8af6ff": "canal de publication stable latest nightly préversion",
-  "57e546f4a6e5972e": "Commande t3",
+  "e2bb09cc443470b1": "Commande sunbringer",
   "53950e7deed2d40e": "cli terminal shell chemin installer ligne de commande",
   "85f5f7c3376675f8": "Page d’accueil",
   "52cc0414cbdbfbcf": "prise en main configuration premier lancement démarrer agents importer projets",

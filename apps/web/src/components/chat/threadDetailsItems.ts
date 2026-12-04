@@ -34,6 +34,7 @@ export const THREAD_DETAILS_ITEMS = [
     label: msg({ context: "thread details item: CPU, memory and disk use" })`Machine load`,
     defaultVisible: false,
   },
+  { id: "projectNotes", label: msg("Project notes"), defaultVisible: true },
 ] as const;
 
 export type ThreadDetailsItemId = (typeof THREAD_DETAILS_ITEMS)[number]["id"];
@@ -101,13 +102,14 @@ export const THREAD_DETAILS_BLOCKS = [
     group: null,
     label: msg({ context: "thread details item: CPU, memory and disk use" })`Machine load`,
   },
+  { id: "projectNotes", group: null, label: msg("Project notes") },
 ] as const;
 
 export type ThreadDetailsBlockId = (typeof THREAD_DETAILS_BLOCKS)[number]["id"];
 
 const DEFAULT_BLOCK_ORDER = THREAD_DETAILS_BLOCKS.map((block) => block.id);
 
-/** Saved order first; a block it never mentions, such as one added later, keeps its default neighbor. */
+/** An unplaced block follows its default neighbor. A new final block starts at the bottom. */
 export function resolveThreadDetailsOrder(
   settings: Pick<ClientSettings, "threadDetailsOrder">,
 ): ReadonlyArray<ThreadDetailsBlockId> {
@@ -120,6 +122,10 @@ export function resolveThreadDetailsOrder(
   ];
   DEFAULT_BLOCK_ORDER.forEach((id, index) => {
     if (order.includes(id)) return;
+    if (index === DEFAULT_BLOCK_ORDER.length - 1) {
+      order.push(id);
+      return;
+    }
     const previous = DEFAULT_BLOCK_ORDER[index - 1];
     order.splice(previous === undefined ? 0 : order.indexOf(previous) + 1, 0, id);
   });

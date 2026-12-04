@@ -25,6 +25,7 @@ describe("thread details items", () => {
     expect(visibility.usage).toBe(row.usage);
     expect(visibility.context).toBe(row.context);
     expect(visibility.servers).toBe(true);
+    expect(visibility.projectNotes).toBe(true);
   });
 
   it("stores only choices that differ from the default", () => {
@@ -55,6 +56,7 @@ describe("thread details items", () => {
       "repositories",
       "servers",
       "automations",
+      "projectNotes",
     ]);
   });
 

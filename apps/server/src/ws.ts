@@ -3139,6 +3139,8 @@ export const layerWsRpc = (
                 }),
             ),
           ),
+        [WS_METHODS.projectsReadNote]: ({ projectId }) => projectStore.readNote(projectId),
+        [WS_METHODS.projectsSaveNote]: (input) => projectStore.saveNote(input),
         [WS_METHODS.projectsWriteFile]: (input) =>
           workspaceFileSystem.writeFile(input).pipe(
             Effect.mapError(

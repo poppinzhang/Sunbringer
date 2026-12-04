@@ -264,6 +264,37 @@ export const ProjectMutation = Schema.Union([
 ]);
 export type ProjectMutation = typeof ProjectMutation.Type;
 
+export const ProjectNote = Schema.Struct({
+  content: Schema.String,
+  revision: NonNegativeInt,
+});
+export type ProjectNote = typeof ProjectNote.Type;
+
+export const ProjectSaveNoteInput = Schema.Struct({
+  projectId: ProjectId,
+  content: Schema.String,
+  expectedRevision: NonNegativeInt,
+});
+export type ProjectSaveNoteInput = typeof ProjectSaveNoteInput.Type;
+
+export const ProjectSaveNoteResult = Schema.Struct({
+  status: Schema.Literals(["saved", "conflict"]),
+  note: ProjectNote,
+});
+export type ProjectSaveNoteResult = typeof ProjectSaveNoteResult.Type;
+
+export class ProjectNoteError extends Schema.TaggedError<ProjectNoteError>()("ProjectNoteError", {
+  projectId: ProjectId,
+  reason: Schema.Literals(["project-not-found", "invalid-text", "read", "save"]),
+  cause: Schema.optional(Schema.Defect()),
+}) {
+  override get message(): string {
+    if (this.reason === "project-not-found") return `Project ${this.projectId} was not found.`;
+    if (this.reason === "invalid-text") return "The project note must contain valid Unicode text.";
+    return `Failed to ${this.reason} the note for project ${this.projectId}.`;
+  }
+}
+
 export class ProjectMutationError extends Schema.TaggedError<ProjectMutationError>()(
   "ProjectMutationError",
   {

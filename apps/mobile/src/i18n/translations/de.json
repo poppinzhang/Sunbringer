@@ -5287,10 +5287,10 @@
   "6f6e4f0107905257": "Dieser Link verweist auf einen Pull Request, den Sunbringer nicht lesen kann.",
   "7e2a2a42f64ae9aa": "Dieser Link enthält keinen Prompt.",
   "4983b82bdd9a1c1c": "Dieser Link verweist auf ein Repository, das Sunbringer nicht lesen kann.",
-  "f6dd82054d2c8b75": [
+  "be0526a8d2d082e3": [
     "Wenn du stoppst, sendet ",
     ["environment"],
-    " die Aufnahme an OpenRouter. OpenRouter wählt aus, wer dein Modell ausführt. T3 fordert keine Datenspeicherung an; dein OpenRouter-Konto erlaubt möglicherweise eine Speicherung aus Sicherheitsgründen."
+    " die Aufnahme an OpenRouter. OpenRouter wählt aus, wer dein Modell ausführt. Sunbringer fordert keine Datenspeicherung an; dein OpenRouter-Konto erlaubt möglicherweise eine Speicherung aus Sicherheitsgründen."
   ],
   "3dddfb8a85fbfab9": [
     "Wenn du stoppst, sendet ",

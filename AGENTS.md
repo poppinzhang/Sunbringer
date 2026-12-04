@@ -14,6 +14,7 @@ Sunbringer is an independent project forked from its upstream repository:
   - Strip all upstream branding, trademarks, and identifiers during porting, mapping them to Sunbringer conventions.
   - Skip commits—or omit hunks from mixed commits—that implement removed marketing, account/cloud networking, telemetry, feedback, or upstream release-numbering features, while keeping relevant local/self-hosted improvements.
   - Adapt ported changes so they remain compatible with Sunbringer's existing settings, local state/migrations, wire contracts, translations, and self-hosted clients.
+- **One-way relationship with upstream.** Sunbringer ports from upstream selectively and never sends contributions, issues, or pull requests to upstream.
 
 For an upstream review or sync, follow the [selective sync procedure](.agents/skills/sync-upstream/SKILL.md).
 
@@ -121,7 +122,7 @@ Most code changes do not need an internal documentation change. Agents can read 
 ## Plans and work artifacts
 
 - Do not commit implementation plans, research notes, or agent scratch files (keep temporary material outside the worktree).
-- Track active maintainer work in its GitHub issue or project item; external proposals belong in Ideas discussions. A merged PR is the implementation record.
+- Track active maintainer work and external proposals in GitHub issues or project items. A merged PR is the implementation record.
 
 ## Where code lives
 

@@ -109,6 +109,10 @@ import { readLocalApi } from "../localApi";
 import { useSidebarPendingFileDropStore } from "../sidebarPendingFileDropStore";
 import { SidebarFolderDrop } from "./sidebar/SidebarFolderDrop";
 import {
+  DesktopTrayTasksCoordinator,
+  getDesktopTrayBridge,
+} from "./desktop/DesktopTrayTasksCoordinator";
+import {
   groupIconFallbacks,
   pickableProjectGroups,
   selectProjectGroupingSettings,
@@ -3177,8 +3181,19 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       ? shortcutLabelForCommand(keybindings, "chat.newLocal")
       : undefined);
   const newThreadInProjectShortcutLabel = shortcutLabelForCommand(keybindings, "chat.newLocal");
+  const trayBridge = getDesktopTrayBridge();
   return (
     <SidebarFolderDrop>
+      {trayBridge ? (
+        <DesktopTrayTasksCoordinator
+          bridge={trayBridge}
+          pinnedThreads={pinnedThreads}
+          activeThreads={activeThreads}
+          workingThreads={workingThreads}
+          workingShelfEnabled={workingShelfEnabled}
+          navigateToThread={navigateToThread}
+        />
+      ) : null}
       <SidebarChromeHeader isElectron={isElectron} />
       <SidebarContent
         ref={sidebarContentRef}

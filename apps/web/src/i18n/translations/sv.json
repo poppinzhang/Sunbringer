@@ -5217,10 +5217,10 @@
   "6f6e4f0107905257": "Den här länken pekar på en pull request som Sunbringer inte kan läsa.",
   "7e2a2a42f64ae9aa": "Den här länken har ingen prompt.",
   "4983b82bdd9a1c1c": "Den här länken pekar på ett repo som Sunbringer inte kan läsa.",
-  "f6dd82054d2c8b75": [
+  "be0526a8d2d082e3": [
     "När du stoppar skickar ",
     ["environment"],
-    " inspelningen till OpenRouter. OpenRouter väljer vem som kör din modell. T3 begär att ingen data sparas; ditt OpenRouter-konto kan tillåta lagring av säkerhetsskäl."
+    " inspelningen till OpenRouter. OpenRouter väljer vem som kör din modell. Sunbringer begär att ingen data sparas; ditt OpenRouter-konto kan tillåta lagring av säkerhetsskäl."
   ],
   "3dddfb8a85fbfab9": [
     "När du stoppar skickar ",
@@ -7172,19 +7172,19 @@
   "4b615738deb70c94": "Uppdatera alla",
   "fcd997c4fbc229c5": "Uppdateringskommandot kopierades",
   "8b21f11b7c0996f8": "Omstartskommandot kopierades",
-  "9aebed060b7e8b35": [
+  "bcdf83b3f6ae902b": [
     "Kör `",
     ["command"],
     "` på ",
     ["serverLabel"],
-    " och starta sedan om t3 med dina vanliga alternativ."
+    " och starta sedan om sunbringer med dina vanliga alternativ."
   ],
-  "966bdcf0e0beaf09": [
-    "Stoppa t3 på ",
+  "664d631b4ddba1cd": [
+    "Stoppa sunbringer på ",
     ["serverLabel"],
     " och starta sedan om med `",
     ["command"],
-    "` med samma underkommando och alternativ. Det här uppdaterar inte ett installerat t3-kommando."
+    "` med samma underkommando och alternativ. Det här uppdaterar inte ett installerat sunbringer-kommando."
   ],
   "bb3c0629dd10fa7b": "Kunde inte kopiera uppdateringskommandot",
   "10b29b2d7ab1adf0": [
@@ -8495,8 +8495,8 @@
   "1b97c33e42a717f1": "Utkastets miljö är inte tillgänglig för att städa transkriptionen.",
   "1db011556ef33d67": "Den ursprungliga transkriptionen lades till.",
   "6efe47ed9a984825": "Det gick inte att städa transkriptionen",
-  "148bdf408bc16284": "Kommandot t3 är inte tillgängligt.",
-  "1fd1fd941607f813": "Det gick inte att läsa in statusen för kommandot t3.",
+  "597fa42b92eb3588": "Kommandot sunbringer är inte tillgängligt.",
+  "9ee636087390789d": "Det gick inte att läsa in statusen för kommandot sunbringer.",
   "9b0bc9933df21dd0": "Skrivbordsappens nätverksåtkomst är inte tillgänglig.",
   "cd762e21e23327b2": "Det gick inte att läsa in skrivbordsserverns exponeringsstatus.",
   "fdc822182cb2f080": "Det gick inte att läsa in skrivbordsappens annonserade slutpunkter.",
@@ -9520,6 +9520,21 @@
   "c49793ad30124210": "Maximera panelen",
   "624adfca6a962529": ["Återställ panelens storlek (", ["shortcut"], ")"],
   "045ede436cff0fe1": ["Maximera panelen (", ["shortcut"], ")"],
+  "a6120779d758873e": "Projektanteckning",
+  "f1caa1e7e2a9273f": "Skriv en anteckning…",
+  "ecf39990de6c126c": "Rubrik",
+  "ddca30cbd8fd6ce8": "Punktlista",
+  "ce9cd0f24de6eb85": "Checklista",
+  "d4429e336212ecba": "Anteckningsformatering",
+  "bf238f821c0a355c": "Projektanteckningar",
+  "da538f16f19de0d3": "Läser in…",
+  "4bfd43c65af26c35": "Det gick inte att läsa in anteckningarna.",
+  "c373e32649bb7038": "Ändringarna har ännu inte sparats.",
+  "580eac145cce76ba": "Anteckningen har redigerats på annat håll.",
+  "375a6df4b22b3dd2": "Sparad version",
+  "ccf19e7ca15853d9": "Tom anteckning",
+  "ffabb1ff16b27895": "Behåll mina ändringar",
+  "d2f39ec64132b7e1": "Använd sparad version",
   "6235ffd3f9e6e53e": "Urklipps-API:t är inte tillgängligt vid kopiering av planen.",
   "b2087513c8c98673": "Kunde inte kopiera planen till urklipp.",
   "4ec45d8f95fdcfe2": "Kunde inte kopiera planen",
@@ -11402,7 +11417,6 @@
   "b0e67819483ba238": "Det gick inte att kopiera omnämnandet",
   "95acc5776c80a51d": "Öppna en chatt för det här projektet och försök igen.",
   "b5c3bd0f05b3cde3": "Chatten kan inte ta emot inmatning just nu.",
-  "da538f16f19de0d3": "Läser in…",
   "4a60f865b23293c1": ["Sök filer i ", ["projectName"]],
   "2a318dcf1e4415f9": [["error"], " Klicka för att försöka igen."],
   "2610f6db57c5e312": ["Filer i ", ["projectName"]],
@@ -15182,7 +15196,7 @@
   "90f46dbf8782cfde": "Anslut",
   "2c2103f711ffceb5": "Prova att logga in i webbläsaren",
   "f2400365e53495c3": "Andra sätt att ansluta",
-  "90ad13e5c4703e22": "Använd T3-skrivbordsappen för automatisk återgång",
+  "92b42dedcaf199b2": "Använd Sunbringer-skrivbordsappen för automatisk återgång",
   "ee07cdc25d1562d0": "Uppdatera Codex",
   "c4e68ca143d1cb28": "Byt konto",
   "d356add77d113720": "Koppla från",
@@ -15534,7 +15548,7 @@
   "e2ac02a6e1c73828": ["Kunde inte skicka ", ["signal"], "."],
   "ce6972cd8f367f64": ["Kunde inte skicka ", ["signal"]],
   "ffdd21efa04271ce": "Processen har redan avslutats",
-  "9dc8e988e685158a": "Processen är inte en underprocess till T3-servern. Den kan redan ha avslutats.",
+  "548ad8744a719951": "Processen är inte en underprocess till Sunbringer-servern. Den kan redan ha avslutats.",
   "ed33043f6024489c": "Anslut en miljö för att se diagnostik.",
   "09dcfad3da6317c4": "Kontrollerar åtkomst till diagnostik…",
   "3eb589386105b027": "Aktiva processer",
@@ -17056,7 +17070,7 @@
   "400a0f9306c4cf67": "Renderare",
   "c087e1da0dc9378b": "Electrons hjälpprocess",
   "3cbac41eddac50a5": "Övervakare",
-  "82d18b1120d49c38": "T3-process",
+  "4c1d06333e5bcd07": "Sunbringer-process",
   "addc78bb457301d6": "Lagringsbyte",
   "dbcb24b060cb8669": "Logiska byte",
   "002cdca641ce0cb6": "Alla I/O-byte",
@@ -17185,7 +17199,7 @@
   "cd6fd6913adfa373": "Antal",
   "4d05417a58dd4fc2": "Ingen instrumenterad I/O i applikationen har registrerats än.",
   "ca04162de1fbce83": "Uppdatera telemetriögonblicksbild",
-  "2b067fba95e3312b": "T3:s systemavtryck",
+  "024e3d3d2eb3e404": "Sunbringers systemavtryck",
   "68adbf70a881158a": "Aktiva inbyggda räknare för servern, leverantörer, terminaler, skrivbordsprocesser och själva övervakaren.",
   "d8aa38c63052c605": "Försök starta övervakaren igen",
   "1486685f8451aff4": "Värdens tillstånd",
@@ -17202,14 +17216,14 @@
     }
   ],
   "e3f32bcf2e8f7f4e": "Logiska byte per åtgärd",
-  "1f9cf5bf4b81c465": "Inbyggda räknare visar vilken process som läser eller skriver. De här räknarna på applikationsnivå identifierar kända T3-åtgärder så att processtoppar kan kopplas till specifika lagrings- och loggningsvägar.",
+  "97bde6ae8b07cf0e": "Inbyggda räknare visar vilken process som läser eller skriver. De här räknarna på applikationsnivå identifierar kända Sunbringer-åtgärder så att processtoppar kan kopplas till specifika lagrings- och loggningsvägar.",
   "7df42b68a7c35187": ["Återansluter: ", ["error"]],
   "03c0131f9b8891fe": ["Anslutningen misslyckades: ", ["error"]],
   "217b8df0fc8e3f8c": "Urklipps-API:t är inte tillgängligt vid kopiering av MCP-URL:en.",
   "1cd9f4b9279781b9": "Kunde inte kopiera MCP-URL:en till urklipp.",
   "874677ba5dd6e121": "MCP-URL kopierad",
-  "1c2db511899e1153": [
-    "Lägg till den i en agent, t.ex. claude mcp add --transport http t3 ",
+  "88379e395fe2ce00": [
+    "Lägg till den i en agent, t.ex. claude mcp add --transport http sunbringer ",
     ["url"]
   ],
   "2fb402f2177b704f": "Kunde inte kopiera MCP-URL",
@@ -19706,7 +19720,7 @@
   "d503b7b5c884e329": "genererade trådtitlar prompt anpassad stil namngivning byt namn generera om",
   "4a586e2689f2d497": "om sök efter uppdateringar ladda ner installera uppgradera version",
   "44d8a71d6a8af6ff": "versionskanal stabil latest nightly förhandsversion",
-  "57e546f4a6e5972e": "Kommandot t3",
+  "e2bb09cc443470b1": "Kommandot sunbringer",
   "53950e7deed2d40e": "cli terminal skal sökväg installera kommandorad",
   "85f5f7c3376675f8": "Välkomstsida",
   "52cc0414cbdbfbcf": "introduktion konfiguration första start kom igång agenter importera projekt",

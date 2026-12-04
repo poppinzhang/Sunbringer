@@ -34,11 +34,11 @@ A managed policy lets an administrator set defaults, lock settings, and restrict
 
 Use **one** source per machine (having both a native policy and a policy file prevents Sunbringer from starting):
 
-| OS          | Native policy                                                                     | Policy file (admin-writable only)                 |
-| ----------- | --------------------------------------------------------------------------------- | ------------------------------------------------- |
-| **macOS**   | Device configuration profile for `com.sunbringer.app`                             | `/Library/Application Support/T3Code/policy.json` |
-| **Windows** | GPO template or `Policy` (`REG_SZ`) under `HKLM\SOFTWARE\Policies\T3Tools\T3Code` | `C:\Program Files\T3Code\policy.json`             |
-| **Linux**   | —                                                                                 | `/etc/sunbringer/policy.json`                     |
+| OS          | Native policy                                                                            | Policy file (admin-writable only)                     |
+| ----------- | ---------------------------------------------------------------------------------------- | ----------------------------------------------------- |
+| **macOS**   | Device configuration profile for `com.sunbringer.app`                                    | `/Library/Application Support/Sunbringer/policy.json` |
+| **Windows** | GPO template or `Policy` (`REG_SZ`) under `HKLM\SOFTWARE\Policies\Sunbringer\Sunbringer` | `C:\Program Files\Sunbringer\policy.json`             |
+| **Linux**   | —                                                                                        | `/etc/sunbringer/policy.json`                         |
 
 - **macOS profile**: Generate `macos/sunbringer.mobileconfig` with `sunbringer policy templates <dir> --policy policy.json` (or `plutil -convert xml1 -o com.sunbringer.app.plist policy.json`). Deploy as a single device profile (profiles cannot represent `null`; use a policy file if needed).
 - **Windows GPO**: Generate `windows/sunbringer.admx` and `windows/en-US/sunbringer.adml` with `sunbringer policy templates <dir>`, import into `PolicyDefinitions`/Intune under **Computer Configuration → Administrative Templates → Sunbringer**, set **Organization**, run `gpupdate /target:computer /force`, and restart Sunbringer.

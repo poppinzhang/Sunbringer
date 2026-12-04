@@ -128,7 +128,21 @@ export function createProjectEnvironmentAtoms<R, E>(
     key: ({ environmentId, input }: { environmentId: string; input: { projectId: string } }) =>
       JSON.stringify([environmentId, input.projectId]),
   };
+  const readNote = createEnvironmentRpcQueryAtomFamily(runtime, {
+    label: "environment-data:projects:read-note",
+    tag: WS_METHODS.projectsReadNote,
+    staleTimeMs: 0,
+  });
   return {
+    readNote,
+    saveNote: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:projects:save-note",
+      tag: WS_METHODS.projectsSaveNote,
+      scheduler: projectScheduler,
+      concurrency: projectConcurrency,
+      onSuccess: ({ environmentId, input: { projectId } }, registry) =>
+        Effect.sync(() => registry.refresh(readNote({ environmentId, input: { projectId } }))),
+    }),
     fileMetadata: fileMetadata.metadata,
     fileMetadataThread: fileMetadata.retainThread,
     invalidateFileMetadata: createEnvironmentCommand(runtime, {

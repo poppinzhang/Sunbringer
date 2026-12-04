@@ -5217,10 +5217,10 @@
   "6f6e4f0107905257": "Den här länken pekar på en pull request som Sunbringer inte kan läsa.",
   "7e2a2a42f64ae9aa": "Den här länken har ingen prompt.",
   "4983b82bdd9a1c1c": "Den här länken pekar på ett repo som Sunbringer inte kan läsa.",
-  "f6dd82054d2c8b75": [
+  "be0526a8d2d082e3": [
     "När du stoppar skickar ",
     ["environment"],
-    " inspelningen till OpenRouter. OpenRouter väljer vem som kör din modell. T3 begär att ingen data sparas; ditt OpenRouter-konto kan tillåta lagring av säkerhetsskäl."
+    " inspelningen till OpenRouter. OpenRouter väljer vem som kör din modell. Sunbringer begär att ingen data sparas; ditt OpenRouter-konto kan tillåta lagring av säkerhetsskäl."
   ],
   "3dddfb8a85fbfab9": [
     "När du stoppar skickar ",

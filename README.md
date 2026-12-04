@@ -81,10 +81,10 @@ We wanted something performant, remote-ready, and truly open. If we ever go the 
 
 ## Contributing
 
-We have limited review capacity. Small, focused fixes are the most likely to be merged. Features need an approved discussion first.
+Bug fixes, features, docs, translations, and ideas are welcome.
 
-- Read [CONTRIBUTING.md](./CONTRIBUTING.md) before you report a bug or open a pull request.
-- Put feature requests in [Discussions](https://github.com/poppinzhang/Sunbringer/discussions).
+- Read [CONTRIBUTING.md](./CONTRIBUTING.md) before opening an issue or pull request.
+- Report bugs and suggest features in [GitHub Issues](https://github.com/poppinzhang/Sunbringer/issues).
 - Build from source with the [development runbook](./docs/operations/00_development.md#first-checkout). The [architecture overview](./docs/internals/01_architecture.md) explains how it works.
 
 ## License

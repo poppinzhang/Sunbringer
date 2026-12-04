@@ -52,7 +52,7 @@ function Card({
   rows = 1,
   automationRows = 0,
   serverOverflowRows = 0,
-  issueListRows = 0,
+  expandedRows,
 }: {
   threadRef: ScopedThreadRef;
   inline: boolean;
@@ -63,8 +63,7 @@ function Card({
   automationRows?: number;
   /** Rows of 100px that expanded server lists add, which density ignores. */
   serverOverflowRows?: number;
-  /** Rows of 100px that expanded linked issues add, which density ignores. */
-  issueListRows?: number;
+  expandedRows?: "issues" | "note";
 }) {
   return (
     // The web root renders in StrictMode, which re-runs ref callbacks on every mount.
@@ -105,8 +104,12 @@ function Card({
                   style={{ height: serverOverflowRows * 100 }}
                 />
               ) : null}
-              {issueListRows > 0 ? (
-                <div data-thread-details-issue-list style={{ height: issueListRows * 100 }} />
+              {expandedRows ? (
+                <div
+                  data-thread-details-issue-list={expandedRows === "issues" || undefined}
+                  data-project-note-body={expandedRows === "note" || undefined}
+                  style={{ height: 600 }}
+                />
               ) : null}
             </>
           )}
@@ -227,15 +230,18 @@ it("stays full while expanded server rows overflow", async () => {
     .toHaveAttribute("data-density", "full");
 });
 
-it("stays full while expanded issue rows overflow", async () => {
-  using fixture = setup();
-  await using _screen = await render(
-    <Card threadRef={threadB} inline fixture={fixture} rows={2} issueListRows={6} />,
-  );
-  await expect
-    .element(page.getByRole("region", { name: "Thread details" }))
-    .toHaveAttribute("data-density", "full");
-});
+it.each(["issues", "note"] as const)(
+  "stays full while the %s content overflows",
+  async (content) => {
+    using fixture = setup();
+    await using _screen = await render(
+      <Card threadRef={threadB} inline fixture={fixture} rows={2} expandedRows={content} />,
+    );
+    await expect
+      .element(page.getByRole("region", { name: "Thread details" }))
+      .toHaveAttribute("data-density", "full");
+  },
+);
 
 it("keeps the repository list reachable after Show more expands it", async () => {
   using fixture = setup();

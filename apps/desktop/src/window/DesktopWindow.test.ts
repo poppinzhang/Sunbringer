@@ -14,7 +14,7 @@ import * as Schema from "effect/Schema";
 import * as TestClock from "effect/testing/TestClock";
 
 import * as Electron from "electron";
-import { vi } from "vite-plus/test";
+import { expect, vi } from "vite-plus/test";
 
 vi.mock("electron", async (importOriginal) => ({
   ...(await importOriginal<typeof import("electron")>()),
@@ -117,6 +117,7 @@ function makeFakeBrowserWindow() {
 
   const window = {
     close: vi.fn(),
+    hide: vi.fn(),
     focus: vi.fn(),
     getBounds: vi.fn(() => ({ x: 0, y: 0, width: 1100, height: 780 })),
     getNormalBounds: vi.fn(() => ({ x: 0, y: 0, width: 1100, height: 780 })),
@@ -180,6 +181,7 @@ const layerDesktopClientSettings = Layer.mock(DesktopClientSettings.DesktopClien
 
 const layerElectronApp = Layer.mock(ElectronApp.ElectronApp)({
   quit: Effect.void,
+  preferredSystemLanguages: Effect.succeed(["en-US"]),
 });
 
 const layerDesktopAssets = Layer.succeed(DesktopAssets.DesktopAssets, {
@@ -645,6 +647,45 @@ describe("DesktopWindow", () => {
       }),
   );
 
+  it.effect.each(["darwin", "win32"] as const)(
+    "keeps the macOS tray renderer alive on close and allows shutdown on %s",
+    (platform) =>
+      Effect.gen(function* () {
+        const fake = makeFakeBrowserWindow();
+        const createCount = yield* Ref.make(0);
+        const mainWindow = yield* Ref.make<Option.Option<Electron.BrowserWindow>>(Option.none());
+        const reveal = vi.fn();
+        yield* Effect.gen(function* () {
+          const windows = yield* DesktopWindow.DesktopWindow;
+          const state = yield* DesktopState.DesktopState;
+          yield* windows.ensureMain;
+          fake.windowListeners.get("ready-to-show")?.();
+          const close = fake.windowListeners.get("close")!;
+          const event = { preventDefault: vi.fn() };
+          close(event);
+          expect(event.preventDefault).not.toHaveBeenCalled();
+          yield* Ref.set(state.taskTrayAvailable, true);
+          close(event);
+          expect(event.preventDefault).toHaveBeenCalledTimes(platform === "darwin" ? 1 : 0);
+          expect(fake.window.hide).toHaveBeenCalledTimes(platform === "darwin" ? 1 : 0);
+          if (platform === "darwin") {
+            reveal.mockClear();
+            yield* windows.activate;
+            expect(reveal).toHaveBeenLastCalledWith(fake.window);
+            assert.equal(yield* Ref.get(createCount), 1);
+          }
+          yield* Ref.set(state.quitting, true);
+          event.preventDefault.mockClear();
+          close(event);
+          expect(event.preventDefault).not.toHaveBeenCalled();
+        }).pipe(
+          Effect.provide(
+            layerTest({ platform, window: fake.window, createCount, mainWindow, onReveal: reveal }),
+          ),
+        );
+      }),
+  );
+
   it.effect.each(["renderer", "backend"] as const)(
     "reveals the painted boot shell when %s becomes ready first",
     (first) =>
@@ -882,8 +923,14 @@ describe("DesktopWindow", () => {
         yield* desktopWindow.runMainContentsCommand("forceReload");
         yield* desktopWindow.runMainContentsCommand("toggleDevTools");
         yield* desktopWindow.dispatchMenuAction("open-settings");
+        const task = { environmentId: "remote", threadId: "work" };
+        yield* desktopWindow.dispatchTrayTask(task);
 
-        assert.deepEqual(fakeWindow.send.mock.calls, [["desktop:menu-action", "open-settings"]]);
+        assert.deepEqual(fakeWindow.send.mock.calls, [
+          ["desktop:menu-action", "open-settings"],
+          ["desktop:tray-task-selected", task],
+        ]);
+        assert.equal(yield* Ref.get(createCount), 1);
         assert.equal(popup.send.mock.calls.length, 0);
         assert.equal(fakeWindow.reload.mock.calls.length, 1);
         assert.equal(fakeWindow.reloadIgnoringCache.mock.calls.length, 1);

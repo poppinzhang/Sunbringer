@@ -79,6 +79,7 @@ The server automatically links open PRs matching an unsettled thread's branch. O
 ## Find and reference work
 
 - **Command palette** (`Cmd/Ctrl+K`): Searches threads across connected environments by title, branch, PR, project, and message contents (use `"exact phrase"` for exact matches). On mobile, use the thread list search (or `Cmd+K` on iPad with a keyboard).
+- Click the Sunbringer icon in the macOS menu bar or Windows system tray to open a **Pinned**, **Active**, or **Running** thread. Choose **Quit** at the bottom to exit. On macOS, the list stays up to date when you close the window.
 - **Copy reference**: Copies the linked PR URL if one exists, otherwise a thread link that pastes into any composer as a thread chip. Use **Copy → Thread** (or **Copy thread** on mobile) to force a thread link, or **Thread ID** for scripts and the `sunbringer` CLI.
 
 ## Usage limits, subagents, and thread details
@@ -87,6 +88,7 @@ The server automatically links open PRs matching an unsettled thread's branch. O
 - **Subagents**: Follow delegated work from the conversation card or **Agents**. Stopping a parent thread also stops its delegated subagents. Subagents started internally by the provider are read-only; message the parent thread instead.
 - **Running dev servers** (web/desktop): The thread details card lists local servers started by the thread's terminals or Claude agent with their ports. Click one to open it in the browser panel, or **Stop** to end it (macOS/Linux only).
 - **Customize thread details**: Right-click the thread details card or open **Settings → Appearance → Thread details** to show/hide rows.
+- Open **Project notes** in thread details on web or desktop to jot down ideas or keep a checklist. Edits save automatically and are available from every thread in the same project.
 
 ## Open a thread beside the one you are in
 

@@ -20,6 +20,7 @@ import {
   AuthTerminalReadScope,
   AuthTerminalOperateScope,
   CommandId,
+  clientRpcRequiredScopes,
   MessageId,
   ORCHESTRATION_V2_WS_METHODS,
   RunId,
@@ -42,6 +43,14 @@ import * as RpcAuthorization from "./RpcAuthorization.ts";
 describe("RPC authorization scopes", () => {
   it("declares exactly one scope for every RPC in the server group", () => {
     expect(new Set(Object.keys(RPC_REQUIRED_SCOPES))).toEqual(new Set(WsRpcGroup.requests.keys()));
+  });
+
+  it("requires project read access for reads and for the contents returned by a conflicting save", () => {
+    expect(requiredScopeForRpcMethod(WS_METHODS.projectsReadNote)).toBe(AuthOrchestrationReadScope);
+    expect(clientRpcRequiredScopes(WS_METHODS.projectsSaveNote, undefined)).toEqual([
+      AuthOrchestrationOperateScope,
+      AuthOrchestrationReadScope,
+    ]);
   });
 
   it("keeps webhook delivery logs, which hold request bodies, behind operate scope", () => {

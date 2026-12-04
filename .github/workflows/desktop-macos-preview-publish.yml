@@ -7,7 +7,7 @@ name: Desktop macOS Preview Publish
 #
 # Gate, in order: the completed build run belongs to an open PR that still
 # carries the preview:mac label and whose head is the built commit, and the PR
-# author is trusted by the vouch list. A maintainer applying the label alone is
+# author is a bot or has write access. A maintainer applying the label alone is
 # not enough, since the bundle gets signed with the Developer ID certificate.
 #
 # The label is consumed here once the gate passes, so it only ever covers the
@@ -125,17 +125,28 @@ jobs:
             core.setOutput("head_sha", pull.head.sha);
             core.setOutput("author", pull.user.login);
 
-      # Reads VOUCHED.td from the default branch through the API, so a PR
-      # cannot vouch for itself.
-      - id: vouch
+      # Repository permissions come from GitHub, so a PR cannot grant itself trust.
+      - id: trust
         name: Check PR author trust
         if: steps.pr.outputs.eligible == 'true'
-        uses: mitchellh/vouch/action/check-user@d66fa29a64600490892131ad87597c30c91fcac4 # v1.5.0
-        with:
-          user: ${{ steps.pr.outputs.author }}
-          allow-fail: true
+        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8.0.0
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          AUTHOR: ${{ steps.pr.outputs.author }}
+        with:
+          script: |
+            const author = process.env.AUTHOR;
+            const { data: user } = await github.rest.users.getByUsername({ username: author });
+            if (user.type === "Bot") {
+              core.setOutput("status", "bot");
+              return;
+            }
+            const { data: access } = await github.rest.repos.getCollaboratorPermissionLevel({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              username: author,
+            });
+            const writer = ["admin", "maintain", "write"].includes(access.permission);
+            core.setOutput("status", writer ? "collaborator" : access.permission);
 
       # The label authorized exactly this build, so take it now, before the
       # long signing job. Removing it with GITHUB_TOKEN does not fire the
@@ -170,7 +181,7 @@ jobs:
         env:
           PR_ELIGIBLE: ${{ steps.pr.outputs.eligible }}
           LABEL_CONSUMED: ${{ steps.consume.outputs.consumed }}
-          VOUCH_STATUS: ${{ steps.vouch.outputs.status }}
+          TRUST_STATUS: ${{ steps.trust.outputs.status }}
           AUTHOR: ${{ steps.pr.outputs.author }}
         run: |
           set -euo pipefail
@@ -178,13 +189,13 @@ jobs:
             echo "eligible=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          case "$VOUCH_STATUS" in
-            bot|collaborator|vouched)
-              echo "Author $AUTHOR is trusted ($VOUCH_STATUS)."
+          case "$TRUST_STATUS" in
+            bot|collaborator)
+              echo "Author $AUTHOR is trusted ($TRUST_STATUS)."
               echo "eligible=true" >> "$GITHUB_OUTPUT"
               ;;
             *)
-              echo "Author $AUTHOR is not vouched ($VOUCH_STATUS). Add them to .github/VOUCHED.td to allow signed previews."
+              echo "Author $AUTHOR lacks write access ($TRUST_STATUS). Signed previews are limited to bots and collaborators with write access."
               echo "eligible=false" >> "$GITHUB_OUTPUT"
               ;;
           esac

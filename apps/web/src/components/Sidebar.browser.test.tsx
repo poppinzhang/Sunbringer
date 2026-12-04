@@ -19,6 +19,7 @@ import { createWorkspaceFocusController, workspaceAreaProps } from "../lib/works
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
 import {
   DEFAULT_CLIENT_SETTINGS,
+  type DesktopBridge,
   EnvironmentId,
   IssueTrackerKind,
   type LocalApi,
@@ -298,6 +299,89 @@ function threadShell(projectId: ProjectId, index: number): EnvironmentThreadShel
     title: `Thread ${index}`,
   });
 }
+
+describe("desktop tray tasks", () => {
+  it("opens queued selections before hydration and keeps the published list in sync", async () => {
+    using stack = new DisposableStack();
+    const previousSettings = getClientSettings();
+    stack.defer(() => __setClientSettingsForTests(previousSettings));
+    __setClientSettingsForTests({ ...DEFAULT_CLIENT_SETTINGS, sidebarWorkingShelfEnabled: false });
+    const onSelect = vi.fn<DesktopBridge["onTrayTaskSelected"]>((listener) => {
+      listener({ environmentId: "remote", threadId: "mcp:queued/1" });
+      return () => {};
+    });
+    const publish = vi.fn<DesktopBridge["setTrayTasks"]>().mockResolvedValue(undefined);
+    using _bridge = stubGlobal("desktopBridge", {
+      getClientPlatform: () => "darwin",
+      onTrayTaskSelected: onSelect,
+      setTrayTasks: publish,
+    });
+    const workspace = project("tray");
+    const pinnedShell = { ...threadShell(workspace.id, 0), pinnedAt: workspace.createdAt };
+    const runningShell = {
+      ...threadShell(workspace.id, 0),
+      environmentId: EnvironmentId.make("remote"),
+      title: "Remote task",
+      remoteWorking: true,
+    };
+    const activeShell = threadShell(workspace.id, 1);
+    const archived = { ...threadShell(workspace.id, 2), archivedAt: workspace.createdAt };
+    vi.mocked(useProjects).mockReturnValue([workspace]);
+    vi.mocked(useQuietThreadShells).mockReturnValue([]);
+    const sidebar = () => (
+      <SidebarProvider>
+        <Sidebar routeReveal={{ observedKey: null, pendingKey: null }} />
+      </SidebarProvider>
+    );
+    await using screen = await render(sidebar());
+    await vi.waitFor(() =>
+      expect(screen.router!.state.location.pathname).toBe("/remote/mcp%3Aqueued%2F1"),
+    );
+    vi.mocked(useQuietThreadShells).mockReturnValue([
+      archived,
+      activeShell,
+      pinnedShell,
+      runningShell,
+    ]);
+    await screen.rerender(sidebar());
+    const pinned = { environmentId: "local", threadId: "thread-0", title: "Thread 0" };
+    const active = { environmentId: "local", threadId: "thread-1", title: "Thread 1" };
+    const running = { environmentId: "remote", threadId: "thread-0", title: "Remote task" };
+    expect(publish).toHaveBeenLastCalledWith({
+      pinned: [pinned],
+      active: [active],
+      running: [running],
+    });
+    const select = onSelect.mock.calls[0]![0];
+    await act(() => select(running));
+    expect(screen.router!.state.location.pathname).toBe("/remote/thread-0");
+
+    vi.mocked(useQuietThreadShells).mockReturnValue([
+      activeShell,
+      pinnedShell,
+      { ...runningShell, itemCount: runningShell.itemCount + 1 },
+    ]);
+    await screen.rerender(sidebar());
+    expect(publish).toHaveBeenCalledTimes(2);
+
+    vi.mocked(useQuietThreadShells).mockReturnValue([
+      activeShell,
+      { ...runningShell, title: "Needs input", hasPendingUserInput: true },
+    ]);
+    await screen.rerender(sidebar());
+    expect(publish).toHaveBeenLastCalledWith({
+      pinned: [],
+      active: expect.arrayContaining([active, { ...running, title: "Needs input" }]),
+      running: [],
+    });
+    await act(() => select({ environmentId: "", threadId: pinned.threadId }));
+    expect(screen.router!.state.location.pathname).toBe("/remote/thread-0");
+    await act(() => select(active));
+    expect(screen.router!.state.location.pathname).toBe("/local/thread-1");
+    await screen.unmount();
+    expect(publish).toHaveBeenLastCalledWith({ pinned: [], active: [], running: [] });
+  });
+});
 
 describe("sidebar project labels for older records", () => {
   it.each(["repository", "repository_path", "separate"] as const)(

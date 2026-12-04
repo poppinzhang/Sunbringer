@@ -5157,10 +5157,10 @@
   "6f6e4f0107905257": "This link names a pull request Sunbringer cannot read.",
   "7e2a2a42f64ae9aa": "This link has no prompt.",
   "4983b82bdd9a1c1c": "This link names a repository Sunbringer cannot read.",
-  "f6dd82054d2c8b75": [
+  "be0526a8d2d082e3": [
     "After you stop, ",
     ["environment"],
-    " sends the recording to OpenRouter. OpenRouter chooses who runs your model. T3 requests zero data retention; your OpenRouter account may allow safety retention."
+    " sends the recording to OpenRouter. OpenRouter chooses who runs your model. Sunbringer requests zero data retention; your OpenRouter account may allow safety retention."
   ],
   "3dddfb8a85fbfab9": [
     "After you stop, ",

@@ -5246,10 +5246,10 @@
   "6f6e4f0107905257": "Este enlace apunta a una pull request que Sunbringer no puede leer.",
   "7e2a2a42f64ae9aa": "Este enlace no tiene prompt.",
   "4983b82bdd9a1c1c": "Este enlace apunta a un repositorio que Sunbringer no puede leer.",
-  "f6dd82054d2c8b75": [
+  "be0526a8d2d082e3": [
     "Cuando te detengas, ",
     ["environment"],
-    " envía la grabación a OpenRouter. OpenRouter elige quién ejecuta tu modelo. T3 solicita retención de datos cero; tu cuenta de OpenRouter puede permitir la retención por seguridad."
+    " envía la grabación a OpenRouter. OpenRouter elige quién ejecuta tu modelo. Sunbringer solicita retención de datos cero; tu cuenta de OpenRouter puede permitir la retención por seguridad."
   ],
   "3dddfb8a85fbfab9": [
     "Cuando te detengas, ",

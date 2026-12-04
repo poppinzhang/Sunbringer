@@ -78,6 +78,23 @@ export const ContextMenuItemSchema: Schema.Codec<ContextMenuItemSchemaType> = Sc
 export const ContextMenuSource = Schema.Literals(["mouse", "keyboard"]);
 export type ContextMenuSource = typeof ContextMenuSource.Type;
 
+const DesktopTrayTask = Schema.Struct({
+  environmentId: Schema.String,
+  threadId: Schema.String,
+  title: Schema.String,
+});
+export type DesktopTrayTaskSelection = Pick<
+  typeof DesktopTrayTask.Type,
+  "environmentId" | "threadId"
+>;
+
+export const DesktopTrayTasks = Schema.Struct({
+  pinned: Schema.Array(DesktopTrayTask),
+  active: Schema.Array(DesktopTrayTask),
+  running: Schema.Array(DesktopTrayTask),
+});
+export type DesktopTrayTasks = typeof DesktopTrayTasks.Type;
+
 export type DesktopUpdateStatus =
   | "disabled"
   | "idle"
@@ -1131,6 +1148,8 @@ export interface DesktopBridge {
   restartAudioService?: () => Promise<boolean>;
   setNotificationBadge: (badge: { count: number; image: string | null }) => Promise<void>;
   onNotificationBadgeClear: (listener: () => void) => () => void;
+  setTrayTasks: (tasks: DesktopTrayTasks) => Promise<void>;
+  onTrayTaskSelected: (listener: (task: DesktopTrayTaskSelection) => void) => () => void;
   onTrackpadScrollBegin: (listener: () => void) => () => void;
   onTrackpadScrollEnd: (listener: () => void) => () => void;
   /**

@@ -965,6 +965,10 @@ export const DESKTOP_FILE_EXCLUSIONS = [
   "!**/node_modules/@anthropic-ai/claude-agent-sdk-*/**/*",
   "!**/*.map",
   "!**/*.d.cts",
+  "!apps/desktop/resources/tray",
+  "!apps/desktop/resources/tray/**/*",
+  "!apps/desktop/prod-resources/tray",
+  "!apps/desktop/prod-resources/tray/**/*",
   "!apps/desktop/resources/browser-secret",
   "!apps/desktop/resources/browser-secret/**/*",
   "!apps/desktop/prod-resources/browser-secret",
@@ -2621,6 +2625,15 @@ export const createBuildConfig = Effect.fn("createBuildConfig")(function* (
         }),
     extraResources: [
       ...DESKTOP_EXTRA_RESOURCES,
+      ...(platform === "linux"
+        ? []
+        : [
+            {
+              from: "apps/desktop/resources/tray",
+              to: "tray",
+              filter: platform === "mac" ? ["sunbringerTemplate*.png"] : ["sunbringer.ico"],
+            },
+          ]),
       ...(platform === "linux" ? LINUX_CAPTURE_EXTRA_RESOURCES : []),
       ...(platform === "linux" ? LINUX_BROWSER_SECRET_EXTRA_RESOURCES : []),
       ...(platform === "mac" ? MAC_APPLE_SPEECH_EXTRA_RESOURCES : []),

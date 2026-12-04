@@ -11,7 +11,7 @@ Bring your own: Claude Code, Codex, Grok Build, OpenCode, Google Antigravity, Ki
 - **Bring your own subscription**: Use Claude, Codex, and every other agent you already have installed in one place.
 - **Remote-first**: Run `sunbringer up` on any box and drive it from anywhere.
 - **Native mobile app**: Approve steps, review PRs, and steer threads from iOS and Android.
-- **Open source (MIT)**: Fork the source code under your own branding if you ever want something different.
+- **Open source (Apache-2.0)**: Fork the source code under your own branding if you ever want something different.
 
 ## Can I use Sunbringer with my Claude Code subscription?
 
@@ -19,11 +19,11 @@ Yes.
 
 ## How much does Sunbringer cost?
 
-Nothing. There is no way to pay for Sunbringer: the source code is free and open source (MIT), and you keep paying your own model/agent providers as you already do.
+Nothing. There is no way to pay for Sunbringer: the source code is free and open source (Apache-2.0), and you keep paying your own model/agent providers as you already do.
 
-## Can I fork or redistribute T3 Code?
+## Can I fork or redistribute Sunbringer?
 
-Yes, for the source code. The [MIT License](../../LICENSE) applies only to the source code, not to the T3 Code name, wordmark, logos, or branding. If you publish a fork or custom build, you must replace T3 Code's branding with your own and make it unmistakably clear that your project is unofficial and not affiliated with T3 Tools, Inc. Using the T3 Code name, wordmark, logo, or branding without being explicitly clear that your project is unofficial, or indicating that an unofficial project is an official version of T3 Code, is unlawful and will be pursued to the full extent of the law. See [TRADEMARK.md](../../TRADEMARK.md).
+Yes. Sunbringer's source code is available under the [Apache License, Version 2.0](../../LICENSE); code derived from upstream keeps its original MIT notices in [LICENSE-upstream](../../LICENSE-upstream). If you redistribute it, with or without changes, give recipients a copy of the Apache License, mark the files you changed, and keep the copyright and attribution notices from the source, including the MIT copyright and permission notice for the upstream-derived code. The licenses cover the source code, not the Sunbringer name or branding: if you publish a fork or custom build, give it your own name and make clear that it is unofficial.
 
 ## Why is my Claude 5-hour limit draining so fast?
 

@@ -5,6 +5,10 @@ import {
   type OrchestrationProjectShell,
   StoredProjectIcon,
   ProjectId,
+  type ProjectNote,
+  ProjectNoteError,
+  type ProjectSaveNoteInput,
+  type ProjectSaveNoteResult,
   ProjectScript,
   ProjectTrackedFolders,
   ThreadEnvMode,
@@ -86,6 +90,10 @@ export class ProjectStoreV2 extends Context.Service<
   {
     /** Call inside the commit transaction. */
     readonly apply: (event: ApplicationProjectEvent) => Effect.Effect<void, ProjectStoreV2Error>;
+    readonly readNote: (projectId: ProjectId) => Effect.Effect<ProjectNote, ProjectNoteError>;
+    readonly saveNote: (
+      input: ProjectSaveNoteInput,
+    ) => Effect.Effect<ProjectSaveNoteResult, ProjectNoteError>;
     readonly get: (
       projectId: ProjectId,
       options?: { readonly includeDeleted?: boolean },
@@ -113,6 +121,52 @@ export class ProjectStoreV2 extends Context.Service<
 export const make = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
   const encodeRow = Schema.encodeEffect(ProjectDbRow);
+
+  const selectNote = Effect.fnUntraced(function* (projectId: ProjectId) {
+    const [note] = yield* sql<ProjectNote>`
+      SELECT COALESCE(n.content, '') AS content, COALESCE(n.revision, 0) AS revision
+      FROM projection_projects p LEFT JOIN project_notes n ON n.project_id = p.project_id
+      WHERE p.project_id = ${projectId} AND p.deleted_at IS NULL
+    `;
+    if (note === undefined)
+      return yield* new ProjectNoteError({ projectId, reason: "project-not-found" });
+    return note;
+  });
+
+  const readNote = Effect.fn("ProjectStoreV2.readNote")(function (projectId: ProjectId) {
+    return selectNote(projectId).pipe(
+      NodeSqliteClient.readOnly,
+      Effect.catchTags({
+        SqlError: (cause) =>
+          Effect.fail(new ProjectNoteError({ projectId, reason: "read", cause })),
+      }),
+    );
+  });
+
+  const saveNote = Effect.fn("ProjectStoreV2.saveNote")(
+    function* ({ projectId, content, expectedRevision }: ProjectSaveNoteInput) {
+      // SQLite's UTF-8 binding silently replaces unpaired UTF-16 surrogates.
+      if (!content.isWellFormed())
+        return yield* new ProjectNoteError({ projectId, reason: "invalid-text" });
+      const current = yield* selectNote(projectId);
+      if (current.content === content) return { status: "saved", note: current } as const;
+      if (current.revision !== expectedRevision)
+        return { status: "conflict", note: current } as const;
+      const revision = current.revision + 1;
+      yield* sql`
+        INSERT INTO project_notes (project_id, content, revision) VALUES (${projectId}, ${content}, ${revision})
+        ON CONFLICT (project_id) DO UPDATE SET content = excluded.content, revision = excluded.revision
+      `;
+      return { status: "saved", note: { content, revision } } as const;
+    },
+    (effect, { projectId }) =>
+      sql.withTransaction(effect).pipe(
+        Effect.catchTags({
+          SqlError: (cause) =>
+            Effect.fail(new ProjectNoteError({ projectId, reason: "save", cause })),
+        }),
+      ),
+  );
 
   const selectRows = SqlSchema.findAll({
     Request: Schema.Struct({
@@ -277,6 +331,9 @@ export const make = Effect.gen(function* () {
       if (Option.isNone(existing)) return;
       const row = existing.value;
       if (event.type === "project.deleted") {
+        yield* sql`DELETE FROM project_notes WHERE project_id = ${row.projectId}`.pipe(
+          mapError("apply"),
+        );
         return yield* upsertRow({
           ...row,
           deletedAt: event.payload.deletedAt,
@@ -308,6 +365,8 @@ export const make = Effect.gen(function* () {
 
   return ProjectStoreV2.of({
     apply,
+    readNote,
+    saveNote,
     get,
     list,
     findActiveByWorkspaceRoot,
