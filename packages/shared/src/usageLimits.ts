@@ -29,10 +29,36 @@ export function exhaustedUsageWindow(
   now: number,
   model?: string,
 ) {
+  return findUsageWindow(provider, now, model, (window) => (window.usedPercent ?? 0) >= 100);
+}
+
+export function autoDispatchUsageWindow(
+  provider: ServerProvider | undefined,
+  now: number,
+  model: string,
+  minRemainingPercent: number,
+) {
+  if (provider?.usageLimits?.unavailable !== undefined) return undefined;
+  return findUsageWindow(provider, now, model, (window) => {
+    const used = window.usedPercent;
+    return (
+      used != null &&
+      (used >= 100 || used > 100 - minRemainingPercent) &&
+      (provider?.driver !== "claudeAgent" || claudeWindowLimitsModel(window, model))
+    );
+  });
+}
+
+function findUsageWindow(
+  provider: ServerProvider | undefined,
+  now: number,
+  model: string | undefined,
+  blocks: (window: ServerProviderUsageWindow) => boolean,
+): ServerProviderUsageWindow | undefined {
   const windows = provider?.usageLimits?.windows ?? [];
   const exhausted = windows.filter(
     (window) =>
-      (window.usedPercent ?? 0) >= 100 &&
+      blocks(window) &&
       (model === undefined || window.modelIds === undefined || window.modelIds.includes(model)) &&
       (model === undefined ||
         window.providerIds === undefined ||
@@ -1101,4 +1127,23 @@ export function collectProviderUsageLimits(
     }
   }
   return { createdAt: DateTime.formatIso(DateTime.makeUnsafe(now)), accounts, notices };
+}
+
+const CLAUDE_SCOPED_WINDOW_PREFIX = "seven_day_";
+const claudeScopeToken = (name: string) => name.toLowerCase().replace(/[^a-z0-9]+/g, "_");
+
+export function claudeScopedWindowId(displayName: string): string {
+  return `${CLAUDE_SCOPED_WINDOW_PREFIX}${claudeScopeToken(displayName)}`;
+}
+
+/** Claude's weekly model allowance is scoped by display name, not the provider instance. */
+export function claudeWindowLimitsModel(
+  window: Pick<ServerProviderUsageWindow, "id">,
+  model: string | null,
+): boolean {
+  if (!window.id.startsWith(CLAUDE_SCOPED_WINDOW_PREFIX)) return true;
+  return (
+    model !== null &&
+    claudeScopeToken(model).includes(window.id.slice(CLAUDE_SCOPED_WINDOW_PREFIX.length))
+  );
 }

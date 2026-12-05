@@ -100,6 +100,15 @@ A subtask whose group has no model runs on the **Other tasks** model, or on the 
 model when that group is empty too. Picking a model from another tab sends your next messages
 without auto dispatch. Auto dispatch is available on web and desktop.
 
+List each group's models in the order you want them tried. By default, a new subtask skips a
+model when its reported remaining allowance is below 5%. Change this percentage in
+**Settings → Auto dispatch**. Set it to 0% to use the full allowance. Models with unknown
+usage keep their place in the list.
+
+If a provider reports that its allowance ran out during a subtask, the next eligible model
+continues in the same child thread and workspace. The parent receives one final result.
+If the group runs out of candidates, the subtask fails.
+
 If you set a default model in **Settings → Threads**, new threads start on that model. Pick the
 orchestrator from the **Sunbringer** tab to use auto dispatch in a thread.
 

@@ -33,6 +33,7 @@ const workspaceFiles = [
   "packages/provider-acp/package.json",
   "packages/provider-acp-registry/package.json",
   "packages/provider-cursor/package.json",
+  "packages/provider-deepseek-harness/package.json",
   "packages/provider-fx/package.json",
   "packages/provider-kiro/package.json",
   "packages/provider-muse/package.json",

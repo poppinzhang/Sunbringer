@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-02T21:00:00Z",
+  "updatedAt": "2026-12-05T22:00:00Z",
   "compatibility": [
     {
       "driver": "codex",
@@ -119,6 +119,16 @@
       "ranges": [
         { "range": ">=0.0.13", "status": "supported" },
         { "range": "<0.0.13", "status": "unsupported" }
+      ]
+    },
+    {
+      "driver": "deepseekHarness",
+      "t3CodeRange": ">=0.0.46",
+      "versionPattern": "^(\\d+\\.\\d+\\.\\d+)(?:-[0-9A-Za-z.-]+)?(?:\\+[0-9A-Za-z.-]+)?$",
+      "recommendedRange": ">=0.2.2",
+      "ranges": [
+        { "range": ">=0.2.2", "status": "supported" },
+        { "range": "<0.2.2", "status": "unknown" }
       ]
     }
   ],

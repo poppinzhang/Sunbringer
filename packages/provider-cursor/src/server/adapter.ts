@@ -3358,9 +3358,9 @@ export const makeCursorAdapterV2 = Effect.fn("makeCursorAdapterV2")(function* (
                                     cause: result.error,
                                     // makeProviderFailure never reads a cause's own text.
                                     message: result.error?.message,
-                                    class: CursorAgentSdk.isCursorUsageLimitError(result.error)
-                                      ? "usage_limit"
-                                      : "provider_error",
+                                    ...(CursorAgentSdk.cursorUsageLimitFailure(result.error) ?? {
+                                      class: "provider_error",
+                                    }),
                                   })
                                 : makeProviderFailure({
                                     message: transportFailure,
@@ -3386,9 +3386,9 @@ export const makeCursorAdapterV2 = Effect.fn("makeCursorAdapterV2")(function* (
                               message: CursorAgentSdk.isCursorAgentSdkRunnerError(cause)
                                 ? CursorAgentSdk.cursorSdkFailureMessage(cause)
                                 : undefined,
-                              class: CursorAgentSdk.isCursorUsageLimitError(cause)
-                                ? "usage_limit"
-                                : "transport_error",
+                              ...(CursorAgentSdk.cursorUsageLimitFailure(cause) ?? {
+                                class: "transport_error",
+                              }),
                             }),
                           }),
                     });

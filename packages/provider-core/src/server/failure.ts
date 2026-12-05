@@ -334,6 +334,7 @@ export function makeProviderFailure(input: {
   readonly message?: string | undefined;
   readonly code?: string | null | undefined;
   readonly class?: OrchestrationV2ProviderFailureClass;
+  readonly quotaExhausted?: boolean;
   readonly retryable?: boolean | null;
   readonly resetAt?: string | null;
   readonly verificationUrl?: unknown;
@@ -353,6 +354,7 @@ export function makeProviderFailure(input: {
 
   return {
     class: input.class ?? "unknown",
+    ...(input.quotaExhausted === true ? { quotaExhausted: true } : {}),
     message: message || DEFAULT_PROVIDER_FAILURE_MESSAGE,
     code,
     retryable: requestTooLarge ? false : (input.retryable ?? null),

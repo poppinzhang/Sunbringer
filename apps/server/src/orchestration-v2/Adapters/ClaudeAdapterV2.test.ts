@@ -14969,6 +14969,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         assert.equal(terminal.failure.class, expectedClass);
         assert.include(terminal.failure.message, expectedMessage);
         assert.equal(terminal.failure.code, "blocking_limit");
+        assert.equal(terminal.failure.quotaExhausted === true, windowStatus === "rejected");
         if (expectedClass === "provider_error") {
           assert.include(terminal.failure.message, "/compact");
         }

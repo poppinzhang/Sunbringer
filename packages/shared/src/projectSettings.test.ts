@@ -60,12 +60,21 @@ describe("resolveProjectSettings", () => {
       defaultAutoPull: true,
       sidebarAutoSettleAfterDays: 3,
       projectSettingsOverrides: {
-        [projectId]: { defaultAutoPull: false, sidebarAutoSettleAfterDays: null },
+        [projectId]: {
+          defaultAutoPull: false,
+          sidebarAutoSettleAfterDays: null,
+          autoDispatchMinRemainingPercent: 0,
+        },
       },
     });
     const resolved = resolveProjectSettings(settings, projectId);
     expect(resolved.settings.defaultAutoPull).toBe(false);
     expect(resolved.settings.sidebarAutoSettleAfterDays).toBeNull();
+    expect(resolved.settings.autoDispatchMinRemainingPercent).toBe(0);
+    expect(resolved.sources.autoDispatchMinRemainingPercent).toBe("project");
+    expect(
+      resolveProjectSettings(settings, otherProjectId).settings.autoDispatchMinRemainingPercent,
+    ).toBe(5);
     expect(resolved.settings.defaultThreadEnvMode).toBe(settings.defaultThreadEnvMode);
     expect(resolved.sources.defaultAutoPull).toBe("project");
     expect(resolved.sources.sidebarAutoSettleAfterDays).toBe("project");

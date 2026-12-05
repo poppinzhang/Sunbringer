@@ -995,6 +995,27 @@ describe("partial object patches at project scope", () => {
       },
     ]);
   });
+
+  it("saves a 0% auto dispatch threshold on each environment, or as each checkout's override", () => {
+    const patch = { autoDispatchMinRemainingPercent: 0 };
+    const raised = environment("Server", { settings: { autoDispatchMinRemainingPercent: 20 } });
+    const connected = [laptop, raised];
+    expect(
+      scopedSettingsAreMixed(resolveScopedSettingsTargets(all, connected), [
+        "autoDispatchMinRemainingPercent",
+      ]),
+    ).toBe(true);
+    expect(
+      planScopedSettingsPatch(all, connected, patch).serverWrites.map((write) => write.patch),
+    ).toEqual([patch, patch]);
+
+    const overrides = planScopedSettingsPatch(project, connected, patch);
+    expect(overrides.unavailableReason).toBeNull();
+    expect(overrides.serverWrites.map((write) => write.patch)).toEqual([
+      { projectSettingsOverrides: { [projectId]: patch } },
+      { projectSettingsOverrides: { [laptopProjectId]: patch } },
+    ]);
+  });
 });
 
 it("routes legacy model preference keys exclusively to the selected environment", () => {

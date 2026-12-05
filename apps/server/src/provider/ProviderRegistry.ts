@@ -240,6 +240,14 @@ const shouldRetainMissingProviderModels = (provider: ServerProvider): boolean =>
     return true;
   }
 
+  if (provider.driver === ProviderDriverKind.make("deepseekHarness")) {
+    // Passive probes run only `dsh --version` and keep auth unknown; live sessions populate models.
+    if (!provider.enabled || provider.auth.status === "unauthenticated") {
+      return false;
+    }
+    return !(provider.installed && provider.status === "ready");
+  }
+
   if (provider.driver === ProviderDriverKind.make("claudeAgent")) {
     // Claude Code keeps one gateway model cache per Claude home, for one base URL at a time, so a
     // ready probe can omit this instance's gateway models after another instance or a terminal

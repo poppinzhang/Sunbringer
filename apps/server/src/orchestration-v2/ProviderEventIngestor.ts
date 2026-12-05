@@ -725,7 +725,10 @@ export const layer: Layer.Layer<
                         usageLimitResets.resetAt(input.event.driver, endpoint, model),
                       ),
                     );
-              const failure = hubResetAt === null ? reported : { ...reported, resetAt: hubResetAt };
+              const failure =
+                hubResetAt === null
+                  ? reported
+                  : { ...reported, resetAt: hubResetAt, quotaExhausted: true };
               return [
                 ...dismissed,
                 yield* makeDomainEvent(input, {

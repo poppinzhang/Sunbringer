@@ -193,15 +193,15 @@ const makeLayer = (
   return layerTest;
 };
 
-// A delegated child that fails on a usage limit is armed to continue at the reset.
-// Once its parent cancels the task, nothing is waiting for that continuation.
+// Reset recovery only owns ordinary delegated tasks that the parent still wants to continue.
 it.effect.each([
-  { cancel: "after its limit", cancelStatus: "failed", resumed: false },
-  { cancel: "as its limit lands", cancelStatus: "cancel_requested", resumed: false },
-  { cancel: "never", cancelStatus: null, resumed: true },
+  { scenario: "cancelled after its limit", cancelStatus: "failed", resumed: false },
+  { scenario: "cancelled as its limit lands", cancelStatus: "cancel_requested", resumed: false },
+  { scenario: "left running", cancelStatus: null, resumed: true },
+  { scenario: "out of group candidates", cancelStatus: null, resumed: false },
 ] as const)(
-  "a delegated child whose task is cancelled $cancel resumes at the reset: $resumed",
-  ({ cancel, cancelStatus, resumed }) =>
+  "a delegated child $scenario resumes at the reset: $resumed",
+  ({ scenario, cancelStatus, resumed }) =>
     Effect.gen(function* () {
       const cwd = yield* checkpointWorkspace("task-cancel-usage-limit");
       // Set while the provider's usage-limit result is already on its way.
@@ -270,6 +270,9 @@ it.effect.each([
           parentNodeId: parentRun.rootNodeId!,
           task: "Review the change",
           modelSelection,
+          ...(scenario === "out of group candidates"
+            ? { autoDispatchFallback: { remaining: [], minRemainingPercent: 5 } }
+            : {}),
           runtimeMode: "full-access",
           interactionMode: "default",
           completionWake: "always",
@@ -329,6 +332,7 @@ it.effect.each([
               status: "failed",
               failure: {
                 class: "usage_limit",
+                quotaExhausted: true,
                 message: "Claude usage limit reached.",
                 code: null,
                 retryable: null,
@@ -341,7 +345,7 @@ it.effect.each([
           { discard: true },
         );
         let cancelled: string | null = null;
-        if (cancel === "as its limit lands") {
+        if (scenario === "cancelled as its limit lands") {
           limitInFlight = hitLimit;
           cancelled = yield* cancelTask;
         } else {
@@ -352,12 +356,19 @@ it.effect.each([
 
         // The sweep runs every few seconds, so it arms the child before a parent reacts.
         yield* sweep;
-        if (cancel === "after its limit") cancelled = yield* cancelTask;
+        if (scenario === "cancelled after its limit") cancelled = yield* cancelTask;
         assert.equal(cancelled, cancelStatus);
 
         yield* TestClock.adjust("1 minute");
         yield* sweep;
         const childAfter = yield* orchestrator.getThreadProjection(childThreadId);
+        if (scenario === "out of group candidates") {
+          const parent = yield* orchestrator.getThreadProjection(parentThreadId);
+          assert.deepEqual(
+            parent.subagents.map((row) => [row.id, row.status]),
+            [[task.id, "failed"]],
+          );
+        }
         assert.deepEqual(
           childAfter.messages.flatMap((message) => (message.role === "user" ? [message.text] : [])),
           resumed ? ["Review the change", "Continue where you left off."] : ["Review the change"],

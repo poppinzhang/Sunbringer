@@ -1,10 +1,18 @@
-import { DEFAULT_SERVER_SETTINGS, ProviderInstanceId } from "@t3tools/contracts";
-import { describe, expect, it } from "vite-plus/test";
+import {
+  DEFAULT_SERVER_SETTINGS,
+  ProviderDriverKind,
+  ProviderInstanceId,
+  type ServerProvider,
+} from "@t3tools/contracts";
+import * as Effect from "effect/Effect";
+import { describe, expect, it } from "@effect/vitest";
 
 import {
   AUTO_DISPATCH_FOLLOW_UP_PROMPT,
   AUTO_DISPATCH_PROMPT,
   dispatchableTaskGroups,
+  formatAutoDispatchRefusals,
+  pickAutoDispatchCandidate,
   withAutoDispatchPrompt,
 } from "./autoDispatch.ts";
 
@@ -61,4 +69,148 @@ describe("dispatchableTaskGroups", () => {
       groups: [{ group: "other" }],
     });
   });
+});
+
+describe("pickAutoDispatchCandidate", () => {
+  const now = Date.parse("2026-09-03T12:00:00.000Z");
+  const first = {
+    instanceId: ProviderInstanceId.make("codex"),
+    model: "gpt-5.4",
+    options: [{ id: "reasoningEffort", value: "high" }],
+  };
+  const second = {
+    instanceId: ProviderInstanceId.make("claudeAgent"),
+    model: "claude-sonnet-4-6",
+    options: [{ id: "effort", value: "medium" }],
+  };
+  const third = {
+    instanceId: ProviderInstanceId.make("antigravity"),
+    model: "gemini-4-carbon",
+    options: [{ id: "thinking", value: "low" }],
+  };
+  const providerWithUsage = (
+    instanceId: ProviderInstanceId,
+    driver: string,
+    usedPercent: number | undefined,
+  ): ServerProvider => ({
+    instanceId,
+    driver: ProviderDriverKind.make(driver),
+    enabled: true,
+    installed: true,
+    version: null,
+    status: "ready",
+    auth: { status: "authenticated" },
+    checkedAt: "2026-09-03T11:00:00.000Z",
+    models: [],
+    slashCommands: [],
+    skills: [],
+    ...(usedPercent === undefined
+      ? {}
+      : {
+          usageLimits: {
+            checkedAt: "2026-09-03T11:00:00.000Z",
+            windows: [
+              {
+                id: "session",
+                kind: "session",
+                label: "Session",
+                usedPercent,
+                resetsAt: "2026-09-03T14:00:00.000Z",
+              },
+            ],
+          },
+        }),
+  });
+
+  const pick = (
+    providers: ReadonlyMap<ProviderInstanceId, ServerProvider>,
+    candidates: ReadonlyArray<typeof first>,
+    minRemainingPercent: number,
+  ) =>
+    pickAutoDispatchCandidate({
+      candidates,
+      minRemainingPercent,
+      now,
+      checkCandidate: (candidate) =>
+        Effect.succeed({
+          resolved: candidate,
+          provider: providers.get(candidate.instanceId)!,
+          model: candidate.model,
+        }),
+    });
+
+  it.effect(
+    "skips below-threshold candidates and preserves ordered remaining candidates with options",
+    () =>
+      Effect.gen(function* () {
+        const providers = new Map([
+          [first.instanceId, providerWithUsage(first.instanceId, "codex", 96)],
+          [second.instanceId, providerWithUsage(second.instanceId, "claudeAgent", 95)],
+          [third.instanceId, providerWithUsage(third.instanceId, "antigravity", 10)],
+        ]);
+        const result = yield* pick(providers, [first, second, third], 5);
+        expect(result.selected).toEqual({
+          resolved: second,
+          fallback: { remaining: [third], minRemainingPercent: 5 },
+        });
+        expect(result.refusals).toEqual([
+          {
+            candidate: first,
+            code: "provider_unavailable",
+            message: "Session usage limit has 4% remaining (minimum 5%).",
+          },
+        ]);
+      }),
+  );
+
+  it.effect(
+    "never selects a below-threshold candidate as last resort and reports per-candidate reasons",
+    () =>
+      Effect.gen(function* () {
+        const providers = new Map([
+          [first.instanceId, providerWithUsage(first.instanceId, "codex", 96)],
+          [second.instanceId, providerWithUsage(second.instanceId, "claudeAgent", 100)],
+        ]);
+        const result = yield* pick(providers, [first, second], 5);
+        expect(result.selected).toBeUndefined();
+        expect(formatAutoDispatchRefusals("coding", result.refusals)).toBe(
+          "Auto dispatch has no agent that can run a coding task. codex/gpt-5.4: Session usage limit has 4% remaining (minimum 5%). claudeAgent/claude-sonnet-4-6: Session usage limit is exhausted (100% used).",
+        );
+      }),
+  );
+
+  it.effect(
+    "rejects all candidates at 100% when threshold is 0, while allowing 99.9% or unknown usage",
+    () =>
+      Effect.gen(function* () {
+        const allSpent = new Map([
+          [first.instanceId, providerWithUsage(first.instanceId, "codex", 100)],
+          [second.instanceId, providerWithUsage(second.instanceId, "claudeAgent", 100)],
+        ]);
+        const refused = yield* pick(allSpent, [first, second], 0);
+        expect(refused.selected).toBeUndefined();
+        expect(refused.refusals.map((entry) => entry.message)).toEqual([
+          "Session usage limit is exhausted (100% used).",
+          "Session usage limit is exhausted (100% used).",
+        ]);
+
+        const almostSpent = new Map([
+          [first.instanceId, providerWithUsage(first.instanceId, "codex", 99.9)],
+          [second.instanceId, providerWithUsage(second.instanceId, "claudeAgent", undefined)],
+        ]);
+        expect((yield* pick(almostSpent, [first, second], 0)).selected).toEqual({
+          resolved: first,
+          fallback: { remaining: [second], minRemainingPercent: 0 },
+        });
+
+        const unknownUsage = new Map([
+          [first.instanceId, providerWithUsage(first.instanceId, "codex", 100)],
+          [second.instanceId, providerWithUsage(second.instanceId, "claudeAgent", undefined)],
+        ]);
+        expect((yield* pick(unknownUsage, [first, second], 5)).selected).toEqual({
+          resolved: second,
+          fallback: { remaining: [], minRemainingPercent: 5 },
+        });
+      }),
+  );
 });

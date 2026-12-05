@@ -1275,6 +1275,17 @@ const AutoDispatchAgentsPatch = Schema.optionalKey(
   Schema.Array(ModelSelection).check(Schema.isMaxLength(MAX_AUTO_DISPATCH_GROUP_AGENTS)),
 );
 
+export const DEFAULT_AUTO_DISPATCH_MIN_REMAINING_PERCENT = 5;
+export const MAX_AUTO_DISPATCH_MIN_REMAINING_PERCENT = 100;
+/**
+ * A group's task skips an agent whose usage has less than this percentage left: one at exactly the
+ * percentage still runs. At 0 only an agent with nothing left is skipped.
+ */
+export const AutoDispatchMinRemainingPercent = Schema.Int.check(
+  Schema.isBetween({ minimum: 0, maximum: MAX_AUTO_DISPATCH_MIN_REMAINING_PERCENT }),
+);
+export type AutoDispatchMinRemainingPercent = typeof AutoDispatchMinRemainingPercent.Type;
+
 export const PROJECT_SCOPED_SERVER_SETTING_KEYS = [
   "worktreeCleanup",
   "defaultModelSelection",
@@ -1307,6 +1318,7 @@ export const PROJECT_SCOPED_SERVER_SETTING_KEYS = [
   "disabledSkills",
   "autoDispatchEnabled",
   "autoDispatch",
+  "autoDispatchMinRemainingPercent",
 ] as const;
 export type ProjectScopedServerSettingKey = (typeof PROJECT_SCOPED_SERVER_SETTING_KEYS)[number];
 
@@ -1347,6 +1359,7 @@ export const ProjectSettingsOverrides = Schema.Struct({
   speechProjectCustomWords: Schema.optionalKey(SpeechCustomWords),
   autoDispatchEnabled: Schema.optionalKey(Schema.Boolean),
   autoDispatch: Schema.optionalKey(AutoDispatchSettings),
+  autoDispatchMinRemainingPercent: Schema.optionalKey(AutoDispatchMinRemainingPercent),
   providerInstances: Schema.optionalKey(
     Schema.Record(ProviderInstanceId, ProjectProviderInstanceOverride),
   ),
@@ -1555,6 +1568,9 @@ export const ServerSettings = Schema.Struct({
   autoDispatchEnabled: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
   /** A project override holds every group, so it stops inheriting the environment's groups. */
   autoDispatch: AutoDispatchSettings.pipe(Schema.withDecodingDefault(Effect.succeed({}))),
+  autoDispatchMinRemainingPercent: AutoDispatchMinRemainingPercent.pipe(
+    Schema.withDecodingDefault(Effect.succeed(DEFAULT_AUTO_DISPATCH_MIN_REMAINING_PERCENT)),
+  ),
 
   projectSettingsOverrides: Schema.Record(
     ProjectId,
@@ -1757,6 +1773,7 @@ export const providerInstanceConfigEnabledFlag = (config: unknown): boolean | un
 // Retained for reading older server snapshots and migrating their configured instances.
 const LEGACY_DISABLED_PROVIDER_DRIVERS = new Set([
   "cursor",
+  "deepseekHarness",
   "grok",
   "fx",
   "kiro",
@@ -2054,6 +2071,7 @@ export const ServerSettingsPatch = Schema.Struct({
       other: AutoDispatchAgentsPatch,
     } satisfies Record<AutoDispatchGroup, unknown>),
   ),
+  autoDispatchMinRemainingPercent: Schema.optionalKey(AutoDispatchMinRemainingPercent),
   /** Replaces each project's override set; null removes it. Omitted providerInstances retains its stored value. */
   projectSettingsOverrides: Schema.optionalKey(
     Schema.Record(

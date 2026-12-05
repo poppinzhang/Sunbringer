@@ -57,6 +57,7 @@ import {
   makeProviderFailureTurnItem,
 } from "@t3tools/provider-core/server/failure";
 import { makeInterruptResultTurnItem } from "./runInterruptResult.ts";
+import { autoDispatchFailoverEffectId } from "./AutoDispatchFailover.ts";
 import * as RunFinalizationService from "./RunFinalizationService.ts";
 import * as ThreadCommandExecutor from "./ThreadCommandExecutor.ts";
 import * as TurnItemPositionStore from "./TurnItemPositionStore.ts";
@@ -751,6 +752,7 @@ export const layer: Layer.Layer<
         readonly terminal: ProviderTerminalEvent;
         readonly completedAt?: DateTime.Utc;
         readonly failureItemPersisted: boolean;
+        readonly hasAutoDispatchFallback?: boolean;
         readonly refreshAfterTurn: Effect.Effect<void>;
         readonly writeIfRunCurrent?: {
           readonly activeAttemptId: RunAttemptId;
@@ -894,7 +896,23 @@ export const layer: Layer.Layer<
                     },
                   },
                 ]
-              : [],
+              : input.terminal.status === "failed" &&
+                  input.terminal.failure.class === "usage_limit" &&
+                  input.hasAutoDispatchFallback === true
+                ? [
+                    {
+                      id: autoDispatchFailoverEffectId(input.run.id),
+                      commandId: CommandId.make(
+                        `command:effect:auto-dispatch.failover:${input.run.id}`,
+                      ),
+                      threadId: input.run.threadId,
+                      request: {
+                        type: "auto-dispatch.failover" as const,
+                        sourceRunId: input.run.id,
+                      },
+                    },
+                  ]
+                : [],
           events: [
             ...cascadedSubagentEvents,
             ...(yield* interruptLostToolCalls({
@@ -1326,6 +1344,8 @@ export const layer: Layer.Layer<
                 ...(restoredHandoffs === undefined ? {} : { restoredHandoffs }),
                 terminal: settledTerminal,
                 failureItemPersisted: settledTerminal.status === "failed",
+                hasAutoDispatchFallback:
+                  (input.run.autoDispatchFallback?.remaining.length ?? 0) > 0,
                 refreshAfterTurn,
               });
             },

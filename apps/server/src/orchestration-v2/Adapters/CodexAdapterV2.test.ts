@@ -11120,6 +11120,11 @@ describe("CodexAdapterV2 post-settle continuation", () => {
       if (terminal?.status !== "failed") return;
       assert.equal(terminal.failure.class, scenario.expectedClass);
       assert.notInclude(terminal.failure.message, "dummy-sensitive");
+      assert.equal(
+        terminal.failure.quotaExhausted === true,
+        scenario.expectedClass === "usage_limit" &&
+          (scenario.code === "usageLimitExceeded" || scenario.name.startsWith("chatgpt-")),
+      );
       assert.equal(terminal.threadDisposition, "reusable");
       if (scenario.name === "message-reset")
         assert.equal(

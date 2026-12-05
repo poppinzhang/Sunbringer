@@ -2,12 +2,114 @@ import {
   AUTO_DISPATCH_TASK_GROUPS,
   type AutoDispatchSettings,
   type AutoDispatchTaskGroup,
+  type ModelSelection,
+  type OrchestrationV2AutoDispatchFallback,
   type OrchestrationMessageContext,
   type OrchestratorMcpListTaskGroupsResult,
+  type ServerProvider,
+  type ServerProviderUsageWindow,
 } from "@t3tools/contracts";
+import { autoDispatchUsageWindow } from "@t3tools/shared/usageLimits";
+import * as Effect from "effect/Effect";
 
 import { isSlashCommandMessage } from "./ContextHandoffDelivery.ts";
 import { isProviderCommand } from "./runOutput.ts";
+
+type AutoDispatchRefusalCode = "provider_unavailable" | "model_unavailable";
+
+type AutoDispatchCandidateRefusal = {
+  readonly candidate: ModelSelection;
+  readonly code: AutoDispatchRefusalCode;
+  readonly message: string;
+};
+
+function describeUsageRefusal(
+  window: Pick<ServerProviderUsageWindow, "label" | "usedPercent">,
+  minRemainingPercent: number,
+): string {
+  const used = window.usedPercent ?? 0;
+  if (used >= 100) {
+    return `${window.label} usage limit is exhausted (100% used).`;
+  }
+  const remaining = Math.floor(1000 - used * 10) / 10;
+  const formatted = remaining === 0 ? "<0.1" : String(remaining);
+  return `${window.label} usage limit has ${formatted}% remaining (minimum ${minRemainingPercent}%).`;
+}
+
+export function formatAutoDispatchRefusals(
+  group: AutoDispatchTaskGroup,
+  refusals: ReadonlyArray<AutoDispatchCandidateRefusal>,
+): string {
+  const details = refusals
+    .map(({ candidate, message }) => `${candidate.instanceId}/${candidate.model}: ${message}`)
+    .join(" ");
+  return `Auto dispatch has no agent that can run a ${group} task. ${details}`;
+}
+
+/**
+ * Picks the first runnable candidate whose usage stays at or above `minRemainingPercent`.
+ * Known below-threshold or exhausted candidates are skipped and never used as a last resort;
+ * unknown usage data stays eligible.
+ */
+export const pickAutoDispatchCandidate = Effect.fn("autoDispatch.pickCandidate")(function* <
+  T,
+  E,
+  R,
+>(input: {
+  readonly candidates: ReadonlyArray<ModelSelection>;
+  readonly minRemainingPercent: number;
+  readonly now: number;
+  readonly skipUsageCheck?: boolean;
+  readonly checkCandidate: (candidate: ModelSelection) => Effect.Effect<
+    | {
+        readonly resolved: T;
+        readonly provider: ServerProvider;
+        readonly model: string;
+      }
+    | { readonly code: AutoDispatchRefusalCode; readonly message: string },
+    E,
+    R
+  >;
+}) {
+  const refusals: Array<AutoDispatchCandidateRefusal> = [];
+  for (let index = 0; index < input.candidates.length; index++) {
+    const candidate = input.candidates[index]!;
+    const checked = yield* input.checkCandidate(candidate);
+    if ("code" in checked) {
+      refusals.push({ candidate, code: checked.code, message: checked.message });
+      continue;
+    }
+    const blockingWindow =
+      input.skipUsageCheck === true
+        ? undefined
+        : autoDispatchUsageWindow(
+            checked.provider,
+            input.now,
+            checked.model,
+            input.minRemainingPercent,
+          );
+    if (blockingWindow !== undefined) {
+      refusals.push({
+        candidate,
+        code: "provider_unavailable",
+        message: describeUsageRefusal(blockingWindow, input.minRemainingPercent),
+      });
+      continue;
+    }
+    const remaining = input.candidates.slice(index + 1);
+    return {
+      selected: {
+        resolved: checked.resolved,
+        fallback: {
+          remaining,
+          minRemainingPercent: input.minRemainingPercent,
+        } satisfies OrchestrationV2AutoDispatchFallback,
+      },
+      refusals,
+    };
+  }
+  return { selected: undefined, refusals };
+});
 
 const TASK_GROUP_DESCRIPTIONS: Readonly<Record<AutoDispatchTaskGroup, string>> = {
   coding: "Writing, editing, and debugging code.",

@@ -410,12 +410,18 @@ export function layerWithRegistry<Error>(
   const layerCommandReceiptStoreProvided = CommandReceiptStore.layer.pipe(
     Layer.provide(layerDatabase),
   );
+  const layerProviderInstanceRegistry = Layer.mock(
+    ProviderInstanceRegistry.ProviderInstanceRegistry,
+  )(
+    options.providerInstances ?? {
+      getInstance: () => Effect.undefined,
+      listInstances: Effect.succeed([]),
+    },
+  );
   const layerProviderEventIngestorProvided = ProviderEventIngestor.layer.pipe(
     Layer.provide(
       Layer.mergeAll(
-        Layer.mock(ProviderInstanceRegistry.ProviderInstanceRegistry)(
-          options.providerInstances ?? { getInstance: () => Effect.undefined },
-        ),
+        layerProviderInstanceRegistry,
         layerStores,
         layerEventSinkProvided,
         IdAllocator.layer,
@@ -628,6 +634,8 @@ export function layerWithRegistry<Error>(
         layerThreadTitleRegenerationTest,
         layerServerSettings,
         layerThreadManagementProvided,
+        layerProvidedRegistry,
+        layerProviderInstanceRegistry,
         layerStores,
         ProjectionMaintenance.layer.pipe(Layer.provide(layerDatabase)),
       ),

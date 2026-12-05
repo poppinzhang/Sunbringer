@@ -1150,7 +1150,9 @@ export class AcpSessionRuntime extends Context.Service<
       EffectAcpErrors.AcpError
     >;
     readonly authenticate?: (methodId: string) => Effect.Effect<void, EffectAcpErrors.AcpError>;
-    readonly start: () => Effect.Effect<AcpSessionRuntimeStartResult, EffectAcpErrors.AcpError>;
+    readonly start: (
+      options?: AcpSessionActivationOptions,
+    ) => Effect.Effect<AcpSessionRuntimeStartResult, EffectAcpErrors.AcpError>;
     readonly getEvents: () => Stream.Stream<AcpSessionRuntimeEvent, never>;
     readonly drainEvents: Effect.Effect<void>;
     readonly getModeState: Effect.Effect<AcpSessionModeState | undefined>;
@@ -2411,7 +2413,9 @@ export const make = Effect.fn("AcpSessionRuntime.make")(function* (
     };
   };
 
-  const startOnce = Effect.gen(function* () {
+  const startOnce = Effect.fn("AcpSessionRuntime.startOnce")(function* (
+    activationOptions?: AcpSessionActivationOptions,
+  ) {
     const initializeResult = yield* initialize;
 
     const authenticateAfterRequired = Effect.fn("AcpSessionRuntime.authenticateAfterRequired")(
@@ -2477,7 +2481,7 @@ export const make = Effect.fn("AcpSessionRuntime.make")(function* (
             sessionId,
             cwd: options.cwd,
             ...additionalDirectories,
-            mcpServers: sessionMcpServers(initializeResult),
+            mcpServers: sessionMcpServers(initializeResult, activationOptions),
           } satisfies EffectAcpSchema.LoadSessionRequest;
           sessionSetupResult = yield* runLoadSessionWithReplayIdle(loadPayload, initializeResult);
         } else if (initializeResult.agentCapabilities?.sessionCapabilities?.resume != null) {
@@ -2485,7 +2489,7 @@ export const make = Effect.fn("AcpSessionRuntime.make")(function* (
             sessionId,
             cwd: options.cwd,
             ...additionalDirectories,
-            mcpServers: sessionMcpServers(initializeResult),
+            mcpServers: sessionMcpServers(initializeResult, activationOptions),
           } satisfies EffectAcpSchema.ResumeSessionRequest;
           sessionSetupResult = yield* runLoggedRequest(
             "session/resume",
@@ -2501,7 +2505,7 @@ export const make = Effect.fn("AcpSessionRuntime.make")(function* (
       } else {
         const createPayload = {
           cwd: options.cwd,
-          mcpServers: sessionMcpServers(initializeResult),
+          mcpServers: sessionMcpServers(initializeResult, activationOptions),
           ...additionalDirectories,
         } satisfies EffectAcpSchema.NewSessionRequest;
         const created = yield* runLoggedRequest(
@@ -2548,7 +2552,9 @@ export const make = Effect.fn("AcpSessionRuntime.make")(function* (
     return nextState;
   });
 
-  const start = Effect.gen(function* () {
+  const startWithOptions = Effect.fn("AcpSessionRuntime.start")(function* (
+    activationOptions?: AcpSessionActivationOptions,
+  ) {
     yield* ensureConnected;
     const deferred = yield* Deferred.make<AcpSessionRuntimeStartResult, EffectAcpErrors.AcpError>();
     const effect = yield* Ref.modify(startStateRef, (state) => {
@@ -2559,7 +2565,7 @@ export const make = Effect.fn("AcpSessionRuntime.make")(function* (
           return [Deferred.await(state.deferred), state] as const;
         case "NotStarted":
           return [
-            startOnce.pipe(
+            startOnce(activationOptions).pipe(
               Effect.tap((result) =>
                 notificationSemaphore.withPermit(
                   Effect.gen(function* () {
@@ -2593,6 +2599,7 @@ export const make = Effect.fn("AcpSessionRuntime.make")(function* (
     });
     return yield* effect;
   });
+  const start = startWithOptions();
 
   const drainEvents = Effect.gen(function* () {
     if (yield* Ref.get(stoppingRef)) {
@@ -2712,7 +2719,7 @@ export const make = Effect.fn("AcpSessionRuntime.make")(function* (
         ),
         Effect.asVoid,
       ),
-    start: () => start,
+    start: (activationOptions) => startWithOptions(activationOptions),
     getEvents: () => Stream.fromQueue(eventQueue),
     drainEvents,
     getModeState: Ref.get(modeStateRef),

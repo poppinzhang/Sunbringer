@@ -32,6 +32,12 @@ import * as RuntimeRequestService from "./RuntimeRequestService.ts";
 import * as ThreadTitleRegenerationService from "./ThreadTitleRegenerationService.ts";
 import * as ThreadManagementService from "./ThreadManagementService.ts";
 import * as ServerSettings from "../serverSettings.ts";
+import * as ProjectService from "../project/ProjectService.ts";
+import * as ProviderInstanceRegistry from "../provider/ProviderInstanceRegistry.ts";
+import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
+import { continueAfterQuotaExhaustion } from "./AutoDispatchFailover.ts";
+import * as ProjectStore from "./ProjectStore.ts";
+import * as ProviderAdapterRegistry from "./ProviderAdapterRegistry.ts";
 import { continueRestartedRun } from "./RestartContinuation.ts";
 
 const isProviderTurnControlError = Schema.is(ProviderTurnControlService.ProviderTurnControlError);
@@ -105,6 +111,8 @@ export const layerExecutor: Layer.Layer<
   | ThreadManagementService.ThreadManagementService
   | ProjectionStore.ProjectionStoreV2
   | ProjectionMaintenance.ProjectionMaintenanceV2
+  | ProviderAdapterRegistry.ProviderAdapterRegistryV2
+  | ProviderInstanceRegistry.ProviderInstanceRegistry
   | ServerSettings.ServerSettingsService
 > = Layer.effect(
   OrchestrationEffectExecutorV2,
@@ -121,6 +129,11 @@ export const layerExecutor: Layer.Layer<
     const threads = yield* ThreadManagementService.ThreadManagementService;
     const projectionStore = yield* ProjectionStore.ProjectionStoreV2;
     const projectionMaintenance = yield* ProjectionMaintenance.ProjectionMaintenanceV2;
+    const providerAdapters = yield* ProviderAdapterRegistry.ProviderAdapterRegistryV2;
+    const providerInstances = yield* ProviderInstanceRegistry.ProviderInstanceRegistry;
+    const providerRegistry = yield* Effect.serviceOption(ProviderRegistry.ProviderRegistry);
+    const projectStore = yield* Effect.serviceOption(ProjectStore.ProjectStoreV2);
+    const projectService = yield* Effect.serviceOption(ProjectService.ProjectService);
     const settings = yield* ServerSettings.ServerSettingsService;
     const startRun = (
       effect: EffectOutbox.OrchestrationEffectV2,
@@ -175,6 +188,54 @@ export const layerExecutor: Layer.Layer<
             }).pipe(
               Effect.provideService(ThreadManagementService.ThreadManagementService, threads),
               Effect.provideService(ServerSettings.ServerSettingsService, settings),
+              Effect.tapError(() =>
+                willRetry
+                  ? Effect.void
+                  : threads.recoverDelegatedTask(effect.threadId, { sourceRunId }),
+              ),
+              Effect.mapError(
+                (cause) =>
+                  new OrchestrationEffectExecutionError({
+                    effectId: effect.id,
+                    effectType: effect.request.type,
+                    cause,
+                  }),
+              ),
+            );
+          }
+          case "auto-dispatch.failover": {
+            const sourceRunId = effect.request.sourceRunId;
+            let failover = continueAfterQuotaExhaustion({
+              threadId: effect.threadId,
+              sourceRunId,
+            }).pipe(
+              Effect.provideService(ThreadManagementService.ThreadManagementService, threads),
+              Effect.provideService(ServerSettings.ServerSettingsService, settings),
+              Effect.provideService(
+                ProviderAdapterRegistry.ProviderAdapterRegistryV2,
+                providerAdapters,
+              ),
+              Effect.provideService(
+                ProviderInstanceRegistry.ProviderInstanceRegistry,
+                providerInstances,
+              ),
+            );
+            if (Option.isSome(providerRegistry)) {
+              failover = failover.pipe(
+                Effect.provideService(ProviderRegistry.ProviderRegistry, providerRegistry.value),
+              );
+            }
+            if (Option.isSome(projectStore)) {
+              failover = failover.pipe(
+                Effect.provideService(ProjectStore.ProjectStoreV2, projectStore.value),
+              );
+            }
+            if (Option.isSome(projectService)) {
+              failover = failover.pipe(
+                Effect.provideService(ProjectService.ProjectService, projectService.value),
+              );
+            }
+            return failover.pipe(
               Effect.tapError(() =>
                 willRetry
                   ? Effect.void

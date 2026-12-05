@@ -21,6 +21,7 @@ import {
   collectExternalUsageLinks,
   collectLimitPools,
   elapsedShare,
+  autoDispatchUsageWindow,
   exhaustedUsageWindow,
   paceOf,
   paceRemainingPercent,
@@ -210,6 +211,109 @@ describe("new thread model fallback", () => {
       ).toEqual(usesFallback ? fallback : defaultSelection);
     },
   );
+  it.each([
+    {
+      name: "allows exactly 5% remaining at threshold 5",
+      usedPercent: 95,
+      minRemaining: 5,
+      blocked: false,
+    },
+    {
+      name: "skips below 5% remaining at threshold 5",
+      usedPercent: 95.1,
+      minRemaining: 5,
+      blocked: true,
+    },
+    { name: "skips 100% used at threshold 5", usedPercent: 100, minRemaining: 5, blocked: true },
+    {
+      name: "allows 99.9% used at threshold 0",
+      usedPercent: 99.9,
+      minRemaining: 0,
+      blocked: false,
+    },
+    { name: "skips 100% used at threshold 0", usedPercent: 100, minRemaining: 0, blocked: true },
+    { name: "allows 0% used at threshold 100", usedPercent: 0, minRemaining: 100, blocked: false },
+    {
+      name: "skips 0.1% used at threshold 100",
+      usedPercent: 0.1,
+      minRemaining: 100,
+      blocked: true,
+    },
+  ])("$name", ({ usedPercent, minRemaining, blocked }) => {
+    const match = autoDispatchUsageWindow(
+      provider({
+        usageLimits: {
+          checkedAt: limited.checkedAt,
+          windows: [{ ...window, usedPercent }],
+        },
+      }),
+      now,
+      "gpt-6.1-sol",
+      minRemaining,
+    );
+    expect(match !== undefined).toBe(blocked);
+  });
+  it("fails open when usage limits are missing, unavailable, or expired", () => {
+    expect(autoDispatchUsageWindow(provider({}), now, "gpt-6.1-sol", 5)).toBeUndefined();
+    expect(
+      autoDispatchUsageWindow(
+        provider({
+          usageLimits: {
+            checkedAt: limited.checkedAt,
+            windows: [{ ...window, usedPercent: 100 }],
+            unavailable: { reason: "probeFailed" },
+          },
+        }),
+        now,
+        "gpt-6.1-sol",
+        5,
+      ),
+    ).toBeUndefined();
+    expect(
+      autoDispatchUsageWindow(
+        provider({
+          usageLimits: {
+            checkedAt: limited.checkedAt,
+            windows: [{ ...window, usedPercent: 96, resetsAt: "2026-09-03T11:59:00.000Z" }],
+          },
+        }),
+        now,
+        "gpt-6.1-sol",
+        5,
+      ),
+    ).toBeUndefined();
+  });
+  it("applies minRemainingPercent per driver pool including Claude scoped windows", () => {
+    const claudeWithFableLow = provider({
+      driver: ProviderDriverKind.make("claudeAgent"),
+      usageLimits: {
+        checkedAt: limited.checkedAt,
+        windows: [
+          { ...window, id: "five_hour", usedPercent: 20 },
+          { ...window, id: "seven_day_fable", kind: "weekly", usedPercent: 96 },
+        ],
+      },
+    });
+    expect(autoDispatchUsageWindow(claudeWithFableLow, now, "claude-fable-5-1", 5)?.id).toBe(
+      "seven_day_fable",
+    );
+    expect(
+      autoDispatchUsageWindow(claudeWithFableLow, now, "claude-sonnet-4-6", 5),
+    ).toBeUndefined();
+
+    const antigravity = provider({
+      driver: ProviderDriverKind.make("antigravity"),
+      usageLimits: {
+        checkedAt: limited.checkedAt,
+        windows: [
+          { ...window, id: "3p-5h", usedPercent: 96 },
+          { ...window, id: "gemini-5h", usedPercent: 95 },
+        ],
+      },
+    });
+    expect(autoDispatchUsageWindow(antigravity, now, "claude-opus-5-5", 5)?.id).toBe("3p-5h");
+    expect(autoDispatchUsageWindow(antigravity, now, "gemini-4-carbon", 5)).toBeUndefined();
+  });
 });
 
 describe("pace", () => {

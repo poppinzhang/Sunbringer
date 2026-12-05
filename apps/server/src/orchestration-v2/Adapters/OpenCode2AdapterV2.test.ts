@@ -734,6 +734,7 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
       assert.equal(ended?.status, "failed");
       assert.deepEqual(ended?.failure, {
         class: failureClass,
+        ...(code === "provider.quota" ? { quotaExhausted: true } : {}),
         code,
         message: "Provider rejected the request",
         retryable: null,
@@ -755,6 +756,7 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
     },
     {
       name: "a provider.quota usage window (429)",
+      quotaExhausted: true,
       failureClass: "usage_limit",
       error: {
         type: "provider.quota",
@@ -770,6 +772,7 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
     },
     {
       name: "a provider.quota account budget (429)",
+      quotaExhausted: true,
       failureClass: "usage_limit",
       error: {
         type: "provider.quota",
@@ -788,6 +791,7 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
     },
     {
       name: "a Claude limit without a reset timestamp",
+      quotaExhausted: true,
       failureClass: "usage_limit",
       error: {
         type: "provider.unknown",
@@ -802,8 +806,9 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
         message: "Request failed. Resets at 2026-11-02T20:00:00Z.",
       },
     },
-  ] as const)("classifies $name as $failureClass", ({ error, failureClass }) =>
+  ] as const)("classifies $name as $failureClass", (scenario) =>
     Effect.gen(function* () {
+      const { error, failureClass } = scenario;
       const { runtime, thread } = yield* resumed([
         out("session.prompt", { sessionID: SESSION, text: "<any>" }),
         promptAccepted,
@@ -831,6 +836,7 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
       assert.equal(ended?.status, "failed");
       assert.deepEqual(ended?.failure, {
         class: failureClass,
+        ...("quotaExhausted" in scenario ? { quotaExhausted: true } : {}),
         code: error.type,
         message: error.message,
         retryable: null,
@@ -859,6 +865,7 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
         assert.equal(ended?.status, "failed");
         assert.deepEqual(ended?.failure, {
           class: "usage_limit",
+          quotaExhausted: true,
           code: "provider.unknown",
           message,
           retryable: null,

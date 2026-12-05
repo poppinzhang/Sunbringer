@@ -1225,7 +1225,8 @@ const make = Effect.gen(function* () {
             stored.event.type !== "run.updated" ||
             stored.event.payload.id === targetRunId ||
             (input.runId === undefined && stored.event.payload.ordinal < selectedRun.ordinal) ||
-            stored.event.payload.restartContinuationOfRunId !== undefined,
+            stored.event.payload.restartContinuationOfRunId !== undefined ||
+            stored.event.payload.quotaFailoverOfRunId !== undefined,
         ),
       ),
       initial.pending
@@ -1802,8 +1803,10 @@ const make = Effect.gen(function* () {
       (latestRun.status === "cancelled" ||
         (latestRun.status === "failed" &&
           (latestRun.restartContinuationOfRunId !== undefined ||
-            child.thread.limitRecovery?.runId !== latestRun.id ||
-            child.thread.limitRecovery.autoResume !== false)));
+            (latestRun.autoDispatchFallback !== undefined
+              ? latestRun.autoDispatchFallback.remaining.length > 0
+              : child.thread.limitRecovery?.runId !== latestRun.id ||
+                child.thread.limitRecovery.autoResume !== false))));
     const hasPendingSubagent = child.subagents.some(
       (task) =>
         (task.origin === "provider_native" &&

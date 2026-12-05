@@ -688,14 +688,16 @@ const claudeUsageLimit = (message: string | undefined) =>
 
 // OpenCode types an empty balance as provider.quota too, but it answers
 // that with HTTP 402 and it never resets. Usage windows and budgets are 429.
-const isUsageLimit = (error: {
+const isQuotaExhausted = (error: {
   readonly type: string;
   readonly status?: number | undefined;
   readonly message: string;
 }) =>
   (error.type === "provider.quota" && error.status !== 402) ||
-  error.type === "provider.rate-limit" ||
   claudeUsageLimit(error.message) !== undefined;
+
+const isUsageLimit = (error: Parameters<typeof isQuotaExhausted>[0]) =>
+  error.type === "provider.rate-limit" || isQuotaExhausted(error);
 
 const INTERRUPT_TIMEOUT = 10_000;
 const INSTRUCTIONS_KEY = "t3-code";
@@ -3131,6 +3133,7 @@ export const make = Effect.fn("OpenCode2Adapter.make")(function* (instanceId: Pr
               message: readableProviderErrorMessage(message, status, response?.body),
               code: type,
               class: isUsageLimit(event.data.error) ? "usage_limit" : "provider_error",
+              quotaExhausted: isQuotaExhausted(event.data.error),
               resetAt: claudeUsageLimit(message)?.resetAt ?? null,
             }),
           });

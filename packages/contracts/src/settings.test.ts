@@ -200,6 +200,34 @@ describe("ServerSettings auto dispatch", () => {
       }),
     ).toThrow();
   });
+
+  it("holds the usage threshold as a whole percentage from 0 to 100, and 5 when unset", () => {
+    const projectId = ProjectId.make("project-a");
+    expect(decodeServerSettings({}).autoDispatchMinRemainingPercent).toBe(5);
+    const settings = decodeServerSettings({
+      autoDispatchMinRemainingPercent: 100,
+      projectSettingsOverrides: { [projectId]: { autoDispatchMinRemainingPercent: 0 } },
+    });
+    expect(settings.autoDispatchMinRemainingPercent).toBe(100);
+    expect(settings.projectSettingsOverrides[projectId]?.autoDispatchMinRemainingPercent).toBe(0);
+    expect(PROJECT_SCOPED_SERVER_SETTING_KEYS).toContain("autoDispatchMinRemainingPercent");
+
+    for (const percent of [0, 100]) {
+      expect(decodeServerSettingsPatch({ autoDispatchMinRemainingPercent: percent })).toEqual({
+        autoDispatchMinRemainingPercent: percent,
+      });
+    }
+    for (const percent of [-1, 101, 2.5, null]) {
+      expect(() =>
+        decodeServerSettingsPatch({ autoDispatchMinRemainingPercent: percent }),
+      ).toThrow();
+      expect(() =>
+        decodeServerSettingsPatch({
+          projectSettingsOverrides: { [projectId]: { autoDispatchMinRemainingPercent: percent } },
+        }),
+      ).toThrow();
+    }
+  });
 });
 
 describe("ServerSettings secret providers", () => {

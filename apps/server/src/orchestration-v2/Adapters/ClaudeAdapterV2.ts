@@ -13361,7 +13361,17 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
                 : null;
             const terminalFailure =
               resultFailure?.class === "usage_limit"
-                ? { ...resultFailure, resetAt }
+                ? {
+                    ...resultFailure,
+                    ...(usageLimited &&
+                    (Array.from(context.rejectedRateLimitTypes).some(
+                      (type) => type !== "unknown",
+                    ) ||
+                      (assistantLimit?.type != null && assistantLimit.type !== "unknown"))
+                      ? { quotaExhausted: true }
+                      : {}),
+                    resetAt,
+                  }
                 : resultFailure;
             const status = interrupted
               ? "interrupted"

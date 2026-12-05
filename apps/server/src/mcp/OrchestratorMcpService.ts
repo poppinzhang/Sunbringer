@@ -1,10 +1,8 @@
 import {
   type AutoDispatchTaskGroup,
   CommandId,
-  ProviderDriverKind,
   type RunId,
   idleCompactionOf,
-  isProviderAvailable,
   sortProviderInstances,
   MessageId,
   type ModelSelection,
@@ -12,6 +10,7 @@ import {
   ORCHESTRATOR_MCP_RUNNING_TASK_NEXT,
   TurnItemId,
   type OrchestrationV2Run,
+  type OrchestrationV2AutoDispatchFallback,
   type OrchestrationV2Subagent,
   type OrchestrationV2ThreadProjection,
   type OrchestrationV2ThreadShell,
@@ -119,7 +118,11 @@ import {
   runOutcome,
 } from "../orchestration-v2/RestartBackgroundNote.ts";
 import * as ThreadManagementService from "../orchestration-v2/ThreadManagementService.ts";
-import { dispatchableTaskGroups } from "../orchestration-v2/autoDispatch.ts";
+import {
+  dispatchableTaskGroups,
+  formatAutoDispatchRefusals,
+  pickAutoDispatchCandidate,
+} from "../orchestration-v2/autoDispatch.ts";
 import { placeholderThreadTitle } from "../orchestration-v2/placeholderThreadTitle.ts";
 import { firstLineTitle } from "./firstLineTitle.ts";
 import * as ThreadLaunchService from "../orchestration-v2/ThreadLaunchService.ts";
@@ -127,7 +130,14 @@ import * as GitVcsDriver from "../vcs/GitVcsDriver.ts";
 import { isSnoozed } from "../orchestration-v2/ThreadSettlementService.ts";
 import { userFacingDispatchErrorMessage } from "../orchestration-v2/UserFacingErrors.ts";
 import * as ProjectService from "../project/ProjectService.ts";
+import {
+  advertisedModel,
+  knownOptions,
+  modelCatalogSwitchedByOptions,
+  providerConstraints,
+} from "../provider/delegationModelSelection.ts";
 import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
+
 import * as ScheduledTaskService from "../scheduledTasks/ScheduledTaskService.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import {
@@ -177,6 +187,8 @@ const THREAD_READ_RESULT_MAX_BYTES = 30_000;
 
 const titleGraphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
 
+export { modelCatalogSwitchedByOptions };
+
 function promptTitle(prompt: string): string {
   const line = prompt.split(/[\r\n\u2028\u2029]/, 1)[0]?.trim() ?? "";
   if (line.length <= 80) return line;
@@ -192,6 +204,9 @@ function promptTitle(prompt: string): string {
 interface ResolvedTarget {
   readonly modelSelection: ModelSelection;
   readonly supportedRuntimeModes: ReadonlyArray<RuntimeMode> | undefined;
+  readonly provider: ServerProvider;
+  readonly usageModel: string;
+  readonly autoDispatchFallback?: OrchestrationV2AutoDispatchFallback | undefined;
 }
 
 type TerminalTaskStatus = Extract<
@@ -421,14 +436,6 @@ function capabilityModelOption(descriptor: ProviderOptionDescriptor): Orchestrat
   };
 }
 
-const ACP_DRIVER_KIND = ProviderDriverKind.make("acpRegistry");
-
-const advertisedModel = (provider: ServerProvider, model: string) =>
-  provider.models.find((candidate) => candidate.slug === model) ??
-  provider.models.find((candidate) =>
-    candidate.aliases?.some((alias) => alias.toLowerCase() === model.toLowerCase()),
-  );
-
 /** Antigravity 1.3 IDs append the thinking level (`gemini-3.8-flash-high`); the agent still accepts them. */
 function antigravitySuffixedModel(provider: ServerProvider, model: string) {
   if (provider.driver !== "antigravity" || advertisedModel(provider, model)) return;
@@ -462,39 +469,6 @@ export const withWorkspaceModels = (
 
 const withV = (version: string) => (version.startsWith("v") ? version : `v${version}`);
 
-/**
- * On the generic ACP driver an unlisted model can belong to the catalog another picked option
- * switches to (an agent's provider choice). Returns the listed model whose descriptors offer that
- * switch; the ACP session checks the model against the catalog the agent advertises after applying
- * it. Other drivers hand an unknown slug straight to their CLI, so they keep the up-front refusal.
- */
-export const modelCatalogSwitchedByOptions = (
-  provider: ServerProvider,
-  model: string,
-  options: ReadonlyArray<ProviderOptionSelection> | undefined,
-) => {
-  if (
-    provider.driver !== ACP_DRIVER_KIND ||
-    options === undefined ||
-    advertisedModel(provider, model) !== undefined
-  ) {
-    return undefined;
-  }
-  return provider.models.find((candidate) =>
-    options.some((selection) => {
-      const descriptor = candidate.capabilities?.optionDescriptors?.find(
-        (entry) => entry.id === selection.id,
-      );
-      return (
-        descriptor?.type === "select" &&
-        descriptor.role === undefined &&
-        descriptor.currentValue !== selection.value &&
-        descriptor.options.some((choice) => choice.id === selection.value)
-      );
-    }),
-  );
-};
-
 /** A provider that lists no models accepts any slug. */
 export const requireAdvertisedModel = (provider: ServerProvider, model: string) => {
   if (provider.models.length === 0 || advertisedModel(provider, model) !== undefined) {
@@ -513,42 +487,6 @@ export const requireAdvertisedModel = (provider: ServerProvider, model: string) 
     ),
   );
 };
-
-function providerConstraints(
-  provider: ServerProvider | undefined,
-  supportsOrchestrationV2: boolean,
-): ReadonlyArray<string> {
-  const constraints: Array<string> = [];
-  if (!supportsOrchestrationV2) {
-    constraints.push("No V2 provider adapter is registered.");
-  }
-  if (provider === undefined) return constraints;
-  if (!isProviderAvailable(provider)) {
-    constraints.push(provider.unavailableReason ?? "Provider driver is unavailable.");
-  }
-  if (!provider.enabled) {
-    constraints.push("Provider instance is disabled.");
-    // Disabled snapshots contain placeholders for installation, health, and auth.
-    return constraints;
-  }
-  if (!provider.installed) constraints.push("Provider executable is not installed.");
-  if (provider.status === "error" || provider.status === "disabled") {
-    constraints.push(provider.message ?? `Provider status is ${provider.status}.`);
-  }
-  if (provider.auth.status === "unauthenticated") {
-    constraints.push("Provider is not authenticated.");
-  }
-  return constraints;
-}
-
-/** Older persisted selections or providers without descriptors can still hold options a model does not declare. */
-function knownOptions(
-  options: ReadonlyArray<ProviderOptionSelection> | undefined,
-  descriptors: ReadonlyArray<ProviderOptionDescriptor> | undefined,
-): ReadonlyArray<ProviderOptionSelection> | undefined {
-  if (options === undefined || descriptors === undefined) return options;
-  return options.filter((option) => descriptors.some((descriptor) => descriptor.id === option.id));
-}
 
 /** Skip checks without descriptors; reject duplicate IDs because consumers disagree on precedence. */
 function invalidOptionSelections(
@@ -852,7 +790,8 @@ function latestTerminalResultRun(
     let id = runId;
     while (id !== undefined && !supersededRunIds.has(id)) {
       supersededRunIds.add(id);
-      id = runsById.get(id)?.restartContinuationOfRunId;
+      const current = runsById.get(id);
+      id = current?.quotaFailoverOfRunId ?? current?.restartContinuationOfRunId;
     }
   };
   supersede(awaitingContinuationRun?.id);
@@ -861,7 +800,7 @@ function latestTerminalResultRun(
       !ThreadManagementService.isTerminalRunStatus(run.status) ||
       (run.status !== "rolled_back" && run.startedAt !== null)
     )
-      supersede(run.restartContinuationOfRunId);
+      supersede(run.quotaFailoverOfRunId ?? run.restartContinuationOfRunId);
   }
   return projection.runs
     .filter(
@@ -1964,6 +1903,8 @@ const make = Effect.gen(function* () {
     return {
       modelSelection: { instanceId, model, ...(options === undefined ? {} : { options }) },
       supportedRuntimeModes: provider.supportedRuntimeModes,
+      provider,
+      usageModel: advertised?.slug ?? model,
     };
   });
 
@@ -1974,56 +1915,97 @@ const make = Effect.gen(function* () {
     );
 
   /** The project's auto dispatch agents for a kind of task, in the user's order; an empty group uses `other`'s. */
-  const autoDispatchAgents = Effect.fn("OrchestratorMcpService.autoDispatchAgents")(function* (
-    projectId: ProjectId,
-    group: AutoDispatchTaskGroup,
-  ) {
-    const { autoDispatchEnabled, autoDispatch } = yield* projectSettings(projectId);
-    if (!autoDispatchEnabled) return [];
-    return autoDispatch[group].length > 0 ? autoDispatch[group] : autoDispatch.other;
-  });
+  const autoDispatchGroupConfig = Effect.fn("OrchestratorMcpService.autoDispatchGroupConfig")(
+    function* (projectId: ProjectId, group: AutoDispatchTaskGroup) {
+      const { autoDispatchEnabled, autoDispatch, autoDispatchMinRemainingPercent } =
+        yield* projectSettings(projectId);
+      const groupAgents = autoDispatch[group].length > 0 ? autoDispatch[group] : autoDispatch.other;
+      return {
+        agents: autoDispatchEnabled ? groupAgents : [],
+        minRemainingPercent: autoDispatchMinRemainingPercent,
+      };
+    },
+  );
 
-  /** The child inherits the group's first agent that can run; with none listed, the parent's model. */
+  /** The child inherits the group's first runnable agent meeting the quota floor; with none listed, the parent's model. */
   const resolveGroupTarget = Effect.fn("OrchestratorMcpService.resolveGroupTarget")(function* (
-    input: Parameters<typeof resolveTargetRechecking>[0],
+    input: Parameters<typeof resolveTargetRechecking>[0] & {
+      readonly skipUsageLimitFilter?: boolean;
+    },
     group: AutoDispatchTaskGroup,
-  ) {
+  ): Effect.fn.Return<ResolvedTarget, OrchestratorMcpFailure> {
     const { target } = input;
     const namesModel =
       target?.providerInstanceId !== undefined ||
       target?.driverKind !== undefined ||
       target?.model !== undefined;
-    const agents = namesModel
-      ? []
-      : yield* autoDispatchAgents(input.parent.thread.projectId, group);
-    let refusal: OrchestratorMcpFailure | undefined;
-    for (const inherited of agents) {
-      const enabledForProject =
-        input.skipProjectEnablementFilter === true ||
-        (yield* threadManagement.isProviderInstanceEnabledForProject({
-          projectId: input.parent.thread.projectId,
-          instanceId: inherited.instanceId,
-        }));
-      const resolved = enabledForProject
-        ? yield* Effect.result(resolveTargetRechecking({ ...input, inherited }))
-        : Result.fail(
-            failure(
-              "provider_unavailable",
-              `Provider instance ${inherited.instanceId} is not enabled for this project.`,
-            ),
-          );
-      if (Result.isSuccess(resolved)) return resolved.success;
-      const { code } = resolved.failure;
-      if (code !== "provider_unavailable" && code !== "model_unavailable") {
-        return yield* resolved.failure;
-      }
-      refusal ??= resolved.failure;
+    if (namesModel) {
+      return yield* resolveTargetRechecking(input);
     }
-    if (refusal === undefined) return yield* resolveTargetRechecking(input);
-    return yield* failure(
-      refusal.code,
-      `Auto dispatch has no agent that can run a ${group} task. ${refusal.message}`,
+    const { agents, minRemainingPercent } = yield* autoDispatchGroupConfig(
+      input.parent.thread.projectId,
+      group,
     );
+    if (agents.length === 0) {
+      return yield* resolveTargetRechecking(input);
+    }
+    const now = DateTime.toEpochMillis(yield* DateTime.now);
+    const { selected, refusals } = yield* pickAutoDispatchCandidate({
+      candidates: agents,
+      minRemainingPercent,
+      now,
+      skipUsageCheck: input.skipUsageLimitFilter === true,
+      // Covered by the enclosing resolveGroupTarget and resolveTarget spans.
+      checkCandidate: Effect.fnUntraced(function* (inherited) {
+        const enabledForProject =
+          input.skipProjectEnablementFilter === true ||
+          (yield* threadManagement.isProviderInstanceEnabledForProject({
+            projectId: input.parent.thread.projectId,
+            instanceId: inherited.instanceId,
+          }));
+        const resolved = enabledForProject
+          ? yield* Effect.result(resolveTargetRechecking({ ...input, inherited }))
+          : Result.fail(
+              failure(
+                "provider_unavailable",
+                `Provider instance ${inherited.instanceId} is not enabled for this project.`,
+              ),
+            );
+        if (Result.isSuccess(resolved)) {
+          return {
+            resolved: resolved.success,
+            provider: resolved.success.provider,
+            model: resolved.success.usageModel,
+          };
+        }
+        const { code, message } = resolved.failure;
+        if (code !== "provider_unavailable" && code !== "model_unavailable") {
+          return yield* resolved.failure;
+        }
+        return { code, message };
+      }),
+    });
+    if (selected !== undefined) {
+      let fallback = selected.fallback;
+      if (input.target?.options !== undefined && fallback.remaining.length > 0) {
+        // Option IDs and permission modes can differ by provider. Only retain alternatives
+        // that can honor the caller's options, including an explicit clear.
+        const remaining: Array<ModelSelection> = [];
+        const providers = withWorkspaceModels(input.providers, input.cwd);
+        for (const inherited of fallback.remaining) {
+          const candidate = yield* Effect.result(resolveTarget({ ...input, inherited, providers }));
+          if (Result.isSuccess(candidate)) remaining.push(candidate.success.modelSelection);
+        }
+        fallback = { ...fallback, remaining };
+      }
+      return {
+        ...selected.resolved,
+        autoDispatchFallback: fallback,
+      };
+    }
+    const firstRefusal = refusals[0];
+    if (firstRefusal === undefined) return yield* resolveTargetRechecking(input);
+    return yield* failure(firstRefusal.code, formatAutoDispatchRefusals(group, refusals));
   });
 
   const requestKey = (clientRequestId: string | undefined): Effect.Effect<string> =>
@@ -3132,6 +3114,7 @@ const make = Effect.gen(function* () {
         cwd: yield* parentWorkspaceCwd(parent),
         skipProjectEnablementFilter: isRetryOfAcceptedDelegation,
         skipAgentModeRefusal: isRetryOfAcceptedDelegation,
+        skipUsageLimitFilter: isRetryOfAcceptedDelegation,
       };
       const target = yield* input.group === undefined
         ? resolveTargetRechecking(targetInput)
@@ -3223,26 +3206,32 @@ const make = Effect.gen(function* () {
           // ThreadManagementService.dispatch is the chokepoint for this command
           // type's own enablement check, using the same command id and its
           // receipt-replay exemption, so no separate assert runs here.
+          const delegatedTaskRequest = {
+            type: "delegated_task.request" as const,
+            createdBy: "agent" as const,
+            creationSource: "mcp" as const,
+            commandId,
+            parentThreadId: scope.thread.threadId,
+            parentRunId: parentRun.id,
+            parentNodeId,
+            task: taskPrompt(input),
+            ...(title === undefined ? {} : { title }),
+            modelSelection: target.modelSelection,
+            ...(target.autoDispatchFallback === undefined
+              ? {}
+              : { autoDispatchFallback: target.autoDispatchFallback }),
+            runtimeMode,
+            interactionMode,
+            ...(workspaceStrategy === undefined ? {} : { workspaceStrategy }),
+            // Async delegations wake the parent on every child terminal; wait
+            // delegations deliver through the blocking tool call until `awaitTask`
+            // gives up the wait (timeout, cancelled call) and upgrades the wake.
+            completionWake: (input.mode === "wait" ? "settled_only" : "always") as
+              | "settled_only"
+              | "always",
+          };
           const result = yield* threadManagement
-            .dispatch({
-              type: "delegated_task.request",
-              createdBy: "agent",
-              creationSource: "mcp",
-              commandId,
-              parentThreadId: scope.thread.threadId,
-              parentRunId: parentRun.id,
-              parentNodeId,
-              task: taskPrompt(input),
-              ...(title === undefined ? {} : { title }),
-              modelSelection: target.modelSelection,
-              runtimeMode,
-              interactionMode,
-              ...(workspaceStrategy === undefined ? {} : { workspaceStrategy }),
-              // Async delegations wake the parent on every child terminal; wait
-              // delegations deliver through the blocking tool call until `awaitTask`
-              // gives up the wait (timeout, cancelled call) and upgrades the wake.
-              completionWake: input.mode === "wait" ? "settled_only" : "always",
-            })
+            .dispatch(delegatedTaskRequest)
             .pipe(
               Effect.mapError((error) =>
                 error._tag === "ThreadManagementProviderInstanceDisabledError"
@@ -3491,11 +3480,26 @@ const make = Effect.gen(function* () {
             (run.delegatedTaskId === input.taskId || run.id === current.childRunId),
         )
       ) {
-        if (yield* cancelOrphan) return { taskId: input.taskId, status: "cancelled" };
-        return yield* failure(
-          "task_not_cancellable",
-          `Delegated task ${input.taskId} has no interruptible child run.`,
+        const followUpTaskId = child.runs.some((run) => run.delegatedTaskId === input.taskId)
+          ? input.taskId
+          : undefined;
+        const hasContinuationCandidate = child.runs.some(
+          (run) =>
+            (followUpTaskId === undefined || run.delegatedTaskId === followUpTaskId) &&
+            (run.status === "failed" || run.status === "cancelled"),
         );
+        const pendingContinuation =
+          hasContinuationCandidate &&
+          (yield* threadManagement
+            .delegatedTaskResultPending(childThreadId, followUpTaskId)
+            .pipe(Effect.orElseSucceed(() => false)));
+        if (!pendingContinuation) {
+          if (yield* cancelOrphan) return { taskId: input.taskId, status: "cancelled" };
+          return yield* failure(
+            "task_not_cancellable",
+            `Delegated task ${input.taskId} has no interruptible child run.`,
+          );
+        }
       }
       yield* stopWithinLimit;
       yield* disposeCompletionDelivery.pipe(

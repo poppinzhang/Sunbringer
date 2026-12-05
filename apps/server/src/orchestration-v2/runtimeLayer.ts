@@ -383,6 +383,8 @@ const layerEffectExecutorProvided = EffectWorker.layerExecutor.pipe(
       layerRuntimeRequestServiceProvided,
       layerThreadTitleRegenerationProvided,
       layerThreadManagementProvided,
+      ProviderAdapterRegistry.layerFromProviderInstanceRegistry,
+      ProjectStore.layer,
       ProjectionStore.layer,
       layerProjectionMaintenanceProvided,
     ),

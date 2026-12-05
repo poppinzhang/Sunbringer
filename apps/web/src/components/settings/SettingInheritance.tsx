@@ -82,7 +82,9 @@ function formatValue(
             },
           )}`,
         )
-      : String(value);
+      : key === "autoDispatchMinRemainingPercent"
+        ? resolve(msg`${{ percent: value }}%`)
+        : String(value);
   }
   if (typeof value === "string") {
     if (key === "defaultThreadEnvMode" && (value === "local" || value === "worktree")) {

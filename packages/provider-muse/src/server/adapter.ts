@@ -1090,6 +1090,9 @@ export const makeMuseAdapterV2 = Effect.fn("makeMuseAdapterV2")(function* (
                   ? "usage_limit"
                   : "provider_error",
             message: detail ?? "Muse turn failed.",
+            quotaExhausted:
+              usageLimited &&
+              (quota !== undefined || /\bquota (?:exhausted|exceeded)\b/i.test(detail ?? "")),
             ...(usageLimited
               ? {
                   resetAt: museUsageLimitResetAt(

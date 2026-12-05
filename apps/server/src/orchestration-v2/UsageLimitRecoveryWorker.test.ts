@@ -115,4 +115,13 @@ describe("limitRecoveryCommand arming", () => {
     const thread = failedThread(30 * HOUR_MS, 24 * HOUR_MS + 1);
     assert.isNull(limitRecoveryCommand(thread, true, nowMs));
   });
+
+  it("does not arm a grouped auto-dispatch run even after candidates are exhausted", () => {
+    const thread = {
+      ...failedThread(6 * HOUR_MS, HOUR_MS),
+      autoDispatchFallback: { remaining: [], minRemainingPercent: 10 },
+    };
+    assert.isNull(limitRecoveryCommand(thread, true, nowMs));
+    assert.isNull(limitRecoveryCommand(thread, true, nowMs, true));
+  });
 });

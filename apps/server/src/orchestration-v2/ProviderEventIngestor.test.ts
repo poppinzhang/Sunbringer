@@ -327,11 +327,11 @@ it.effect("takes a hub's reset for an unreset usage_limit, then refreshes the sn
         if (failureClass === "validation_error") assert.deepEqual(lookups, []);
         else {
           const event = stored[0]?.event;
-          assert.equal(
+          assert.deepInclude(
             event?.type === "turn-item.updated" && event.payload.type === "error"
-              ? event.payload.failure.resetAt
+              ? event.payload.failure
               : undefined,
-            "2026-11-13T18:00:00.000Z",
+            { quotaExhausted: true, resetAt: "2026-11-13T18:00:00.000Z" },
           );
         }
       }

@@ -64,6 +64,7 @@ import {
   OrchestrationGetTurnDiffResult,
 } from "./checkpointDiff.ts";
 import { ModelSelection } from "./modelSelection.ts";
+import { AutoDispatchMinRemainingPercent, MAX_AUTO_DISPATCH_GROUP_AGENTS } from "./settings.ts";
 import { ThreadIssueKey, ThreadIssueLink, ThreadIssueLinkSource } from "./issue.ts";
 import {
   ThreadLinkedPullRequest,
@@ -348,6 +349,8 @@ export const OrchestrationV2SessionCapabilities = Schema.Struct({
   supportsModelSwitchInSession: Schema.Boolean,
   supportsProviderSwitchingViaHandoff: Schema.Boolean,
   supportsRuntimeModeSwitchInSession: Schema.Boolean,
+  // False when native sessions pin permissions at creation, so mode changes open a fresh session.
+  supportsRuntimeModeSwitchOnResume: Schema.optional(Schema.Boolean),
   pendingRequestsSurviveRestart: Schema.Boolean,
 });
 export type OrchestrationV2SessionCapabilities = typeof OrchestrationV2SessionCapabilities.Type;
@@ -515,6 +518,12 @@ export const OrchestrationV2LimitRecoveryUpdate = Schema.Struct({
   ),
 );
 export type OrchestrationV2LimitRecoveryUpdate = typeof OrchestrationV2LimitRecoveryUpdate.Type;
+
+export const OrchestrationV2AutoDispatchFallback = Schema.Struct({
+  remaining: Schema.Array(ModelSelection).check(Schema.isMaxLength(MAX_AUTO_DISPATCH_GROUP_AGENTS)),
+  minRemainingPercent: AutoDispatchMinRemainingPercent,
+});
+export type OrchestrationV2AutoDispatchFallback = typeof OrchestrationV2AutoDispatchFallback.Type;
 
 /**
  * `openedAt` is the latest open time for recency sorting.
@@ -916,6 +925,8 @@ export const OrchestrationV2Run = Schema.Struct({
   restartContinuationOfRunId: Schema.optional(RunId),
   manualContinuationOfRunId: Schema.optional(RunId),
   usageLimitContinuationOfRunId: Schema.optional(RunId),
+  quotaFailoverOfRunId: Schema.optional(RunId),
+  autoDispatchFallback: Schema.optional(OrchestrationV2AutoDispatchFallback),
   delegatedTaskId: Schema.optional(NodeId),
   workStartedAt: Schema.optional(Schema.DateTimeUtc),
   restartCancelledBackgroundWork: Schema.optional(
@@ -1821,6 +1832,8 @@ export const GoogleAccountVerificationUrl = TrimmedNonEmptyString.check(
 /** Producers must redact credentials from diagnostic text before construction. */
 export const OrchestrationV2ProviderFailure = Schema.Struct({
   class: OrchestrationV2ProviderFailureClass,
+  /** The provider identified a spent allowance, beyond a temporary rate limit. */
+  quotaExhausted: Schema.optionalKey(Schema.Boolean),
   message: OrchestrationV2ProviderFailureMessage,
   code: Schema.NullOr(OrchestrationV2ProviderFailureCode),
   retryable: Schema.NullOr(Schema.Boolean),
@@ -3769,6 +3782,8 @@ export const OrchestrationV2Command = Schema.Union([
     restartContinuationOfRunId: Schema.optional(RunId),
     usageLimitContinuationOfRunId: Schema.optional(RunId),
     manualContinuationOfRunId: Schema.optional(RunId),
+    quotaFailoverOfRunId: Schema.optional(RunId),
+    autoDispatchFallback: Schema.optional(OrchestrationV2AutoDispatchFallback),
     steerFollowUpOfRunId: Schema.optional(RunId),
     steerFollowUpAfterRunOrdinal: Schema.optional(NonNegativeInt),
     usageLimitRecoveryRequestId: Schema.optional(CommandId),
@@ -3935,6 +3950,7 @@ export const OrchestrationV2Command = Schema.Union([
     task: TrimmedNonEmptyString,
     title: Schema.optional(TrimmedNonEmptyString),
     modelSelection: ModelSelection,
+    autoDispatchFallback: Schema.optional(OrchestrationV2AutoDispatchFallback),
     runtimeMode: RuntimeMode,
     interactionMode: ProviderInteractionMode,
     workspaceStrategy: Schema.optional(OrchestrationV2ThreadLaunchWorkspaceStrategy),

@@ -13,6 +13,7 @@ import {
   type OrchestrationV2DomainEvent,
   type OrchestrationV2ContextHandoff,
   type OrchestrationV2ExecutionNode,
+  type OrchestrationV2ProviderCapabilities,
   type OrchestrationV2ProviderThread,
   type OrchestrationV2Run,
   type OrchestrationV2RunAttempt,
@@ -346,6 +347,46 @@ const nativeSessionMissesKeptTurns = (
     )
   );
 };
+
+const nativeSessionHasDifferentRuntimeMode = (
+  projection: Pick<OrchestrationV2ThreadProjection, "thread" | "runs" | "attempts">,
+  providerThread: OrchestrationV2ProviderThread,
+  currentAttemptId: RunAttemptId,
+): boolean => {
+  const nativeId = providerThread.nativeThreadRef?.nativeId;
+  if (nativeId === undefined) return false;
+  const runsById = new Map(projection.runs.map((source) => [source.id, source]));
+  const sortAttempts = (attempts: ReadonlyArray<OrchestrationV2RunAttempt>) =>
+    attempts.toSorted(
+      (a, b) =>
+        (runsById.get(a.runId)?.ordinal ?? 0) - (runsById.get(b.runId)?.ordinal ?? 0) ||
+        a.attemptOrdinal - b.attemptOrdinal,
+    );
+  const createdAttempt = sortAttempts(
+    projection.attempts.filter(
+      (source) =>
+        source.providerThreadId === providerThread.id && source.nativeThreadId === nativeId,
+    ),
+  )[0];
+  const referenceAttempt =
+    createdAttempt ??
+    sortAttempts(
+      projection.attempts.filter(
+        (source) => source.providerThreadId === providerThread.id && source.id !== currentAttemptId,
+      ),
+    )[0];
+  if (referenceAttempt?.startedModes === undefined) return false;
+  return referenceAttempt.startedModes.runtimeMode !== projection.thread.runtimeMode;
+};
+
+const nativeSessionMismatchesRuntimeMode = (
+  projection: Pick<OrchestrationV2ThreadProjection, "thread" | "runs" | "attempts">,
+  providerThread: OrchestrationV2ProviderThread,
+  currentAttemptId: RunAttemptId,
+  capabilities: OrchestrationV2ProviderCapabilities | undefined,
+): boolean =>
+  capabilities?.sessions.supportsRuntimeModeSwitchOnResume === false &&
+  nativeSessionHasDifferentRuntimeMode(projection, providerThread, currentAttemptId);
 
 /** Missing execution records cannot be repaired by retrying a start. */
 export class ProviderTurnStartRunStateMissingError extends Schema.TaggedError<ProviderTurnStartRunStateMissingError>()(
@@ -1157,9 +1198,30 @@ export const layer: Layer.Layer<
         sourceOrdinalWithinScope,
       });
       const brokenNativeThread = providerThread.status === "error";
-      // Opened without the broken native id, a session that was not live starts fresh.
+      const capabilitiesBeforeOpen =
+        existingSessionProjection?.capabilities ??
+        (nativeSessionHasDifferentRuntimeMode(projection, providerThread, attempt.id)
+          ? yield* Effect.suspend(() => {
+              const getCapabilities = providerSessions.getCapabilities;
+              return getCapabilities === undefined
+                ? Effect.undefined
+                : getCapabilities({
+                    providerSessionId,
+                    instanceId: run.providerInstanceId,
+                    expectedDriver: providerThread.nativeThreadRef?.driver ?? providerThread.driver,
+                  });
+            }).pipe(Effect.catchCause(() => Effect.undefined))
+          : undefined);
+      const runtimeModeMismatchesBeforeOpen = nativeSessionMismatchesRuntimeMode(
+        projection,
+        providerThread,
+        attempt.id,
+        capabilitiesBeforeOpen,
+      );
+      const skipInitialResume = brokenNativeThread || runtimeModeMismatchesBeforeOpen;
+      // Opened without the unusable native id, a session that was not live starts fresh.
       const opensFreshSession =
-        brokenNativeThread &&
+        skipInitialResume &&
         providerThread.nativeThreadRef !== null &&
         !(yield* providerSessions.isLive(providerSessionId));
       const sessionResult = yield* Effect.result(
@@ -1172,7 +1234,7 @@ export const layer: Layer.Layer<
           ...(existingSessionProjection === undefined
             ? {}
             : { resumeFromSession: existingSessionProjection }),
-          ...(providerThread.nativeThreadRef?.nativeId == null || brokenNativeThread
+          ...(providerThread.nativeThreadRef?.nativeId == null || skipInitialResume
             ? {}
             : { initialNativeThreadId: providerThread.nativeThreadRef.nativeId }),
           ...(providerThread.nativeMetadata?.itemIdentityVersion === undefined
@@ -2090,6 +2152,12 @@ export const layer: Layer.Layer<
         const nativeSessionLacksKeptTurns =
           !session.providerSession.capabilities.checkpointing.providerCanRollbackConversation &&
           nativeSessionMissesKeptTurns(projection, providerThread, run);
+        const runtimeModeMismatchesNativeSession = nativeSessionMismatchesRuntimeMode(
+          projection,
+          providerThread,
+          attempt.id,
+          session.providerSession.capabilities,
+        );
         // Dispatch prepares no import handoff for a session import: its history is in the native session.
         const importedNativeSession =
           projection.thread.historyOrigin === "v1_import" &&
@@ -2102,7 +2170,10 @@ export const layer: Layer.Layer<
               handoff.strategy === "manual_context",
           );
         const resumed = yield* Effect.result(
-          uncertainDelivery || nativeSessionLacksKeptTurns || rejectedHistory
+          uncertainDelivery ||
+            nativeSessionLacksKeptTurns ||
+            runtimeModeMismatchesNativeSession ||
+            rejectedHistory
             ? Effect.fail(
                 new ProviderAdapter.ProviderAdapterTurnStartError({
                   driver: session.driver,
@@ -2113,7 +2184,9 @@ export const layer: Layer.Layer<
                     ? "Uncertain native history injection"
                     : nativeSessionLacksKeptTurns
                       ? "Native session holds none of the kept conversation"
-                      : "Rejected native history",
+                      : runtimeModeMismatchesNativeSession
+                        ? "Native session was created under a different runtime mode"
+                        : "Rejected native history",
                 }),
               )
             : session.resumeThread({
@@ -2178,11 +2251,13 @@ export const layer: Layer.Layer<
             ? "uncertain_history_delivery"
             : nativeSessionLacksKeptTurns
               ? "native_session_lacks_kept_turns"
-              : rejectedHistory
-                ? "rejected_native_history"
-                : resumed._tag === "Success"
-                  ? "handoff_budget_exhausted"
-                  : "resume_failed",
+              : runtimeModeMismatchesNativeSession
+                ? "runtime_mode_changed"
+                : rejectedHistory
+                  ? "rejected_native_history"
+                  : resumed._tag === "Success"
+                    ? "handoff_budget_exhausted"
+                    : "resume_failed",
           errorTag: resumed._tag === "Failure" ? resumed.failure._tag : "ContextHandoffBudgetError",
         });
         // Until a replacement starts, a retry must not resume or prompt the abandoned native

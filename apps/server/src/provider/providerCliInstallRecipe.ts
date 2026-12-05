@@ -184,6 +184,7 @@ export const detectInstalledProviderClis = Effect.fn("detectInstalledProviderCli
   const platform = yield* HostProcess.Platform;
   const candidates = [...installers].map(([driver, { binaryName }]) => ({ driver, binaryName }));
   candidates.push({ driver: "antigravity", binaryName: "agy" });
+  candidates.push({ driver: "deepseekHarness", binaryName: "dsh" });
   const detected = yield* Effect.forEach(
     candidates,
     ({ driver, binaryName }) =>

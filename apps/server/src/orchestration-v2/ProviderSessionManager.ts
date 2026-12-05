@@ -7,6 +7,7 @@ import {
   ModelSelection,
   type OrchestrationV2AppThread,
   OrchestrationV2DomainEvent,
+  type OrchestrationV2ProviderCapabilities,
   OrchestrationV2ProviderSession,
   type OrchestrationV2PromptSuggestion,
   type OrchestrationV2RestartCancelledBackgroundWork as Work,
@@ -277,6 +278,11 @@ export interface ProviderSessionManagerV2Shape {
     readonly instanceId: ProviderInstanceId;
     readonly expectedDriver: ProviderDriverKind;
   }) => Effect.Effect<void, ProviderSessionOpenError>;
+  readonly getCapabilities?: (input: {
+    readonly providerSessionId: ProviderSessionId;
+    readonly instanceId: ProviderInstanceId;
+    readonly expectedDriver?: ProviderDriverKind;
+  }) => Effect.Effect<OrchestrationV2ProviderCapabilities, ProviderSessionOpenError>;
   readonly get: (
     providerSessionId: ProviderSessionId,
   ) => Effect.Effect<
@@ -3484,6 +3490,21 @@ export const layerWithOptions = (
         checkCompatible: Effect.fn("ProviderSessionManagerV2.checkCompatible")(function* (input) {
           const live = (yield* Ref.get(sessions)).get(sessionKey(input.providerSessionId));
           yield* checkDriver(input, live?.runtime.driver ?? (yield* lookupAdapter(input)).driver);
+        }),
+        getCapabilities: Effect.fn("ProviderSessionManagerV2.getCapabilities")(function* (input) {
+          const live = (yield* Ref.get(sessions)).get(sessionKey(input.providerSessionId));
+          if (live !== undefined) return live.runtime.providerSession.capabilities;
+          const adapter = yield* lookupAdapter(input);
+          return yield* adapter.getCapabilities().pipe(
+            Effect.mapError(
+              (cause) =>
+                new ProviderSessionOpenError({
+                  instanceId: input.instanceId,
+                  providerSessionId: input.providerSessionId,
+                  cause,
+                }),
+            ),
+          );
         }),
         open: (input) =>
           sessionOpen.withLock(

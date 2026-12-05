@@ -335,7 +335,11 @@ describe("CursorAdapterV2", () => {
         status: "error" as const,
         error: { message: "You've hit your usage limit", code: "PRO_USER_USAGE_LIMIT" },
       }),
-      failure: { class: "usage_limit", message: "You've hit your usage limit" },
+      failure: {
+        class: "usage_limit",
+        quotaExhausted: true,
+        message: "You've hit your usage limit",
+      },
     },
     {
       reason: "the error Cursor's run ended with",

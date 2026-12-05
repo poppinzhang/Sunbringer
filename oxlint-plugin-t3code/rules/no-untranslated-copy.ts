@@ -126,6 +126,8 @@ const PROPER_NOUNS = [
   "OpenCode",
   "Antigravity",
   "Kiro",
+  "DeepSeek",
+  "DeepSeek Harness",
   "Pi",
   "Muse Code",
   "OpenAI",

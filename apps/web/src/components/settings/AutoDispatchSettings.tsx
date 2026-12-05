@@ -27,6 +27,7 @@ import {
 import { ProviderModelPicker } from "../chat/ProviderModelPicker";
 import type { TraitsSelectionInput } from "../chat/TraitsPicker";
 import { Button } from "../ui/button";
+import { AutoDispatchMinRemainingRow } from "./AutoDispatchMinRemainingRow";
 import { ReorderButtons } from "./ReorderButtons";
 import { ScopedSwitch } from "./ScopedSwitch";
 import { SettingsGroup } from "./SettingsGroup";
@@ -191,6 +192,7 @@ export function AutoDispatchSettingsPanel() {
         />
       </SettingsSection>
       <SettingsSection id={groups.id} title={groups.title} {...lock}>
+        <AutoDispatchMinRemainingRow />
         {TASK_GROUPS.map((group) => (
           <AutoDispatchGroupRow
             key={group}

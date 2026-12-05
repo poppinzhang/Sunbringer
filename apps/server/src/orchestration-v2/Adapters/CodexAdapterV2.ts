@@ -7179,6 +7179,10 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
                   failure.class === "usage_limit"
                     ? {
                         ...failure,
+                        ...(failure.code === "usageLimitExceeded" ||
+                        classifyCodexManagedError(failure.code)?.usageLimit
+                          ? { quotaExhausted: true }
+                          : {}),
                         resetAt: failureResetAt(failure, yield* Ref.get(rateLimitSnapshot), {
                           failedAt: input.completedAt,
                           zone: codexZone,

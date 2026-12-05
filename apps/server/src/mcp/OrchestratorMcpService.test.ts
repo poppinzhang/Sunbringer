@@ -3424,42 +3424,100 @@ describe("OrchestratorMcpService provider resolution", () => {
 
   describe("delegating to an auto dispatch group", () => {
     const claudeInstanceId = ProviderInstanceId.make("claudeAgent");
-    const codex: ServerProvider = {
+    const now = Date.parse("2026-09-03T12:00:00.000Z");
+    const activeReset = "2026-09-03T14:00:00.000Z";
+    const expiredReset = "2026-09-03T11:59:00.000Z";
+    const usageWindow = (
+      id: string,
+      usedPercent: number,
+      overrides?: Partial<NonNullable<ServerProvider["usageLimits"]>["windows"][number]>,
+    ) => ({
+      id,
+      kind: "session" as const,
+      label: "Session",
+      usedPercent,
+      resetsAt: activeReset,
+      ...overrides,
+    });
+    const usageLimits = (
+      windows: NonNullable<ServerProvider["usageLimits"]>["windows"],
+      unavailable?: NonNullable<ServerProvider["usageLimits"]>["unavailable"],
+    ): NonNullable<ServerProvider["usageLimits"]> => ({
+      checkedAt: "2026-09-03T11:00:00.000Z",
+      windows,
+      ...(unavailable === undefined ? {} : { unavailable }),
+    });
+    const codex = (limits?: ServerProvider["usageLimits"]): ServerProvider => ({
       ...providerSnapshot({
         instanceId: codexInstanceId,
         driver: ProviderDriverKind.make("codex"),
       }),
-      models: ["gpt-5.4", "gpt-5.4-mini"].map((slug) => ({
+      models: ["gpt-5.4", "gpt-5.4-mini", "gpt-5.4-nano"].map((slug) => ({
         slug,
         name: slug,
         isCustom: false,
         capabilities: null,
       })),
-    };
-    const claude = (enabled = true) =>
-      providerSnapshot({
+      ...(limits === undefined ? {} : { usageLimits: limits }),
+    });
+    const claude = (
+      enabled = true,
+      limits?: ServerProvider["usageLimits"],
+      models: ReadonlyArray<string> = ["sonnet", "claude-fable-5-1", "claude-sonnet-4-6"],
+    ): ServerProvider => ({
+      ...providerSnapshot({
         instanceId: claudeInstanceId,
         driver: ProviderDriverKind.make("claudeAgent"),
         model: "sonnet",
         enabled,
-      });
+      }),
+      models: models.map((slug) => ({
+        slug,
+        name: slug,
+        isCustom: false,
+        capabilities: null,
+      })),
+      ...(limits === undefined ? {} : { usageLimits: limits }),
+    });
     const parentModel = { instanceId: codexInstanceId, model: "gpt-5.4" };
     const sonnet = {
       instanceId: claudeInstanceId,
       model: "sonnet",
       options: [{ id: "effort", value: "high" }],
     };
+    const fable = {
+      instanceId: claudeInstanceId,
+      model: "claude-fable-5-1",
+      options: [{ id: "effort", value: "max" }],
+    };
+    const claudeSonnet = {
+      instanceId: claudeInstanceId,
+      model: "claude-sonnet-4-6",
+      options: [{ id: "effort", value: "medium" }],
+    };
     const mini = { instanceId: codexInstanceId, model: "gpt-5.4-mini" };
+    const nano = {
+      instanceId: codexInstanceId,
+      model: "gpt-5.4-nano",
+      options: [{ id: "reasoningEffort", value: "low" }],
+    };
 
-    /** Delegates from the codex gpt-5.4 parent; `selections` are the models its children were given. */
+    /** Delegates from the codex gpt-5.4 parent; records dispatched selections and fallback chains. */
     const delegate = (input: {
       readonly settings: Parameters<typeof ServerSettings.layerTest>[0];
       readonly providers?: ReadonlyArray<ServerProvider>;
       readonly offForProject?: ProviderInstanceId;
+      readonly hasReceipt?: boolean;
       readonly call: Pick<OrchestratorMcpDelegateTaskInput, "group" | "target">;
     }) =>
       Effect.gen(function* () {
-        const selections = yield* Ref.make<ReadonlyArray<unknown>>([]);
+        yield* TestClock.setTime(now);
+        const dispatched = yield* Ref.make<
+          ReadonlyArray<{
+            readonly modelSelection: unknown;
+            readonly autoDispatchFallback: unknown;
+          }>
+        >([]);
         const task = {
           id: taskId,
           threadId: parentThreadId,
@@ -3485,7 +3543,7 @@ describe("OrchestratorMcpService provider resolution", () => {
           NodeServices.layer,
           NodeCrypto.layer,
           Layer.mock(ThreadManagementService.ThreadManagementService)({
-            hasReceipt: () => Effect.succeed(false),
+            hasReceipt: () => Effect.succeed(input.hasReceipt ?? false),
             getThreadRecords: (threadId) =>
               Effect.succeed(
                 threadId === parentThreadId
@@ -3494,10 +3552,17 @@ describe("OrchestratorMcpService provider resolution", () => {
               ),
             isProviderInstanceEnabledForProject: ({ instanceId }) =>
               Effect.succeed(instanceId !== input.offForProject),
-            dispatch: (command) =>
-              Ref.update(selections, (seen) => [
+            dispatch: (command) => {
+              const record = command as {
+                readonly modelSelection: unknown;
+                readonly autoDispatchFallback?: unknown;
+              };
+              return Ref.update(dispatched, (seen) => [
                 ...seen,
-                (command as { readonly modelSelection: unknown }).modelSelection,
+                {
+                  modelSelection: record.modelSelection,
+                  autoDispatchFallback: record.autoDispatchFallback,
+                },
               ]).pipe(
                 Effect.andThen(
                   Effect.sync(() => {
@@ -3514,9 +3579,10 @@ describe("OrchestratorMcpService provider resolution", () => {
                     },
                   ],
                 } as never),
-              ),
+              );
+            },
           }),
-          providerRegistryLayer(input.providers ?? [codex, claude()]),
+          providerRegistryLayer(input.providers ?? [codex(), claude()]),
           adapterRegistryLayer([codexInstanceId, claudeInstanceId]),
           Layer.mock(ProjectService.ProjectService)({ getById: () => Effect.succeedNone }),
           Layer.mock(SecretRequests.SecretRequests)({}),
@@ -3534,7 +3600,12 @@ describe("OrchestratorMcpService provider resolution", () => {
               ...input.call,
             }),
           );
-          return { outcome, selections: yield* Ref.get(selections) };
+          const records = yield* Ref.get(dispatched);
+          return {
+            outcome,
+            selections: records.map((record) => record.modelSelection),
+            fallbacks: records.map((record) => record.autoDispatchFallback),
+          };
         }).pipe(Effect.provide(layerOrchestratorService.pipe(Layer.provide(layerDependencies))));
       });
 
@@ -3542,24 +3613,58 @@ describe("OrchestratorMcpService provider resolution", () => {
       autoDispatch: NonNullable<
         NonNullable<Parameters<typeof delegate>[0]["settings"]>["autoDispatch"]
       >,
+      autoDispatchMinRemainingPercent?: number,
     ) => ({
       autoDispatchEnabled: true,
       autoDispatch,
+      ...(autoDispatchMinRemainingPercent === undefined ? {} : { autoDispatchMinRemainingPercent }),
     });
 
-    it.effect.each<Parameters<typeof delegate>[0] & { name: string; child: unknown }>([
+    it.effect.each<
+      Parameters<typeof delegate>[0] & {
+        readonly name: string;
+        readonly child: unknown;
+        readonly fallback?: unknown;
+      }
+    >([
       {
         name: "the group's first agent, with the options saved for it",
         settings: on({ coding: [sonnet, mini] }),
         call: { group: "coding" },
         child: sonnet,
+        fallback: { remaining: [mini], minRemainingPercent: 5 },
+      },
+      {
+        name: "an empty remaining fallback list for a single-agent group",
+        settings: on({ coding: [sonnet] }),
+        call: { group: "coding" },
+        child: sonnet,
+        fallback: { remaining: [], minRemainingPercent: 5 },
+      },
+      {
+        name: "the caller's options for every candidate on an options-only target",
+        settings: on({ coding: [sonnet, claudeSonnet] }),
+        call: { group: "coding", target: { options: [{ id: "effort", value: "low" }] } },
+        child: { ...sonnet, options: [{ id: "effort", value: "low" }] },
+        fallback: {
+          remaining: [{ ...claudeSonnet, options: [{ id: "effort", value: "low" }] }],
+          minRemainingPercent: 5,
+        },
+      },
+      {
+        name: "an explicit clear of saved options for every candidate",
+        settings: on({ coding: [sonnet, nano] }),
+        call: { group: "coding", target: { options: [] } },
+        child: { ...sonnet, options: [] },
+        fallback: { remaining: [{ ...nano, options: [] }], minRemainingPercent: 5 },
       },
       {
         name: "the next agent when the first one's provider cannot run",
         settings: on({ coding: [sonnet, mini] }),
-        providers: [codex, claude(false)],
+        providers: [codex(), claude(false)],
         call: { group: "coding" },
         child: mini,
+        fallback: { remaining: [], minRemainingPercent: 5 },
       },
       {
         name: "the next agent when the project turned the first one's provider off",
@@ -3567,36 +3672,146 @@ describe("OrchestratorMcpService provider resolution", () => {
         offForProject: claudeInstanceId,
         call: { group: "coding" },
         child: mini,
+        fallback: { remaining: [], minRemainingPercent: 5 },
       },
       {
         name: "the next agent when the first one's model left the catalog",
         settings: on({ coding: [{ instanceId: claudeInstanceId, model: "retired" }, mini] }),
         call: { group: "coding" },
         child: mini,
+        fallback: { remaining: [], minRemainingPercent: 5 },
+      },
+      {
+        name: "the first agent when exactly 5% remaining meets the default threshold",
+        settings: on({ coding: [sonnet, mini] }),
+        providers: [codex(), claude(true, usageLimits([usageWindow("five_hour", 95)]))],
+        call: { group: "coding" },
+        child: sonnet,
+        fallback: { remaining: [mini], minRemainingPercent: 5 },
+      },
+      {
+        name: "the next agent and remaining options when the first is below 5% remaining",
+        settings: on({ coding: [sonnet, mini, nano] }),
+        providers: [codex(), claude(true, usageLimits([usageWindow("five_hour", 95.1)]))],
+        call: { group: "coding" },
+        child: mini,
+        fallback: { remaining: [nano], minRemainingPercent: 5 },
+      },
+      {
+        name: "the first agent at 99% used when the threshold is 0",
+        settings: on({ coding: [sonnet, mini] }, 0),
+        providers: [codex(), claude(true, usageLimits([usageWindow("five_hour", 99)]))],
+        call: { group: "coding" },
+        child: sonnet,
+        fallback: { remaining: [mini], minRemainingPercent: 0 },
+      },
+      {
+        name: "the next agent when the first is 100% used and the threshold is 0",
+        settings: on({ coding: [sonnet, mini] }, 0),
+        providers: [codex(), claude(true, usageLimits([usageWindow("five_hour", 100)]))],
+        call: { group: "coding" },
+        child: mini,
+        fallback: { remaining: [], minRemainingPercent: 0 },
+      },
+      {
+        name: "the next agent when the project raises autoDispatchMinRemainingPercent",
+        settings: {
+          ...on({ coding: [sonnet, mini] }, 5),
+          projectSettingsOverrides: {
+            [projectId]: { autoDispatchMinRemainingPercent: 10 },
+          },
+        },
+        providers: [codex(), claude(true, usageLimits([usageWindow("five_hour", 91)]))],
+        call: { group: "coding" },
+        child: mini,
+        fallback: { remaining: [], minRemainingPercent: 10 },
+      },
+      {
+        name: "a non-blocked Claude model when only a scoped Claude weekly bucket is low",
+        settings: on({ coding: [fable, claudeSonnet, mini] }),
+        providers: [
+          codex(),
+          claude(
+            true,
+            usageLimits([
+              usageWindow("five_hour", 20),
+              usageWindow("seven_day_fable", 96, { kind: "weekly", label: "Weekly · Fable" }),
+            ]),
+          ),
+        ],
+        call: { group: "coding" },
+        child: claudeSonnet,
+        fallback: { remaining: [mini], minRemainingPercent: 5 },
+      },
+      {
+        name: "the third agent when a shared Claude window blocks both Claude models",
+        settings: on({ coding: [fable, claudeSonnet, mini] }),
+        providers: [codex(), claude(true, usageLimits([usageWindow("five_hour", 96)]))],
+        call: { group: "coding" },
+        child: mini,
+        fallback: { remaining: [], minRemainingPercent: 5 },
+      },
+      {
+        name: "the first agent when usage limits failed to probe or already reset",
+        settings: on({ coding: [sonnet, mini] }),
+        providers: [
+          codex(),
+          claude(true, usageLimits([usageWindow("five_hour", 100, { resetsAt: expiredReset })])),
+        ],
+        call: { group: "coding" },
+        child: sonnet,
+        fallback: { remaining: [mini], minRemainingPercent: 5 },
+      },
+      {
+        name: "the first agent when usage limits report probeFailed",
+        settings: on({ coding: [sonnet, mini] }),
+        providers: [
+          codex(),
+          claude(true, usageLimits([usageWindow("five_hour", 100)], { reason: "probeFailed" })),
+        ],
+        call: { group: "coding" },
+        child: sonnet,
+        fallback: { remaining: [mini], minRemainingPercent: 5 },
+      },
+      {
+        name: "the first agent on an idempotent receipt replay even if usage is now exhausted",
+        settings: on({ coding: [sonnet, mini] }),
+        providers: [
+          codex(usageLimits([usageWindow("primary", 100)])),
+          claude(true, usageLimits([usageWindow("five_hour", 100)])),
+        ],
+        hasReceipt: true,
+        call: { group: "coding" },
+        child: sonnet,
+        fallback: { remaining: [mini], minRemainingPercent: 5 },
       },
       {
         name: "the other group's agent when its own group lists none",
-        settings: on({ other: [mini] }),
+        settings: on({ other: [mini, nano] }),
         call: { group: "coding" },
         child: mini,
+        fallback: { remaining: [nano], minRemainingPercent: 5 },
       },
       {
         name: "the parent's model when no group lists an agent",
         settings: on({}),
         call: { group: "coding" },
         child: parentModel,
+        fallback: undefined,
       },
       {
         name: "the parent's model while auto dispatch is off",
         settings: { autoDispatchEnabled: false, autoDispatch: { coding: [sonnet] } },
         call: { group: "coding" },
         child: parentModel,
+        fallback: undefined,
       },
       {
-        name: "the model its target names, on the parent's provider",
+        name: "the model its target names, on the parent's provider, without auto dispatch fallback",
         settings: on({ coding: [sonnet] }),
         call: { group: "coding", target: { model: "gpt-5.4-mini" } },
         child: mini,
+        fallback: undefined,
       },
       {
         name: "the agent from the project's own groups",
@@ -3608,12 +3823,14 @@ describe("OrchestratorMcpService provider resolution", () => {
         },
         call: { group: "coding" },
         child: mini,
+        fallback: { remaining: [], minRemainingPercent: 5 },
       },
-    ])("gives the child $name", ({ child, ...input }) =>
+    ])("gives the child $name", ({ child, fallback, ...input }) =>
       Effect.gen(function* () {
-        const { outcome, selections } = yield* delegate(input);
+        const { outcome, selections, fallbacks } = yield* delegate(input);
         assert.isTrue(Result.isSuccess(outcome));
         assert.deepEqual(selections, [child]);
+        assert.deepEqual(fallbacks, [fallback]);
       }),
     );
 
@@ -3632,7 +3849,7 @@ describe("OrchestratorMcpService provider resolution", () => {
                   Layer.mock(ThreadManagementService.ThreadManagementService)({
                     getThreadRecords: () => Effect.succeed(parentProjection([])),
                   }),
-                  providerRegistryLayer([codex]),
+                  providerRegistryLayer([codex()]),
                   adapterRegistryLayer([codexInstanceId]),
                   Layer.mock(ProjectService.ProjectService)({}),
                   Layer.mock(SecretRequests.SecretRequests)({}),
@@ -3658,20 +3875,75 @@ describe("OrchestratorMcpService provider resolution", () => {
       }),
     );
 
-    it.effect("names the first agent's refusal when none of the group can run", () =>
-      Effect.gen(function* () {
-        const { outcome, selections } = yield* delegate({
-          settings: on({ coding: [sonnet] }),
-          providers: [codex, claude(false)],
-          call: { group: "coding" },
-        });
-        assert.deepEqual(selections, []);
-        if (!Result.isFailure(outcome))
-          return assert.fail("Expected the delegation to be refused.");
-        assert.equal(outcome.failure.code, "provider_unavailable");
-        assert.include(outcome.failure.message, "no agent that can run a coding task");
-        assert.include(outcome.failure.message, "Provider instance is disabled.");
-      }),
+    it.effect.each([
+      {
+        name: "provider is disabled",
+        settings: on({ coding: [sonnet] }),
+        providers: [codex(), claude(false)],
+        expectedCode: "provider_unavailable" as const,
+        expectedSubstrings: [
+          "no agent that can run a coding task",
+          "claudeAgent/sonnet",
+          "Provider instance is disabled.",
+        ],
+      },
+      {
+        name: "every candidate is below the remaining threshold",
+        settings: on({ coding: [sonnet, mini] }),
+        providers: [
+          codex(usageLimits([usageWindow("primary", 98)])),
+          claude(true, usageLimits([usageWindow("five_hour", 96)])),
+        ],
+        expectedCode: "provider_unavailable" as const,
+        expectedSubstrings: [
+          "no agent that can run a coding task",
+          "claudeAgent/sonnet: Session usage limit has 4% remaining (minimum 5%).",
+          "codex/gpt-5.4-mini: Session usage limit has 2% remaining (minimum 5%).",
+        ],
+      },
+      {
+        name: "every candidate is at 100% used when the threshold is 0",
+        settings: on({ coding: [sonnet, mini] }, 0),
+        providers: [
+          codex(usageLimits([usageWindow("primary", 100)])),
+          claude(true, usageLimits([usageWindow("five_hour", 100)])),
+        ],
+        expectedCode: "provider_unavailable" as const,
+        expectedSubstrings: [
+          "no agent that can run a coding task",
+          "claudeAgent/sonnet: Session usage limit is exhausted (100% used).",
+          "codex/gpt-5.4-mini: Session usage limit is exhausted (100% used).",
+        ],
+      },
+      {
+        name: "candidates mix hard unavailability and low usage",
+        settings: on({ coding: [sonnet, mini] }),
+        providers: [codex(usageLimits([usageWindow("primary", 96)])), claude(false)],
+        expectedCode: "provider_unavailable" as const,
+        expectedSubstrings: [
+          "no agent that can run a coding task",
+          "claudeAgent/sonnet",
+          "Provider instance is disabled.",
+          "codex/gpt-5.4-mini: Session usage limit has 4% remaining (minimum 5%).",
+        ],
+      },
+    ])(
+      "refuses the delegation with per-candidate reasons when $name",
+      ({ settings, providers, expectedCode, expectedSubstrings }) =>
+        Effect.gen(function* () {
+          const { outcome, selections } = yield* delegate({
+            settings,
+            providers,
+            call: { group: "coding" },
+          });
+          assert.deepEqual(selections, []);
+          if (!Result.isFailure(outcome))
+            return assert.fail("Expected the delegation to be refused.");
+          assert.equal(outcome.failure.code, expectedCode);
+          for (const substring of expectedSubstrings) {
+            assert.include(outcome.failure.message, substring);
+          }
+        }),
     );
 
     it.effect("refuses a group for a task in a linked environment", () =>

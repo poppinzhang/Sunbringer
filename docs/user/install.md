@@ -70,18 +70,19 @@ Build and install the iOS or Android client from source (see [apps/mobile/README
 
 Open **Settings → Providers** (web or desktop), select the environment, and choose **Add provider** for each agent you use. Installation and sign-in always happen on the **environment's machine**; when the agent is missing and the host supports automatic installation, select the download icon beside its name. To remove one, open its details and choose **Delete Provider** (its CLI installation and chat history stay).
 
-| Provider         | Install and authenticate                                                                                                 | Guide                                     |
-| ---------------- | ------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------- |
-| **Codex**        | Connect with ChatGPT in Settings, or install [Codex CLI](https://developers.openai.com/codex/cli) and run `codex login`. | [Codex](./providers-codex.md)             |
-| **Claude**       | Install [Claude Code](https://claude.com/product/claude-code), then sign in in Settings or run `claude auth login`.      | [Claude](./providers-claude.md)           |
-| **Grok Build**   | Add Grok Build and sign in in Settings, or set `CURSOR_API_KEY`.                                                         | [Grok Build](./providers-grok.md)         |
-| **Antigravity**  | Install managed runtime and sign in with Google in Settings.                                                             | [Antigravity](./providers-antigravity.md) |
-| **OpenCode**     | Install [OpenCode](https://opencode.ai) and run `opencode auth login`.                                                   | [OpenCode](./providers-opencode.md)       |
-| **Kiro**         | Install [Kiro CLI](https://kiro.dev/docs/cli/), then sign in in Settings or run `kiro-cli login`.                        | [Kiro](./providers-kiro.md)               |
-| **Pi**           | Install [Pi](./providers-pi.md) (Node.js 22.19+) and run `pi` → `/login`.                                                | [Pi](./providers-pi.md)                   |
-| **Muse Code**    | Install [Muse Code](https://dev.meta.ai/docs/muse-code), then sign in in Settings or run `muse login`.                   | [Muse Code](./providers-muse.md)          |
-| **fx**           | Install [fx](https://fx.sh), then sign in in Settings or run `fx login`.                                                 | [fx](./providers-fx.md)                   |
-| **ACP Registry** | Add GitHub Copilot and other agents in **Settings → Providers → Add provider → Show more**.                              | [ACP](./providers-acp.md)                 |
+| Provider             | Install and authenticate                                                                                                 | Guide                                               |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------- |
+| **Codex**            | Connect with ChatGPT in Settings, or install [Codex CLI](https://developers.openai.com/codex/cli) and run `codex login`. | [Codex](./providers-codex.md)                       |
+| **Claude**           | Install [Claude Code](https://claude.com/product/claude-code), then sign in in Settings or run `claude auth login`.      | [Claude](./providers-claude.md)                     |
+| **Grok Build**       | Add Grok Build and sign in in Settings, or set `CURSOR_API_KEY`.                                                         | [Grok Build](./providers-grok.md)                   |
+| **Antigravity**      | Install managed runtime and sign in with Google in Settings.                                                             | [Antigravity](./providers-antigravity.md)           |
+| **OpenCode**         | Install [OpenCode](https://opencode.ai) and run `opencode auth login`.                                                   | [OpenCode](./providers-opencode.md)                 |
+| **Kiro**             | Install [Kiro CLI](https://kiro.dev/docs/cli/), then sign in in Settings or run `kiro-cli login`.                        | [Kiro](./providers-kiro.md)                         |
+| **DeepSeek Harness** | Install `@deepseek-ai/dsh` (Node.js 24.9+), then set `DEEPSEEK_API_KEY` or sign in via `dsh web`.                        | [DeepSeek Harness](./providers-deepseek-harness.md) |
+| **Pi**               | Install [Pi](./providers-pi.md) (Node.js 22.19+) and run `pi` → `/login`.                                                | [Pi](./providers-pi.md)                             |
+| **Muse Code**        | Install [Muse Code](https://dev.meta.ai/docs/muse-code), then sign in in Settings or run `muse login`.                   | [Muse Code](./providers-muse.md)                    |
+| **fx**               | Install [fx](https://fx.sh), then sign in in Settings or run `fx login`.                                                 | [fx](./providers-fx.md)                             |
+| **ACP Registry**     | Add GitHub Copilot and other agents in **Settings → Providers → Add provider → Show more**.                              | [ACP](./providers-acp.md)                           |
 
 - **Binary path**: If a CLI isn't on the server's `PATH` (common with version managers), set **Binary path** in the provider's settings.
 - **Updates**: Click **Update now** on outdated provider cards (supports Homebrew, mise `latest`, npm/pnpm/Yarn/Bun/Volta/Vite+, or the CLI's own updater; update Nix, Chocolatey, or pinned mise installs manually).
@@ -95,18 +96,19 @@ If a working CLI times out during Sunbringer's readiness check, increase its pro
 SUNBRINGER_CODEX_PROBE_TIMEOUT_MS=60000 SUNBRINGER_CLAUDE_PROBE_TIMEOUT_MS=60000 sunbringer serve
 ```
 
-| Provider     | Environment variable                       |
-| ------------ | ------------------------------------------ |
-| Codex        | `SUNBRINGER_CODEX_PROBE_TIMEOUT_MS`        |
-| Claude       | `SUNBRINGER_CLAUDE_PROBE_TIMEOUT_MS`       |
-| Grok Build   | `SUNBRINGER_CURSOR_PROBE_TIMEOUT_MS`       |
-| Antigravity  | `SUNBRINGER_ANTIGRAVITY_PROBE_TIMEOUT_MS`  |
-| Kiro         | `SUNBRINGER_KIRO_PROBE_TIMEOUT_MS`         |
-| fx           | `SUNBRINGER_FX_PROBE_TIMEOUT_MS`           |
-| Pi           | `SUNBRINGER_PI_PROBE_TIMEOUT_MS`           |
-| Muse Code    | `SUNBRINGER_MUSE_PROBE_TIMEOUT_MS`         |
-| OpenCode     | `SUNBRINGER_OPENCODE_PROBE_TIMEOUT_MS`     |
-| ACP Registry | `SUNBRINGER_ACP_REGISTRY_PROBE_TIMEOUT_MS` |
+| Provider         | Environment variable                           |
+| ---------------- | ---------------------------------------------- |
+| Codex            | `SUNBRINGER_CODEX_PROBE_TIMEOUT_MS`            |
+| Claude           | `SUNBRINGER_CLAUDE_PROBE_TIMEOUT_MS`           |
+| Grok Build       | `SUNBRINGER_CURSOR_PROBE_TIMEOUT_MS`           |
+| Antigravity      | `SUNBRINGER_ANTIGRAVITY_PROBE_TIMEOUT_MS`      |
+| Kiro             | `SUNBRINGER_KIRO_PROBE_TIMEOUT_MS`             |
+| DeepSeek Harness | `SUNBRINGER_DEEPSEEK_HARNESS_PROBE_TIMEOUT_MS` |
+| fx               | `SUNBRINGER_FX_PROBE_TIMEOUT_MS`               |
+| Pi               | `SUNBRINGER_PI_PROBE_TIMEOUT_MS`               |
+| Muse Code        | `SUNBRINGER_MUSE_PROBE_TIMEOUT_MS`             |
+| OpenCode         | `SUNBRINGER_OPENCODE_PROBE_TIMEOUT_MS`         |
+| ACP Registry     | `SUNBRINGER_ACP_REGISTRY_PROBE_TIMEOUT_MS`     |
 
 ## Next steps
 
