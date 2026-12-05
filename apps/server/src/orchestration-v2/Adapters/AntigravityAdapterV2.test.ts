@@ -439,6 +439,18 @@ describe("AntigravityAdapterV2 session open", () => {
       requiresSignIn: true,
     },
     {
+      name: "CLI no-browser sign-in",
+      cause: EffectAcpErrors.AcpRequestError.internalError(
+        "No browser is available here (this is a remote (SSH) session, so the browser's sign-in redirect can't reach this machine). Run `agy acp --login` in a terminal on this machine, then retry; or use a Gemini API key.",
+      ),
+      requiresSignIn: true,
+    },
+    {
+      name: "unrelated internal error",
+      cause: EffectAcpErrors.AcpRequestError.internalError("Internal error"),
+      requiresSignIn: undefined,
+    },
+    {
       name: "transport failure",
       cause: new EffectAcpErrors.AcpTransportError({
         detail: "Connection closed",

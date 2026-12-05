@@ -185,22 +185,39 @@ it("names how the provider process exited and the stage it failed in, without it
   assert.notInclude(denied, "/Users/private");
 });
 
-it("tells the user to sign in only when an ACP agent answers auth_required", () => {
+it("tells the user to sign in when session open requires sign-in or ACP answers auth_required", () => {
   const providerSessionId = ProviderSessionId.make("provider-session:private-id");
-  const sessionOpenFailure = (code: number) => ({
+  const signInMessage =
+    "The provider needs you to sign in. Sign in from its provider settings or with its own CLI or app, then retry the turn.";
+  const sessionOpenFailure = (code: number, options?: { readonly requiresSignIn?: true }) => ({
     _tag: "ProviderSessionOpenError",
     cause: new ProviderAdapter.ProviderAdapterOpenSessionError({
       driver: ProviderDriverKind.make("acpRegistry"),
       providerSessionId,
+      ...(options?.requiresSignIn ? { requiresSignIn: true as const } : {}),
       cause: Cause.fail({ _tag: "AcpRequestError", code, errorMessage: "Private agent text" }),
     }),
   });
 
   assert.equal(
     makeProviderFailure({ cause: Cause.fail(sessionOpenFailure(-32000)) }).message,
-    "The provider needs you to sign in. Sign in from its provider settings or with its own CLI or app, then retry the turn.",
+    signInMessage,
+  );
+  assert.equal(
+    knownProviderFailureMessage(sessionOpenFailure(-32603, { requiresSignIn: true })),
+    signInMessage,
+  );
+  assert.equal(
+    makeProviderFailure({
+      cause: Cause.fail(sessionOpenFailure(-32603, { requiresSignIn: true })),
+    }).message,
+    signInMessage,
   );
   assert.isUndefined(knownProviderFailureMessage(sessionOpenFailure(-32603)));
+  assert.equal(
+    makeProviderFailure({ cause: Cause.fail(sessionOpenFailure(-32603)) }).message,
+    "The provider session could not be opened. Check that the provider is installed and signed in, then retry the turn.",
+  );
 });
 
 it("keeps unrecognized reasons and provider text out of category messages", () => {

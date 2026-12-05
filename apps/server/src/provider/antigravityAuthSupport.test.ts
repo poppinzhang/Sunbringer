@@ -31,6 +31,7 @@ import {
   makeAntigravityStderrHandler,
   makeAntigravityStdoutTransform,
   antigravityLoginResponse,
+  antigravityUsageEnvironment,
   parseAntigravityAuthorizationUrl,
   prepareAntigravityProfile,
   resolveAntigravityInstanceDirectories,
@@ -72,6 +73,8 @@ describe("Antigravity process environment", () => {
       GEMINI_HOME: "/shared-gemini-home",
       gemini_home: "/alias-shared-home",
       AGY_ACP_FORCE_FILE_STORAGE: "0",
+      AGY_CLI_FORCE_FILE_TOKEN_STORAGE: "0",
+      agy_cli_force_file_token_storage: "false",
       agy_cli_disable_auto_update: "0",
       BROWSER: "open-real-browser",
       browser: "another-real-browser",
@@ -103,6 +106,7 @@ describe("Antigravity process environment", () => {
         SSH_CONNECTION: "127.0.0.1 0 127.0.0.1 0",
         GEMINI_HOME: profile.geminiHome,
         AGY_ACP_FORCE_FILE_STORAGE: "1",
+        AGY_CLI_FORCE_FILE_TOKEN_STORAGE: "1",
         AGY_CLI_DISABLE_AUTO_UPDATE: "true",
         BROWSER: profile.browserCommand,
         PYTHONUNBUFFERED: "1",
@@ -156,6 +160,32 @@ describe("Antigravity process environment", () => {
       spawnFor({ authMethod: "oauth-personal", apiKey: "", gcpProject: "", gcpLocation: "" })
         .SSH_CONNECTION,
     ).toBe("127.0.0.1 0 127.0.0.1 0");
+  });
+
+  it("forces file token storage for `agy usage` without mutating or leaking ambient overrides", () => {
+    const baseEnv = {
+      HOME: "/home/developer",
+      PATH: "/usr/bin",
+      GEMINI_API_KEY: "do-not-use-api-billing",
+      AGY_ACP_FORCE_FILE_STORAGE: "0",
+      AGY_CLI_FORCE_FILE_TOKEN_STORAGE: "0",
+      agy_cli_force_file_token_storage: "false",
+      CUSTOM_SETTING: "keep-this",
+    };
+    const original = { ...baseEnv };
+    const env = antigravityUsageEnvironment(baseEnv, "/profile/usage-home", undefined);
+
+    expect(baseEnv).toEqual(original);
+    expect(env).toEqual({
+      HOME: "/profile/usage-home",
+      USERPROFILE: "/profile/usage-home",
+      PATH: "/usr/bin",
+      CUSTOM_SETTING: "keep-this",
+      SSH_CONNECTION: "127.0.0.1 0 127.0.0.1 0",
+      AGY_ACP_FORCE_FILE_STORAGE: "1",
+      AGY_CLI_FORCE_FILE_TOKEN_STORAGE: "1",
+      AGY_CLI_DISABLE_AUTO_UPDATE: "true",
+    });
   });
 
   it.effect("keeps accounts separate even when instance IDs differ only by case", () =>
