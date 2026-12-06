@@ -1,4 +1,5 @@
 import { assert, it } from "@effect/vitest";
+import { AgentScope } from "@t3tools/shared/AgentScope";
 import {
   CommandId,
   ContextTransferId,
@@ -18,6 +19,8 @@ import {
   TurnItemId,
 } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
+import * as Deferred from "effect/Deferred";
+import * as Option from "effect/Option";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
@@ -27,6 +30,7 @@ import * as Queue from "effect/Queue";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import * as Stream from "effect/Stream";
+import * as EventSink from "./EventSink.ts";
 import * as EventStore from "./EventStore.ts";
 import * as TestClock from "effect/testing/TestClock";
 
@@ -1767,6 +1771,58 @@ it.effect.each(["missing session", "completed", "failed", "cancelled"] as const)
     }).pipe(Effect.provide(layerTest)),
 );
 
+it.effect("Force stop succeeds when its target finishes before the interrupt", () =>
+  Effect.gen(function* () {
+    const preflightFinished = yield* Deferred.make<void>();
+    const resumeForceStop = yield* Deferred.make<void>();
+    const layerRace = layerTest.pipe(
+      Layer.provide(
+        Layer.succeed(AgentScope, {
+          ...AgentScope.defaultValue(),
+          kill: () =>
+            Deferred.succeed(preflightFinished, undefined).pipe(
+              Effect.andThen(Deferred.await(resumeForceStop)),
+              Effect.as(false),
+            ),
+        }),
+      ),
+    );
+    yield* Effect.gen(function* () {
+      const orchestrator = yield* Orchestrator.OrchestratorV2;
+      const projections = yield* ProjectionStore.ProjectionStoreV2;
+      const threads = yield* ThreadManagementService.ThreadManagementService;
+      const threadId = ThreadId.make("thread:force-stop-finished-target");
+      yield* createWatchingThread(threadId, 1);
+      yield* send(threadId, "finishes during Force stop", "start_immediately");
+      const {
+        runs: [run],
+      } = yield* projections.getThreadRecords(threadId, ["runs"]);
+      assert.isDefined(run);
+
+      const stopping = yield* threads
+        .forceStopThread({ threadId, runId: run.id })
+        .pipe(Effect.forkChild);
+      yield* Deferred.await(preflightFinished);
+      const now = yield* DateTime.now;
+      yield* projections.apply({
+        id: EventId.make("event:force-stop-finished-target:completed"),
+        type: "run.updated",
+        threadId,
+        runId: run.id,
+        occurredAt: now,
+        payload: { ...run, status: "completed", startedAt: now, completedAt: now },
+      });
+      yield* Deferred.succeed(resumeForceStop, undefined);
+
+      assert.equal((yield* Fiber.join(stopping)).outcome, "released");
+      assert.equal(
+        (yield* orchestrator.getThreadProjection(threadId)).runs[0]?.status,
+        "completed",
+      );
+    }).pipe(Effect.provide(layerRace));
+  }),
+);
+
 it.effect("an unanswered Stop is flagged until Force stop ends the run with its own reason", () =>
   Effect.gen(function* () {
     const orchestrator = yield* Orchestrator.OrchestratorV2;
@@ -2080,6 +2136,23 @@ it.effect(
         };
       });
 
+      // The row settles in an event reaction that the worker's drain does not cover.
+      const eventSink = yield* EventSink.EventSinkV2;
+      const afterSequence = yield* eventSink.latestSequence();
+      const rowSettled = yield* eventSink.stream({ afterSequence }).pipe(
+        Stream.map((stored) => stored.event),
+        Stream.filter(
+          (event) =>
+            event.type === "subagent.updated" &&
+            event.threadId === parentThreadId &&
+            event.payload.id === task.id &&
+            event.payload.status === "completed",
+        ),
+        Stream.take(1),
+        Stream.runDrain,
+        Effect.forkScoped,
+      );
+
       // The row's Stop: the parent's task, then the child thread.
       yield* orchestrator.dispatch({
         type: "subagent.stop",
@@ -2095,6 +2168,7 @@ it.effect(
       });
       const worker = yield* EffectWorker.OrchestrationEffectWorkerV2;
       yield* worker.drain();
+      yield* Fiber.join(rowSettled);
       assert.deepEqual(yield* statuses, {
         row: "completed",
         native: "interrupted",
@@ -2461,4 +2535,169 @@ it.effect(
         [childTask.id],
       );
     }).pipe(Effect.provide(layerTest)),
+);
+
+it.effect("Stop reaches the provider while a steer on the same turn is still running", () =>
+  Effect.gen(function* () {
+    const cwd = yield* checkpointWorkspace("thread-stop-behind-steer");
+    const driver = adapter.driver;
+    const steerStarted = yield* Deferred.make<void>();
+    const blockingSteerAdapter: ProviderAdapter.ProviderAdapterV2["Service"] = {
+      ...adapter,
+      openSession: (input) =>
+        Effect.gen(function* () {
+          const now = yield* DateTime.now;
+          const events = yield* Queue.unbounded<ProviderAdapter.ProviderAdapterV2Event>();
+          return {
+            instanceId,
+            driver,
+            providerSessionId: input.providerSessionId,
+            providerSession: {
+              id: input.providerSessionId,
+              driver,
+              providerInstanceId: instanceId,
+              status: "ready",
+              cwd,
+              model: modelSelection.model,
+              capabilities: CodexProviderCapabilitiesV2,
+              createdAt: now,
+              updatedAt: now,
+              lastError: null,
+            },
+            events: Stream.fromQueue(events),
+            ensureThread: ({ threadId }) =>
+              Effect.succeed({
+                id: ProviderThreadId.make(`provider-thread:${input.providerSessionId}:${threadId}`),
+                driver,
+                providerInstanceId: instanceId,
+                providerSessionId: input.providerSessionId,
+                appThreadId: threadId,
+                ownerNodeId: null,
+                nativeThreadRef: { driver, nativeId: "native-thread", strength: "strong" },
+                nativeConversationHeadRef: null,
+                status: "idle",
+                firstRunOrdinal: null,
+                lastRunOrdinal: null,
+                handoffIds: [],
+                forkedFrom: null,
+                createdAt: now,
+                updatedAt: now,
+              }),
+            resumeThread: ({ providerThread }) => Effect.succeed(providerThread),
+            startTurn: (turn) =>
+              Queue.offer(events, {
+                type: "provider_turn.updated",
+                driver,
+                providerTurn: {
+                  id: ProviderTurnId.make(`provider-turn:${turn.attemptId}`),
+                  providerThreadId: turn.providerThread.id,
+                  nodeId: turn.rootNodeId,
+                  runAttemptId: turn.attemptId,
+                  nativeTurnRef: {
+                    driver,
+                    nativeId: `native:${turn.attemptId}`,
+                    strength: "strong",
+                  },
+                  ordinal: turn.providerTurnOrdinal,
+                  status: "running",
+                  startedAt: now,
+                  completedAt: null,
+                },
+              }).pipe(Effect.asVoid),
+            // Cursor holds run.steer for minutes while the agent waits on its subagents.
+            steerTurn: () =>
+              Deferred.succeed(steerStarted, undefined).pipe(Effect.andThen(Effect.never)),
+            interruptTurn: () => Effect.void,
+            respondToRuntimeRequest: () => Effect.die("unused"),
+            readThreadSnapshot: () => Effect.die("unused"),
+            rollbackThread: () => Effect.die("unused"),
+            forkThread: () => Effect.die("unused"),
+          };
+        }),
+    };
+    const layerLive = ThreadManagementService.layer.pipe(
+      Layer.provideMerge(
+        Layer.mergeAll(
+          layerDatabase,
+          ProjectionStore.layer.pipe(
+            Layer.provide(NodeCrypto.layerDigest),
+            Layer.provide(layerDatabase),
+          ),
+          EventStore.layer.pipe(Layer.provide(layerDatabase)),
+          EffectOutbox.layer.pipe(Layer.provide(layerDatabase)),
+          ProviderReplayHarness.layerWithRegistry(
+            { name: "thread-stop-behind-steer" },
+            ProviderAdapterRegistry.layerFromAdapters([blockingSteerAdapter]),
+            { databaseLayer: layerDatabase, runEffectWorker: false },
+          ),
+        ),
+      ),
+      Layer.provideMerge(ServerSettings.layerTest()),
+      Layer.provideMerge(CommandReceiptStore.layer.pipe(Layer.provide(layerDatabase))),
+    );
+
+    yield* Effect.gen(function* () {
+      const orchestrator = yield* Orchestrator.OrchestratorV2;
+      const worker = yield* EffectWorker.OrchestrationEffectWorkerV2;
+      const outbox = yield* EffectOutbox.EffectOutboxV2;
+      const threadId = ThreadId.make("thread:stop-behind-steer");
+      const runningTurn = yield* orchestrator.streamDomainEvents.pipe(
+        Stream.filter(
+          (event) => event.type === "provider-turn.updated" && event.payload.status === "running",
+        ),
+        Stream.take(1),
+        Stream.runDrain,
+        Effect.forkScoped,
+      );
+      yield* orchestrator.dispatch({
+        type: "thread.create",
+        commandId: CommandId.make("create:stop-behind-steer"),
+        threadId,
+        projectId: ProjectId.make("project:thread-stop"),
+        title: "Stop behind steer",
+        modelSelection,
+        runtimeMode: "full-access",
+        interactionMode: "default",
+        branch: null,
+        worktreePath: cwd,
+        createdBy: "user",
+        creationSource: "web",
+      });
+      yield* send(threadId, "work", "start_immediately");
+      yield* worker.drain();
+      yield* Fiber.join(runningTurn);
+      const run = (yield* orchestrator.getThreadProjection(threadId)).runs[0]!;
+
+      yield* orchestrator.dispatch({
+        type: "message.dispatch",
+        commandId: CommandId.make("steer:stop-behind-steer"),
+        threadId,
+        messageId: MessageId.make("message:stop-behind-steer:steer"),
+        text: "Also do this.",
+        attachments: [],
+        dispatchMode: { type: "steer_active", targetRunId: run.id },
+        createdBy: "user",
+        creationSource: "web",
+      });
+      yield* worker.drain().pipe(Effect.forkScoped);
+      yield* Deferred.await(steerStarted);
+
+      yield* orchestrator.dispatch({
+        type: "thread.stop",
+        commandId: CommandId.make("stop-behind-steer"),
+        threadId,
+      });
+      const stopEffects = yield* outbox.listByCommandId(CommandId.make("stop-behind-steer"));
+      assert.deepEqual(
+        stopEffects.map((effect) => `${effect.request.type}:${effect.status}`),
+        ["provider-turn.interrupt:pending"],
+      );
+      const next = yield* outbox.claimNext({ workerId: "stop-behind-steer-worker" });
+      assert.equal(
+        Option.getOrUndefined(next)?.request.type,
+        "provider-turn.interrupt",
+        "Stop waited behind a steer the provider had not answered",
+      );
+    }).pipe(Effect.provide(layerLive));
+  }),
 );

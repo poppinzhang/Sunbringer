@@ -272,10 +272,9 @@ const confirmQuotaExhausted = Effect.fn("AutoDispatchFailover.confirmQuotaExhaus
     return true;
   }
   if (instance?.snapshot.refreshUsage === undefined) return false;
-  yield* instance.snapshot.refreshUsage.pipe(
-    Effect.timeout(PROBE_REFRESH_TIMEOUT),
-    Effect.ignoreCause({ log: true }),
-  );
+  yield* instance.snapshot
+    .refreshUsage({ fresh: true })
+    .pipe(Effect.timeout(PROBE_REFRESH_TIMEOUT), Effect.ignoreCause({ log: true }));
   const refreshedSnapshot = yield* readMergedSnapshot;
   if (refreshedSnapshot === undefined) return false;
   const refreshedModel =

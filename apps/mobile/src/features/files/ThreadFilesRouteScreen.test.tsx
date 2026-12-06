@@ -12,6 +12,10 @@ vi.mock("react-native", () => ({
   Platform: { OS: "ios" },
   View: ({ children }: { children?: ReactNode }) => <div>{children}</div>,
 }));
+vi.mock("react-native-safe-area-context", () => ({
+  useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 0, left: 0 }),
+}));
+vi.mock("../../components/ui/Toast", () => ({ Toast: stub }));
 vi.mock("react-native-svg", () => ({
   default: stub,
   Defs: stub,

@@ -5,6 +5,7 @@ import {
   type ExecutionEnvironmentDescriptor,
 } from "@t3tools/contracts";
 import * as HostProcess from "@t3tools/shared/HostProcess";
+import { MAX_SOCKET_ACK_WINDOW } from "@t3tools/shared/socketFrameParts";
 import * as Context from "effect/Context";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Effect from "effect/Effect";
@@ -15,8 +16,11 @@ import * as Schema from "effect/Schema";
 
 import packageJson from "../../package.json" with { type: "json" };
 import { resolveServerInstallation } from "../cli/invocation.ts";
+import { makeAlwaysOnReader } from "../cloud/alwaysOn.ts";
 import { resolveServerSelfUpdateCapability } from "../cloud/selfUpdate.ts";
 import { resolveServiceLauncherMode } from "../cloud/serviceLauncherClient.ts";
+import * as Option from "effect/Option";
+import * as ServerSettings from "../serverSettings.ts";
 import * as ServerConfig from "../config.ts";
 import { databaseMigrationHead } from "../persistence/databaseMigrationHead.ts";
 import * as ProcessRunner from "../processRunner.ts";
@@ -205,6 +209,21 @@ export const make = Effect.gen(function* () {
     serverConfig.desktopTelemetryControlFd !== undefined;
 
   const databaseMigration = databaseMigrationHead(serverConfig.dbPath);
+  const serverSettings = yield* ServerSettings.ServerSettingsService;
+  // A settings `environmentName` renames this environment live; empty uses the machine's name.
+  // Settings are cached in memory, but a reload can wait on disk, so a stall keeps the last name.
+  let lastEnvironmentName = "";
+  const environmentName = serverSettings.getSettings.pipe(
+    Effect.map((settings) => {
+      lastEnvironmentName = settings.environmentName.trim();
+      return lastEnvironmentName;
+    }),
+    Effect.timeoutOption("1 second"),
+    Effect.map(Option.getOrElse(() => lastEnvironmentName)),
+    Effect.orElseSucceed(() => lastEnvironmentName),
+  );
+
+  const readAlwaysOn = yield* makeAlwaysOnReader;
   const descriptor: ExecutionEnvironmentDescriptor = {
     environmentId,
     label,
@@ -308,12 +327,20 @@ export const make = Effect.gen(function* () {
       shellOlderSettled: true,
       htmlPreviewTheme: true,
       agentCliDetection: true,
+      environmentName: true,
+      wsAckWindow: MAX_SOCKET_ACK_WINDOW,
     },
   };
 
   return ServerEnvironment.of({
     getEnvironmentId: Effect.succeed(environmentId),
-    getDescriptor: Effect.succeed(descriptor),
+    getDescriptor: Effect.all([readAlwaysOn, environmentName], { concurrency: "unbounded" }).pipe(
+      Effect.map(([alwaysOn, name]) => ({
+        ...descriptor,
+        label: name || label,
+        ...(alwaysOn === undefined ? {} : { alwaysOn }),
+      })),
+    ),
   });
 });
 

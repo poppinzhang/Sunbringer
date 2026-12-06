@@ -21,6 +21,7 @@ import {
   v2Projection,
 } from "../../../../packages/client-runtime/src/state/orchestrationV2TestFixtures";
 import type { DraftComposerImageAttachment } from "../lib/composerImages";
+import type { QueuedRunEdit } from "./queued-run-edit";
 import type { PendingThreadRequests } from "@t3tools/client-runtime/state/thread-requests";
 import {
   makeThreadRequestsResolvedAnnouncer,
@@ -44,6 +45,8 @@ const state = vi.hoisted(() => ({
   projection: null as OrchestrationV2ThreadProjection | null,
   pendingRequests: { approvals: [], userInputs: [] } as PendingThreadRequests,
   enqueue: vi.fn(async () => undefined),
+  queuedEdit: null as QueuedRunEdit | null,
+  editQueuedRun: vi.fn(),
   freshPending: false,
   compactModel: null as string | null,
   compactDueAt: "",
@@ -138,9 +141,13 @@ vi.mock("../lib/composerAttachmentPreviewRetention", () => ({
     };
   },
 }));
-vi.mock("./queued-run-edit", () => ({
+vi.mock("./queued-run-edit", async () => ({
+  ...(await import("./queued-edit-draft-key")),
   useQueuedRunEdit: () => null,
-  getQueuedRunEdit: () => null,
+  getQueuedRunEdit: () => state.queuedEdit,
+  keptQueuedEditAttachments: () => [],
+  startQueuedRunEditSave: () => () => true,
+  resolveQueuedEditPayload: () => ({ attachments: [] }),
 }));
 vi.mock("./preferences", async () => {
   const { Atom, AsyncResult } = await import("effect/reactivity");
@@ -186,6 +193,7 @@ vi.mock("./threads", async () => {
       respondToApproval: state.approve,
       respondToUserInput: state.answer,
       uploadFeedback: state.feedback,
+      editQueuedRun: state.editQueuedRun,
     },
   };
 });
@@ -250,11 +258,21 @@ import { useThreadComposerState } from "./use-thread-composer-state";
 import { useSelectedThreadRequests } from "./use-selected-thread-requests";
 import { questionAttachmentDraftKey } from "./question-attachments";
 import { startQuestionImagePreparation } from "./question-attachment-preparation";
-import { abortComposerDraftOperations } from "./composerDraftOperations";
+import {
+  abortComposerDraftOperations,
+  startComposerDraftOperation,
+} from "./composerDraftOperations";
+import { queuedEditDraftKey } from "./queued-edit-draft-key";
+import { scopedThreadKey } from "../lib/scopedEntities";
+
+import { appAtomRegistry } from "./atom-registry";
+import { questionAttachmentPreparationAtom } from "./question-attachments";
+import { composerDraftsAtom } from "./use-composer-drafts";
 
 const NO_SIDE_CHATS = { startSideChat: async () => false };
 
 beforeEach(() => {
+  state.queuedEdit = null;
   state.grantedEnvironments = new Set(["primary"]);
   state.connectionState = "connected";
   state.draft = {
@@ -292,6 +310,34 @@ beforeEach(() => {
 });
 
 describe("mobile task permissions", () => {
+  it("keeps the queued edit open until an attachment operation finishes", async () => {
+    state.grantedEnvironments.add("secondary");
+    state.queuedEdit = {
+      runId: RunId.make("queued-run"),
+      messageId: MessageId.make("queued-message"),
+      originalText: "Keep my draft",
+      existingAttachments: [],
+    };
+    state.editQueuedRun.mockResolvedValue(AsyncResult.success(undefined));
+    const threadKey = scopedThreadKey(EnvironmentId.make("secondary"), ThreadId.make("thread"));
+    const operation = startComposerDraftOperation(
+      queuedEditDraftKey(threadKey, state.queuedEdit.runId),
+    );
+    const composer = useThreadComposerState(NO_SIDE_CHATS);
+    await composer.onSendMessage().finally(operation.finish);
+
+    expect(Alert.alert).toHaveBeenCalledWith(
+      "Could not save the queued message",
+      "Wait for draft changes to finish before saving.",
+    );
+    expect(state.editQueuedRun).not.toHaveBeenCalled();
+    expect(state.clearDraft).not.toHaveBeenCalled();
+
+    await composer.onSendMessage();
+    expect(state.editQueuedRun).toHaveBeenCalledOnce();
+    expect(state.clearDraft).toHaveBeenCalledOnce();
+  });
+
   it("consumes an approval reply without queueing a parent message", async () => {
     state.grantedEnvironments.add("secondary");
     const composer = useThreadComposerState(NO_SIDE_CHATS);
@@ -618,6 +664,131 @@ describe("mobile task permissions", () => {
       input: { threadId: "thread", requestId: "approval", decision: "accept" },
     });
   });
+
+  it.each([
+    ["a typed", "Maybe this shade"],
+    ["an image-only", ""],
+  ])(
+    "moves %s answer's image to the thread draft when an option replaces it, and sends the option alone",
+    async (_kind, typed) => {
+      state.grantedEnvironments.add("secondary");
+      const requestId = RuntimeRequestId.make("input");
+      state.pendingRequests = {
+        approvals: [],
+        userInputs: [
+          {
+            requestId,
+            createdAt: "2026-09-05T00:00:00.000Z",
+            responseCapability: "live",
+            dismissible: false,
+            questions: [state.question],
+          },
+        ],
+      };
+      const key = questionAttachmentDraftKey(
+        EnvironmentId.make("secondary"),
+        ThreadId.make("thread"),
+        requestId,
+        state.question.id,
+      );
+      const image: DraftComposerImageAttachment = {
+        type: "image",
+        id: "shade",
+        name: "shade.png",
+        mimeType: "image/png",
+        sizeBytes: 5,
+        previewUri: "file:///shade.png",
+        fileUri: "file:///shade.png",
+        uploadedAttachmentId: "uploaded-shade",
+        uploadEnvironmentId: EnvironmentId.make("secondary"),
+      };
+      appAtomRegistry.set(composerDraftsAtom, { [key]: { text: "", attachments: [image] } });
+      state.appendAttachments.mockReturnValueOnce(0);
+      state.clearDraft.mockImplementationOnce((draftKey: string) => {
+        const { [draftKey]: _cleared, ...drafts } = appAtomRegistry.get(composerDraftsAtom);
+        appAtomRegistry.set(composerDraftsAtom, drafts);
+      });
+      // The mocked draft store serves one draft for every key.
+      state.draft.attachments = [image];
+      if (typed) {
+        useSelectedThreadRequests().onChangeUserInputCustomAnswer(
+          requestId,
+          state.question.id,
+          typed,
+        );
+      }
+
+      useSelectedThreadRequests().onSelectUserInputOption(requestId, state.question, "TypeScript");
+
+      expect(state.appendAttachments).toHaveBeenCalledWith(
+        "secondary:thread",
+        [image],
+        expect.anything(),
+      );
+      await useSelectedThreadRequests().onSubmitUserInput();
+      expect(state.answer).toHaveBeenCalledWith({
+        environmentId: "secondary",
+        input: { threadId: "thread", requestId: "input", answers: { language: "TypeScript" } },
+      });
+    },
+  );
+
+  it.each([
+    ["the thread draft has no room for it", "Too many attachments", 0],
+    ["a two-image batch is still being prepared", "Attachments are not ready", 1],
+  ])(
+    "does not take an option over an image-only answer while %s",
+    async (_reason, alert, preparing) => {
+      state.grantedEnvironments.add("secondary");
+      const requestId = RuntimeRequestId.make(`refused-${preparing}`);
+      state.pendingRequests = {
+        approvals: [],
+        userInputs: [
+          {
+            requestId,
+            createdAt: "2026-09-05T00:00:00.000Z",
+            responseCapability: "live",
+            dismissible: false,
+            questions: [state.question],
+          },
+        ],
+      };
+      const key = questionAttachmentDraftKey(
+        EnvironmentId.make("secondary"),
+        ThreadId.make("thread"),
+        requestId,
+        state.question.id,
+      );
+      const image: DraftComposerImageAttachment = {
+        type: "image",
+        id: "shade",
+        name: "shade.png",
+        mimeType: "image/png",
+        sizeBytes: 5,
+        previewUri: "file:///shade.png",
+        fileUri: "file:///shade.png",
+        uploadedAttachmentId: "uploaded-shade",
+        uploadEnvironmentId: EnvironmentId.make("secondary"),
+      };
+      const draft = { text: "", attachments: [image] };
+      appAtomRegistry.set(composerDraftsAtom, { [key]: draft });
+      state.questionDrafts = { [key]: draft };
+      state.draft.attachments = [image];
+      state.appendAttachments.mockReturnValueOnce(1);
+      // One paste or picker batch is one preparation, however many images it holds.
+      appAtomRegistry.set(questionAttachmentPreparationAtom, preparing ? { [key]: preparing } : {});
+
+      useSelectedThreadRequests().onSelectUserInputOption(requestId, state.question, "TypeScript");
+
+      expect(Alert.alert).toHaveBeenCalledWith(alert);
+      expect(state.clearDraft).not.toHaveBeenCalled();
+      if (preparing) expect(state.appendAttachments).not.toHaveBeenCalled();
+      // The image is still the question's answer, with no option beside it.
+      const answer = useSelectedThreadRequests().activePendingUserInputDrafts[state.question.id];
+      expect(answer).toMatchObject({ attachmentCount: 1 });
+      expect(answer).not.toHaveProperty("selectedOptionValues");
+    },
+  );
 
   it("keeps answer drafts editable after revocation while blocking their submission", async () => {
     state.pendingRequests = {

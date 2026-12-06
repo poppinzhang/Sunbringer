@@ -108,6 +108,12 @@ describe("V2 preview upgrade", () => {
         [126, "ScheduledTaskPendingOutcome"],
         [127, "ProjectNotes"],
         [128, "ScheduledRunPromptIndex"],
+        [129, "RunRestartContinuationIndex"],
+        [130, "PendingSettleScripts"],
+        [131, "CleanMessageSearchIndex"],
+        [132, "WorkflowRunResultPreviews"],
+        [133, "DropCommandReceiptSequenceIndex"],
+        [134, "StripStoredToolOutputImageBytes"],
       ]);
       assert.deepStrictEqual(yield* runMigrations(), []);
       assert.deepStrictEqual(yield* sql`SELECT * FROM orchestration_v2_legacy_imports`, imports);
@@ -259,6 +265,12 @@ describe("V2 preview upgrade", () => {
         [126, "ScheduledTaskPendingOutcome"],
         [127, "ProjectNotes"],
         [128, "ScheduledRunPromptIndex"],
+        [129, "RunRestartContinuationIndex"],
+        [130, "PendingSettleScripts"],
+        [131, "CleanMessageSearchIndex"],
+        [132, "WorkflowRunResultPreviews"],
+        [133, "DropCommandReceiptSequenceIndex"],
+        [134, "StripStoredToolOutputImageBytes"],
       ]);
     }).pipe(Effect.provide(NodeSqliteClient.layer({ filename: ":memory:" }))),
   );

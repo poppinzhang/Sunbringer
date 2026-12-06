@@ -55,7 +55,11 @@ import {
 import * as RpcSession from "../rpc/session.ts";
 import { v2MessageRow, v2Now, v2Projection, v2ThreadId } from "./orchestrationV2TestFixtures.ts";
 import { onThreadRequestsResolved, type ThreadRequestsResolved } from "./threadRequests.ts";
-import { EMPTY_THREAD_HISTORY_META } from "./threadHistoryMerge.ts";
+import {
+  EMPTY_THREAD_HISTORY_META,
+  MAX_AUTO_CONTINUE_HISTORY_BYTES,
+  MAX_AUTO_CONTINUE_HISTORY_PAGES,
+} from "./threadHistoryMerge.ts";
 import * as ThreadHistoryController from "./threadHistoryController.ts";
 import {
   EMPTY_ENVIRONMENT_THREAD_STATE,
@@ -1233,6 +1237,7 @@ describe("EnvironmentThreads", () => {
       request: Parameters<typeof HttpClientResponse.fromWeb>[0],
       items: ReadonlyArray<ReturnType<typeof localRow>>,
       nextCursor: string | null,
+      hasEarlierUserMessage = false,
     ) =>
       HttpClientResponse.fromWeb(
         request,
@@ -1241,6 +1246,7 @@ describe("EnvironmentThreads", () => {
           items,
           nextCursor,
           hasMoreHistory: nextCursor !== null,
+          ...(hasEarlierUserMessage ? { hasEarlierUserMessage: true } : {}),
         }),
       );
     it.effect("loads a long unwrapped turn through its user message and resumes failed pages", () =>
@@ -1331,7 +1337,7 @@ describe("EnvironmentThreads", () => {
         ordinal,
       );
     it.effect.each([
-      ["an agent-started turn", message("turn_start", "agent"), ["3"]],
+      ["an agent-started turn", message("turn_start", "agent"), false, ["3"]],
       [
         "a notification",
         boundary({
@@ -1340,15 +1346,17 @@ describe("EnvironmentThreads", () => {
           outcome: "completed",
           summary: "Checks finished",
         }),
+        false,
         ["3"],
       ],
-      ["a steer, paging on to its turn", message("steer", "user"), ["3", "2", "1"]],
-    ] as const)("stops paging earlier history at %s", ([, item, expected]) =>
+      ["a lone human steer", message("steer", "user"), false, ["3"]],
+      ["the human turn before a steer", message("steer", "user"), true, ["3", "2", "1"]],
+    ] as const)("stops paging earlier history at %s", ([, item, hasEarlierHumanTurn, expected]) =>
       Effect.gen(function* () {
         const pages: Record<string, ReadonlyArray<unknown>> = {
           "3": [item],
           "2": [command("work-1", "completed", 0, 1)],
-          "1": [message("turn_start", "user", "opener", 0)],
+          "1": [message("turn_start", hasEarlierHumanTurn ? "user" : "agent", "opener", 0)],
         };
         const requests: string[] = [];
         const harness = yield* makeHarness({
@@ -1359,7 +1367,12 @@ describe("EnvironmentThreads", () => {
             requests.push(cursor);
             const items = (pages[cursor] ?? []) as ReadonlyArray<OrchestrationV2TurnItem>;
             return Effect.succeed(
-              historyPage(request, items.map(localRow), String(Number(cursor) - 1)),
+              historyPage(
+                request,
+                items.map(localRow),
+                String(Number(cursor) - 1),
+                hasEarlierHumanTurn && cursor !== "1",
+              ),
             );
           }),
         });
@@ -1367,6 +1380,273 @@ describe("EnvironmentThreads", () => {
         expect(requests).toEqual(expected);
       }),
     );
+    it.effect(
+      "keeps paging past notifications and agent turns when hasEarlierUserMessage is set",
+      () =>
+        Effect.gen(function* () {
+          const notice = boundary({
+            type: "notification",
+            source: { kind: "delegated_task", taskIds: [] },
+            outcome: "completed",
+            summary: "Checks finished",
+          });
+          const agentPrompt = message("turn_start", "agent", "agent-turn", 1);
+          const userPrompt = message("turn_start", "user", "opener", 0);
+          const pages: Record<
+            string,
+            {
+              readonly items: ReadonlyArray<OrchestrationV2TurnItem>;
+              readonly nextCursor: string | null;
+              readonly hasEarlierUserMessage?: true;
+            }
+          > = {
+            "3": {
+              items: [notice as OrchestrationV2TurnItem],
+              nextCursor: "2",
+              hasEarlierUserMessage: true,
+            },
+            "2": {
+              items: [agentPrompt as OrchestrationV2TurnItem],
+              nextCursor: "1",
+              hasEarlierUserMessage: true,
+            },
+            "1": { items: [userPrompt as OrchestrationV2TurnItem], nextCursor: "0" },
+          };
+          const requests: string[] = [];
+          const harness = yield* makeHarness({
+            cached: cachedItem(command("tail", "completed", 0, 3)),
+            cachedHistory: { historyCursor: "3", hasMoreHistory: true },
+            historyHttpClient: HttpClient.make((request, url) => {
+              const cursor = url.searchParams.get("cursor")!;
+              requests.push(cursor);
+              const entry = pages[cursor]!;
+              return Effect.succeed(
+                HttpClientResponse.fromWeb(
+                  request,
+                  Response.json({
+                    snapshotSequence: CACHED_SNAPSHOT_SEQUENCE,
+                    items: entry.items.map(localRow),
+                    nextCursor: entry.nextCursor,
+                    hasMoreHistory: entry.nextCursor !== null,
+                    ...(entry.hasEarlierUserMessage ? { hasEarlierUserMessage: true } : {}),
+                  }),
+                ),
+              );
+            }),
+          });
+          expect(yield* harness.loadEarlier()).toEqual({ _tag: "loaded" });
+          expect(requests).toEqual(["3", "2", "1"]);
+          const state = yield* SubscriptionRef.get(harness.threadState);
+          expect(
+            Option.getOrThrow(state.data).visibleTurnItems.some(
+              (row) => row.sourceItemId === userPrompt.id,
+            ),
+          ).toBe(true);
+          expect(state.history.loading).toBe(false);
+        }),
+    );
+
+    it.effect(
+      "caps automatic history continuation per Load earlier click and resumes on the next click",
+      () =>
+        Effect.gen(function* () {
+          const totalPages = MAX_AUTO_CONTINUE_HISTORY_PAGES + 2;
+          const userPrompt = message("turn_start", "user", "opener", 0);
+          const requests: string[] = [];
+          const harness = yield* makeHarness({
+            cached: cachedItem(command("tail", "completed", 0, totalPages + 1)),
+            cachedHistory: { historyCursor: String(totalPages), hasMoreHistory: true },
+            historyHttpClient: HttpClient.make((request, url) => {
+              const cursor = url.searchParams.get("cursor")!;
+              requests.push(cursor);
+              const ordinal = Number(cursor);
+              const isPrompt = ordinal === 1;
+              return Effect.succeed(
+                HttpClientResponse.fromWeb(
+                  request,
+                  Response.json({
+                    snapshotSequence: CACHED_SNAPSHOT_SEQUENCE,
+                    items: [
+                      localRow(
+                        (isPrompt
+                          ? userPrompt
+                          : command(
+                              `step-${ordinal}`,
+                              "completed",
+                              0,
+                              ordinal,
+                            )) as OrchestrationV2TurnItem,
+                        0,
+                      ),
+                    ],
+                    nextCursor: isPrompt ? null : String(ordinal - 1),
+                    hasMoreHistory: !isPrompt,
+                    ...(isPrompt ? {} : { hasEarlierUserMessage: true }),
+                  }),
+                ),
+              );
+            }),
+          });
+          const expectedFirst = Array.from(
+            { length: MAX_AUTO_CONTINUE_HISTORY_PAGES },
+            (_, index) => String(totalPages - index),
+          );
+          expect(yield* harness.loadEarlier()).toEqual({ _tag: "loaded" });
+          expect(requests).toEqual(expectedFirst);
+          const afterFirst = yield* SubscriptionRef.get(harness.threadState);
+          expect(afterFirst.history.loading).toBe(false);
+          expect(afterFirst.history.hasMoreHistory).toBe(true);
+          expect(afterFirst.history.historyCursor).toBe("2");
+
+          expect(yield* harness.loadEarlier()).toEqual({ _tag: "loaded" });
+          expect(requests).toEqual([...expectedFirst, "2", "1"]);
+          const afterSecond = yield* SubscriptionRef.get(harness.threadState);
+          expect(afterSecond.history.loading).toBe(false);
+          expect(afterSecond.history.hasMoreHistory).toBe(false);
+          expect(
+            Option.getOrThrow(afterSecond.data).visibleTurnItems.some(
+              (row) => row.sourceItemId === userPrompt.id,
+            ),
+          ).toBe(true);
+          expect(
+            Option.getOrThrow(afterSecond.data).messages.some(
+              (entry) => entry.id === MessageId.make("opener") && entry.text === "Run every check",
+            ),
+          ).toBe(true);
+        }),
+    );
+
+    it.effect(
+      "stops automatic history continuation when cumulative page bytes hit the per-click cap",
+      () =>
+        Effect.gen(function* () {
+          const userPrompt = message("turn_start", "user", "opener", 0);
+          const largeOutput = "x".repeat(Math.ceil(MAX_AUTO_CONTINUE_HISTORY_BYTES / 4));
+          const requests: string[] = [];
+          const harness = yield* makeHarness({
+            cached: cachedItem(command("tail", "completed", 0, 6)),
+            cachedHistory: { historyCursor: "5", hasMoreHistory: true },
+            historyHttpClient: HttpClient.make((request, url) => {
+              const cursor = url.searchParams.get("cursor")!;
+              requests.push(cursor);
+              const ordinal = Number(cursor);
+              const isPrompt = ordinal === 1;
+              return Effect.succeed(
+                HttpClientResponse.fromWeb(
+                  request,
+                  Response.json({
+                    snapshotSequence: CACHED_SNAPSHOT_SEQUENCE,
+                    items: [
+                      localRow(
+                        (isPrompt
+                          ? userPrompt
+                          : {
+                              ...command(`heavy-${ordinal}`, "completed", 0, ordinal),
+                              output: largeOutput,
+                            }) as OrchestrationV2TurnItem,
+                        0,
+                      ),
+                    ],
+                    nextCursor: isPrompt ? null : String(ordinal - 1),
+                    hasMoreHistory: !isPrompt,
+                    ...(isPrompt ? {} : { hasEarlierUserMessage: true }),
+                  }),
+                ),
+              );
+            }),
+          });
+          expect(yield* harness.loadEarlier()).toEqual({ _tag: "loaded" });
+          expect(requests).toEqual(["5", "4", "3", "2"]);
+          const afterFirst = yield* SubscriptionRef.get(harness.threadState);
+          expect(afterFirst.history.loading).toBe(false);
+          expect(afterFirst.history.hasMoreHistory).toBe(true);
+          expect(afterFirst.history.historyCursor).toBe("1");
+
+          expect(yield* harness.loadEarlier()).toEqual({ _tag: "loaded" });
+          expect(requests).toEqual(["5", "4", "3", "2", "1"]);
+          const afterSecond = yield* SubscriptionRef.get(harness.threadState);
+          expect(afterSecond.history.hasMoreHistory).toBe(false);
+          expect(
+            Option.getOrThrow(afterSecond.data).visibleTurnItems.some(
+              (row) => row.sourceItemId === userPrompt.id,
+            ),
+          ).toBe(true);
+        }),
+    );
+
+    it.effect("pages through a gap until reaching a user message or closing the gap", () =>
+      Effect.gen(function* () {
+        const retainedStop = boundary(
+          { type: "run_interrupt_request", message: "Stop" },
+          "retained-stop",
+          5,
+        );
+        const notice = boundary(
+          {
+            type: "notification",
+            source: { kind: "monitor" },
+            outcome: "completed",
+            summary: "Update",
+          },
+          "notice-in-gap",
+          50,
+        );
+        const userInGap = message("turn_start", "user", "user-in-gap", 30);
+        const above = command("above-gap", "completed", 0, 10);
+        const below = command("below-gap", "completed", 0, 100);
+        const requests: string[] = [];
+        const harness = yield* makeHarness({
+          cached: cachedItem(below),
+          cachedHistory: { historyCursor: "gap-100", hasMoreHistory: true },
+          historyHttpClient: HttpClient.make((request, url) => {
+            const cursor = url.searchParams.get("cursor")!;
+            requests.push(cursor);
+            const body =
+              cursor === "gap-100" && url.searchParams.get("detach") === "1"
+                ? {
+                    snapshotSequence: CACHED_SNAPSHOT_SEQUENCE,
+                    items: [localRow(above, 0)],
+                    nextCursor: null,
+                    hasMoreHistory: false,
+                    detached: true as const,
+                  }
+                : cursor === "gap-100"
+                  ? {
+                      snapshotSequence: CACHED_SNAPSHOT_SEQUENCE,
+                      items: [
+                        localRow(retainedStop as OrchestrationV2TurnItem, 0),
+                        localRow(notice as OrchestrationV2TurnItem, 1),
+                      ],
+                      nextCursor: "gap-50",
+                      hasMoreHistory: true,
+                      hasEarlierUserMessage: true as const,
+                    }
+                  : {
+                      snapshotSequence: CACHED_SNAPSHOT_SEQUENCE,
+                      items: [localRow(userInGap as OrchestrationV2TurnItem, 0)],
+                      nextCursor: "gap-30",
+                      hasMoreHistory: true,
+                    };
+            return Effect.succeed(HttpClientResponse.fromWeb(request, Response.json(body)));
+          }),
+        });
+        expect(yield* harness.loadEarlier(above.id, { detach: true })).toEqual({ _tag: "loaded" });
+        requests.length = 0;
+        expect(yield* harness.loadEarlier(undefined, { gapSeamItemId: below.id })).toEqual({
+          _tag: "loaded",
+        });
+        expect(requests).toEqual(["gap-100", "gap-50"]);
+        const state = yield* SubscriptionRef.get(harness.threadState);
+        expect(
+          Option.getOrThrow(state.data).visibleTurnItems.map((row) => row.sourceItemId),
+        ).toEqual([retainedStop.id, above.id, userInGap.id, notice.id, below.id]);
+        expect(state.history.loading).toBe(false);
+        expect(state.history.gaps).toEqual([
+          { seamItemId: userInGap.id, ordinal: 30, afterOrdinal: 10, cursor: "gap-30" },
+        ]);
+      }),
+    );
+
     it.effect("loads deferred work on demand and resumes a failed page", () =>
       Effect.gen(function* () {
         const anchor = {
@@ -1537,6 +1817,117 @@ describe("EnvironmentThreads", () => {
         ).toBe(true);
         expect(views).toEqual([null]);
       }),
+    );
+
+    it.effect(
+      "does not revert live status to synchronizing when history merge races with synchronized",
+      () =>
+        Effect.gen(function* () {
+          const older = command("older-command", "completed", 0, 1);
+          const httpStarted = yield* Deferred.make<void>();
+          const releaseHttp = yield* Deferred.make<void>();
+          const streamReady = yield* Deferred.make<void>();
+          const applying = yield* Deferred.make<void>();
+          const batchDone = yield* Deferred.make<void>();
+          const update = titleUpdated("Catch-up", CACHED_SNAPSHOT_SEQUENCE + 1);
+          if (update.kind !== "event") return yield* Effect.die("Expected an event");
+          let sequenceReads = 0;
+          Object.defineProperty(update, "sequence", {
+            get: () => {
+              if (++sequenceReads === 2) Deferred.doneUnsafe(applying, Exit.void);
+              return CACHED_SNAPSHOT_SEQUENCE + 1;
+            },
+          });
+
+          let decodedBeforeRelease = false;
+          const harness = yield* makeHarness({
+            cached: BASE_PROJECTION,
+            cachedHistory: { historyCursor: "older", hasMoreHistory: true },
+            completionMarker: true,
+            streamFor: () =>
+              Stream.unwrap(
+                Deferred.await(streamReady).pipe(
+                  Effect.as(
+                    Stream.concat(
+                      Stream.fromArray([update, synchronized()]),
+                      Stream.concat(
+                        Stream.fromEffect(Deferred.succeed(batchDone, undefined)).pipe(
+                          Stream.drain,
+                        ),
+                        Stream.never,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            historyHttpClient: HttpClient.make((request) =>
+              Deferred.succeed(httpStarted, undefined).pipe(
+                Effect.andThen(Deferred.await(releaseHttp)),
+                Effect.map(() => {
+                  const payload = {
+                    snapshotSequence: CACHED_SNAPSHOT_SEQUENCE,
+                    items: [localRow(older, 0)],
+                    nextCursor: null,
+                    hasMoreHistory: false,
+                  };
+                  const response = historyPage(request, [localRow(older, 0)], null);
+                  const bytes = new TextEncoder().encode(JSON.stringify(payload));
+                  const buffer = bytes.buffer.slice(
+                    bytes.byteOffset,
+                    bytes.byteOffset + bytes.byteLength,
+                  );
+                  Object.defineProperty(response, "arrayBuffer", {
+                    value: Effect.sync(() => {
+                      decodedBeforeRelease = true;
+                      return buffer;
+                    }),
+                  });
+                  return response;
+                }),
+              ),
+            ),
+          });
+
+          yield* awaitSubscriptionCount(harness, 1);
+          yield* awaitThreadState(harness.observed, (value) => value.status === "synchronizing");
+
+          const dispatcher = new Scheduler.MixedScheduler("sync").makeDispatcher();
+          const loading = yield* harness.loadEarlier().pipe(
+            Effect.forkChild({ startImmediately: true }),
+            Effect.provideService(Scheduler.Scheduler, {
+              executionMode: "sync",
+              shouldYield: () => false,
+              makeDispatcher: () => dispatcher,
+            }),
+          );
+          dispatcher.flush();
+          yield* Deferred.await(httpStarted);
+
+          // Hold threadState so receiveItems acquires applyLock while awaitingCompletion is still
+          // true, then blocks before committing "live" and clearing awaitingCompletion.
+          yield* harness.threadState.semaphore.take(1);
+          yield* Effect.gen(function* () {
+            yield* Deferred.succeed(streamReady, undefined);
+            yield* Deferred.await(applying);
+
+            yield* Deferred.succeed(releaseHttp, undefined);
+            dispatcher.flush();
+          }).pipe(Effect.ensuring(harness.threadState.semaphore.release(1)));
+
+          expect(decodedBeforeRelease).toBe(true);
+          yield* Deferred.await(batchDone);
+          dispatcher.flush();
+          expect(yield* Fiber.join(loading)).toEqual({ _tag: "loaded" });
+
+          const final = yield* SubscriptionRef.get(harness.threadState);
+          expect(final.status).toBe("live");
+          expect(Option.getOrThrow(final.data).thread.title).toBe("Catch-up");
+          expect(
+            Option.getOrThrow(final.data).visibleTurnItems.some(
+              (row) => row.sourceItemId === older.id,
+            ),
+          ).toBe(true);
+        }),
     );
 
     // A fork's parent row keeps its own source; the child's Stop must not touch it.
@@ -1946,6 +2337,105 @@ describe("EnvironmentThreads", () => {
         expect(Option.getOrThrow(after.data).thread.title).toBe("Renamed");
         expect(statuses(after)).toEqual(settledStatuses);
       }),
+    );
+
+    it.effect(
+      "keeps an in-flight earlier-history load valid during reconcilePendingWork while replacement snapshots abort it",
+      () =>
+        Effect.gen(function* () {
+          const firstStarted = yield* Deferred.make<void>();
+          const releaseFirst = yield* Deferred.make<void>();
+          const secondStarted = yield* Deferred.make<void>();
+          const releaseSecond = yield* Deferred.make<void>();
+          const page1Prompt = message("turn_start", "user", "page-1-prompt", 0);
+          const page2Command = command("page-2-command", "completed", 0, 0);
+          const harness = yield* makeHarness({
+            cached,
+            cachedHistory,
+            historyHttpClient: HttpClient.make((request, url) => {
+              const cursor = url.searchParams.get("cursor");
+              if (cursor === "older") {
+                return Deferred.succeed(firstStarted, undefined).pipe(
+                  Effect.andThen(Deferred.await(releaseFirst)),
+                  Effect.as(
+                    historyPage(
+                      request,
+                      [localRow(page1Prompt as OrchestrationV2TurnItem, 0)],
+                      "oldest",
+                    ),
+                  ),
+                );
+              }
+              return Deferred.succeed(secondStarted, undefined).pipe(
+                Effect.andThen(Deferred.await(releaseSecond)),
+                Effect.as(historyPage(request, [localRow(page2Command, 0)], null)),
+              );
+            }),
+            ...serverItems({ "cached-command": command("cached-command", "completed", 0) }),
+          });
+
+          const firstLoad = yield* harness.loadEarlier().pipe(Effect.forkChild);
+          yield* Deferred.await(firstStarted);
+          expect((yield* SubscriptionRef.get(harness.threadState)).history.loading).toBe(true);
+
+          yield* harness.reconcilePendingWork;
+          const midFetch = yield* SubscriptionRef.get(harness.threadState);
+          expect(statuses(midFetch)).toEqual(settledStatuses);
+          expect(midFetch.history.loading).toBe(true);
+
+          yield* Deferred.succeed(releaseFirst, undefined);
+          expect(yield* Fiber.join(firstLoad)).toEqual({ _tag: "loaded" });
+
+          const afterFirst = yield* SubscriptionRef.get(harness.threadState);
+          expect(afterFirst.history).toMatchObject({
+            historyCursor: "oldest",
+            hasMoreHistory: true,
+            loading: false,
+            error: null,
+          });
+          expect(
+            Option.getOrThrow(afterFirst.data).visibleTurnItems.some(
+              (row) => row.sourceItemId === page1Prompt.id,
+            ),
+          ).toBe(true);
+          expect(
+            Option.getOrThrow(afterFirst.data).turnItems.find(
+              (item) => item.id === TurnItemId.make("cached-command"),
+            )?.status,
+          ).toBe("completed");
+
+          // Subsequent non-work load is not stuck on busy, and a replacement snapshot sharing
+          // the same cursor still aborts the stale fetch and clears history.loading.
+          const secondLoad = yield* harness.loadEarlier().pipe(Effect.forkChild);
+          yield* Deferred.await(secondStarted);
+          expect((yield* SubscriptionRef.get(harness.threadState)).history.loading).toBe(true);
+
+          const replacement: OrchestrationV2ThreadProjection = {
+            ...BASE_PROJECTION,
+            thread: { ...BASE_PROJECTION.thread, title: "Replacement" },
+          };
+          yield* Queue.offer(harness.inputs, {
+            ...snapshot(replacement, CACHED_SNAPSHOT_SEQUENCE + 10),
+            historyCursor: "oldest",
+            hasMoreHistory: true,
+          });
+          yield* awaitThreadState(
+            harness.observed,
+            (value) => Option.getOrNull(value.data)?.thread.title === "Replacement",
+          );
+          expect((yield* SubscriptionRef.get(harness.threadState)).history.loading).toBe(false);
+
+          yield* Deferred.succeed(releaseSecond, undefined);
+          expect(yield* Fiber.join(secondLoad)).toEqual({ _tag: "noop" });
+          const afterReplace = yield* SubscriptionRef.get(harness.threadState);
+          expect(afterReplace.history).toMatchObject({
+            historyCursor: "oldest",
+            hasMoreHistory: true,
+            loading: false,
+            error: null,
+          });
+          expect(Option.getOrThrow(afterReplace.data).visibleTurnItems).toEqual([]);
+        }),
     );
   });
 

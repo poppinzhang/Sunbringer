@@ -56,15 +56,23 @@ export function ConnectionEnvironmentRow(props: {
   readonly onReconnect: (environmentId: EnvironmentId) => void;
   readonly onRemove: (environmentId: EnvironmentId) => void;
   readonly onSetEnabled: (environmentId: EnvironmentId, enabled: boolean) => void;
+  readonly onSetPinned?: (environmentId: EnvironmentId, pinned: boolean) => void;
+  readonly draftUrl?: string | undefined;
+  readonly onDraftUrlChange?: (environmentId: EnvironmentId, url: string | undefined) => void;
   readonly onUpdate: (
     environmentId: EnvironmentId,
-    updates: { readonly label: string; readonly displayUrl: string },
+    updates: { readonly label?: string; readonly displayUrl: string },
   ) => Promise<AtomCommandResult<unknown, unknown>>;
 }) {
   const gt = useGT();
   const m = useMessages();
-  const [label, setLabel] = useState(props.environment.environmentLabel);
-  const [url, setUrl] = useState(props.environment.displayUrl);
+  const [aliasDraft, setAliasDraft] = useState<string | null>(null);
+  const [localUrl, setLocalUrl] = useState(props.environment.displayUrl);
+  const url = props.draftUrl ?? localUrl;
+  const setUrl = (nextUrl: string) => {
+    setLocalUrl(nextUrl);
+    props.onDraftUrlChange?.(props.environment.environmentId, nextUrl);
+  };
   const serverConfig = useAtomValue(
     serverEnvironment.configValueAtom(props.environment.environmentId),
   );
@@ -72,6 +80,14 @@ export function ConnectionEnvironmentRow(props: {
   const presentation = useAtomValue(
     environmentPresentations.presentationAtom(props.environment.environmentId),
   );
+  const target = presentation?.entry.target;
+  const alias =
+    (target?.hasLocalAlias ??
+    (serverConfig !== null &&
+      props.environment.environmentLabel !== serverConfig?.environment.label))
+      ? props.environment.environmentLabel
+      : "";
+  const label = aliasDraft ?? alias;
   const canRetry = presentation !== null && hasSavedBearerRoute(presentation.entry);
   const { diagnosis, state: connectionState } = useConnectionDiagnosis(
     props.environment.environmentId,
@@ -89,11 +105,14 @@ export function ConnectionEnvironmentRow(props: {
     (props.environment.connectionState === "connecting" ||
       props.environment.connectionState === "reconnecting");
   const handleSave = async () => {
+    const trimmedUrl = url.trim();
     const result = await props.onUpdate(props.environment.environmentId, {
-      label: label.trim(),
-      displayUrl: url.trim(),
+      ...(aliasDraft === null ? {} : { label: label.trim() }),
+      displayUrl: trimmedUrl,
     });
     if (AsyncResult.isSuccess(result)) {
+      setLocalUrl(trimmedUrl);
+      props.onDraftUrlChange?.(props.environment.environmentId, undefined);
       props.onToggle();
       return;
     }
@@ -182,6 +201,32 @@ export function ConnectionEnvironmentRow(props: {
           ) : null}
         </Pressable>
 
+        {props.onSetPinned ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={
+              props.environment.isPinned
+                ? gt`Unpin ${{ environment: props.environment.environmentLabel }}`
+                : gt`Pin ${{ environment: props.environment.environmentLabel }}`
+            }
+            accessibilityState={{ selected: props.environment.isPinned }}
+            onPress={() =>
+              props.onSetPinned?.(props.environment.environmentId, !props.environment.isPinned)
+            }
+            className="min-h-10 min-w-10 items-center justify-center rounded-xl active:opacity-65"
+          >
+            <SymbolView
+              name="pin"
+              size={15}
+              tintColorClassName={
+                props.environment.isPinned ? "accent-foreground" : "accent-icon-subtle"
+              }
+              type="monochrome"
+              style={{ opacity: props.environment.isPinned ? 1 : 0.45 }}
+            />
+          </Pressable>
+        ) : null}
+
         <ThemedSwitch
           accessibilityLabel={gt`Enable ${{ environment: props.environment.environmentLabel }}`}
           style={{ alignSelf: "center" }}
@@ -222,12 +267,12 @@ export function ConnectionEnvironmentRow(props: {
             />
           ) : null}
           <ConnectionFormField
-            label={gt({ context: "noun, environment name field" })`Label`}
+            label={gt`Name on this device`}
             autoCapitalize="words"
             autoCorrect={false}
             placeholder={gt`My MacBook`}
             value={label}
-            onChangeText={setLabel}
+            onChangeText={setAliasDraft}
           />
 
           <ConnectionFormField

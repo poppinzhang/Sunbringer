@@ -307,6 +307,38 @@ it.effect(
     }).pipe(Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
 );
 
+it.effect("renames and removes a project added through a symlink by its real folder", () =>
+  Effect.gen(function* () {
+    const baseDir = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "t3-v2-project-cli-"));
+    const realRoot = NodeFS.realpathSync(
+      NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "t3-v2-project-real-")),
+    );
+    const linkRoot = `${realRoot}-link`;
+    const otherLinkRoot = `${realRoot}-other-link`;
+    NodeFS.symlinkSync(realRoot, linkRoot, "dir");
+    NodeFS.symlinkSync(realRoot, otherLinkRoot, "dir");
+
+    yield* runCli(["project", "add", linkRoot, "--base-dir", baseDir]);
+    yield* runCli(["project", "add", otherLinkRoot, "--base-dir", baseDir]);
+    const ambiguous = yield* runCli(["project", "remove", realRoot, "--base-dir", baseDir]).pipe(
+      Effect.match({
+        onFailure: (error) => error,
+        onSuccess: () => assert.fail("Two links to one folder must not pick a project."),
+      }),
+    );
+    assert.include(ambiguous.message, "matches several projects");
+    assert.equal((yield* readProjects(baseDir)).projects.length, 2);
+    yield* runCli(["project", "remove", otherLinkRoot, "--base-dir", baseDir]);
+
+    // A shell inside the link reports the real folder, so `.` arrives as realRoot.
+    yield* runCli(["project", "rename", realRoot, "Beta", "--base-dir", baseDir]);
+    assert.equal((yield* readProjects(baseDir)).projects[0]?.title, "Beta");
+
+    yield* runCli(["project", "remove", realRoot, "--base-dir", baseDir]);
+    assert.deepEqual((yield* readProjects(baseDir)).projects, []);
+  }).pipe(Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
+);
+
 it.effect.each(["snapshot", "mutation"] as const)(
   "waits for a busy live server's %s response",
   (slowRequest) =>
@@ -409,6 +441,33 @@ const makeProjectLookupFixture = Effect.fn("ProjectCliTest.makeProjectLookupFixt
   assert.isDefined(project);
   return { baseDir, workspaceRoot, project: project! };
 });
+
+it.effect.skipIf(HostProcess.Platform.defaultValue() !== "win32")(
+  "rejects adding the same Windows folder with different letter case",
+  () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const { baseDir, workspaceRoot, project } = yield* makeProjectLookupFixture();
+      const alternate = NodePath.join(NodePath.dirname(workspaceRoot), "Workspace");
+      assert.isTrue(yield* fs.exists(alternate));
+
+      const duplicate = yield* runCli(["project", "add", alternate, "--base-dir", baseDir]).pipe(
+        Effect.result,
+      );
+
+      assert.equal((yield* readProjects(baseDir)).projects.length, 1);
+      assert.equal(duplicate._tag, "Failure");
+      assert.include(
+        duplicate._tag === "Failure" ? duplicate.failure.message : "",
+        "An active project already exists",
+      );
+      yield* runCli(["project", "rename", alternate, "Renamed", "--base-dir", baseDir]);
+      assert.deepEqual(
+        (yield* readProjects(baseDir)).projects.map(({ id, title }) => ({ id, title })),
+        [{ id: project.id, title: "Renamed" }],
+      );
+    }).pipe(Effect.provide(layerCliRuntime)),
+);
 
 it.effect.each([
   { label: "keeps its title", args: [], expectedTitle: undefined, named: false },

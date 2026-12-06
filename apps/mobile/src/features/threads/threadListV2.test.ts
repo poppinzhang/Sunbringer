@@ -1520,7 +1520,7 @@ describe("threadListV2ListItemsAreEqual", () => {
       snoozeLabelNow: NOW,
     });
 
-  it("treats rebuilt wrappers over identical rows as equal", () => {
+  it("treats rebuilt wrappers over identical rows as equal and detects reorderSupported changes", () => {
     const first = build();
     const second = build();
     expect(first.length).toBe(second.length);
@@ -1528,6 +1528,17 @@ describe("threadListV2ListItemsAreEqual", () => {
       expect(first[index]).not.toBe(second[index]);
       expect(threadListV2ListItemsAreEqual(first[index]!, second[index]!)).toBe(true);
     }
+    const reorderable = buildThreadListV2ListItems({
+      items: layout.items,
+      pendingTasks: [queued],
+      snoozeLabelNow: NOW,
+      activeReorderEnvironmentIds: new Set([thread.environmentId]),
+      workingShelfEnabled: false,
+    });
+    expect(threadListV2ListItemsAreEqual(first[0]!, reorderable[0]!)).toBe(true);
+    expect(threadListV2ListItemsAreEqual(first[1]!, reorderable[1]!)).toBe(false);
+    expect(first[1]).toMatchObject({ type: "v2-thread", reorderSupported: false });
+    expect(reorderable[1]).toMatchObject({ type: "v2-thread", reorderSupported: true });
   });
 
   it("notices a changed wake countdown label", () => {
@@ -1991,5 +2002,52 @@ describe("queued messages keep a settled thread active", () => {
       ["settled", "slim"],
     ]);
     expect(layout.settledCount).toBe(1);
+  });
+});
+
+describe("thread list search filtering and multi-environment metadata", () => {
+  it("excludes remote delegates and departed copies when searching and matches project/environment labels", () => {
+    const envBee = EnvironmentId.make("env-bee");
+    const listed = makeThread({
+      environmentId: envBee,
+      id: ThreadId.make("listed"),
+      title: "Fix compaction",
+    });
+    const remoteDelegate = makeThread({
+      environmentId: envBee,
+      id: ThreadId.make("delegate"),
+      title: "Fix compaction",
+      delegatedFrom: {
+        environmentId,
+        threadId: ThreadId.make("parent"),
+        title: "Fix compaction",
+      },
+    });
+    const departed = makeThread({
+      environmentId: envBee,
+      id: ThreadId.make("departed"),
+      title: "Fix compaction",
+      handoff: {
+        handoffId: "h-1",
+        state: "departed",
+        environmentId,
+        label: "Local",
+        threadId: ThreadId.make("moved"),
+      },
+    });
+
+    const layout = buildThreadListV2Items({
+      threads: [listed, remoteDelegate, departed],
+      environmentId: null,
+      searchQuery: "beebox compaction",
+      now: NOW,
+      projectTitleByKey: new Map([[`${envBee}:${listed.projectId}`, "t3code"]]),
+      environmentLabelById: new Map([
+        [environmentId, "MacBook"],
+        [envBee, "BeeBox"],
+      ]),
+    });
+
+    expect(layout.items.map((item) => item.thread.id)).toEqual(["listed"]);
   });
 });

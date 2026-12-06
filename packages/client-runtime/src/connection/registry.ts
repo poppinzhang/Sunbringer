@@ -160,13 +160,20 @@ export class EnvironmentRegistry extends Context.Service<
     >;
     readonly setLabel: (
       environmentId: EnvironmentId,
-      label: string,
+      label: string | null,
     ) => Effect.Effect<
       void,
       | Persistence.ConnectionPersistenceError
       | EnvironmentNotRegisteredError
       | PlatformEnvironmentRemovalError
       | ConnectionBlockedError
+    >;
+    readonly followServerLabel: (
+      environmentId: EnvironmentId,
+      label: string,
+    ) => Effect.Effect<
+      Option.Option<ConnectionCatalogEntry>,
+      Persistence.ConnectionPersistenceError
     >;
     readonly retryNow: (environmentId: EnvironmentId) => Effect.Effect<void>;
     readonly setEnabled: (
@@ -177,6 +184,13 @@ export class EnvironmentRegistry extends Context.Service<
       | EnvironmentNotRegisteredError
       | Persistence.ConnectionPersistenceError
       | ConnectionBlockedError
+    >;
+    readonly setPinned: (
+      environmentId: EnvironmentId,
+      pinned: boolean,
+    ) => Effect.Effect<
+      void,
+      EnvironmentNotRegisteredError | Persistence.ConnectionPersistenceError
     >;
     readonly setCompatibility: (
       environmentId: EnvironmentId,
@@ -233,6 +247,7 @@ export const make = Effect.gen(function* () {
   const ssh = yield* ClientCapabilities.SshEnvironmentGateway;
   const persistedTargets = yield* storage.list;
   const disabledEnvironmentIds = new Set(yield* storage.listDisabled);
+  const initialPinnedEnvironmentIds = new Set(yield* storage.listPinned);
   const loadRoute = Effect.fn("EnvironmentRegistry.loadRoute")(function* (
     target: ConnectionTarget,
   ) {
@@ -269,6 +284,7 @@ export const make = Effect.gen(function* () {
               target: first.target,
               profile: first.profile,
               enabled: !disabledEnvironmentIds.has(environmentId),
+              ...(initialPinnedEnvironmentIds.has(environmentId) ? { pinned: true } : {}),
             },
             routes,
           ),
@@ -286,6 +302,9 @@ export const make = Effect.gen(function* () {
   const platformEnvironmentIds = yield* Ref.make<ReadonlySet<EnvironmentId>>(new Set());
   const persistedEnvironmentIds = yield* Ref.make<ReadonlySet<EnvironmentId>>(
     new Set(persistedRoutesByEnvironment.keys()),
+  );
+  const pinnedEnvironmentIds = yield* Ref.make<ReadonlySet<EnvironmentId>>(
+    initialPinnedEnvironmentIds,
   );
   interface LeaseLock {
     readonly semaphore: Semaphore.Semaphore;
@@ -378,6 +397,7 @@ export const make = Effect.gen(function* () {
             // Seed the intent to avoid publishing a false switched-off state
             // before an enabled, compatible environment starts connecting.
             initiallyDesired: entry.enabled && entry.unsupportedReason === undefined,
+            followLabel: (label) => followServerLabel(environmentId, label),
             learnRoutes: (input) => learnRoutes({ environmentId, ...input }),
           }).pipe(
             Effect.provideService(Connectivity.Connectivity, connectivity),
@@ -589,13 +609,34 @@ export const make = Effect.gen(function* () {
           yield* assertKnownAddress(incoming);
         }
         const previous = (yield* SubscriptionRef.get(entries)).get(environmentId);
-        let entry = registered;
+        const pinned = (yield* Ref.get(pinnedEnvironmentIds)).has(environmentId);
+        const reported = registration.target.serverLabel ?? registration.target.label;
+        const prior = previous?.target;
+        const alias =
+          options?.useRegistrationLabel === true
+            ? true
+            : prior
+              ? (prior.hasLocalAlias ?? prior.label !== reported)
+              : registration.target.hasLocalAlias === true;
+        const label =
+          options?.useRegistrationLabel === true
+            ? registration.target.label
+            : alias && prior
+              ? prior.label
+              : registration.target.label;
+        const route = {
+          ...incoming,
+          target: targetWithLabel(incoming.target, label, {
+            serverLabel: reported,
+            hasLocalAlias: alias,
+          }),
+        };
+        let entry: ConnectionCatalogEntry = {
+          ...registered,
+          target: route.target,
+          ...(pinned ? { pinned: true } : {}),
+        };
         if (previous !== undefined) {
-          // Keep the saved label (a local rename) unless the caller asked for the registration's.
-          const route =
-            options?.useRegistrationLabel === true
-              ? incoming
-              : { ...incoming, target: targetWithLabel(incoming.target, previous.target.label) };
           const existing = connectionRoutes(previous);
           const sameAddress = findRouteToSameAddress(existing, route);
           const routes = existing.filter(
@@ -607,7 +648,16 @@ export const make = Effect.gen(function* () {
           if (next.addressesChanged) {
             yield* forgetRoutingTrust(environmentId, "register-connection");
           }
-          entry = next.entry;
+          entry = entryWithRoutes(
+            next.entry,
+            connectionRoutes(next.entry).map((existingRoute) => ({
+              ...existingRoute,
+              target: targetWithLabel(existingRoute.target, label, {
+                serverLabel: reported,
+                hasLocalAlias: alias,
+              }),
+            })),
+          );
         }
         yield* registrations.register(
           registration,
@@ -654,12 +704,14 @@ export const make = Effect.gen(function* () {
         Effect.gen(function* () {
           let applied = true;
           const previous = (yield* SubscriptionRef.get(entries)).get(target.environmentId);
-          const entry: ConnectionCatalogEntry =
+          const pinned = (yield* Ref.get(pinnedEnvironmentIds)).has(target.environmentId);
+          const baseEntry: ConnectionCatalogEntry =
             previous?.unsupportedReason !== undefined &&
             pullRequestRoutingConnectionKey(previous) ===
               pullRequestRoutingConnectionKey(registered)
               ? { ...registered, ...unsupportedState(previous) }
               : registered;
+          const entry: ConnectionCatalogEntry = pinned ? { ...baseEntry, pinned: true } : baseEntry;
           const persisted = (yield* Ref.get(persistedEnvironmentIds)).has(target.environmentId);
           if (
             persisted ||
@@ -700,25 +752,27 @@ export const make = Effect.gen(function* () {
           }
 
           if (persisted) {
-            const removed = yield* registrations.remove(target.environmentId).pipe(
-              Effect.tap(() =>
-                Ref.update(persistedEnvironmentIds, (current) => {
-                  const next = new Set(current);
-                  next.delete(target.environmentId);
-                  return next;
-                }),
-              ),
-              Effect.as(true),
-              Effect.catch((error) =>
-                Effect.logWarning(
-                  "Could not remove a persisted registration shadowed by a platform environment.",
-                  {
-                    environmentId: target.environmentId,
-                    error,
-                  },
-                ).pipe(Effect.as(false)),
-              ),
-            );
+            const removed = yield* registrations
+              .remove(target.environmentId, { preservePin: true })
+              .pipe(
+                Effect.tap(() =>
+                  Ref.update(persistedEnvironmentIds, (current) => {
+                    const next = new Set(current);
+                    next.delete(target.environmentId);
+                    return next;
+                  }),
+                ),
+                Effect.as(true),
+                Effect.catch((error) =>
+                  Effect.logWarning(
+                    "Could not remove a persisted registration shadowed by a platform environment.",
+                    {
+                      environmentId: target.environmentId,
+                      error,
+                    },
+                  ).pipe(Effect.as(false)),
+                ),
+              );
             applied &&= removed;
           }
 
@@ -894,6 +948,12 @@ export const make = Effect.gen(function* () {
       next.delete(environmentId);
       return next;
     });
+    yield* Ref.update(pinnedEnvironmentIds, (current) => {
+      if (!current.has(environmentId)) return current;
+      const next = new Set(current);
+      next.delete(environmentId);
+      return next;
+    });
     yield* closeServiceScope(environmentId);
     yield* SubscriptionRef.update(entries, (current) => {
       const next = new Map(current);
@@ -1054,11 +1114,61 @@ export const make = Effect.gen(function* () {
     );
   });
 
+  const followServerLabel = Effect.fn("EnvironmentRegistry.followServerLabel")(function* (
+    environmentId: EnvironmentId,
+    reported: string,
+  ) {
+    return yield* withLeaseLock(
+      environmentId,
+      Effect.gen(function* () {
+        const entry = (yield* SubscriptionRef.get(entries)).get(environmentId);
+        if (entry === undefined) return Option.none<ConnectionCatalogEntry>();
+        const current = connectionRoutes(entry);
+        const target = entry.target;
+        // Old clients persisted only the visible label. Preserve a differing name on first contact.
+        const hasLocalAlias =
+          target.hasLocalAlias ??
+          (target._tag !== "PrimaryConnectionTarget" && target.label !== reported);
+        const label = hasLocalAlias ? target.label : reported;
+        if (
+          current.every(
+            (route) =>
+              route.target.label === label &&
+              route.target.serverLabel === reported &&
+              route.target.hasLocalAlias === hasLocalAlias,
+          )
+        )
+          return Option.none<ConnectionCatalogEntry>();
+        const next = entryWithRoutes(
+          entry,
+          current.map((route) => ({
+            ...route,
+            target: targetWithLabel(route.target, label, { serverLabel: reported, hasLocalAlias }),
+          })),
+        );
+        if (!(yield* Ref.get(platformEnvironmentIds)).has(environmentId)) {
+          yield* registrations.setRoutes(environmentId, persistedRoutes(next));
+        }
+        // The live service keeps running: only the labels changed.
+        const lease = (yield* SubscriptionRef.get(serviceScopes)).get(environmentId);
+        if (lease !== undefined) {
+          yield* SubscriptionRef.update(serviceScopes, (current) =>
+            new Map(current).set(environmentId, { ...lease, entry: next }),
+          );
+        }
+        yield* SubscriptionRef.update(entries, (current) =>
+          new Map(current).set(environmentId, next),
+        );
+        return Option.some(next);
+      }).pipe(Effect.uninterruptible),
+    );
+  });
+
   const setLabel = Effect.fn("EnvironmentRegistry.setLabel")(function* (
     environmentId: EnvironmentId,
-    label: string,
+    label: string | null,
   ) {
-    const trimmed = label.trim();
+    const trimmed = label === null ? null : label.trim();
     if (trimmed === "") {
       return yield* new ConnectionBlockedError({
         reason: "configuration",
@@ -1070,11 +1180,26 @@ export const make = Effect.gen(function* () {
       Effect.gen(function* () {
         const entry = yield* userEntry(environmentId);
         const routes = connectionRoutes(entry);
-        if (routes.every((route) => route.target.label === trimmed)) return;
+        const reported =
+          entry.target.serverLabel ?? Option.getOrNull(entry.profile)?.label ?? entry.target.label;
+        const effective = trimmed ?? reported;
+        if (
+          routes.every(
+            (route) =>
+              route.target.label === effective && route.target.hasLocalAlias === (trimmed !== null),
+          )
+        )
+          return;
         // Only targets' labels are read, so profiles keep what the SSH broker last saved.
         yield* replaceRoutesLocked(
           entry,
-          routes.map((route) => ({ ...route, target: targetWithLabel(route.target, trimmed) })),
+          routes.map((route) => ({
+            ...route,
+            target: targetWithLabel(route.target, effective, {
+              serverLabel: reported,
+              hasLocalAlias: trimmed !== null,
+            }),
+          })),
         );
       }),
     );
@@ -1144,6 +1269,43 @@ export const make = Effect.gen(function* () {
     );
   });
 
+  const setPinned = Effect.fn("EnvironmentRegistry.setPinned")(function* (
+    environmentId: EnvironmentId,
+    pinned: boolean,
+  ) {
+    yield* withLeaseLock(
+      environmentId,
+      Effect.gen(function* () {
+        const entry = yield* getEntry(environmentId);
+        if ((entry.pinned === true) === pinned) {
+          return;
+        }
+        yield* registrations.setPinned(environmentId, pinned);
+        yield* Ref.update(pinnedEnvironmentIds, (current) => {
+          const next = new Set(current);
+          if (pinned) next.add(environmentId);
+          else next.delete(environmentId);
+          return next;
+        });
+        const { pinned: _previousPinned, ...rest } = entry;
+        const next: ConnectionCatalogEntry = pinned ? { ...rest, pinned: true } : rest;
+        const lease = (yield* SubscriptionRef.get(serviceScopes)).get(environmentId);
+        if (lease !== undefined) {
+          yield* SubscriptionRef.update(serviceScopes, (current) => {
+            const nextScopes = new Map(current);
+            nextScopes.set(environmentId, { ...lease, entry: next });
+            return nextScopes;
+          });
+        }
+        yield* SubscriptionRef.update(entries, (current) => {
+          const nextEntries = new Map(current);
+          nextEntries.set(environmentId, next);
+          return nextEntries;
+        });
+      }).pipe(Effect.uninterruptible),
+    );
+  });
+
   const state = Effect.fn("EnvironmentRegistry.state")(function* (environmentId: EnvironmentId) {
     const supervisor = yield* acquireSupervisor(environmentId);
     return yield* SubscriptionRef.get(supervisor.state);
@@ -1168,8 +1330,13 @@ export const make = Effect.gen(function* () {
       ),
     ),
   );
+  // Mobile reports the status again on every foreground, mostly unchanged.
   yield* connectivity.changes.pipe(
-    Stream.runForEach((status) => SubscriptionRef.set(networkStatus, status)),
+    Stream.runForEach((status) =>
+      SubscriptionRef.updateSome(networkStatus, (current) =>
+        current === status ? Option.none() : Option.some(status),
+      ),
+    ),
     Effect.forkScoped,
   );
 
@@ -1227,8 +1394,10 @@ export const make = Effect.gen(function* () {
     removeRoute,
     reorderRoutes,
     setLabel,
+    followServerLabel,
     retryNow,
     setEnabled,
+    setPinned,
     setCompatibility,
     state,
     stateChanges,

@@ -11,7 +11,7 @@ test(
   WEB,
   async ({ t3, app, screen }) => {
     const project = await t3.project("demo", {
-      "t3.json": JSON.stringify({ defaultThreadEnvMode: "local" }),
+      "sunbringer.json": JSON.stringify({ defaultThreadEnvMode: "local" }),
     });
     const git = (...args: string[]) => runPromise(run("git", args, { cwd: project }));
     const upstream = `${project}-upstream.git`;
@@ -84,6 +84,10 @@ test(
     );
     await screen.getByText("Start", { exact: true }).first().waitFor();
     await app.screenshot("thread-with-fork-merge-request");
+    expect("omitted" in status).toBe(false);
+    if ("omitted" in status) {
+      throw new Error("Expected full VCS status payload from vcs.refreshStatus");
+    }
     expect(status.pr?.url).toBe(mergeRequest.web_url);
     await screen.getByText("#42: Fork feature", { exact: true }).waitFor();
   },

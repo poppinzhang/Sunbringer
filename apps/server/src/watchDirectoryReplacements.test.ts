@@ -79,10 +79,10 @@ it.effect.each(["linked", "plain"] as const)(
           FileSystem.FileSystem,
           FileSystem.FileSystem.of({
             ...fs,
-            stat: (file) =>
+            [kind === "linked" ? "stat" : "lstat"]: (file: string) =>
               file === entry
                 ? Queue.offer(events, "probe").pipe(Effect.map(() => identity))
-                : fs.stat(file),
+                : fs[kind === "linked" ? "stat" : "lstat"](file),
           }),
         ),
         Effect.forkScoped,
@@ -182,6 +182,10 @@ it.effect.each([
           FileSystem.FileSystem.of({
             ...fs,
             // The watcher reuses the effects it builds, so each run reads the fixture afresh.
+            lstat: (file) =>
+              file === entry
+                ? Effect.sync(() => (linked ? { ...plain, type: "SymbolicLink" as const } : plain))
+                : fs.lstat(file),
             readLink: (file) =>
               silent.owns(file)
                 ? Effect.suspend(() =>

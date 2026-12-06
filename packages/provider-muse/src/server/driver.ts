@@ -254,7 +254,7 @@ export const MuseDriver: ProviderDriver<
       accentColor,
       enabled,
       ...(login?.controller ? { auth: login.controller } : {}),
-      snapshot: { ...snapshot, resolveMaintenance, refreshUsage: Effect.void },
+      snapshot: { ...snapshot, resolveMaintenance, refreshUsage: () => Effect.void },
       orchestrationAdapter,
       textGeneration,
     } satisfies ProviderInstance;

@@ -61,8 +61,8 @@ export interface SshConnectionInput {
 }
 
 export interface BearerConnectionUpdateInput {
+  readonly label?: string;
   readonly environmentId: EnvironmentId;
-  readonly label: string;
   readonly httpBaseUrl: string;
 }
 
@@ -269,7 +269,15 @@ const updateBearerConnection = Effect.fn(
     entry: Option.fromUndefinedOr(entry),
     credential,
   });
-  yield* registry.register(registration, { useRegistrationLabel: true });
+  yield* registry.register(registration);
+  if (input.label !== undefined && input.label.trim() !== entry?.target.label) {
+    yield* registry.setLabel(input.environmentId, input.label.trim() || null).pipe(
+      Effect.catchTags({
+        EnvironmentNotRegisteredError: () => Effect.void,
+        PlatformEnvironmentRemovalError: () => Effect.void,
+      }),
+    );
+  }
 });
 
 export const prepareBearerConnectionUpdate = Effect.fn(
@@ -301,13 +309,9 @@ export const prepareBearerConnectionUpdate = Effect.fn(
     });
   }
 
-  const label = options.input.label.trim();
-  if (label === "") {
-    return yield* new ConnectionBlockedError({
-      reason: "configuration",
-      ...translatableDetail(msg("Environment label cannot be empty.")),
-    });
-  }
+  const label = options.input.label?.trim() || entry.target.serverLabel || entry.target.label;
+  const aliasChanged =
+    options.input.label !== undefined && options.input.label.trim() !== entry.target.label;
   const httpBaseUrl = yield* Effect.try({
     try: () => normalizeHttpBaseUrl(options.input.httpBaseUrl),
     catch: (cause) =>
@@ -321,8 +325,10 @@ export const prepareBearerConnectionUpdate = Effect.fn(
   const connectionId = entry.target.connectionId;
   return new BearerConnectionRegistration({
     target: new BearerConnectionTarget({
+      ...entry.target,
       environmentId: options.input.environmentId,
       label,
+      ...(aliasChanged ? { hasLocalAlias: Boolean(options.input.label?.trim()) } : {}),
       connectionId,
     }),
     profile: new BearerConnectionProfile({
@@ -348,6 +354,8 @@ const provisionSshRegistration = Effect.fn(
     target: new SshConnectionTarget({
       environmentId: provisioned.environmentId,
       label,
+      serverLabel: provisioned.label || provisioned.bootstrap.target.alias,
+      hasLocalAlias: Boolean(input.label?.trim()),
       connectionId,
     }),
     profile: new SshConnectionProfile({

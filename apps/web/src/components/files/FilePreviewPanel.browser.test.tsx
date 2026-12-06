@@ -3,6 +3,7 @@ import {
   EnvironmentId,
   ThreadId,
   type ClientSettings,
+  ProjectReadFileError,
   type ProjectReadFileResult,
 } from "@t3tools/contracts";
 import { AsyncResult } from "effect/reactivity";
@@ -22,6 +23,7 @@ import {
 
 const state = vi.hoisted(() => ({
   file: null as ProjectReadFileResult | null,
+  readError: null as ProjectReadFileError | null,
   fileRefresh: vi.fn(),
   optimistic: null as ProjectReadFileResult | null,
   writeFile: vi.fn(),
@@ -139,6 +141,9 @@ vi.mock(import("~/browser/openFileInPreview"), async (original) => {
   };
 });
 // The Word engine compiles a large WebAssembly bundle; these tests only need the URL it loads.
+vi.mock(import("./PdfViewer"), () => ({
+  default: ({ src }: { src: string }) => <div data-testid="pdf-preview">{src}</div>,
+}));
 vi.mock(import("./OfficeFilePreview"), () => ({
   OfficeFilePreview: ({ src }: { src: string }) => <div data-testid="office-preview">{src}</div>,
 }));
@@ -172,7 +177,7 @@ vi.mock(import("./projectFilesQueryState"), async (original) => ({
     data: state.file,
     error: null,
     isPending: false,
-    readError: null,
+    readError: state.readError,
     isNotFile: false,
     isFile: true,
     refresh: state.fileRefresh,
@@ -217,6 +222,7 @@ function setup() {
   localStorage.setItem(keys[0]!, "false");
   localStorage.setItem(keys[1]!, "true");
   state.file = null;
+  state.readError = null;
   state.fileRefresh.mockReset();
   state.optimistic = null;
   state.assetUrl = { _tag: "Loading" };
@@ -348,6 +354,61 @@ describe("source file focus", () => {
     editorHasFocus();
   });
 
+  it("does not undo a reload from disk back over the reloaded file", async () => {
+    using _settings = setup();
+    await preloadHighlighter({ themes: Object.values(DEFAULT_THEMES), langs: ["typescript"] });
+    const file = (contents: string) => {
+      state.file = {
+        relativePath: "server.ts",
+        contents,
+        byteLength: contents.length,
+        truncated: false,
+      };
+      return filePreview("server.ts");
+    };
+    const editor = () =>
+      [...document.querySelectorAll("*")]
+        .map((element) => element.shadowRoot?.querySelector<HTMLElement>("[data-content]"))
+        .find((content) => content != null);
+
+    await using screen = await render(file("const server = 1;\n"));
+    await vi.waitFor(() => expect(editor()?.textContent).toContain("server = 1"));
+    await screen.rerender(file("const server = 2;\n"));
+    await vi.waitFor(() => expect(editor()?.textContent).toContain("server = 2"));
+
+    editor()!.focus();
+    await userEvent.keyboard(
+      isMacPlatform(navigator.platform) ? "{Meta>}z{/Meta}" : "{Control>}z{/Control}",
+    );
+    expect(state.optimistic?.contents ?? "const server = 2;\n").toBe("const server = 2;\n");
+    expect(editor()?.textContent).toContain("server = 2");
+  });
+
+  it("does not rewrite a file with mixed line endings reloaded from disk", async () => {
+    using _settings = setup();
+    await preloadHighlighter({ themes: Object.values(DEFAULT_THEMES), langs: ["typescript"] });
+    const file = (contents: string) => {
+      state.file = {
+        relativePath: "server.ts",
+        contents,
+        byteLength: contents.length,
+        truncated: false,
+      };
+      return filePreview("server.ts");
+    };
+    const editor = () =>
+      [...document.querySelectorAll("*")]
+        .map((element) => element.shadowRoot?.querySelector<HTMLElement>("[data-content]"))
+        .find((content) => content != null);
+
+    await using screen = await render(file("const server = 1;\n"));
+    await vi.waitFor(() => expect(editor()?.textContent).toContain("server = 1"));
+    // The editor reports one line ending for the whole file.
+    await screen.rerender(file("const server = 2;\r\nconst port = 3;\n"));
+    await vi.waitFor(() => expect(editor()?.textContent).toContain("port = 3"));
+    expect(state.optimistic).toBeNull();
+  });
+
   it("focuses the editor when a file row is clicked or activated with Enter", async () => {
     using _settings = setup();
     localStorage.setItem("t3code.fileExplorerOpen", "true");
@@ -431,6 +492,38 @@ describe("source file focus", () => {
     (document.activeElement as HTMLElement).blur();
     expect(focus.focus("panel", false)).toBe(true);
     expectVisiblePanelControl();
+  });
+
+  it("drops a comment draft whose line a reload from disk removed, so lines can be commented again", async () => {
+    using _settings = setup();
+    await preloadHighlighter({ themes: Object.values(DEFAULT_THEMES), langs: ["typescript"] });
+    const file = (contents: string) => {
+      state.file = {
+        relativePath: "server.ts",
+        contents,
+        byteLength: contents.length,
+        truncated: false,
+      };
+      return filePreview("server.ts");
+    };
+    const lineNumber = (line: number) =>
+      [...document.querySelectorAll("*")]
+        .map((element) =>
+          element.shadowRoot?.querySelector<HTMLElement>(`[data-column-number="${line}"]`),
+        )
+        .find((cell) => cell != null);
+
+    await using screen = await render(file("const a = 1;\nconst b = 2;\nconst c = 3;\n"));
+    await vi.waitFor(() => expect(lineNumber(3)).toBeDefined());
+    await userEvent.click(lineNumber(3)!);
+    await screen.getByRole("textbox", { name: "Comment on lines L3" }).fill("Unsent note");
+
+    await screen.rerender(file("const a = 1;\n"));
+    await vi.waitFor(() => expect(lineNumber(3)).toBeUndefined());
+    await userEvent.click(lineNumber(1)!);
+    await expect
+      .element(screen.getByRole("textbox", { name: "Comment on lines L1" }))
+      .toBeInTheDocument();
   });
 });
 
@@ -998,7 +1091,6 @@ describe("workspace browser preview refresh", () => {
     },
   ])("$label", async ({ relativePath, workspaceMutationId, withFileRevision }) => {
     using _settings = setup();
-    using _native = vi.spyOn(navigator, "pdfViewerEnabled", "get").mockReturnValue(true);
     localStorage.setItem("t3code.fileExplorerOpen", "true");
     const isPdf = relativePath.endsWith(".pdf");
     const mediaType = isPdf ? "application/pdf" : "text/html";
@@ -1025,13 +1117,15 @@ describe("workspace browser preview refresh", () => {
     };
 
     await using screen = await render(filePreview(relativePath, workspaceMutationId));
-    const shownIframeSrc = () =>
-      screen.container.querySelector('iframe:not([aria-hidden="true"])')?.getAttribute("src");
-    await vi.waitFor(() => expect(shownIframeSrc()?.startsWith(v1Url)).toBe(true));
+    const shownSrc = () =>
+      isPdf
+        ? screen.container.querySelector('[data-testid="pdf-preview"]')?.textContent
+        : screen.container.querySelector('iframe:not([aria-hidden="true"])')?.getAttribute("src");
+    await vi.waitFor(() => expect(shownSrc()?.startsWith(v1Url)).toBe(true));
 
     await userEvent.click(screen.getByRole("button", { name: "Refresh workspace files" }));
 
-    await vi.waitFor(() => expect(shownIframeSrc()?.startsWith(v2Url)).toBe(true));
+    await vi.waitFor(() => expect(shownSrc()?.startsWith(v2Url)).toBe(true));
     expect(seenRevisions.at(-1)).not.toBe(workspaceMutationId);
     if (isPdf) expect(state.fileRefresh).not.toHaveBeenCalled();
     else expect(state.fileRefresh).toHaveBeenCalledOnce();
@@ -1112,6 +1206,94 @@ describe("save file", () => {
     await screen.rerender(documentPreview("mutation-1", "revision-1"));
     await expect.element(screen.getByTestId("office-preview")).toBeVisible();
     expect(screen.getByRole("button", { name: "Save file" }).elements()).toHaveLength(1);
+  });
+});
+
+describe("binary file previews", () => {
+  it("switches a CSV that is not UTF-8 to source with its one table toggle", async () => {
+    using _settings = setup();
+    using _style = withAppCss();
+    // "张三" in GBK, which the server cannot read as text.
+    const csv = new Blob(["Name,Role\n", new Uint8Array([0xd5, 0xc5, 0xc8, 0xfd]), ",Engineer\n"]);
+    const url = URL.createObjectURL(csv);
+    using _url = { [Symbol.dispose]: () => URL.revokeObjectURL(url) };
+    state.mintUrl.mockResolvedValue(url);
+    state.readError = new ProjectReadFileError({
+      cwd: "/workspace",
+      relativePath: "people.csv",
+      failure: "binary_file",
+    });
+    state.assetUrl = {
+      _tag: "Success",
+      url,
+      expiresAt: Number.MAX_SAFE_INTEGER,
+    };
+    await using screen = await render(sized(filePreview("people.csv")));
+    const cell = screen.getByRole("cell", { name: "Engineer", exact: true });
+    await expect.element(cell).toBeVisible();
+
+    const showSource = screen.getByRole("button", { name: "Show source", exact: true });
+    expect(showSource.elements()).toHaveLength(1);
+    await userEvent.click(showSource.first());
+    await expect.element(cell).not.toBeInTheDocument();
+    await expect.element(screen.getByRole("button", { name: "Show table" })).toBeVisible();
+    // The bytes are not UTF-8, so the source shows replacement characters before the comma.
+    await expect.element(screen.getByText(/,Engineer$/)).toBeVisible();
+  });
+
+  it("switches an HTML page that is not UTF-8 to source with its one source toggle", async () => {
+    using _settings = setup();
+    using _style = withAppCss();
+    const previous = localStorage.getItem("t3code.renderBrowserFile");
+    using _rendered = {
+      [Symbol.dispose]: () =>
+        previous === null
+          ? localStorage.removeItem("t3code.renderBrowserFile")
+          : localStorage.setItem("t3code.renderBrowserFile", previous),
+    };
+    localStorage.removeItem("t3code.renderBrowserFile");
+    // "张三" in GBK, which the server cannot read as text.
+    const html = new Blob(
+      [
+        '<!doctype html><meta charset="gbk"><h1>Quarterly report</h1><p>',
+        new Uint8Array([0xd5, 0xc5, 0xc8, 0xfd]),
+        "</p>",
+      ],
+      { type: "text/html" },
+    );
+    const url = URL.createObjectURL(html);
+    using _url = { [Symbol.dispose]: () => URL.revokeObjectURL(url) };
+    state.mintUrl.mockResolvedValue(url);
+    state.readError = new ProjectReadFileError({
+      cwd: "/workspace",
+      relativePath: "report.html",
+      failure: "binary_file",
+    });
+    state.assetUrl = { _tag: "Success", url, expiresAt: Number.MAX_SAFE_INTEGER };
+    await using screen = await render(sized(filePreview("report.html")));
+    await vi.waitFor(() =>
+      expect(screen.container.querySelector('iframe[title="report.html"]')).not.toBeNull(),
+    );
+    const showSource = screen.getByRole("button", { name: "Show HTML source", exact: true });
+    await expect.element(showSource).toBeVisible();
+    await userEvent.click(showSource);
+
+    await vi.waitFor(() =>
+      expect(
+        screen.container.querySelector("diffs-container")?.shadowRoot?.querySelector("pre")
+          ?.textContent ?? "",
+      ).toContain("<h1>Quarterly report</h1><p>张三</p>"),
+    );
+    expect(screen.container.querySelector('iframe[title="report.html"]')).toBeNull();
+    expect(showSource.elements()).toHaveLength(0);
+    const showRendered = screen.getByRole("button", { name: "Show rendered page", exact: true });
+    expect(showRendered.elements()).toHaveLength(1);
+
+    await userEvent.click(showRendered);
+    await vi.waitFor(() =>
+      expect(screen.container.querySelector('iframe[title="report.html"]')).not.toBeNull(),
+    );
+    await expect.element(showSource).toBeVisible();
   });
 });
 
@@ -1463,7 +1645,15 @@ describe("Word document preview select all", () => {
     await using screen = await render(
       <>
         <p>Transcript text from the chat thread.</p>
-        {sized(<OpenXmlOfficeViewer src="/assets/report.docx" name="report.docx" kind="docx" />)}
+        {sized(
+          <OpenXmlOfficeViewer
+            src="/assets/report.docx"
+            name="report.docx"
+            kind="docx"
+            allowLargeFile={false}
+            onLoadAnyway={() => {}}
+          />,
+        )}
       </>,
     );
     await expect.element(screen.getByText("1 page · Fit to width")).toBeVisible();

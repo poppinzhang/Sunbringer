@@ -560,7 +560,7 @@ describe("evaluatePullRequestWatch", () => {
     assert.isFalse(blocked.next.passed);
     assert.deepEqual(
       evaluatePullRequestWatch(blocked.next, detail({ checks: [bot] }), noRemarks).changes,
-      [{ kind: "checks-passed", count: 1, required: false }],
+      [],
     );
   });
 
@@ -636,6 +636,20 @@ describe("evaluatePullRequestWatch", () => {
       { kind: "checks-passed", count: 2, required: true },
     ]);
   });
+
+  // regression: #32276 a pending read on the same head forgot the pass already told
+  it.each([false, true])(
+    "checks passing again after a pending read is not news (required: %s)",
+    (required) => {
+      const at = (status: PullRequestCheck["status"]) =>
+        detail({ checks: [{ ...check("test", status), required }] });
+      const passed = evaluatePullRequestWatch(watch(), at("success"), noRemarks);
+      assert.deepEqual(passed.changes, [{ kind: "checks-passed", count: 1, required }]);
+      const rerun = evaluatePullRequestWatch(passed.next, at("pending"), noRemarks);
+      assert.deepEqual(rerun.changes, []);
+      assert.deepEqual(evaluatePullRequestWatch(rerun.next, at("success"), noRemarks).changes, []);
+    },
+  );
 
   // regression: #23712 required checks woke the agent early and the rest finishing never did
   it("wakes again when the other checks finish after the required ones passed", () => {

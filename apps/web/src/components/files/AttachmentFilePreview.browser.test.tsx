@@ -102,6 +102,7 @@ import type { ReactElement } from "react";
 import type { OfficeWorkerRequest, OfficeWorkerResult } from "./officePreviewProtocol";
 import { previewErrorText } from "./previewFailureMessages";
 import { PreviewPositionKey } from "./previewPosition";
+import { ToastProvider } from "~/components/ui/toast";
 
 // Real worker imports and WASM initialization can exceed waitFor's default second
 // when the full browser project runs concurrently on CI.
@@ -591,6 +592,57 @@ describe("bounded binary previews", () => {
       expect(screen.container.querySelector("img")?.getAttribute("src")).toBe(image),
     );
     expect(refresh).toHaveBeenCalledTimes(2);
+  });
+
+  it("previews a draft SVG from a data URL, like archive images", async () => {
+    const file = new Blob(['<svg xmlns="http://www.w3.org/2000/svg" width="2" height="2"/>'], {
+      type: "image/svg+xml",
+    });
+    await using screen = await render(
+      <AttachmentFilePreview
+        name="logo.svg"
+        mimeType="image/svg+xml"
+        sizeBytes={file.size}
+        file={file}
+      />,
+    );
+    await vi.waitFor(() =>
+      expect(screen.container.querySelector("img")?.getAttribute("src")).toMatch(
+        /^data:image\/svg\+xml;base64,/,
+      ),
+    );
+  });
+
+  it("reads a draft SVG again when retry is clicked after a failed read", async () => {
+    const file = new Blob(['<svg xmlns="http://www.w3.org/2000/svg" width="2" height="2"/>'], {
+      type: "image/svg+xml",
+    });
+    const read = file.arrayBuffer.bind(file);
+    const arrayBuffer = vi
+      .fn<() => Promise<ArrayBuffer>>()
+      .mockRejectedValueOnce(new Error("read failed"))
+      .mockImplementation(read);
+    Object.defineProperty(file, "arrayBuffer", { value: arrayBuffer });
+    await using screen = await render(
+      <AttachmentFilePreview
+        name="logo.svg"
+        mimeType="image/svg+xml"
+        sizeBytes={file.size}
+        file={file}
+      />,
+    );
+    await vi.waitFor(() =>
+      expect(screen.container.querySelector('[role="alert"]')?.textContent).toContain(
+        "The attachment is unavailable.",
+      ),
+    );
+    await screen.getByRole("button", { name: "Try again" }).click();
+    await vi.waitFor(() =>
+      expect(screen.container.querySelector("img")?.getAttribute("src")).toMatch(
+        /^data:image\/svg\+xml;base64,/,
+      ),
+    );
+    expect(arrayBuffer).toHaveBeenCalledTimes(2);
   });
 
   it("reads a small ZIP64 archive and rejects understated directory counts", async () => {
@@ -1581,6 +1633,48 @@ describe("large text preview recovery", () => {
     await userEvent.keyboard("{Shift>} {/Shift}");
     await vi.waitFor(() => expect(firstVisibleRow()?.dataset.previewRow).toBe("20"));
   });
+
+  it("ignores modified and defaultPrevented navigation keys", async () => {
+    await using screen = await render(
+      <div style={{ display: "flex", height: 580, width: 600 }}>
+        <VirtualTablePreview
+          name="big.txt"
+          count={200}
+          columns={1}
+          source
+          getRows={(page) => Array.from({ length: 32 }, (_, i) => [`line-${page * 32 + i + 1}`])}
+        />
+      </div>,
+    );
+    const viewport = () => screen.container.querySelector<HTMLElement>('[tabindex="0"]')!;
+    await vi.waitFor(() => expect(screen.container.textContent).toContain("line-1"));
+    viewport().focus();
+    expect(viewport().scrollTop).toBe(0);
+
+    const dispatchKey = async (init: KeyboardEventInit, preventBeforeDispatch = false) => {
+      const event = new KeyboardEvent("keydown", { bubbles: true, cancelable: true, ...init });
+      if (preventBeforeDispatch) event.preventDefault();
+      await act(() => viewport().dispatchEvent(event));
+      return event;
+    };
+
+    for (const init of [
+      { key: "PageDown", ctrlKey: true },
+      { key: "End", altKey: true },
+      { key: "ArrowDown", metaKey: true },
+      { key: "ArrowDown", shiftKey: true },
+    ]) {
+      expect((await dispatchKey(init)).defaultPrevented).toBe(false);
+    }
+    await dispatchKey({ key: "End" }, true);
+    expect(viewport().scrollTop).toBe(0);
+
+    expect((await dispatchKey({ key: "ArrowDown", altKey: true })).defaultPrevented).toBe(true);
+    const afterAltDown = viewport().scrollTop;
+    expect(afterAltDown).toBeGreaterThan(0);
+    expect((await dispatchKey({ key: "End", ctrlKey: true })).defaultPrevented).toBe(true);
+    expect(viewport().scrollTop).toBeGreaterThan(afterAltDown);
+  });
 });
 describe("standalone Mermaid previews", () => {
   it.each([
@@ -1676,18 +1770,43 @@ it("clears an Office metadata error when the same URL becomes previewable", asyn
   await using screen = await render(
     <OfficeFilePreview src={src} name="report.docx" kind="docx" sizeBytes={51 * 1024 * 1024} />,
   );
-  await vi.waitFor(() => expect(screen.container.textContent).toContain("under 50 MB"));
+  await vi.waitFor(() =>
+    expect(screen.container.textContent).toContain("This file is too large to preview."),
+  );
   await screen.rerender(
     <OfficeFilePreview src={src} name="report.docx" kind="docx" sizeBytes={100} />,
   );
   await vi.waitFor(() =>
     expect(screen.container.querySelector('[aria-label="Loading file"]')).not.toBeNull(),
   );
-  expect(screen.container.textContent).not.toContain("under 50 MB");
+  expect(screen.container.textContent).not.toContain("This file is too large to preview.");
   resolveBody("invalid-office-file");
   await vi.waitFor(() => expect(screen.container.textContent).toContain("not a readable ZIP"), {
     timeout: 10_000,
   });
+});
+
+it("keeps the rendered toggle under the pointer when source view adds word wrap", async () => {
+  const file = new Blob(["# Notes"], { type: "text/markdown" });
+  await using screen = await render(
+    <AttachmentFilePreview
+      name="notes.md"
+      mimeType="text/markdown"
+      sizeBytes={file.size}
+      file={file}
+    />,
+  );
+  const toggle = () =>
+    screen.container.querySelector<HTMLButtonElement>('button[aria-label^="Show "]');
+  await vi.waitFor(() =>
+    expect(screen.container.querySelector('button[aria-label="Copy contents"]')).not.toBeNull(),
+  );
+  const renderedLeft = toggle()!.getBoundingClientRect().left;
+  await act(async () => toggle()!.click());
+  await vi.waitFor(() =>
+    expect(screen.container.querySelector('button[aria-label$="word wrap"]')).not.toBeNull(),
+  );
+  expect(toggle()!.getBoundingClientRect().left).toBe(renderedLeft);
 });
 
 describe("attachment HTML preview recovery", () => {
@@ -2029,6 +2148,27 @@ it.each([
     expect(await bounded.file(`xl/${target}`)!.async("string")).toContain("worksheet value");
   },
 );
+
+it("reports a denied clipboard write when copying an attached file's contents", async () => {
+  const file = new File(["attached notes\n"], "notes.txt", { type: "text/plain" });
+  await using screen = await render(
+    <ToastProvider timeout={0}>
+      <AttachmentFilePreview
+        name="notes.txt"
+        mimeType="text/plain"
+        sizeBytes={file.size}
+        file={file}
+      />
+    </ToastProvider>,
+  );
+  using write = vi
+    .spyOn(navigator.clipboard, "writeText")
+    .mockRejectedValue(new DOMException("Write permission denied.", "NotAllowedError"));
+  await screen.getByRole("button", { name: "Copy contents" }).click();
+  await expect.element(page.getByText("Could not copy file")).toBeVisible();
+  expect(write).toHaveBeenCalledWith("attached notes\n");
+  expect(screen.getByRole("button", { name: "Copied" }).query()).toBeNull();
+});
 
 it("copies every indexed line rather than the mounted preview rows", async () => {
   const text = Array.from({ length: 10_000 }, (_, i) => `line-${i}`).join("\n");

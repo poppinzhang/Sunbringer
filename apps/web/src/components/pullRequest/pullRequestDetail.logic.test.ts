@@ -1,6 +1,7 @@
 import { SourceControlProviderKind } from "@t3tools/contracts";
 import {
   GitCommandError,
+  IssueOperationError,
   ProjectId,
   type PullRequestCheck,
   type PullRequestComment,
@@ -12,6 +13,8 @@ import {
   type RepositoryIdentity,
   type ThreadPullRequestLink,
 } from "@t3tools/contracts";
+import * as Cause from "effect/Cause";
+import { AsyncResult } from "effect/reactivity";
 import { describe, expect, it } from "vite-plus/test";
 import {
   formatComposerContextReference,
@@ -51,9 +54,13 @@ import {
   checkoutFailureDescription,
   readPullRequestDetailSnapshot,
   resolveDisplayedPullRequestDetail,
+  pullRequestReferenceHostTarget,
   resolvePullRequestReferenceHost,
   resolvePullRequestPrimaryControl,
   allowsSinglePullRequestMerge,
+  pullRequestTabUsesActivity,
+  shouldLoadPullRequestActivity,
+  shouldRefreshPullRequestActivityRead,
   shouldRefreshPullRequestActivity,
   resolveBaseFreshness,
   buildPullRequestTimeline,
@@ -1812,16 +1819,16 @@ describe("pull request panel context beside a thread", () => {
       ).toEqual({ ...legacy(15046), host: "github.com" });
     });
 
-    it("reuses the legacy reference only for the same pull request on the same host", () => {
-      const linkedPullRequest = legacy(15046);
-      const onHost = (host: string) =>
+    // regression: a Source PR in a GitHub checkout opened as a GitHub PR "not found"
+    it("names the linked pull request's host even when the legacy field names the same one", () => {
+      const url = "https://source.tanstack.com/@poppinzhang/Sunbringer/pull/49038";
+      expect(
         threadPullRequestPanelTarget({
           projectId: "proj-a",
-          pullRequests: [link(15046, { host, url: `https://${host}/pingdotgg/t3code/pull/15046` })],
-          linkedPullRequest,
-        });
-      expect(onHost("github.com")).toBe(linkedPullRequest);
-      expect(onHost("github.example.com")).toMatchObject({ host: "github.example.com" });
+          pullRequests: [link(49038, { host: "source.tanstack.com", url })],
+          linkedPullRequest: { ...legacy(49038), url },
+        }),
+      ).toEqual({ ...legacy(49038), url, host: "source.tanstack.com" });
     });
 
     // regression: #15061 Pull request panel entry ignored the branch PR
@@ -2047,6 +2054,51 @@ describe("cached pull request detail", () => {
     ).toBe(explicit);
   });
 
+  // regression: a Source PR in a GitHub checkout offered "Open on GitHub" at a GitHub URL
+  it("opens a reference on its own host, not the project's", () => {
+    const github = {
+      canonicalKey: "github.com/poppinzhang/Sunbringer",
+      locator: {
+        source: "git-remote",
+        remoteName: "origin",
+        remoteUrl: "https://github.com/poppinzhang/Sunbringer.git",
+      },
+      provider: SourceControlProviderKind.make("github"),
+    } as const;
+    const pr = {
+      projectId: reference.projectId,
+      repository: "poppinzhang/Sunbringer",
+      number: 49038,
+    };
+    expect(pullRequestReferenceHostTarget({ ...pr, host: "source.tanstack.com" }, github)).toEqual({
+      provider: "tanstack-source",
+      url: "https://source.tanstack.com/@poppinzhang/Sunbringer/pull/49038",
+    });
+    expect(pullRequestReferenceHostTarget(pr, github)).toEqual({
+      provider: "github",
+      url: "https://github.com/poppinzhang/Sunbringer/pull/49038",
+    });
+    expect(pullRequestReferenceHostTarget({ ...pr, host: "github.com" }, github).provider).toBe(
+      "github",
+    );
+    // A self-hosted host has no public definition and stays the project's.
+    const gitlab = {
+      canonicalKey: "gitlab.acme.dev/team/web",
+      locator: {
+        source: "git-remote",
+        remoteName: "origin",
+        remoteUrl: "https://gitlab.acme.dev/team/web.git",
+      },
+      provider: SourceControlProviderKind.make("gitlab"),
+    } as const;
+    expect(
+      pullRequestReferenceHostTarget(
+        { ...pr, repository: "team/web", host: "gitlab.acme.dev" },
+        gitlab,
+      ).provider,
+    ).toBe("gitlab");
+  });
+
   it("hydrates legacy hostless snapshots only for the matching host", () => {
     const storage = makeStorage();
     writePullRequestDetailSnapshot(storage, "env-1", reference, detail());
@@ -2204,6 +2256,14 @@ describe("readableFailure", () => {
       "Branch is protected.",
     );
   });
+
+  it("strips an issue operation's prefix like a pull request's", () => {
+    const failure = (detail: string) => new IssueOperationError({ operation: "comment", detail });
+    expect(readableFailure(failure("Comments are locked."), "Try again.")).toBe(
+      "Comments are locked.",
+    );
+    expect(readableFailure(failure("GitHub CLI failed."), "Try again.")).toBe("Try again.");
+  });
 });
 
 describe("samePullRequestReadExceptStamps", () => {
@@ -2233,5 +2293,98 @@ describe("samePullRequestReadExceptStamps", () => {
       }),
     ).toBe(false);
     expect(samePullRequestReadExceptStamps(read, { ...read, draft: true })).toBe(false);
+  });
+});
+
+describe("shouldLoadPullRequestActivity", () => {
+  it("defers activity while viewing only the guide tab", () => {
+    expect(pullRequestTabUsesActivity("guide")).toBe(false);
+    expect(
+      shouldLoadPullRequestActivity({
+        activeTab: "guide",
+        mountedTabs: new Set(["guide"]),
+      }),
+    ).toBe(false);
+  });
+
+  it("loads activity for tabs that render comments, commits, or threads", () => {
+    for (const activeTab of ["summary", "timeline", "code"] as const) {
+      expect(pullRequestTabUsesActivity(activeTab)).toBe(true);
+      expect(shouldLoadPullRequestActivity({ activeTab })).toBe(true);
+    }
+  });
+
+  it("loads activity on guide when intent, timeline reveal, or a previously mounted activity tab requests it", () => {
+    expect(
+      shouldLoadPullRequestActivity({
+        activeTab: "guide",
+        mountedTabs: new Set(["guide"]),
+        activityIntent: true,
+      }),
+    ).toBe(true);
+    expect(
+      shouldLoadPullRequestActivity({
+        activeTab: "guide",
+        mountedTabs: new Set(["guide"]),
+        hasTimelineReveal: true,
+      }),
+    ).toBe(true);
+    expect(
+      shouldLoadPullRequestActivity({
+        activeTab: "guide",
+        mountedTabs: new Set(["guide", "summary"]),
+      }),
+    ).toBe(true);
+  });
+
+  it("defers activity while rendered inside a hidden background thread", () => {
+    expect(
+      shouldLoadPullRequestActivity({
+        activeTab: "summary",
+        mountedTabs: new Set(["summary", "timeline"]),
+        activityIntent: true,
+        hasTimelineReveal: true,
+        backgroundThread: true,
+      }),
+    ).toBe(false);
+  });
+});
+
+describe("shouldRefreshPullRequestActivityRead", () => {
+  it("refreshes settled failures and expired successes while reusing fresh or in-flight reads", () => {
+    const staleTimeMs = 60_000;
+    const now = 100_000;
+    const freshSuccess = AsyncResult.success("fresh", { timestamp: now - staleTimeMs + 1 });
+    const expiredSuccess = AsyncResult.success("stale", { timestamp: now - staleTimeMs });
+
+    expect(shouldRefreshPullRequestActivityRead(AsyncResult.initial(false), staleTimeMs, now)).toBe(
+      false,
+    );
+    expect(shouldRefreshPullRequestActivityRead(AsyncResult.initial(true), staleTimeMs, now)).toBe(
+      false,
+    );
+    expect(shouldRefreshPullRequestActivityRead(freshSuccess, staleTimeMs, now)).toBe(false);
+    expect(shouldRefreshPullRequestActivityRead(expiredSuccess, staleTimeMs, now)).toBe(true);
+    expect(
+      shouldRefreshPullRequestActivityRead(
+        AsyncResult.success("stale", { timestamp: now - staleTimeMs, waiting: true }),
+        staleTimeMs,
+        now,
+      ),
+    ).toBe(false);
+    expect(
+      shouldRefreshPullRequestActivityRead(
+        AsyncResult.failure(Cause.fail(new Error("boom"))),
+        staleTimeMs,
+        now,
+      ),
+    ).toBe(true);
+    expect(
+      shouldRefreshPullRequestActivityRead(
+        AsyncResult.failure(Cause.fail(new Error("boom")), { waiting: true }),
+        staleTimeMs,
+        now,
+      ),
+    ).toBe(false);
   });
 });

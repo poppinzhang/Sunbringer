@@ -12,23 +12,30 @@ const state = vi.hoisted(() => ({
   configs: new Map<string, Machine>(),
   disconnected: new Set<string>(),
   presentationsAtom: Symbol("presentationsAtom"),
+  hostPressureAtom: Symbol("hostPressureAtom"),
 }));
 vi.mock("../../state/presentation", () => ({
   environmentPresentations: { presentationsAtom: state.presentationsAtom },
+  environmentHostPressureAtom: state.hostPressureAtom,
 }));
 vi.mock("@effect/atom-react", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@effect/atom-react")>();
   return {
     ...actual,
-    useAtomValue: (atom: unknown, ...rest: ReadonlyArray<unknown>) =>
-      atom === state.presentationsAtom
-        ? new Map(
-            [...state.configs.keys()].map((id) => [
-              id,
-              { connection: { phase: state.disconnected.has(id) ? "offline" : "connected" } },
-            ]),
-          )
-        : (actual.useAtomValue as (...args: ReadonlyArray<unknown>) => unknown)(atom, ...rest),
+    useAtomValue: (atom: unknown, ...rest: ReadonlyArray<unknown>) => {
+      if (atom === state.presentationsAtom) {
+        return new Map(
+          [...state.configs.keys()].map((id) => [
+            id,
+            { connection: { phase: state.disconnected.has(id) ? "offline" : "connected" } },
+          ]),
+        );
+      }
+      if (atom === state.hostPressureAtom) {
+        return new Map([...state.configs].map(([id, config]) => [id, config.hostPressure]));
+      }
+      return (actual.useAtomValue as (...args: ReadonlyArray<unknown>) => unknown)(atom, ...rest);
+    },
   };
 });
 vi.mock("../../state/entities", () => ({
@@ -72,7 +79,7 @@ describe("SidebarHostPressureWarning", () => {
     setup({ cups: { memory: "severe" }, nucbox: {} });
     await using screen = await render(<SidebarHostPressureWarning />);
     expect(screen.container.querySelectorAll("[data-host-pressure]")).toHaveLength(1);
-    expect(screen.container.textContent).toBe("Memory is slowing agents on cups");
+    expect(screen.container.textContent).toBe("cups is low on memory");
   });
 
   it("reveals a truncated warning on hover and opens its details on click", async () => {
@@ -106,7 +113,7 @@ describe("SidebarHostPressureWarning", () => {
     await using screen = await render(<SidebarHostPressureWarning />);
     const pills = screen.container.querySelectorAll<HTMLButtonElement>("[data-host-pressure]");
     expect(pills).toHaveLength(1);
-    expect(pills[0]!.textContent).toBe("Memory is slowing agents on 2 machines");
+    expect(pills[0]!.textContent).toBe("2 machines are low on memory");
 
     await act(() => pills[0]!.click());
     await vi.waitFor(() => {
@@ -167,6 +174,6 @@ describe("SidebarHostPressureWarning", () => {
   it("leaves out a disconnected machine's last reading", async () => {
     setup({ cups: { memory: "severe" }, nucbox: { memory: "severe" } }, ["nucbox"]);
     await using screen = await render(<SidebarHostPressureWarning />);
-    expect(screen.container.textContent).toBe("Memory is slowing agents on cups");
+    expect(screen.container.textContent).toBe("cups is low on memory");
   });
 });

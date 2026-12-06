@@ -54,7 +54,8 @@ describe("groupWelcomeAgents", () => {
       allowAll,
     );
 
-    expect(names(groups.found)).toEqual(["Claude", "Codex", "Zeta"]);
+    expect(names(groups.firstClass)).toEqual(["Codex"]);
+    expect(names(groups.found)).toEqual(["Claude", "Zeta"]);
     // Cursor is still being checked; it stays listed instead of disappearing.
     expect(names(groups.available)).toEqual(["Cursor", "Grok", "Pi"]);
     expect(groups.checking).toBe(true);
@@ -111,7 +112,8 @@ describe("groupWelcomeAgents", () => {
       allowAll,
     );
 
-    expect(names(groups.found)).toEqual(["Registry", "Broken", "Codex"]);
+    expect(names(groups.firstClass)).toEqual(["Codex"]);
+    expect(names(groups.found)).toEqual(["Registry", "Broken"]);
     expect(names(groups.available)).toEqual(["Pi"]);
     expect(groups.readyCount).toBe(0);
     expect(groups.checking).toBe(false);
@@ -125,7 +127,8 @@ describe("groupWelcomeAgents", () => {
       (entry) => entry.driver !== "blocked",
     );
 
-    expect(names(groups.found)).toEqual(["Codex"]);
+    expect(names(groups.firstClass)).toEqual(["Codex"]);
+    expect(names(groups.found)).toEqual([]);
     expect(groups.readyCount).toBe(1);
   });
 
@@ -134,8 +137,35 @@ describe("groupWelcomeAgents", () => {
       checking: true,
       readyCount: 0,
       found: [],
+      firstClass: [],
       available: [],
     });
+  });
+  it("puts Claude Code, Codex, and Antigravity first in that order, whatever their state", () => {
+    const named = (name: string, driver: string, overrides: Partial<ServerProvider> = {}) =>
+      provider(name, { driver: ProviderDriverKind.make(driver), ...overrides });
+    const groups = groupWelcomeAgents(
+      [
+        named("Antigravity", "antigravity", { enabled: false, status: "disabled" }),
+        // A second Codex account is listed like any other agent; the default instance leads.
+        named("Codex_Work", "codex"),
+        named("Codex", "codex", {
+          instanceId: ProviderInstanceId.make("codex"),
+          installed: false,
+          status: "error",
+          auth: { status: "unknown" },
+        }),
+        named("Claude", "claudeAgent", { instanceId: ProviderInstanceId.make("claudeAgent") }),
+        provider("Pi"),
+      ],
+      undefined,
+      nameOf,
+      allowAll,
+    );
+
+    expect(names(groups.firstClass)).toEqual(["Claude", "Codex", "Antigravity"]);
+    expect(names(groups.found)).toEqual(["Codex_Work", "Pi"]);
+    expect(groups.readyCount).toBe(3);
   });
 });
 

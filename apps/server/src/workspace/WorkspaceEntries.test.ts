@@ -306,11 +306,24 @@ it.layer(layerTest, { excludeTestServices: true })("WorkspaceEntries", (it) => {
           "dist/vendored/index.js",
           "i/page.tsx",
           "[id]/page.tsx",
+          "[id]/kept.tsx",
+          "[id]/vendored/index.js",
           "src/bundle.map",
         ]) {
           yield* writeTextFile(cwd, relativePath);
         }
-        yield* git(cwd, ["add", "-f", "dist/kept.js", "dist/vendored/index.js", "i/page.tsx"]);
+        yield* git(cwd, [
+          "--literal-pathspecs",
+          "add",
+          "-f",
+          "dist/kept.js",
+          "dist/vendored/index.js",
+          "i/page.tsx",
+          "[id]/kept.tsx",
+          "[id]/vendored/index.js",
+        ]);
+        // Labels must not depend on how the user's git config shows untracked files.
+        yield* git(cwd, ["config", "status.showUntrackedFiles", "no"]);
         if (platform !== "win32") {
           yield* fileSystem.symlink(path.join(cwd, "src"), path.join(cwd, "node_modules/link"));
         }
@@ -319,8 +332,8 @@ it.layer(layerTest, { excludeTestServices: true })("WorkspaceEntries", (it) => {
         for (const { directoryPath, ignored, except } of [
           { directoryPath: "node_modules", ignored: true, except: [] },
           { directoryPath: "dist", ignored: true, except: ["dist/kept.js", "dist/vendored"] },
-          // git reads `[id]/page.tsx` as a pathspec, which matches the tracked `i/page.tsx`.
-          { directoryPath: "[id]", ignored: true, except: ["[id]/page.tsx"] },
+          // `[id]/page.tsx` stays ignored though, as a glob, it would match the tracked `i/page.tsx`.
+          { directoryPath: "[id]", ignored: true, except: ["[id]/kept.tsx", "[id]/vendored"] },
           { directoryPath: "src", ignored: false, except: ["src/bundle.map"] },
           ...(platform !== "win32"
             ? [
@@ -341,6 +354,25 @@ it.layer(layerTest, { excludeTestServices: true })("WorkspaceEntries", (it) => {
             directoryPath,
           ).toEqual(except);
         }
+      }),
+    );
+
+    it.effect("labels bracketed paths in a workspace opened below the repository root", () =>
+      Effect.gen(function* () {
+        const repo = yield* makeTempDir({ git: true });
+        yield* writeTextFile(repo, "app/.gitignore", "\\[id\\]/\n\\[slug\\].log\n");
+        yield* writeTextFile(repo, "app/[id]/page.tsx");
+        yield* writeTextFile(repo, "app/[slug].log");
+        yield* writeTextFile(repo, "app/[keep].ts");
+
+        const workspaceEntries = yield* WorkspaceEntries.WorkspaceEntries;
+        const { entries } = yield* workspaceEntries.list({ cwd: `${repo}/app`, directoryPath: "" });
+        expect(entries.toSorted((a, b) => a.path.localeCompare(b.path))).toEqual([
+          { path: ".gitignore", kind: "file" },
+          { path: "[id]", kind: "directory", ignored: true },
+          { path: "[keep].ts", kind: "file" },
+          { path: "[slug].log", kind: "file", ignored: true },
+        ]);
       }),
     );
 
@@ -455,13 +487,45 @@ it.layer(layerTest, { excludeTestServices: true })("WorkspaceEntries", (it) => {
       Effect.gen(function* () {
         const cwd = yield* makeTempDir({ git: true });
         yield* writeTextFile(cwd, ".gitignore", "*.secret\n");
-        for (let index = 1; index <= 205; index += 1) {
+        for (let index = 1; index <= 801; index += 1) {
           yield* writeTextFile(cwd, `file-${String(index).padStart(3, "0")}.secret`, "s");
         }
 
         const workspaceEntries = yield* WorkspaceEntries.WorkspaceEntries;
         const listed = yield* workspaceEntries.listIgnoredFiles({ cwd, query: "file-205" });
         expect(listed.files).toContainEqual({ path: "file-205.secret", byteLength: 1 });
+
+        const all = yield* workspaceEntries.listIgnoredFiles({ cwd });
+        expect(all.files).toHaveLength(200);
+        expect(all.files[0]).toEqual({ path: "file-001.secret", byteLength: 1 });
+        expect(all.files.at(-1)).toEqual({ path: "file-200.secret", byteLength: 1 });
+        expect(all.truncated).toBe(true);
+      }),
+    );
+
+    it.effect("finds an ignored file listed after more than 4 MiB of ignored paths", () =>
+      Effect.gen(function* () {
+        const cwd = yield* makeTempDir({ git: true });
+        const deepFolder = Array.from(
+          { length: 4 },
+          (_, index) => `cache-${index}-${"x".repeat(120)}`,
+        ).join("/");
+        yield* writeTextFile(cwd, ".gitignore", "*.secret\n");
+        // A tracked file keeps Git from collapsing the folder into one entry.
+        yield* writeTextFile(cwd, `${deepFolder}/keep.txt`, "tracked");
+        yield* git(cwd, ["add", "-A"]);
+        yield* Effect.forEach(
+          Array.from({ length: 8500 }, (_, index) => `${deepFolder}/${index}.secret`),
+          (relativePath) => writeTextFile(cwd, relativePath),
+          { concurrency: 32, discard: true },
+        );
+        yield* writeTextFile(cwd, "z-local.secret", "LOCAL=1");
+
+        const workspaceEntries = yield* WorkspaceEntries.WorkspaceEntries;
+        expect(yield* workspaceEntries.listIgnoredFiles({ cwd, query: "z-local.secret" })).toEqual({
+          files: [{ path: "z-local.secret", byteLength: 7 }],
+          truncated: false,
+        });
       }),
     );
   });
@@ -798,6 +862,66 @@ it.layer(layerTest, { excludeTestServices: true })("WorkspaceEntries", (it) => {
 
         expect({ rescans, destroyed }).toEqual({ rescans: 2, destroyed: 1 });
       }).pipe(Effect.provide(TestClock.layer())),
+    );
+
+    it.effect("filters symlinked files by glob and exclusion words like fff", () =>
+      Effect.gen(function* () {
+        if ((yield* HostProcess.Platform) === "win32") return;
+        const cwd = yield* makeTempDir({ prefix: "t3code-workspace-symlink-globs-" });
+        const fileSystem = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        yield* writeTextFile(cwd, "src/index.ts", "export {};");
+        yield* fileSystem.symlink("src/index.ts", path.join(cwd, "index-link.ts"));
+        yield* fileSystem.symlink("index.ts", path.join(cwd, "src/nested-link.ts"));
+        const longLink = `${"a".repeat(200)}.md`;
+        yield* fileSystem.symlink("src/index.ts", path.join(cwd, longLink));
+        yield* writeTextFile(cwd, "keep.txt", "");
+        const search = (query: string) =>
+          searchWorkspaceEntries({ cwd, query, limit: 100, kind: "file" }).pipe(
+            Effect.map((result) => result.entries.map((entry) => entry.path).toSorted()),
+          );
+
+        expect(yield* search("*.ts")).toEqual([
+          "index-link.ts",
+          "src/index.ts",
+          "src/nested-link.ts",
+        ]);
+        expect(yield* search("**/nested-link.ts")).toEqual(["src/nested-link.ts"]);
+        expect(yield* search("*.ts !/src/")).toEqual(["index-link.ts"]);
+        expect(yield* search("*.{ts}")).toContain("index-link.ts");
+        expect(yield* search("*.ts !src/nested-link.ts")).toEqual([
+          "index-link.ts",
+          "src/index.ts",
+        ]);
+        expect(yield* search("*.ts !{i,q}{n,q}{d,q}{e,q}{x,q}{-,q}{l,q}*")).toEqual([
+          "src/index.ts",
+          "src/nested-link.ts",
+        ]);
+        expect(yield* search("!*.{ts}")).toEqual([longLink, "keep.txt"].toSorted());
+        expect(yield* search("!*.{ts,md}")).toEqual(["keep.txt"]);
+        // A backtracking regex would stall the server on this pattern against the long link.
+        expect(yield* search(`${"*a".repeat(12)}*b`)).toEqual([]);
+        expect(yield* search(`*${"{".repeat(20_000)}a${"}".repeat(20_000)}`)).toEqual([]);
+      }),
+    );
+
+    it.effect("keeps a short bang word as text for symlinked files like fff", () =>
+      Effect.gen(function* () {
+        if ((yield* HostProcess.Platform) === "win32") return;
+        const cwd = yield* makeTempDir({ prefix: "t3code-workspace-symlink-bang-" });
+        const fileSystem = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        yield* writeTextFile(cwd, "src/index.ts", "export {};");
+        yield* fileSystem.symlink("src/index.ts", path.join(cwd, "wow!!.ts"));
+
+        const result = yield* searchWorkspaceEntries({
+          cwd,
+          query: "!!",
+          limit: 100,
+          kind: "file",
+        });
+        expect(result.entries.map((entry) => entry.path)).toContain("wow!!.ts");
+      }),
     );
   });
 

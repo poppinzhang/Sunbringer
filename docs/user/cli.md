@@ -33,12 +33,12 @@ See [Install Sunbringer](./install.md#command-line) for installation.
 
 ## Environments, auth, themes, and policy
 
-| Command                  | Description                                                                                                                               |
-| ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| `sunbringer environment` | Link or manage peer environments (`sunbringer environment link <addr> --pairing-code <code> --access <mode>`, `--from <file>`).           |
-| `sunbringer auth`        | Manage pairing codes and sessions (`pairing create`, `session list/revoke/issue`).                                                        |
-| `sunbringer theme`       | Manage server-published themes (`set <id>`, `clear`, `show`). See [Appearance](./appearance.md#environment-themes).                       |
-| `sunbringer policy`      | Validate, inspect, and generate MDM/GPO templates for [managed policies](./managed-policy.md) (`check`, `show`, `settings`, `templates`). |
+| Command                  | Description                                                                                                                                                                                                                                       |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `sunbringer environment` | Show or set the server name with `sunbringer environment name [name]` or restore the machine name with `--reset`. Link or manage peer environments (`sunbringer environment link <addr> --pairing-code <code> --access <mode>`, `--from <file>`). |
+| `sunbringer auth`        | Manage pairing codes and sessions (`pairing create`, `session list/revoke/issue`).                                                                                                                                                                |
+| `sunbringer theme`       | Manage server-published themes (`set <id>`, `clear`, `show`). See [Appearance](./appearance.md#environment-themes).                                                                                                                               |
+| `sunbringer policy`      | Validate, inspect, and generate MDM/GPO templates for [managed policies](./managed-policy.md) (`check`, `show`, `settings`, `templates`).                                                                                                         |
 
 ## Diagnostics and maintenance
 

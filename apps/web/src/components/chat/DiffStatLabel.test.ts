@@ -3,8 +3,8 @@ import { describe, expect, it } from "vite-plus/test";
 import { formatCompactDiffCount } from "./DiffStatLabel";
 
 describe("formatCompactDiffCount", () => {
+  const decimal = new Intl.NumberFormat("en");
   it("promotes counts when rounding reaches the next suffix", () => {
-    const decimal = new Intl.NumberFormat("en-US", { maximumFractionDigits: 1 });
     expect(formatCompactDiffCount(999_499, decimal)).toBe("999k");
     expect(formatCompactDiffCount(999_500, decimal)).toBe("1m");
     expect(formatCompactDiffCount(999_499_999, decimal)).toBe("999m");

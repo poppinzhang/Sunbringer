@@ -7,7 +7,7 @@ Dictate into the composer, citation comments, diff/file annotations, PR comments
 - **Web and desktop**: Nothing is recorded or sent until you choose a destination in **Settings → Voice → Transcribe with**:
   - **On this Mac (Apple Speech)** (macOS 26+ desktop): Transcribes locally on your Mac (silence filtering and filler removal unavailable; dictionary applies only with cleanup enabled).
   - **A connected environment**: Sends audio over your authenticated connection to transcribe locally on that host and discards the audio. Never silently fails over to another host.
-  - **Cloud providers (OpenAI, Grok Voice Transcribe, OpenRouter)**: Configure an API key (or [secret reference](./secrets.md)) on an environment to forward recordings to that provider. OpenRouter lets each user pick a model from its live STT catalog and requests zero data retention.
+  - **Cloud providers (OpenAI, Grok Voice Transcribe, OpenRouter, ElevenLabs)**: Configure an API key (or [secret reference](./secrets.md)) on an environment to forward recordings to that provider. For OpenRouter you can choose **Sign in with OpenRouter** instead of pasting a key. Dictation starts on a default OpenRouter model; each user can pick another from its live STT catalog in **Settings → Voice**, and Sunbringer requests zero data retention.
 - **Mobile (iOS and Android)**: Transcribes on-device by default (iOS 26+ or Android 12+ with compatible Google speech services; first use may download a speech model, then works offline). To transcribe on a paired environment or cloud provider instead, configure **Settings → Voice → Transcribe on**. Keep Sunbringer open while dictating on Android.
 
 ## Set up a local transcription model
@@ -15,6 +15,7 @@ Dictate into the composer, citation comments, diff/file annotations, PR comments
 In **Settings → Voice → Transcription**, filter by language, download a model, and select **Use model** (reuses matching files from Handy or the Hugging Face cache, or link an existing file via **Use existing**—Core ML/ONNX/MLX builds aren't supported).
 
 - **Advanced**: Configure GPU/CPU (**Auto** falls back to CPU once on GPU error), idle unload timeout, and **Streaming transcription** (disable if live preview lags).
+- **Unload now** in **Advanced** frees the loaded model from memory while the engine is idle. The model stays downloaded and selected and loads again when you next transcribe.
 
 ## Dictate and shortcuts
 
@@ -34,3 +35,9 @@ In **Settings → Voice → Transcription**, filter by language, download a mode
 - **Microphone priority**: Rank built-in, wired, Bluetooth, and CarPlay (iOS) devices in **Settings → Voice**—Sunbringer uses the first connected device in the list.
 - **Test**: Use **Test microphone** (local 10-second loopback, no transcription) to verify input, and **Test model** to preview raw transcription without cleanup.
 - Browser recording requires **HTTPS** or `localhost`—for plain-HTTP remote servers, use the desktop app.
+
+## Read aloud
+
+Choose a voice provider in voice settings to listen to messages on the web, desktop or mobile. A third-party voice provider uses the credential you supply.
+
+For local voices, the server administrator can set `SUNBRINGER_SPEECH_ARTIFACT_MIRROR` to an HTTP or HTTPS directory and restart the server. Host each pinned file at `<mirror>/<id>/<revision>/<filename>`, including nested filename directories. The runtime, eSpeak data and voice samples use `audio-cpp/runtime` as their ID. The model manifest specifies each file's size and SHA-256. Without a mirror, an already installed model can play and local downloads are unavailable.

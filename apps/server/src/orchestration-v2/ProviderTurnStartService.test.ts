@@ -2,6 +2,7 @@ import {
   serializeAssistantCitation,
   expandAssistantCitationsForProvider,
 } from "@t3tools/shared/assistantCitations";
+import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { expect, it, vi } from "vite-plus/test";
@@ -28,6 +29,8 @@ import {
   ProjectId,
   EnvironmentId,
   PROVIDER_SEND_TURN_MAX_INPUT_CHARS,
+  WORKSPACE_MISSING_ERROR_CODE,
+  missingWorkspaceMessage,
   type OrchestrationV2Checkpoint,
   type OrchestrationV2ThreadProjection,
   type OrchestrationV2TurnItem,
@@ -123,6 +126,7 @@ function startWithMissingWorktree(
     [managedWorktreesDir]: managedWorktreesDir,
     [`${managedWorktreesDir}/project`]: `${managedWorktreesDir}/project`,
   },
+  createWorktreeFailure?: GitCommandError,
 ) {
   const threadId = ThreadId.make("thread_provider_turn_start_projection_failure");
   const runId = RunId.make("run_provider_turn_start_projection_failure");
@@ -161,6 +165,7 @@ function startWithMissingWorktree(
     attempts: [{ id: attemptId }],
     providerThreads: [{ id: providerThreadId, providerSessionId }],
     messages: [{ id: messageId, text: "Continue", attachments: [] }],
+    providerTurns: [],
     checkpointScopes: [{ id: checkpointScopeId }],
     contextHandoffs: [],
     contextTransfers: [],
@@ -174,10 +179,12 @@ function startWithMissingWorktree(
   const pruneWorktrees = vi.fn(() => Effect.void);
   let worktreeExists = false;
   const createWorktree = vi.fn(() =>
-    Effect.sync(() => {
-      worktreeExists = true;
-      return {} as never;
-    }),
+    createWorktreeFailure === undefined
+      ? Effect.sync(() => {
+          worktreeExists = true;
+          return {} as never;
+        })
+      : Effect.fail(createWorktreeFailure),
   );
   const listLocalBranchNames = vi.fn(() => Effect.succeed(["feature/restore"]));
   const layer = ProviderTurnStart.layer.pipe(
@@ -196,20 +203,22 @@ function startWithMissingWorktree(
         Layer.mock(EventSink.EventSinkV2)({ writeIfRunCurrent }),
         IdAllocator.layer,
         Layer.mock(TurnItemPositionStore.TurnItemPositionStoreV2)({}),
-        Layer.succeed(FileSystem.FileSystem, {
+        FileSystem.layerNoop({
           exists: () => Effect.succeed(worktreeExists),
-          realPath: (target: string) =>
-            normalize(target) in realPaths
-              ? Effect.succeed(realPaths[normalize(target)])
-              : Effect.fail(
+          realPath: (target: string) => {
+            const resolved = realPaths[normalize(target)];
+            return resolved === undefined
+              ? Effect.fail(
                   PlatformError.systemError({
                     _tag: "NotFound",
                     module: "FileSystem",
                     method: "realPath",
                     pathOrDescriptor: target,
                   }),
-                ),
-        } as never),
+                )
+              : Effect.succeed(resolved);
+          },
+        }),
         layerWorktreeLocation(),
         layerNoTaskFolders,
         Layer.mock(GitWorkflow.GitWorkflowService)({
@@ -231,6 +240,15 @@ function startWithMissingWorktree(
             projectionReadCount += 1;
             return Effect.succeed({
               ...projection,
+              routableSubagents: (projection.subagents ?? [])
+                .filter(
+                  (subagent) =>
+                    subagent.origin === "provider_native" && subagent.status === "completed",
+                )
+                .map(({ childThreadId, providerThreadId }) => ({
+                  childThreadId,
+                  providerThreadId,
+                })),
               hasConversation: projection.messages.some(
                 (m) =>
                   m.role === "user" &&
@@ -238,7 +256,7 @@ function startWithMissingWorktree(
               ),
             });
           },
-          getRuntimeRecoveryProjection: () => {
+          getInheritedBackgroundTurnItems: () => {
             projectionReadCount += 1;
             return Effect.fail(
               new ProjectionStore.ProjectionStoreReadError({
@@ -247,6 +265,7 @@ function startWithMissingWorktree(
               }),
             );
           },
+          getThread: () => Effect.succeed(projection.thread),
         }),
         Layer.mock(ProviderSessionManager.ProviderSessionManagerV2)({}),
         Layer.mock(ProviderAuthService.ProviderAuthService)({
@@ -263,8 +282,12 @@ function startWithMissingWorktree(
       .start({ threadId, runId, willRetry: true })
       .pipe(Effect.flip);
   }).pipe(Effect.provide(layer), Effect.runPromise);
+  const startOnce = Effect.gen(function* () {
+    return yield* (yield* ProviderTurnStart.ProviderTurnStartServiceV2).start({ threadId, runId });
+  }).pipe(Effect.provide(layer), Effect.runPromiseExit);
   return {
     start,
+    startOnce,
     pruneWorktrees,
     createWorktree,
     writeIfRunCurrent,
@@ -326,6 +349,30 @@ it.each([
   const harness = startWithMissingWorktree(input.worktreePath, input.realPaths);
   await harness.start;
   expect(harness.createWorktree).toHaveBeenCalledTimes(input.recreated ? 1 : 0);
+});
+
+it("offers a recovery when the thread's branch is checked out in the project folder", async () => {
+  const harness = startWithMissingWorktree(
+    `${managedWorktreesDir}/project/feature-restore`,
+    undefined,
+    new GitCommandError({
+      operation: "GitVcsDriver.createWorktree",
+      command: "git",
+      cwd: "/tmp/provider-turn-start-project",
+      reason: "branch_checked_out_in_worktree",
+      detail: "git worktree add failed",
+    }),
+  );
+  await harness.startOnce;
+  const settled = harness.writeIfRunCurrent.mock.calls
+    .flatMap((call) => (call as unknown as [{ events: OrchestrationV2DomainEvent[] }])[0].events)
+    .flatMap((event) =>
+      event.type === "turn-item.updated" && event.payload.type === "error"
+        ? [event.payload.failure]
+        : [],
+    );
+  // Without a code the client shows no recovery action, so every later send fails the same way.
+  expect(settled).toEqual([expect.objectContaining({ code: expect.any(String) })]);
 });
 
 const restoreLeaseExists = vi.fn(() => Effect.succeed(false));
@@ -1512,6 +1559,14 @@ function makeLocalCommandHarness(input: {
   const getTurnStartContext = vi.fn(() =>
     Effect.succeed({
       ...projection,
+      routableSubagents: (projection.subagents ?? [])
+        .filter(
+          (subagent) => subagent.origin === "provider_native" && subagent.status === "completed",
+        )
+        .map(({ childThreadId, providerThreadId }) => ({
+          childThreadId,
+          providerThreadId,
+        })),
       hasConversation: projection.messages.some(
         (m) =>
           m.role === "user" &&
@@ -1519,9 +1574,9 @@ function makeLocalCommandHarness(input: {
       ),
     }),
   );
-  const getRuntimeRecoveryProjection = vi.fn<
-    ProjectionStore.ProjectionStoreV2Shape["getRuntimeRecoveryProjection"]
-  >(() =>
+  const getInheritedBackgroundTurnItems = vi.fn<
+    ProjectionStore.ProjectionStoreV2Shape["getInheritedBackgroundTurnItems"]
+  >((params) =>
     input.recoveryReadFailure !== undefined
       ? Effect.fail(
           new ProjectionStore.ProjectionStoreReadError({
@@ -1529,14 +1584,19 @@ function makeLocalCommandHarness(input: {
             cause: input.recoveryReadFailure,
           }),
         )
-      : Effect.as(failReadIfRunning, {
-          ...projection,
-          hasConversation: projection.messages.some(
-            (m) =>
-              m.role === "user" &&
-              (m.text.trim().toLowerCase() !== "/compact" || m.attachments.length > 0),
-          ),
-        }),
+      : Effect.as(
+          failReadIfRunning,
+          RunExecutionService.selectInheritedBackgroundTurnItems({
+            threadId: params.threadId,
+            currentProviderThreadId: params.currentProviderThreadId,
+            currentRunOrdinal: params.currentRunOrdinal,
+            runs: projection.runs,
+            turnItems: projection.turnItems,
+          }),
+        ),
+  );
+  const getThread = vi.fn<ProjectionStore.ProjectionStoreV2Shape["getThread"]>(() =>
+    Effect.as(failReadIfRunning, projection.thread),
   );
   const getRun = vi.fn<ProjectionStore.ProjectionStoreV2Shape["getRun"]>((_threadId, id) =>
     Effect.as(
@@ -1610,7 +1670,8 @@ function makeLocalCommandHarness(input: {
           getTurnStartContext,
           listAppOwnedChildThreadIds: () => Effect.succeed(input.delegatedChildThreadIds ?? []),
           getTurnItem: () => Effect.succeed(null),
-          getRuntimeRecoveryProjection,
+          getInheritedBackgroundTurnItems,
+          getThread,
           getRun,
           getTurnStartHistory: () =>
             input.sideChat !== undefined || input.previousTurn !== undefined
@@ -1651,7 +1712,8 @@ function makeLocalCommandHarness(input: {
     interruptRun,
     getThreadRecords,
     getTurnStartContext,
-    getRuntimeRecoveryProjection,
+    getInheritedBackgroundTurnItems,
+    getThread,
     getRun,
     setProjection: (next: OrchestrationV2ThreadProjection) => {
       projection = next;
@@ -1967,9 +2029,7 @@ effectIt.effect("preserves a replacement committed after the final pre-running s
 effectIt.effect("preserves a replacement committed before exhausted start settlement reads", () =>
   Effect.gen(function* () {
     const harness = makeLocalCommandHarness({ text: "Continue", failReadsAfterRunning: true });
-    harness.getRuntimeRecoveryProjection.mockImplementation(() =>
-      Effect.succeed(harness.projection()),
-    );
+    harness.getInheritedBackgroundTurnItems.mockImplementation(() => Effect.succeed([]));
     harness.getRun.mockImplementation((_threadId, id) =>
       Effect.succeed(harness.projection().runs.find((candidate) => candidate.id === id)),
     );
@@ -2539,7 +2599,8 @@ effectIt.effect(
         {
           type: "error",
           failure: {
-            message: `Could not recreate the worktree for branch 'feature/restore' at ${worktreePath}.`,
+            code: WORKSPACE_MISSING_ERROR_CODE,
+            message: missingWorkspaceMessage(worktreePath),
           },
         },
       ]);
@@ -2547,63 +2608,161 @@ effectIt.effect(
     }).pipe(Effect.scoped, Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
 );
 
-effectIt.effect("finishes the submodules of a recreation a stopped turn left unfinished", () =>
-  Effect.gen(function* () {
-    const fileSystem = yield* FileSystem.FileSystem;
-    const path = yield* Path.Path;
-    const worktreesDir = yield* fileSystem.makeTempDirectoryScoped({ prefix: "t3-recreate-stop-" });
-    const worktreePath = path.join(worktreesDir, "project", "restore");
-    const adminDir = path.join(worktreesDir, "admin");
-    const runSetup = vi.fn(() => Effect.succeed({ status: "no-script" as const }));
-    const harness = makeLocalCommandHarness({
-      text: "Continue",
-      worktreesDir,
-      worktreePath,
-      fileSystem,
-      failReadsAfterRunning: true,
-      runSetup,
-    });
-    // Stopped after the checkout exists, while Git still initializes its submodules.
-    harness.createWorktree.mockImplementationOnce((_input, options) =>
-      Effect.gen(function* () {
-        yield* fileSystem.makeDirectory(adminDir, { recursive: true });
-        yield* fileSystem.makeDirectory(worktreePath, { recursive: true });
-        yield* fileSystem.writeFileString(path.join(worktreePath, ".git"), `gitdir: ${adminDir}\n`);
-        yield* options?.progress?.onWorktreeClaimed?.(worktreePath) ?? Effect.void;
-        return yield* Effect.interrupt;
-      }).pipe(Effect.orDie),
-    );
-    harness.updateWorktreeSubmodules.mockImplementationOnce(() =>
-      Effect.fail(
-        new GitCommandError({
-          operation: "submodule-update",
-          command: "git submodule update",
-          cwd: worktreePath,
-          detail: "fatal: could not lock config file",
-        }),
-      ),
-    );
+effectIt.live.each(["recursive", "none"] as const)(
+  "reuses a checkout left by a failed hook and applies submodule policy %s before setup",
+  (submodules) =>
+    Effect.gen(function* () {
+      const fileSystem = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const { worktreesDir } = yield* ServerConfig.ServerConfig;
+      const driver = yield* GitVcsDriver.GitVcsDriver;
+      const root = yield* fileSystem.makeTempDirectoryScoped({ prefix: "t3-recover-submodules-" });
+      const workspaceRoot = path.join(root, "project");
+      const dependency = path.join(root, "dependency");
+      const worktreePath = path.join(worktreesDir, "project", "restore");
+      const contents = path.join(worktreePath, "dep", "contents.txt");
+      const author = ["-c", "user.name=Test", "-c", "user.email=test@example.com"];
+      const git = (cwd: string, ...args: string[]) =>
+        driver.execute({ operation: "test.failedHookSubmoduleRecovery", cwd, args });
 
-    const stopped = yield* Effect.exit(harness.start);
-    expect(stopped._tag === "Failure" && Cause.hasInterruptsOnly(stopped.cause)).toBe(true);
-    expect(yield* fileSystem.readDirectory(adminDir)).toHaveLength(1);
+      yield* fileSystem.makeDirectory(dependency);
+      yield* git(dependency, "init", "-b", "main");
+      yield* fileSystem.writeFileString(path.join(dependency, "contents.txt"), "dependency");
+      yield* git(dependency, "add", "contents.txt");
+      yield* git(dependency, ...author, "commit", "-m", "Add dependency contents");
 
-    const failed = yield* Effect.result(harness.startWithRetry);
-    expect(failed._tag).toBe("Failure");
-    expect(yield* fileSystem.readDirectory(adminDir)).toHaveLength(1);
-    expect(runSetup).not.toHaveBeenCalled();
+      yield* fileSystem.makeDirectory(workspaceRoot);
+      yield* git(workspaceRoot, "init", "-b", "main");
+      const hooks = path.join(workspaceRoot, ".git", "test-hooks");
+      yield* fileSystem.makeDirectory(hooks);
+      yield* git(workspaceRoot, "config", "core.hooksPath", hooks);
+      yield* git(workspaceRoot, "submodule", "add", dependency, "dep");
+      yield* fileSystem.writeFileString(
+        path.join(workspaceRoot, "sunbringer.json"),
+        JSON.stringify({ worktreeSubmodules: submodules }),
+      );
+      yield* git(workspaceRoot, "add", "sunbringer.json");
+      yield* git(workspaceRoot, ...author, "commit", "-m", "Track dependency");
+      const branch = "feature/restore";
+      yield* git(workspaceRoot, "branch", branch);
+      const hook = path.join(hooks, "post-checkout");
+      yield* fileSystem.writeFileString(hook, "#!/bin/sh\nexit 1\n");
+      yield* fileSystem.chmod(hook, 0o755);
 
-    yield* harness.start;
-    expect(harness.updateWorktreeSubmodules).toHaveBeenCalledTimes(2);
-    expect(harness.updateWorktreeSubmodules).toHaveBeenLastCalledWith({
-      cwd: "/tmp/native-account-project",
-      worktreePath,
-    });
-    expect(harness.createWorktree).toHaveBeenCalledOnce();
-    expect(yield* fileSystem.readDirectory(adminDir)).toEqual([]);
-    expect(runSetup).toHaveBeenCalledWith(expect.objectContaining({ worktreePath }));
-    expect(harness.open).toHaveBeenCalledTimes(1);
-  }).pipe(Effect.scoped, Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
+      const projectId = ProjectId.make("project_failed_hook_submodules");
+      const thread = {
+        id: ThreadId.make("thread_failed_hook_submodules"),
+        projectId,
+        branch,
+        worktreePath,
+      };
+      yield* Effect.gen(function* () {
+        const { restore, pendingSetup } = yield* ThreadWorktreeRestore;
+        const failed = yield* restore(thread).pipe(Effect.flip);
+        expect(failed).toMatchObject({
+          _tag: "WorktreeRecreateError",
+          cause: { _tag: "GitCommandError", exitCode: 1 },
+        });
+        expect((yield* git(worktreePath, "branch", "--show-current")).stdout.trim()).toBe(branch);
+        expect(yield* fileSystem.exists(contents)).toBe(false);
+
+        yield* restore(thread);
+        expect(yield* pendingSetup(thread)).toMatchObject({ worktreePath });
+        expect(yield* fileSystem.exists(contents)).toBe(submodules === "recursive");
+      }).pipe(
+        Effect.provide(
+          layerThreadWorktreeRestore.pipe(
+            Layer.provide(
+              Layer.merge(
+                layerNoTaskFolders,
+                Layer.mock(ProjectService.ProjectService)({
+                  getById: () => Effect.succeedSome({ id: projectId, workspaceRoot } as never),
+                }),
+              ),
+            ),
+          ),
+        ),
+      );
+    }).pipe(
+      Effect.scoped,
+      Effect.provide(Layer.merge(layerRealGit, ServerSettings.layerTest())),
+      (effect) =>
+        Effect.flatMap(HostProcess.Environment, (env) =>
+          effect.pipe(
+            Effect.provideService(HostProcess.Environment, { ...env, GIT_ALLOW_PROTOCOL: "file" }),
+          ),
+        ),
+    ),
+);
+
+effectIt.effect.each([
+  ["after", true],
+  ["before", false],
+] as const)(
+  "finishes the submodules of a recreation a turn stopped %s its claim left unfinished",
+  ([, claimed]) =>
+    Effect.gen(function* () {
+      const fileSystem = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const worktreesDir = yield* fileSystem.makeTempDirectoryScoped({
+        prefix: "sunbringer-recreate-stop-",
+      });
+      const worktreePath = path.join(worktreesDir, "project", "restore");
+      const adminDir = path.join(worktreesDir, "admin");
+      const runSetup = vi.fn(() => Effect.succeed({ status: "no-script" as const }));
+      const harness = makeLocalCommandHarness({
+        text: "Continue",
+        worktreesDir,
+        worktreePath,
+        fileSystem,
+        failReadsAfterRunning: true,
+        runSetup,
+      });
+      // Stopped once the checkout exists: in its post-checkout hook, or while Git still
+      // initializes its submodules.
+      harness.createWorktree.mockImplementationOnce((_input, options) =>
+        Effect.gen(function* () {
+          yield* fileSystem.makeDirectory(adminDir, { recursive: true });
+          yield* fileSystem.makeDirectory(worktreePath, { recursive: true });
+          yield* fileSystem.writeFileString(
+            path.join(worktreePath, ".git"),
+            `gitdir: ${adminDir}\n`,
+          );
+          if (claimed) yield* options?.progress?.onWorktreeClaimed?.(worktreePath) ?? Effect.void;
+          return yield* Effect.interrupt;
+        }).pipe(Effect.orDie),
+      );
+      harness.updateWorktreeSubmodules.mockImplementationOnce(() =>
+        Effect.fail(
+          new GitCommandError({
+            operation: "submodule-update",
+            command: "git submodule update",
+            cwd: worktreePath,
+            detail: "fatal: could not lock config file",
+          }),
+        ),
+      );
+
+      const stopped = yield* Effect.exit(harness.start);
+      expect(stopped._tag === "Failure" && Cause.hasInterruptsOnly(stopped.cause)).toBe(true);
+      expect(yield* fileSystem.readDirectory(adminDir)).toHaveLength(1);
+
+      const failed = yield* Effect.result(harness.startWithRetry);
+      expect(failed._tag).toBe("Failure");
+      expect(yield* fileSystem.readDirectory(adminDir)).toHaveLength(1);
+      expect(runSetup).not.toHaveBeenCalled();
+
+      yield* harness.start;
+      expect(harness.updateWorktreeSubmodules).toHaveBeenCalledTimes(2);
+      expect(harness.updateWorktreeSubmodules).toHaveBeenLastCalledWith({
+        cwd: "/tmp/native-account-project",
+        worktreePath,
+      });
+      expect(harness.createWorktree).toHaveBeenCalledOnce();
+      expect(yield* fileSystem.readDirectory(adminDir)).toEqual([]);
+      expect(runSetup).toHaveBeenCalledWith(expect.objectContaining({ worktreePath }));
+      expect(harness.open).toHaveBeenCalledTimes(1);
+    }).pipe(Effect.scoped, Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
 );
 
 effectIt.effect("recovers an abandoned failed turn before continuing its native conversation", () =>
@@ -3857,14 +4016,10 @@ effectIt.effect("checks the run's status without loading the thread's history", 
     const controls = harness.startRootRun.mock.calls[0]?.[0];
     expect(controls).toBeDefined();
     if (controls === undefined) return;
+    const historyReads = harness.getInheritedBackgroundTurnItems.mock.calls.length;
     expect(yield* controls.shouldStartProviderTurn!()).toBe(true);
     expect(yield* controls.shouldFinalizeRun!()).toBe(true);
-    // Each check needs one run row; the recovery projection reads every run and open turn item.
-    // The one read left is the start's inherited background items snapshot, not a status check.
-    expect(
-      harness.getRuntimeRecoveryProjection.mock.calls.length,
-      "recovery projection reads beyond the inherited background items snapshot",
-    ).toBe(1);
+    expect(harness.getInheritedBackgroundTurnItems).toHaveBeenCalledTimes(historyReads);
   }),
 );
 

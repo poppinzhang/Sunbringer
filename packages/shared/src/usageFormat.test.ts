@@ -178,6 +178,23 @@ describe("usage source messages", () => {
   });
 });
 
+describe("token formatting", () => {
+  it("uses the app language's decimal separator and keeps English unchanged", () => {
+    expect([1_500, 1_250_000, 12_300, 999_999].map((n) => formatTokens(n))).toEqual([
+      "1.50K",
+      "1.25M",
+      "12.3K",
+      "1M",
+    ]);
+    expect([1_500, 1_250_000, 12_300, 999_999].map((n) => formatTokens(n, "de"))).toEqual([
+      "1,50K",
+      "1,25M",
+      "12,3K",
+      "1M",
+    ]);
+  });
+});
+
 describe("hourly usage formatting", () => {
   it("keeps requested zones separate when formatting repeated calls", () => {
     const instant = "2026-08-11T12:37:00.000Z";
@@ -242,6 +259,15 @@ describe("percent formatting", () => {
     expect(formatPercent(0.9996)).toBe(">99.9%");
     expect(formatPercent(0.999)).toBe("99.9%");
     expect(formatPercent(1)).toBe("100.0%");
+    expect(formatPercent(0)).toBe("0.0%");
+    expect(formatPercent(0.0004)).toBe("<0.1%");
+  });
+
+  it("follows the requested locale", () => {
+    expect(formatPercent(0.125, 1, "en")).toBe("12.5%");
+    expect(formatPercent(0.125, 1, "fr")).toMatch(/^12,5\s%$/);
+    expect(formatPercent(0.0004, 1, "fr")).toMatch(/^<0,1\s%$/);
+    expect(formatPercent(0.9996, 1, "de")).toMatch(/^>99,9\s%$/);
   });
 });
 

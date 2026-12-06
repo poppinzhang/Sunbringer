@@ -1,4 +1,5 @@
 import * as Arr from "effect/Array";
+import * as Cause from "effect/Cause";
 import * as Context from "effect/Context";
 import * as Queue from "effect/Queue";
 import * as Tracer from "effect/Tracer";
@@ -11,11 +12,14 @@ import {
   ProjectId,
   type ProjectTrackedFolder,
   ProviderInstanceId,
+  ServerSettingsError,
 } from "@t3tools/contracts";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import { symlinksSupported } from "@t3tools/shared/testing/symlinks";
+import { resolveProjectScripts } from "@t3tools/shared/projectScripts";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
@@ -219,6 +223,64 @@ const layerProjectServiceDependencies = Layer.mergeAll(
   Layer.provideMerge(ServerSettings.layerTest()),
   Layer.provideMerge(ServerConfig.layerTest(process.cwd(), { prefix: "project-service-race-" })),
   Layer.provideMerge(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
+);
+
+it.effect("a retry finishes saving project actions after a settings write failure", () =>
+  Effect.gen(function* () {
+    const settings = yield* ServerSettings.ServerSettingsService;
+    let failWrite = true;
+    const service = yield* ProjectService.make.pipe(
+      Effect.provideService(ServerSettings.ServerSettingsService, {
+        ...settings,
+        updateSettings: (patch) =>
+          Effect.suspend(() => {
+            if (failWrite) {
+              failWrite = false;
+              return Effect.fail(
+                new ServerSettingsError({
+                  settingsPath: "/synthetic/settings.json",
+                  operation: "write-file",
+                  cause: new Error("Temporary settings write failure"),
+                }),
+              );
+            }
+            return settings.updateSettings(patch);
+          }),
+      }),
+    );
+    const projectId = ProjectId.make("project:settings-retry");
+    yield* service.create({
+      commandId: CommandId.make("command:settings-retry:create"),
+      projectId,
+      title: "Settings retry",
+      workspaceRoot: "/work/settings-retry",
+    });
+    const scripts = [
+      {
+        id: "setup",
+        name: "Setup",
+        command: "pnpm install",
+        icon: "configure" as const,
+        runOnWorktreeCreate: true,
+      },
+    ];
+    const input = {
+      commandId: CommandId.make("command:settings-retry:update"),
+      projectId,
+      scripts,
+    };
+    const error = yield* service.update(input).pipe(Effect.flip);
+    assert.equal(error._tag, "ProjectOperationError");
+    const retried = yield* service.update(input);
+    assert.deepEqual(resolveProjectScripts(yield* settings.getSettings, retried), scripts);
+  }).pipe(
+    Effect.provide(
+      Layer.merge(
+        layerProjectServiceDependencies,
+        ServerSettings.layerTest({ projectSettingsFolded: true }),
+      ),
+    ),
+  ),
 );
 
 const waitForProject = Effect.fn("ProjectServiceTest.waitForProject")(function* (
@@ -1172,6 +1234,242 @@ it.effect("serializes two projects claiming the same workspace root", () =>
     yield* Deferred.succeed(releaseFirst, undefined);
     assert.equal((yield* Fiber.join(first)).id, "project:race:first");
     assert.equal((yield* Fiber.join(second))._tag, "ProjectConflictError");
+  }).pipe(Effect.provide(layerProjectServiceDependencies)),
+);
+
+it.effect("bumps topologyRevision even when interrupted after a durable project commit", () =>
+  Effect.gen(function* () {
+    const eventSink = yield* EventSink.EventSinkV2;
+    const committed = yield* Deferred.make<void>();
+    const releaseCommit = yield* Deferred.make<void>();
+    const gatedSink = EventSink.EventSinkV2.of({
+      ...eventSink,
+      commitProjectCommand: (input) =>
+        Effect.gen(function* () {
+          const result = yield* eventSink.commitProjectCommand(input);
+          yield* Deferred.succeed(committed, undefined);
+          yield* Deferred.await(releaseCommit);
+          return result;
+        }),
+    });
+    const service = yield* ProjectService.make.pipe(
+      Effect.provideService(EventSink.EventSinkV2, gatedSink),
+    );
+    const projectId = ProjectId.make("project:interrupt-topology");
+    const commandId = CommandId.make("command:interrupt-topology:create");
+    assert.equal(yield* service.topologyRevision, 0);
+
+    const creation = yield* service
+      .create({
+        commandId,
+        projectId,
+        title: "Interrupted create",
+        workspaceRoot: "/work/interrupted-create",
+      })
+      .pipe(Effect.forkChild({ startImmediately: true }));
+    yield* Deferred.await(committed);
+    const interrupting = yield* Fiber.interrupt(creation).pipe(
+      Effect.forkChild({ startImmediately: true }),
+    );
+    yield* Deferred.succeed(releaseCommit, undefined);
+    yield* Fiber.join(interrupting);
+
+    const exit = yield* Fiber.await(creation);
+    assert.isTrue(Exit.isFailure(exit) && Cause.hasInterruptsOnly(exit.cause));
+    assert.isTrue(Option.isSome(yield* service.getById(projectId)));
+    assert.equal(yield* service.topologyRevision, 1);
+
+    // Retrying the same command id replays the receipt without bumping topologyRevision twice.
+    yield* service.create({
+      commandId,
+      projectId,
+      title: "Interrupted create",
+      workspaceRoot: "/work/interrupted-create",
+    });
+    assert.equal(yield* service.topologyRevision, 1);
+  }).pipe(Effect.provide(layerProjectServiceDependencies)),
+);
+
+it.effect(
+  "advances topologyRevision only after real commits, never during beforeCommit or on failed writes",
+  () =>
+    Effect.gen(function* () {
+      const settings = yield* ServerSettings.ServerSettingsService;
+      const eventSink = yield* EventSink.EventSinkV2;
+      let failSettingsWrite = true;
+      let failCommit = false;
+      const observedDuringBeforeCommit: Array<number> = [];
+      let serviceRef: Context.Service.Shape<typeof ProjectService.ProjectService> | null = null;
+
+      const service = yield* ProjectService.make.pipe(
+        Effect.provideService(ServerSettings.ServerSettingsService, {
+          ...settings,
+          updateSettings: (patch) =>
+            Effect.gen(function* () {
+              if (serviceRef !== null) {
+                observedDuringBeforeCommit.push(yield* serviceRef.topologyRevision);
+              }
+              if (failSettingsWrite) {
+                failSettingsWrite = false;
+                return yield* new ServerSettingsError({
+                  settingsPath: "/synthetic/settings.json",
+                  operation: "write-file",
+                  cause: new Error("Temporary settings write failure"),
+                });
+              }
+              return yield* settings.updateSettings(patch);
+            }),
+        }),
+        Effect.provideService(EventSink.EventSinkV2, {
+          ...eventSink,
+          commitProjectCommand: (input) =>
+            failCommit
+              ? Effect.suspend(() => {
+                  failCommit = false;
+                  return new EventSink.EventSinkWriteError({
+                    eventCount: 1,
+                    commandId: input.commandId,
+                    cause: new Error("Simulated commit rollback"),
+                  });
+                })
+              : eventSink.commitProjectCommand(input),
+        }),
+      );
+      serviceRef = service;
+
+      const projectId = ProjectId.make("project:before-commit-topology");
+      assert.equal(yield* service.topologyRevision, 0);
+
+      yield* service.create({
+        commandId: CommandId.make("command:before-commit-topology:create"),
+        projectId,
+        title: "Before commit topology",
+        workspaceRoot: "/work/before-commit-a",
+      });
+      assert.equal(yield* service.topologyRevision, 1);
+
+      // Rename without topology changes keeps topologyRevision unchanged.
+      yield* service.update({
+        commandId: CommandId.make("command:before-commit-topology:rename"),
+        projectId,
+        title: "Renamed",
+      });
+      assert.equal(yield* service.topologyRevision, 1);
+
+      const scripts = [
+        {
+          id: "setup",
+          name: "Setup",
+          command: "pnpm install",
+          icon: "configure" as const,
+          runOnWorktreeCreate: true,
+        },
+      ];
+      const moveWithScripts = {
+        commandId: CommandId.make("command:before-commit-topology:move"),
+        projectId,
+        workspaceRoot: "/work/before-commit-b",
+        scripts,
+      };
+
+      // 1) Failing beforeCommit (settings write failure) must commit nothing and not bump revision.
+      const beforeCommitErr = yield* service.update(moveWithScripts).pipe(Effect.flip);
+      assert.equal(beforeCommitErr._tag, "ProjectOperationError");
+      assert.deepEqual(observedDuringBeforeCommit, [1]);
+      assert.equal(yield* service.topologyRevision, 1);
+      assert.equal(
+        Option.getOrThrow(yield* service.getById(projectId)).workspaceRoot,
+        "/work/before-commit-a",
+      );
+
+      // 2) A failed/rolled-back commit must also leave topologyRevision unchanged.
+      failCommit = true;
+      const commitErr = yield* service.update(moveWithScripts).pipe(Effect.flip);
+      assert.equal(commitErr._tag, "ProjectOperationError");
+      assert.deepEqual(observedDuringBeforeCommit, [1]);
+      assert.equal(yield* service.topologyRevision, 1);
+
+      // 3) Retrying the same commandId succeeds: beforeCommit still observes 1, then post-commit bumps to 2.
+      const moved = yield* service.update(moveWithScripts);
+      assert.equal(moved.workspaceRoot, "/work/before-commit-b");
+      assert.deepEqual(resolveProjectScripts(yield* settings.getSettings, moved), scripts);
+      assert.deepEqual(observedDuringBeforeCommit, [1, 1]);
+      assert.equal(yield* service.topologyRevision, 2);
+
+      // 4) Replaying the already-committed commandId skips beforeCommit and keeps topologyRevision at 2.
+      yield* service.update(moveWithScripts);
+      assert.deepEqual(observedDuringBeforeCommit, [1, 1]);
+      assert.equal(yield* service.topologyRevision, 2);
+
+      // 5) Deleting the project bumps topologyRevision to 3.
+      yield* service.delete({
+        commandId: CommandId.make("command:before-commit-topology:delete"),
+        projectId,
+      });
+      assert.equal(yield* service.topologyRevision, 3);
+    }).pipe(Effect.provide(layerProjectServiceDependencies)),
+);
+
+it.effect("only starts one background folder scan per root while discovery is blocked", () =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    const fs = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+    const blocked = ProjectId.make("project:blocked");
+    const healthy = ProjectId.make("project:healthy");
+    const root = yield* fs.makeTempDirectoryScoped();
+    const rows = Arr.map([blocked, healthy] as const, (id) => ({
+      project_id: id,
+      title: id,
+      workspace_root: path.join(root, id === blocked ? "blocked" : "healthy"),
+      scripts_json: "[]",
+      created_at: "2026-10-01T00:00:00.000Z",
+      updated_at: "2026-10-01T00:00:00.000Z",
+    }));
+    yield* sql`INSERT INTO projection_projects ${sql.insert(rows)}`;
+    // Discovery reads only a regular sunbringer.json, so each one exists for the gated read below.
+    for (const { workspace_root } of rows) {
+      yield* fs.makeDirectory(workspace_root, { recursive: true });
+      yield* fs.writeFileString(path.join(workspace_root, "sunbringer.json"), "{}");
+    }
+    const entered = yield* Deferred.make<void>();
+    const release = yield* Deferred.make<void>();
+    const healthyScan = yield* Deferred.make<void>();
+    const restarted = yield* Deferred.make<void>();
+    let starts = 0;
+    const service = yield* ProjectService.make.pipe(
+      Effect.provideService(FileSystem.FileSystem, {
+        ...fs,
+        readFileString: Effect.fnUntraced(function* (file) {
+          if (file === path.join(root, "blocked", "sunbringer.json")) {
+            starts++;
+            if (starts > 1) {
+              yield* Deferred.succeed(restarted, undefined);
+            } else {
+              yield* Deferred.succeed(entered, undefined);
+              yield* Deferred.await(release);
+            }
+          } else if (file === path.join(root, "healthy", "sunbringer.json")) {
+            yield* Deferred.succeed(healthyScan, undefined);
+          }
+          return '{"ignoreRepositories":["."]}';
+        }),
+      }),
+    );
+    yield* service.getById(blocked);
+    yield* Deferred.await(entered);
+    yield* TestClock.adjust("31 seconds");
+    yield* service.getById(blocked);
+    yield* service.getById(healthy);
+    yield* Effect.yieldNow;
+    assert.isFalse(yield* Deferred.isDone(healthyScan));
+    assert.equal(starts, 1);
+    yield* Deferred.succeed(release, undefined);
+    yield* Deferred.await(healthyScan);
+    yield* TestClock.adjust("31 seconds");
+    yield* service.getById(blocked);
+    yield* Deferred.await(restarted);
+    assert.equal(starts, 2);
   }).pipe(Effect.provide(layerProjectServiceDependencies)),
 );
 

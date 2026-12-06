@@ -216,7 +216,7 @@ const makeAdapter = (input: {
 const makeProviderInstance = (input: {
   readonly adapter: ProviderAdapter.ProviderAdapterV2["Service"];
   readonly snapshotRef: Ref.Ref<ServerProvider>;
-  readonly onRefreshUsage?: Effect.Effect<void>;
+  readonly onRefreshUsage?: () => Effect.Effect<void>;
 }): ProviderInstance => ({
   instanceId: input.adapter.instanceId,
   driverKind: input.adapter.driver,
@@ -271,7 +271,7 @@ const makeHarness = Effect.fn("autoDispatchFailoverTest.makeHarness")(function* 
         snapshotRef,
         ...(spec.onRefreshUsage === undefined
           ? {}
-          : { onRefreshUsage: spec.onRefreshUsage(snapshotRef) }),
+          : { onRefreshUsage: () => spec.onRefreshUsage!(snapshotRef) }),
       }),
     );
   }

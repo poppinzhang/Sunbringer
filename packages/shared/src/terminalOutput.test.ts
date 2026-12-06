@@ -2,7 +2,10 @@ import { describe, expect, it } from "vite-plus/test";
 
 import {
   appendTerminalOutput,
+  appendTerminalOutputScreen,
   EMPTY_TERMINAL_OUTPUT,
+  EMPTY_TERMINAL_OUTPUT_SCREEN,
+  formatTerminalOutput,
   normalizeTerminalOutput,
   TERMINAL_OUTPUT_TAIL_CHARS,
   TERMINAL_PALETTES,
@@ -26,8 +29,14 @@ describe("terminalOutputCollapseRedraws", () => {
     ["12345\r进度", "进度5"],
     ["a界b\rXY", "XY b"],
     ["e\u0301a\rZ", "Za"],
+    ["e\u0301\rx", "x"],
+    ["a\r\u0301\ra done", "\u0301a done"],
+    ["\u0301\r\u0302ab\rx", "\u0301\u0302xb"],
+    ["\u0301abc\r", "\u0301abc"],
+    ["\u0301abc\r\u0302", "\u0301\u0302abc"],
   ])("uses terminal columns for a saved redraw: %j", (input, expected) => {
     expect(terminalOutputCollapseRedraws(input)).toBe(expected);
+    expect(terminalOutputPlainText(feed([input]).text)).toBe(expected);
   });
 });
 
@@ -380,6 +389,7 @@ describe("appendTerminalOutput under adversarial output", () => {
       }
     }
     expect(feed(["abcdef", "\rX"], 3).text).toBe(feed(["abcdef\rX"], 3).text);
+    expect(feed(["a\r\u0301", "a"]).text).toBe("\u0301a");
   });
 });
 
@@ -555,6 +565,23 @@ describe("terminalOutputTail", () => {
       text: expected,
       truncated: true,
     });
+  });
+});
+
+describe("appendTerminalOutputScreen and formatTerminalOutput", () => {
+  it("tracks truncation eagerly across color escapes and later clears, matching eager appends", () => {
+    const chunks = ["\u001b[31m12345\u001b[0m", "\u001b[2J\u001b[Hok"];
+    const eager = feed(chunks, 10);
+    const lazy = chunks.reduce(
+      (state, chunk) => appendTerminalOutputScreen(state, chunk, 10),
+      EMPTY_TERMINAL_OUTPUT_SCREEN,
+    );
+    expect(lazy.truncated).toBe(true);
+    expect(formatTerminalOutput(lazy, 10)).toEqual({
+      text: eager.text,
+      truncated: eager.truncated,
+    });
+    expect(terminalOutputResumeText(lazy)).toBe(terminalOutputResumeText(eager));
   });
 });
 

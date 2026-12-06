@@ -189,6 +189,13 @@ describe("parseMarkdownFileLink", () => {
     );
   });
 
+  // regression: #48823 Codex writes Windows sandbox links without a slash before the drive
+  it("resolves a sandbox link to a Windows drive path written without a leading slash", () => {
+    const expected = { path: "C:/t3-repro/sandbox-link-probe.md" };
+    expect(parseMarkdownFileLink("sandbox:/C:/t3-repro/sandbox-link-probe.md")).toEqual(expected);
+    expect(parseMarkdownFileLink("sandbox:C:/t3-repro/sandbox-link-probe.md")).toEqual(expected);
+  });
+
   it("recognizes a relative folder that ends in a slash", () => {
     expect(parseMarkdownFileLink("patches/")).toEqual({ path: "patches/" });
     expect(parseMarkdownFileLink("docs/My%20Folder/")?.path).toBe("docs/My Folder/");
@@ -290,6 +297,7 @@ describe("extractInlineCodeSpans", () => {
     ["Example\n\n    `src/a/index.ts`\n\nOpen `src/b/index.ts`", ["src/b/index.ts"]],
     ["\r\t`src/a/index.ts`\r\rOpen `src/b/index.ts`", ["src/b/index.ts"]],
     ["Example\n    `src/a/index.ts`\n\n    `src/b/index.ts`", ["src/a/index.ts"]],
+    ["[^`src/a/index.ts`]: ***\n`src/b/index.ts`", ["src/b/index.ts"]],
   ])("skips code spans inside code blocks in %j", (markdown, spans) => {
     expect(extractInlineCodeSpans(markdown)).toEqual(spans);
   });
@@ -311,6 +319,12 @@ describe("extractMarkdownLinkHrefs", () => {
     ["[".repeat(32_000), []],
     ["[a](<foo)bar> invalid [b](ok)", ["<foo", "ok"]],
     ["[[[nested](src/main.ts) [unfinished", ["src/main.ts"]],
+    ["![x [a.ts](src/a.ts)](img.png) [a.ts](lib/a.ts)", ["img.png", "lib/a.ts"]],
+    ["[a\n# heading\nb](src/a.ts) [a.ts](lib/a.ts)", ["lib/a.ts"]],
+    ["[a\n===\nb](src/a.ts) [a.ts](lib/a.ts)", ["lib/a.ts"]],
+    ["> [a\n> ---\n> b](src/a.ts) [a.ts](lib/a.ts)", ["lib/a.ts"]],
+    ["[a\n***\nb](src/a.ts) [a.ts](lib/a.ts)", ["lib/a.ts"]],
+    ["[a\nb](src/a.ts)\n===\n\n- [c](lib/a.ts)", ["src/a.ts", "lib/a.ts"]],
     [
       "[![a](a.png)](src/index.ts) [![b](b.png)](lib/index.ts)",
       ["a.png", "src/index.ts", "b.png", "lib/index.ts"],
@@ -432,7 +446,8 @@ describe("extractMarkdownLinkHrefs", () => {
       "[left](./left\u00a0folder/a.ts) and [right](./right/a.ts)",
       ["./left\u00a0folder/a.ts", "./right/a.ts"],
     ],
-    ["[a](./a.ts\f) [b](./b.ts\v) [c](ok)", ["ok"]],
+    ["[a](./a.ts\f) [b](./b.ts\v) [c](ok)", ["./a.ts", "./b.ts", "ok"]],
+    ['[a](\f./one/a.ts\v"title"\f) and [b](./two/a.ts)', ["./one/a.ts", "./two/a.ts"]],
     [
       "[left](./left/a.ts\u00a0) and [right](./right/a.ts\u00a0)",
       ["./left/a.ts\u00a0", "./right/a.ts\u00a0"],
@@ -468,6 +483,18 @@ describe("resolveMarkdownFileLinkTarget", () => {
   it("keeps a final nonbreaking space in the path, before a line anchor too", () => {
     expect(resolveMarkdownFileLinkTarget("./a.ts\u00a0", "/repo")).toBe("/repo/a.ts\u00a0");
     expect(resolveMarkdownFileLinkTarget("./a.ts\u00a0#L3", "/repo")).toBe("/repo/a.ts\u00a0:3");
+  });
+
+  it("collapses ../ in a relative link against the markdown file's folder", () => {
+    expect(
+      resolveMarkdownFileLinkTarget("../operations/a.md:12", "/repo", "/repo/docs/internals"),
+    ).toBe("/repo/docs/operations/a.md:12");
+  });
+
+  it("keeps an absolute link's ../ for the filesystem to resolve", () => {
+    expect(
+      resolveMarkdownFileLinkTarget("/tmp/artifacts/link/../only.txt", "/repo", "/repo/docs"),
+    ).toBe("/tmp/artifacts/link/../only.txt");
   });
 
   it("does not treat filename line references as external schemes", () => {

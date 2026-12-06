@@ -604,6 +604,32 @@ const prune = Effect.fn("nativeClient.prune")(
   (effect) => Effect.ignore(effect),
 );
 
+/** Per-user marker (any content) that keeps native builds off this machine, whatever the environment says. */
+const remoteOnlyMarker = ".config/sunbringer/native-client-cache-only";
+
+export type NativeBuildMode = "default" | "local" | "remote";
+
+/**
+ * `remote` never builds on this machine: a cache miss fails. The marker
+ * wins over `SUNBRINGER_NATIVE_CLIENT_BUILD=local`, so an agent cannot opt a constrained host back in.
+ */
+export const nativeBuildMode = Effect.fn("nativeClient.buildMode")(function* (home: string) {
+  const fs = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  const marker = yield* fs
+    .exists(path.join(home, remoteOnlyMarker))
+    .pipe(Effect.orElseSucceed(() => null));
+  if (marker !== false)
+    return {
+      mode: "remote" as const,
+      reason: marker ? `~/${remoteOnlyMarker} exists` : `could not check ~/${remoteOnlyMarker}`,
+    };
+  const requested = (yield* HostProcess.Environment).SUNBRINGER_NATIVE_CLIENT_BUILD;
+  if (requested === "local" || requested === "remote")
+    return { mode: requested, reason: `SUNBRINGER_NATIVE_CLIENT_BUILD=${requested}` };
+  return { mode: "default" as const, reason: "" };
+});
+
 /** The artifact cached on this machine for the fingerprint, or a build here. */
 export const resolveArtifact = Effect.fn("nativeClient.resolveArtifact")(function* (
   home: string,
@@ -624,6 +650,12 @@ export const resolveArtifact = Effect.fn("nativeClient.resolveArtifact")(functio
     return { ...artifact, source: "local" as const };
   }
   yield* fs.makeDirectory(path.dirname(directory), { recursive: true });
+  const { mode, reason } = yield* nativeBuildMode(home);
+  if (mode === "remote") {
+    return yield* new NativeClientError({
+      message: `No native client for ${key}, and this machine never builds one (${reason}). Prepare it on a build machine with vp run mobile:install ${platform} --prepare${abi ? ` --abi ${abi}` : ""} and copy the cached artifact here.`,
+    });
+  }
   const log = yield* BuildLog;
   yield* Console.error(
     `No cached client for ${key}. Building it here (5-15 min)${log ? `. Log: ${log}` : ""}`,
@@ -661,8 +693,8 @@ const install = Effect.fn("nativeClient.install")(function* (
 
 /**
  * Install into an agent-device session the caller already opened (a device pool, a cloud
- * provider, or a local device). A cache miss builds here, as for a local device: the device
- * only runs the client.
+ * provider, or a local device). A cache miss resolves like a local device (Blacksmith, then a
+ * build here unless remote-only): the device only runs the client.
  */
 const installIntoSession = Effect.fn("nativeClient.installIntoSession")(function* (
   home: string,

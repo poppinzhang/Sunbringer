@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vite-plus/test";
 import { EnvironmentId, ThreadId, type ScopedThreadRef } from "@t3tools/contracts";
 import { mFallback } from "gt-i18n";
+import type { Nodes } from "mdast";
 import type { M } from "gt-i18n";
 import remarkParse from "remark-parse";
 import { unified } from "unified";
@@ -385,6 +386,7 @@ describe("thread links", () => {
 
   it.each([
     ['<span title="`">note</span>', "`code`"],
+    ['```<b title="`">', ""],
     [
       '<span title="` > [Hidden](t3-thread://v2/env/attribute)">note</span>',
       "`[Hidden](t3-thread://v2/env/code)`",
@@ -394,6 +396,22 @@ describe("thread links", () => {
     const markdown = `${html} [Thread](t3-thread://v2/env/id) ${code}`;
     expect(replaceThreadLinks(markdown, (link, label) => `{${link.threadId}: ${label}}`)).toBe(
       `${html} {id: Thread} ${code}`,
+    );
+  });
+
+  it("keeps code spans inside a raw HTML block literal when a fence follows", () => {
+    const markdown =
+      '<div title="`">\n`[Code](t3-thread://v2/env/code)` [Live](t3-thread://v2/env/live)\n</div>\n\n```\nx\n```';
+    expect(replaceThreadLinks(markdown, (link) => `{${link.threadId}}`)).toBe(
+      markdown.replace("[Live](t3-thread://v2/env/live)", "{live}"),
+    );
+  });
+
+  it("ends a raw HTML block's code-span search at the block", () => {
+    const markdown =
+      '<script title="`">\n`\n</script>\n[Live](t3-thread://v2/env/live) `\n\n```\nx\n```';
+    expect(replaceThreadLinks(markdown, (link) => `{${link.threadId}}`)).toBe(
+      markdown.replace("[Live](t3-thread://v2/env/live)", "{live}"),
     );
   });
 
@@ -414,6 +432,23 @@ describe("thread links", () => {
     expect(replaceThreadLinks(markdown, (link) => `{${link.threadId}}`)).toBe(
       '`<span title="`"> {live} `x`',
     );
+  });
+
+  it("shows a title with square brackets as written", () => {
+    const relabeled = relabelThreadLinks(
+      "See <t3-thread://v2/local/t1>",
+      local,
+      () => "[Project] Set up API key",
+    );
+    const text = (node: Nodes): string =>
+      "value" in node ? node.value : "children" in node ? node.children.map(text).join("") : "";
+    const links: string[] = [];
+    const visit = (node: Nodes) => {
+      if (node.type === "link") links.push(text(node));
+      else if ("children" in node) node.children.forEach(visit);
+    };
+    visit(unified().use(remarkParse).parse(relabeled));
+    expect(links).toEqual(["[Project] Set up API key"]);
   });
 
   it("leaves links inside code spans and fences as written", () => {
@@ -595,9 +630,9 @@ describe("thread links", () => {
 
   it("formats a label that would otherwise break the Markdown link", () => {
     expect(formatThreadLink(ref("e", "t1"), "Fix [ci] \\ build")).toBe(
-      "[Fix ci build](t3-thread://v2/e/t1)",
+      String.raw`[Fix \[ci\] \\ build](t3-thread://v2/e/t1)`,
     );
-    expect(formatThreadLink(ref("e", "t1"), " ] ")).toBe("<t3-thread://v2/e/t1>");
+    expect(formatThreadLink(ref("e", "t1"), " ] ")).toBe(String.raw`[\]](t3-thread://v2/e/t1)`);
   });
 });
 
@@ -647,7 +682,7 @@ describe("copied thread links", () => {
 
   it("writes a copied link a reader can follow, labeled when it has a title", () => {
     expect(formatHostedThreadLink(ref("e", "t1"), "Fix [ci]")).toBe(
-      "[Fix ci](sunbringer://threads/e/t1)",
+      String.raw`[Fix \[ci\]](sunbringer://threads/e/t1)`,
     );
     expect(formatHostedThreadLink(ref("e", "t1"), " ")).toBe("sunbringer://threads/e/t1");
   });

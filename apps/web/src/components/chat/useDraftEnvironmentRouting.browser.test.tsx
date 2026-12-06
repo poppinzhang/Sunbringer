@@ -194,6 +194,7 @@ function setup() {
           environmentId: id,
           label: id,
           displayUrl: null,
+          pinned: false,
           entry: {
             target: new PrimaryConnectionTarget({
               environmentId: id,

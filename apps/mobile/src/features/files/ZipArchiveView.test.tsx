@@ -212,7 +212,7 @@ function setup() {
   };
 }
 
-it("opens a ZIP chat attachment as a browsable archive on the attachment file screen", async () => {
+it("opens an oversized ZIP chat attachment after the user confirms", async () => {
   const screen = setup();
   server.capabilities = {
     repositoryIdentity: false,
@@ -222,6 +222,7 @@ it("opens a ZIP chat attachment as a browsable archive on the attachment file sc
   const { fetch } = await import("expo/fetch");
   vi.mocked(fetch, { partial: true }).mockImplementation(async () => ({
     ok: true,
+    headers: new Headers(),
     body: new Response(Uint8Array.from(files.get("file:///first.zip")!)).body,
   }));
   await act(async () =>
@@ -234,12 +235,22 @@ it("opens a ZIP chat attachment as a browsable archive on the attachment file sc
             attachmentId: "attachment-1",
             name: "archive.zip",
             mimeType: "application/zip",
-            sizeBytes: "200",
+            sizeBytes: String(51 * 1024 * 1024),
           },
         }}
       />,
     ),
   );
+  await screen.settle(() =>
+    expect(screen.container.textContent).toContain("This file is too large to preview."),
+  );
+  expect(screen.container.textContent).toContain("51.0 MB");
+  expect(vi.mocked(fetch)).not.toHaveBeenCalled();
+  const load = Array.from(screen.container.querySelectorAll("button")).find(
+    (button) => button.textContent === "Load anyway",
+  );
+  expect(load).toBeDefined();
+  await act(async () => load!.click());
   await screen.settle(() =>
     expect(screen.container.querySelector('[aria-label="first.txt"]')).not.toBeNull(),
   );
@@ -306,13 +317,16 @@ it("shows the browse limit in the app's formatting locale", async () => {
   await act(async () =>
     screen.root.render(
       <FormattingLocaleContext value="de">
-        <ZipArchiveView {...screen.props} sizeBytes={51 * 1024 * 1024} />
+        <ZipArchiveView
+          {...screen.props}
+          uri="https://example.test/first.zip"
+          isLocal={false}
+          sizeBytes={51 * 1024 * 1024}
+        />
       </FormattingLocaleContext>,
     ),
   );
-  await screen.settle(() =>
-    expect(screen.container.textContent).toContain("Browsing works up to 50,0 MB."),
-  );
+  await screen.settle(() => expect(screen.container.textContent).toContain("51,0 MB"));
 });
 
 it("keeps the archive and selected entry when the parent re-renders with a new refresh", async () => {

@@ -40,6 +40,8 @@ have it. One iOS simulator build serves every iPhone and iPad simulator, and one
 file it prints (`SUNBRINGER_NATIVE_CLIENT_VERBOSE=1` streams it instead). Physical iPhones still use
 `vp run ios:dev`.
 
+To use only a locally cached native client, set `SUNBRINGER_NATIVE_CLIENT_BUILD=remote` or create `~/.config/sunbringer/native-client-cache-only`. A missing artifact then stops the install.
+
 `--session <name>` installs into an agent-device session opened elsewhere, such as a device pool
 or a cloud simulator, instead of a local device: `vp run mobile:install android --session pool-1
 --metro http://<this-machine>:8081`. It installs the cached build (x86_64 by default; `--abi`
