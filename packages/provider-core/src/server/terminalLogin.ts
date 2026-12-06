@@ -17,12 +17,18 @@ import type { ProviderAuthController } from "./auth.ts";
 import * as ProviderAuthFlow from "./providerAuthFlow.ts";
 
 const MAX_ERROR_MESSAGE_LENGTH = 500;
+const errorGraphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
 const MAX_LOGIN_OUTPUT_LINES = 5;
 
 export const appendFailureDetail = (detail: string, reason: string): string => {
   let message = reason.trim();
   if (message.length > MAX_ERROR_MESSAGE_LENGTH) {
-    message = `${message.slice(0, MAX_ERROR_MESSAGE_LENGTH).trimEnd()}…`;
+    let end = 0;
+    for (const { index, segment } of errorGraphemes.segment(message)) {
+      if (index + segment.length > MAX_ERROR_MESSAGE_LENGTH) break;
+      end = index + segment.length;
+    }
+    message = `${message.slice(0, end).trimEnd()}…`;
   }
   if (message.length === 0) return detail;
   const trimmed = detail.trimEnd();
