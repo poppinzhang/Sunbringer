@@ -977,7 +977,7 @@ it("keeps an unsent reply when the appearance switches between light and dark", 
         viewerPermissions: { ...detail.viewerPermissions, comment: true },
         reviewThreads: [
           {
-            id: "thread",
+            id: "appearance-thread",
             path: "a.ts",
             line: 3,
             side: "right",
