@@ -5,6 +5,7 @@ import {
   type ServerProvider,
   type ServerProviderUsageLimits,
   type ServerProviderUsageWindow,
+  type ServerSettings,
   type UsageLimitSourceSnapshots,
 } from "@t3tools/contracts";
 import {
@@ -48,6 +49,7 @@ export interface ThreadDetailsUsageInput {
   readonly providerInstanceId: ProviderInstanceId | null;
   readonly model: string | null;
   readonly providers: readonly ServerProvider[];
+  readonly settings?: ServerSettings | undefined;
   readonly sources: UsageLimitSourceSnapshots;
   readonly contextWindow: ContextWindowSnapshot | null;
 }
@@ -66,12 +68,20 @@ export function ThreadDetailsUsage({
   providerInstanceId,
   model,
   providers,
+  settings,
   sources,
 }: Omit<ThreadDetailsUsageInput, "contextWindow"> & { readonly environmentId: EnvironmentId }) {
   const gt = useGT();
   const nowMinute = useNowMinute();
   const now = Date.parse(`${nowMinute}:00Z`);
-  const resolved = resolveThreadDetailsLimits(providerInstanceId, model, providers, sources, now);
+  const resolved = resolveThreadDetailsLimits(
+    providerInstanceId,
+    model,
+    providers,
+    sources,
+    now,
+    settings,
+  );
   const quotas = resolveThreadHttpQuotas(providerInstanceId, sources);
   if (!resolved && quotas.length === 0) return null;
 

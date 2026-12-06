@@ -1060,6 +1060,7 @@ function ThreadDetailBody(
           props.serverConfig?.usageLimitSources ?? [],
           usageLimitsPanel.now,
           props.selectedThread.modelSelection.model,
+          props.serverConfig?.settings,
         )
       : null;
   const showUsageLimits = (report: UsageLimitsReport | null) =>

@@ -18,6 +18,8 @@ import {
   sameUsageLimitCommandCoverage,
   withUsageLimitsCommands,
   collectLimitAccounts,
+  collectEnvironmentLimitPools,
+  collectHttpQuotaSources,
   collectExternalUsageLinks,
   collectLimitPools,
   elapsedShare,
@@ -343,6 +345,69 @@ describe("pools", () => {
     checkedAt,
   };
   const laptop = { entry: { target: { label: "Laptop" } } };
+
+  it("orders provider pools and linked quota accounts by the selected environments' registrations", () => {
+    const usageLimits = { checkedAt, windows: [window] };
+    const grok = provider({
+      instanceId: ProviderInstanceId.make("grok"),
+      driver: ProviderDriverKind.make("grok"),
+      usageLimits,
+    });
+    const gemini = ProviderInstanceId.make("gemini-work");
+    const antigravity = ProviderDriverKind.make("antigravity");
+    const local = EnvironmentId.make("local");
+    const remote = EnvironmentId.make("remote");
+    const environment = (driver: ProviderDriverKind, order: readonly ProviderInstanceId[]) => ({
+      ...laptop,
+      serverConfig: {
+        settings: {
+          ...DEFAULT_SERVER_SETTINGS,
+          providerInstances: { [grok.instanceId]: { driver: grok.driver }, [gemini]: { driver } },
+          providerInstanceOrder: order,
+        },
+        providers: [grok],
+        usageLimitSources: [
+          {
+            ...source,
+            accounts: [{ id: "account", driver, usageLimits }],
+          },
+          {
+            ...source,
+            id: UsageLimitSourceId.make("http"),
+            kind: "http" as const,
+            accounts: [],
+            quotaAccounts: [
+              { id: "unbound", label: "Shared", windows: [window] },
+              ...[grok.instanceId, gemini].map((id) => ({
+                id,
+                label: id,
+                providerInstanceId: id,
+                windows: [window],
+              })),
+            ],
+          },
+        ],
+      },
+    });
+    const input = new Map([
+      [local, environment(antigravity, [gemini, grok.instanceId])],
+      [remote, environment(claude, [grok.instanceId, gemini])],
+    ]);
+    const drivers = () => collectEnvironmentLimitPools(input, now).map((pool) => pool.driver);
+    expect(drivers()).toEqual([antigravity, grok.driver, claude]);
+    expect(
+      collectHttpQuotaSources(input).map((source) =>
+        source.quotaAccounts.map((account) => account.id),
+      ),
+    ).toEqual([
+      [gemini, grok.instanceId, "unbound"],
+      [grok.instanceId, gemini, "unbound"],
+    ]);
+    input.set(local, environment(antigravity, [grok.instanceId, gemini]));
+    expect(drivers()).toEqual([grok.driver, antigravity, claude]);
+    input.delete(local);
+    expect(drivers()).toEqual([grok.driver, claude]);
+  });
 
   it("merges one account reported natively on two environments and by a hub into one entry", () => {
     const native = provider({
@@ -1649,15 +1714,16 @@ describe("/usage-limits", () => {
   });
 
   it("keeps unidentified custom instances separate, filtering by driver", () => {
+    const work = provider({
+      instanceId: ProviderInstanceId.make("codex-work"),
+      displayName: "Work",
+      usageLimits: { ...limits, resetCredits: { availableCount: 2 } },
+    });
     const report = collectProviderUsageLimits(
       selected.instanceId,
       [
         selected,
-        provider({
-          instanceId: ProviderInstanceId.make("codex-work"),
-          displayName: "Work",
-          usageLimits: { ...limits, resetCredits: { availableCount: 2 } },
-        }),
+        work,
         provider({
           driver: ProviderDriverKind.make("claude"),
           instanceId: ProviderInstanceId.make("claude"),
@@ -1687,6 +1753,22 @@ describe("/usage-limits", () => {
       plan: "Codex OSS",
     });
     expect(report?.notices).toEqual([]);
+    const reordered = collectProviderUsageLimits(
+      selected.instanceId,
+      [selected, work],
+      [],
+      now,
+      null,
+      {
+        ...DEFAULT_SERVER_SETTINGS,
+        providerInstances: { [work.instanceId]: { driver: work.driver } },
+        providerInstanceOrder: [work.instanceId, selected.instanceId],
+      },
+    );
+    expect(reordered?.accounts.map((account) => account.id)).toEqual([
+      work.instanceId,
+      selected.instanceId,
+    ]);
   });
 
   it("shows a proxied instance the hub accounts its model routes to, of any driver", () => {

@@ -415,6 +415,7 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
       props.serverConfig?.usageLimitSources ?? [],
       Date.now(),
       currentModelSelection.model,
+      props.serverConfig?.settings,
     );
     onShowUsageLimits(report);
     if (!report) {

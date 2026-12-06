@@ -4,6 +4,7 @@ import type {
   EnvironmentId,
   ProviderInstanceId,
   ServerProvider,
+  ServerSettings,
   UsageLimitSourceSnapshots,
 } from "@t3tools/contracts";
 import { collectProviderUsageLimits, hasProviderUsageLimits } from "@t3tools/shared/usageLimits";
@@ -21,6 +22,7 @@ export function useUsageLimitsPanel(input: {
   readonly model: string | null;
   readonly providerDriver: ServerProvider["driver"] | null;
   readonly providers: readonly ServerProvider[];
+  readonly settings: ServerSettings | undefined;
   readonly sources: UsageLimitSourceSnapshots;
 }) {
   const {
@@ -31,6 +33,7 @@ export function useUsageLimitsPanel(input: {
     model,
     providerDriver,
     providers,
+    settings,
     sources,
   } = input;
   const messages = useMessages();
@@ -44,7 +47,14 @@ export function useUsageLimitsPanel(input: {
   }
   const report =
     panel !== null && panelKey !== null && panel.key === panelKey && providerInstanceId !== null
-      ? collectProviderUsageLimits(providerInstanceId, providers, sources, panel.now, model)
+      ? collectProviderUsageLimits(
+          providerInstanceId,
+          providers,
+          sources,
+          panel.now,
+          model,
+          settings,
+        )
       : null;
   const banner =
     report !== null && panel !== null
@@ -65,7 +75,7 @@ export function useUsageLimitsPanel(input: {
     const now = Date.now();
     const nextReport =
       providerInstanceId !== null && panelKey !== null
-        ? collectProviderUsageLimits(providerInstanceId, providers, sources, now, model)
+        ? collectProviderUsageLimits(providerInstanceId, providers, sources, now, model, settings)
         : null;
     if (nextReport && panelKey !== null) {
       setPanel({ key: panelKey, threadKey, now });

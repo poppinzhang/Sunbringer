@@ -21,6 +21,7 @@ import {
 import * as DateTime from "effect/DateTime";
 
 import { isLocalLoopbackHost, isWildcardHost } from "./hostClassification.ts";
+import { orderedProviderRegistrations } from "./serverSettings.ts";
 
 const MINUTE = 60_000;
 
@@ -197,16 +198,45 @@ export function providersWithLimits(
   );
 }
 
+type LimitProviderSettings = Pick<
+  ServerSettings,
+  "providerInstances" | "providerInstanceOrder" | "explicitProviderRegistration"
+>;
+
+interface LimitServerConfig {
+  readonly providers: readonly ServerProvider[];
+  readonly settings?: LimitProviderSettings | undefined;
+  readonly usageLimitSources?: UsageLimitSourceSnapshots | undefined;
+}
+
 export type LimitPresentations = ReadonlyMap<
   EnvironmentId,
   {
     readonly entry: { readonly target: { readonly label: string } };
-    readonly serverConfig: {
-      readonly providers: readonly ServerProvider[];
-      readonly usageLimitSources?: UsageLimitSourceSnapshots | undefined;
-    } | null;
+    readonly serverConfig: LimitServerConfig | null;
   }
 >;
+
+function limitRegistrations(config: LimitServerConfig | null) {
+  return config?.settings ? orderedProviderRegistrations(config.settings, config.providers) : [];
+}
+
+function firstPosition<T extends string>(ids: readonly T[]) {
+  const positions = new Map<T | undefined, number>();
+  ids.forEach((id, index) => {
+    if (!positions.has(id)) positions.set(id, index);
+  });
+  return (id: T | undefined) => positions.get(id) ?? ids.length;
+}
+
+// A pool spans instances and machines. Its first registration in the selected environments wins.
+export function usageLimitDriverRank(presentations: LimitPresentations) {
+  return firstPosition<string>(
+    [...presentations.values()].flatMap(({ serverConfig }) =>
+      limitRegistrations(serverConfig).map(({ instance }) => instance.driver),
+    ),
+  );
+}
 
 export function collectExternalUsageLinks(
   presentations: LimitPresentations,
@@ -346,13 +376,19 @@ export interface LimitAccount {
   readonly limits: ServerProviderUsageLimits;
 }
 
-export function collectHttpQuotaSources(presentations: Parameters<typeof collectLimitAccounts>[0]) {
-  return [...presentations].flatMap(([environmentId, presentation]) =>
-    (presentation.serverConfig?.usageLimitSources ?? []).flatMap((source) =>
+export function collectHttpQuotaSources(presentations: LimitPresentations) {
+  return [...presentations].flatMap(([environmentId, presentation]) => {
+    const rank = firstPosition(
+      limitRegistrations(presentation.serverConfig).map((row) => row.instanceId),
+    );
+    return (presentation.serverConfig?.usageLimitSources ?? []).flatMap((source) =>
       source.kind === "http" && source.quotaAccounts?.length
         ? [
             {
               ...source,
+              quotaAccounts: [...source.quotaAccounts].sort(
+                (a, b) => rank(a.providerInstanceId) - rank(b.providerInstanceId),
+              ),
               key: `${environmentId}:${source.id}`,
               label:
                 presentations.size > 1
@@ -361,8 +397,8 @@ export function collectHttpQuotaSources(presentations: Parameters<typeof collect
             },
           ]
         : [],
-    ),
-  );
+    );
+  });
 }
 
 export function collectLimitAccounts(presentations: LimitPresentations): readonly LimitAccount[] {
@@ -628,6 +664,12 @@ export function collectLimitPools(
     );
     return { driver, accounts: sorted, windows: poolWindows(sorted, now) };
   });
+}
+
+export function collectEnvironmentLimitPools(presentations: LimitPresentations, now: number) {
+  const rank = usageLimitDriverRank(presentations);
+  const pools = collectLimitPools(collectLimitAccounts(presentations), now);
+  return [...pools].sort((a, b) => rank(a.driver) - rank(b.driver));
 }
 
 function accountSortName(account: LimitAccount): string {
@@ -984,6 +1026,7 @@ export function collectProviderUsageLimits(
   sources: UsageLimitSourceSnapshots,
   now: number,
   model: string | null = null,
+  settings?: LimitProviderSettings,
 ): UsageLimitsReport | null {
   const selected = providers.find((provider) => provider.instanceId === instanceId);
   if (!selected) return null;
@@ -1125,6 +1168,14 @@ export function collectProviderUsageLimits(
     if (source.error && (matching.length > 0 || source.accounts.length === 0)) {
       notices.push(`${source.label}: ${source.error}`);
     }
+  }
+  if (settings && accounts.length > 1) {
+    const registrations = orderedProviderRegistrations(settings, providers);
+    const rankInstance = firstPosition(registrations.map((row) => row.instanceId));
+    const rankDriver = firstPosition(registrations.map((row) => row.instance.driver));
+    const rank = (account: UsageLimitsReport["accounts"][number]) =>
+      account.instanceId ? rankInstance(account.instanceId) : rankDriver(account.driver);
+    accounts.sort((a, b) => rank(a) - rank(b));
   }
   return { createdAt: DateTime.formatIso(DateTime.makeUnsafe(now)), accounts, notices };
 }

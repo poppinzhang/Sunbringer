@@ -1,10 +1,10 @@
 import {
   CHATGPT_USAGE_URL,
   collectHttpQuotaSources,
-  collectLimitAccounts,
-  collectLimitPools,
+  collectEnvironmentLimitPools,
   displayLimitWindows,
   type LimitAccount,
+  type LimitPresentations,
   type LimitPool,
   type LimitPoolMember,
   type LimitPoolWindow,
@@ -685,14 +685,14 @@ export function UsageLimitsPooled({
   presentations,
   now,
 }: {
-  readonly presentations: Parameters<typeof collectLimitAccounts>[0];
+  readonly presentations: LimitPresentations;
   readonly now: number;
 }) {
   const gt = useGT();
   const m = useMessages();
   const [segmentPopover] = useState(() => PopoverCreateHandle<SegmentPayload>());
   const segmentPopoverActions = useRef<PopoverPrimitive.Root.Actions | null>(null);
-  const pools = collectLimitPools(collectLimitAccounts(presentations), now);
+  const pools = collectEnvironmentLimitPools(presentations, now);
   const quotaSources = collectHttpQuotaSources(presentations);
   const notices = collectLimitNotices(presentations, m);
   const externalLinks = collectExternalUsageLinks(presentations, m);

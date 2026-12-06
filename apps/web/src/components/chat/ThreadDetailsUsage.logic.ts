@@ -3,11 +3,11 @@ import {
   type ProviderInstanceId,
   type ServerProvider,
   type ServerProviderUsageLimits,
+  type ServerSettings,
   type UsageLimitSourceSnapshots,
 } from "@t3tools/contracts";
 import {
-  collectLimitAccounts,
-  collectLimitPools,
+  collectEnvironmentLimitPools,
   collectProviderUsageLimits,
   displayLimitWindows,
   hubRoutes,
@@ -20,7 +20,7 @@ export type ThreadDetailsLimits =
   | { readonly kind: "instance"; readonly limits: ServerProviderUsageLimits }
   | { readonly kind: "pool"; readonly windows: readonly LimitPoolWindow[] };
 
-// collectLimitAccounts keys its input by environment; the card reads one, so any id serves.
+// The card reads one environment, so any id serves as its key.
 const CARD_ENVIRONMENT = EnvironmentId.make("thread-details");
 
 export function resolveThreadDetailsLimits(
@@ -29,6 +29,7 @@ export function resolveThreadDetailsLimits(
   providers: readonly ServerProvider[],
   sources: UsageLimitSourceSnapshots,
   now: number,
+  settings?: ServerSettings,
 ): ThreadDetailsLimits | null {
   const provider = providers.find((entry) => entry.instanceId === providerInstanceId);
   if (!provider) return null;
@@ -42,7 +43,12 @@ export function resolveThreadDetailsLimits(
   const hubs = instanceHubs(provider, sources);
   if (limitsNotice(own) === null || hubs.length === 0) return { kind: "instance", limits: own };
   // An instance sent to a hub reads no limits of its own; its hub pools the accounts it spends.
-  return hubPool(provider.driver, model, providers, hubs, now) ?? { kind: "instance", limits: own };
+  return (
+    hubPool(provider.driver, model, providers, hubs, now, settings) ?? {
+      kind: "instance",
+      limits: own,
+    }
+  );
 }
 
 export function resolveThreadHttpQuotas(
@@ -78,6 +84,7 @@ function hubPool(
   providers: readonly ServerProvider[],
   sources: UsageLimitSourceSnapshots,
   now: number,
+  settings?: ServerSettings,
 ): ThreadDetailsLimits | null {
   const routes = hubRoutes(sources, driver, model);
   const routed = sources.map((source) => ({
@@ -103,11 +110,11 @@ function hubPool(
       CARD_ENVIRONMENT,
       {
         entry: { target: { label: "" } },
-        serverConfig: { providers: signedIn, usageLimitSources: routed },
+        serverConfig: { providers: signedIn, usageLimitSources: routed, settings },
       },
     ],
   ]);
-  const pools = collectLimitPools(collectLimitAccounts(presentations), now);
+  const pools = collectEnvironmentLimitPools(presentations, now);
   return pools.length > 0 ? { kind: "pool", windows: pools.flatMap(displayLimitWindows) } : null;
 }
 

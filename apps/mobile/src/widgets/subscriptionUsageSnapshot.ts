@@ -3,6 +3,7 @@ import {
   collectLimitAccounts,
   collectLimitPools,
   remainingPercent,
+  usageLimitDriverRank,
   type LimitAccount,
   type LimitPoolWindow,
   type LimitPresentations,
@@ -207,13 +208,15 @@ function subscriptionUsageText(
 }
 
 function subscriptionUsageProps(
-  accounts: readonly LimitAccount[],
+  presentations: LimitPresentations,
   now: number,
   configuredDrivers: ReadonlySet<string>,
   maxWindowsPerProvider: number,
   resolve: MessageResolver,
 ): SubscriptionUsageSnapshot {
+  const accounts = collectLimitAccounts(presentations);
   const pools = collectLimitPools(accounts, now);
+  const rank = usageLimitDriverRank(presentations);
   const checked = accounts
     .filter((account) => account.driver === "codex" || account.driver === "claudeAgent")
     .map((account) => Date.parse(account.limits.checkedAt));
@@ -224,6 +227,7 @@ function subscriptionUsageProps(
         (driver) =>
           configuredDrivers.has(driver) || accounts.some((account) => account.driver === driver),
       )
+      .sort((a, b) => rank(a) - rank(b))
       .map((driver) => {
         const pool = pools.find((candidate) => candidate.driver === driver);
         const name = driver === "codex" ? "Codex" : "Claude";
@@ -315,7 +319,7 @@ export function buildSubscriptionUsageSnapshot(
     ),
   );
   const props = subscriptionUsageProps(
-    collectLimitAccounts(presentations),
+    presentations,
     0,
     configuredDrivers,
     maxWindowsPerProvider,

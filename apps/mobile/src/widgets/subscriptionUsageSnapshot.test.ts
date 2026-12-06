@@ -50,6 +50,36 @@ function presentations(providers: readonly ServerProvider[] = [provider()]) {
 }
 
 describe("subscription widget snapshots", () => {
+  it("places a configured provider first even while its limits are unavailable", () => {
+    const codex = provider();
+    const claude = provider({
+      instanceId: ProviderInstanceId.make("claude-work"),
+      driver: ProviderDriverKind.make("claudeAgent"),
+      usageLimits: undefined,
+    });
+    const settings = {
+      providerInstances: {
+        [codex.instanceId]: { driver: codex.driver },
+        [claude.instanceId]: { driver: claude.driver },
+      },
+      explicitProviderRegistration: true,
+      providerInstanceOrder: [claude.instanceId, codex.instanceId],
+    };
+    const snapshot = buildSubscriptionUsageSnapshot(
+      new Map([
+        [
+          EnvironmentId.make("remote"),
+          {
+            entry: { target: { label: "Remote" } },
+            serverConfig: { providers: [codex, claude], settings },
+          },
+        ],
+      ]),
+      deepLink,
+    );
+    expect(snapshot.providers.map((entry) => entry.name)).toEqual(["Claude", "Codex"]);
+  });
+
   it("uses provider data and its observation time without exposing account emails", () => {
     const snapshot = buildSubscriptionUsageSnapshot(
       presentations([provider({ displayName: "private@example.com" })]),
