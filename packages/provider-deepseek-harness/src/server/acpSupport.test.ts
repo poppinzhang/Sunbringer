@@ -651,6 +651,18 @@ describe("DeepSeek Harness error classification and MCP mapping", () => {
     }
   });
 
+  it("keeps a process exit with credential or rate-limit text in stderr a process failure", () => {
+    const error = new EffectAcpErrors.AcpProcessExitedError({
+      code: 1,
+      stderr: "MCP server: 401 Unauthorized; too many requests",
+    });
+    assert.isFalse(isDeepSeekHarnessSignInRequiredError(error));
+    assert.isFalse(isDeepSeekHarnessUsageLimitError(error));
+    const failure = deepSeekHarnessPromptFailure(error);
+    assert.equal(failure.class, "provider_error");
+    assert.include(failure.message, "exited");
+  });
+
   it("matches only dsh's -32603 mcp-client(t3-code) error and surfaces failing user MCP servers by name", () => {
     // Recorded from real `dsh@0.2.2-rc.5 --profile acp` without credentials.
     const recordedT3McpError = new EffectAcpErrors.AcpRequestError({

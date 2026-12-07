@@ -71,7 +71,7 @@ describe("checkDeepSeekHarnessProviderStatus", () => {
         assert.deepEqual(invoked, [["--version"]]);
         assert.isTrue(draft.installed);
         assert.equal(draft.version, "0.2.2-rc.5");
-        assert.equal(draft.status, "warning");
+        assert.equal(draft.status, "ready");
         assert.deepEqual(draft.auth, { status: "unknown" });
         assert.deepEqual(draft.supportedRuntimeModes, [
           "approval-required",

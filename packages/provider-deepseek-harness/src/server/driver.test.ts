@@ -11,7 +11,9 @@ import { makeManualOnlyProviderMaintenanceCapabilities } from "@t3tools/provider
 import * as TestProviderHost from "@t3tools/provider-testing/TestProviderHost";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
@@ -125,14 +127,14 @@ it.layer(layerTest)("DeepSeekHarnessDriver", (it) => {
         assert.isTrue(launches.some((entry) => entry.args.includes("@deepseek-ai/dsh@latest")));
         assert.isTrue(snapshot.installed);
         assert.equal(snapshot.version, "0.2.2-rc.5");
-        assert.equal(snapshot.status, "warning");
+        assert.equal(snapshot.status, "ready");
         assert.equal(snapshot.auth.status, "unknown");
         assert.equal(snapshot.versionAdvisory?.currentVersion, "0.2.2-rc.5");
       }),
   );
 
   it.effect(
-    "keeps auth unknown on session catalog (even with bundled fallback models), transitions to ready only on turn completion, and reverts to unauthenticated on auth error",
+    "stays selectable with auth unknown until a turn verifies it, reports a credential error, and recovers on the next check",
     () =>
       Effect.gen(function* () {
         const launches: Array<{ readonly command: string; readonly args: ReadonlyArray<string> }> =
@@ -165,7 +167,7 @@ it.layer(layerTest)("DeepSeekHarnessDriver", (it) => {
         );
 
         const probed = yield* provider.snapshot.refresh;
-        assert.equal(probed.status, "warning");
+        assert.equal(probed.status, "ready");
         assert.deepEqual(probed.auth, {
           status: "unknown",
           type: "api_key",
@@ -211,10 +213,10 @@ it.layer(layerTest)("DeepSeekHarnessDriver", (it) => {
           },
         ];
 
-        // Model discovery populates the picker but must NEVER mark auth authenticated or status ready.
+        // Model discovery populates the picker but must never mark auth authenticated.
         yield* provider.onSessionStarted(catalogFromSession);
         const afterSession = yield* provider.snapshot.refresh;
-        assert.equal(afterSession.status, "warning");
+        assert.equal(afterSession.status, "ready");
         assert.equal(afterSession.auth.status, "unknown");
         assert.deepEqual(
           afterSession.models.map((model) => model.slug),
@@ -232,14 +234,28 @@ it.layer(layerTest)("DeepSeekHarnessDriver", (it) => {
         });
 
         // A credential error mid-turn reverts auth to unauthenticated.
+        const published = yield* provider.snapshot.streamChanges.pipe(
+          Stream.filter((snapshot) => snapshot.auth.status === "unauthenticated"),
+          Stream.runHead,
+          Effect.forkScoped({ startImmediately: true }),
+        );
         yield* provider.onAuthRequired();
-        const signedOut = yield* provider.snapshot.refresh;
+        const signedOut = Option.getOrThrow(yield* Fiber.join(published));
         assert.equal(signedOut.status, "warning");
         assert.deepEqual(signedOut.auth, { status: "unauthenticated" });
         assert.deepEqual(
           signedOut.models.map((model) => model.slug),
           ["default"],
         );
+
+        // The next check makes the provider selectable again: the user may have signed in since.
+        const rechecked = yield* provider.snapshot.refresh;
+        assert.equal(rechecked.status, "ready");
+        assert.deepEqual(rechecked.auth, {
+          status: "unknown",
+          type: "api_key",
+          label: "DeepSeek API key",
+        });
       }),
   );
 });

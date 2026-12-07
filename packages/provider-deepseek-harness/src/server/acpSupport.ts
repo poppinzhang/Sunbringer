@@ -621,20 +621,9 @@ export function makeDeepSeekHarnessSessionUpdateNormalizer() {
 }
 
 function extractAcpErrorText(cause: unknown): string {
-  const parts: string[] = [];
-  if (isAcpRequestError(cause)) {
-    parts.push(cause.errorMessage);
-    if (isErrorDetails(cause.data)) {
-      parts.push(cause.data.details);
-    } else if (typeof cause.data === "string") {
-      parts.push(cause.data);
-    }
-  } else if (cause instanceof Error) {
-    parts.push(cause.message);
-  } else if (typeof cause === "string") {
-    parts.push(cause);
-  }
-  return parts.join("\n").trim();
+  if (!isAcpRequestError(cause)) return "";
+  const details = isErrorDetails(cause.data) ? cause.data.details : cause.data;
+  return typeof details === "string" ? `${cause.errorMessage}\n${details}` : cause.errorMessage;
 }
 
 export function isDeepSeekHarnessSunbringerMcpError(error: EffectAcpErrors.AcpError): boolean {

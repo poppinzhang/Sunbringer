@@ -315,7 +315,7 @@ export const checkDeepSeekHarnessProviderStatus = Effect.fn("checkDeepSeekHarnes
         probe: {
           installed: true,
           version: cli.version,
-          status: "warning",
+          status: "ready",
           auth: unknownAuthFromEnvironment(environment),
           message: AUTH_UNCHECKED_MESSAGE,
           usageLimits: makeDeepSeekHarnessUsageLimits(checkedAt),
@@ -439,22 +439,21 @@ export const makeDeepSeekHarnessProvider = Effect.fn("makeDeepSeekHarnessProvide
           },
         };
       }
+      // Only a turn can verify sign-in, and pickers offer ready providers only. So an installed
+      // `dsh` is ready, and a check clears an earlier sign-in failure: the user may have signed
+      // in since, and a provider left in warning could never run the turn that proves it.
       const authenticated = draft.auth.status === "authenticated";
-      const message = authenticated
-        ? undefined
-        : draft.auth.status === "unauthenticated"
-          ? DEEPSEEK_HARNESS_SIGN_IN_MESSAGE
-          : AUTH_UNCHECKED_MESSAGE;
       return {
         ...state,
         draft: {
           ...draft,
           installed: true,
           version: cli.version ?? draft.version,
-          status: authenticated ? "ready" : "warning",
+          status: "ready",
+          auth: authenticated ? draft.auth : unknownAuthFromEnvironment(options.environment),
           checkedAt,
           usageLimits: makeDeepSeekHarnessUsageLimits(checkedAt),
-          ...(message === undefined ? {} : { message }),
+          ...(authenticated ? {} : { message: AUTH_UNCHECKED_MESSAGE }),
         },
       };
     };
