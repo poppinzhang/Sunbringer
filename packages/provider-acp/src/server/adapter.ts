@@ -1388,6 +1388,7 @@ function makeProviderThread(input: {
   readonly appThreadId: OrchestrationV2ProviderThread["appThreadId"];
   readonly providerSessionId: OrchestrationV2ProviderThread["providerSessionId"];
   readonly nativeThreadId: string;
+  readonly runtimeModeAtCreation?: ProviderAdapter.ProviderAdapterV2RuntimePolicy["runtimeMode"];
   readonly ownerNodeId?: OrchestrationV2ProviderThread["ownerNodeId"];
   readonly forkedFrom?: OrchestrationV2ProviderThread["forkedFrom"];
   readonly itemIdentityVersion?: 2;
@@ -1408,6 +1409,9 @@ function makeProviderThread(input: {
       driver: input.driver,
       nativeId: input.nativeThreadId,
       strength: "strong",
+      ...(input.runtimeModeAtCreation === undefined
+        ? {}
+        : { runtimeModeAtCreation: input.runtimeModeAtCreation }),
     },
     nativeConversationHeadRef: null,
     status: "idle",
@@ -12418,6 +12422,13 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
                     appThreadId: threadInput.threadId,
                     providerSessionId: input.providerSessionId,
                     nativeThreadId: sessionId,
+                    ...(capabilities.sessions.supportsRuntimeModeSwitchOnResume === false &&
+                    (threadInput.forceNewNativeThread ||
+                      (sessionId === started.sessionId &&
+                        (input.initialNativeThreadId === undefined ||
+                          Result.isFailure(initialStart))))
+                      ? { runtimeModeAtCreation: input.runtimePolicy.runtimeMode }
+                      : {}),
                     ...(itemIdentityVersion === undefined ? {} : { itemIdentityVersion }),
                     now,
                   });
@@ -13196,6 +13207,9 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
                       nativeThreadRef: {
                         driver,
                         nativeId: replacement.sessionId,
+                        ...(capabilities.sessions.supportsRuntimeModeSwitchOnResume === false
+                          ? { runtimeModeAtCreation: input.runtimePolicy.runtimeMode }
+                          : {}),
                         strength: "strong" as const,
                       },
                       nativeConversationHeadRef: null,

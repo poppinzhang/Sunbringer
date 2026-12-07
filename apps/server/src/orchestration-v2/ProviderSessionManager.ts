@@ -7,7 +7,6 @@ import {
   ModelSelection,
   type OrchestrationV2AppThread,
   OrchestrationV2DomainEvent,
-  type OrchestrationV2ProviderCapabilities,
   OrchestrationV2ProviderSession,
   type OrchestrationV2PromptSuggestion,
   type OrchestrationV2RestartCancelledBackgroundWork as Work,
@@ -270,6 +269,7 @@ export interface ProviderSessionManagerV2Shape {
     readonly expectedDriver?: ProviderDriverKind;
     readonly resumeFromSession?: OrchestrationV2ProviderSession;
     readonly initialNativeThreadId?: string;
+    readonly requireFreshSessionIfModePinned?: boolean;
     readonly initialProviderItemIdentityVersion?: 2;
   }) => Effect.Effect<
     ProviderAdapter.ProviderAdapterV2SessionRuntime,
@@ -281,11 +281,6 @@ export interface ProviderSessionManagerV2Shape {
     readonly instanceId: ProviderInstanceId;
     readonly expectedDriver: ProviderDriverKind;
   }) => Effect.Effect<void, ProviderSessionOpenError>;
-  readonly getCapabilities?: (input: {
-    readonly providerSessionId: ProviderSessionId;
-    readonly instanceId: ProviderInstanceId;
-    readonly expectedDriver?: ProviderDriverKind;
-  }) => Effect.Effect<OrchestrationV2ProviderCapabilities, ProviderSessionOpenError>;
   readonly get: (
     providerSessionId: ProviderSessionId,
   ) => Effect.Effect<
@@ -359,6 +354,7 @@ export class ProviderSessionManagerV2 extends Context.Service<
 >()("t3/orchestration-v2/ProviderSessionManager/ProviderSessionManagerV2") {}
 
 interface LiveSessionEntry {
+  readonly openedRuntimeMode: ProviderAdapter.ProviderAdapterV2RuntimePolicy["runtimeMode"];
   readonly attachedThreadIds: ReadonlySet<ThreadId>;
   readonly loadedProviderThreadKeyByThread: ReadonlyMap<ThreadId, string>;
   /** null marks an unknown catalog; undefined means MCP refresh is not configured. */
@@ -3710,21 +3706,6 @@ export const layerWithOptions = (
           const live = (yield* Ref.get(sessions)).get(sessionKey(input.providerSessionId));
           yield* checkDriver(input, live?.runtime.driver ?? (yield* lookupAdapter(input)).driver);
         }),
-        getCapabilities: Effect.fn("ProviderSessionManagerV2.getCapabilities")(function* (input) {
-          const live = (yield* Ref.get(sessions)).get(sessionKey(input.providerSessionId));
-          if (live !== undefined) return live.runtime.providerSession.capabilities;
-          const adapter = yield* lookupAdapter(input);
-          return yield* adapter.getCapabilities().pipe(
-            Effect.mapError(
-              (cause) =>
-                new ProviderSessionOpenError({
-                  instanceId: input.instanceId,
-                  providerSessionId: input.providerSessionId,
-                  cause,
-                }),
-            ),
-          );
-        }),
         open: (input) =>
           sessionOpen.withLock(
             input.providerSessionId,
@@ -3742,15 +3723,42 @@ export const layerWithOptions = (
                   });
                 }
               }
-              const key = sessionKey(input.providerSessionId);
-              const live = (yield* Ref.get(sessions)).get(key);
-              if (live !== undefined) yield* releaseForLinkedEnvironments(live);
-              const existing = (yield* Ref.get(sessions)).get(key);
               const target = {
                 providerSessionId: input.providerSessionId,
                 instanceId: input.modelSelection.instanceId,
                 expectedDriver: input.expectedDriver,
               };
+              const key = sessionKey(input.providerSessionId);
+              const live = (yield* Ref.get(sessions)).get(key);
+              if (
+                live?.runtime.providerSession.capabilities.sessions
+                  .supportsRuntimeModeSwitchOnResume === false &&
+                (input.requireFreshSessionIfModePinned === true ||
+                  live.openedRuntimeMode !== input.runtimePolicy.runtimeMode)
+              ) {
+                yield* checkDriver(target, live.runtime.driver);
+                yield* releaseEntry({
+                  providerSessionId: input.providerSessionId,
+                  reason: "manual_shutdown",
+                  detail: "Reopening the provider session under the current permission mode.",
+                  detachedThreadId: input.threadId,
+                  onlyIfIdleGeneration: live.idleGeneration,
+                  keepIf:
+                    live.attachedThreadIds.size > 1 || !live.attachedThreadIds.has(input.threadId)
+                      ? Effect.succeed(true)
+                      : (live.runtime.hasPendingBackgroundWork ?? Effect.succeed(false)),
+                });
+                if ((yield* Ref.get(sessions)).has(key)) {
+                  return yield* new ProviderSessionOpenError({
+                    ...target,
+                    cause:
+                      "The previous session is still in use. Finish its work before changing permissions.",
+                  });
+                }
+              } else if (live !== undefined) {
+                yield* releaseForLinkedEnvironments(live);
+              }
+              const existing = (yield* Ref.get(sessions)).get(key);
               if (existing !== undefined) {
                 yield* checkDriver(target, existing.runtime.driver);
                 const attached = existing.attachedThreadIds.has(input.threadId);
@@ -3776,6 +3784,17 @@ export const layerWithOptions = (
                 : undefined;
               const adapter = yield* lookupAdapter(target);
               yield* checkDriver(target, adapter.driver);
+              let initialNativeThreadId = input.initialNativeThreadId;
+              if (initialNativeThreadId !== undefined && input.requireFreshSessionIfModePinned) {
+                const capabilities = yield* adapter
+                  .getCapabilities()
+                  .pipe(
+                    Effect.mapError((cause) => new ProviderSessionOpenError({ ...target, cause })),
+                  );
+                if (capabilities.sessions.supportsRuntimeModeSwitchOnResume === false) {
+                  initialNativeThreadId = undefined;
+                }
+              }
               const openedWithLinkedEnvironments = yield* readLinkedEnvironments;
               const prepared = yield* prepareMcpSession(
                 input.threadId,
@@ -3811,9 +3830,7 @@ export const layerWithOptions = (
                     ...(input.resumeFromSession === undefined
                       ? {}
                       : { resumeFromSession: input.resumeFromSession }),
-                    ...(input.initialNativeThreadId === undefined
-                      ? {}
-                      : { initialNativeThreadId: input.initialNativeThreadId }),
+                    ...(initialNativeThreadId === undefined ? {} : { initialNativeThreadId }),
                     ...(input.initialProviderItemIdentityVersion === undefined
                       ? {}
                       : {
@@ -3873,6 +3890,7 @@ export const layerWithOptions = (
               >(new Map());
               const exposedRuntime = decorateRuntime(runtime, eventSubscribers);
               const entry: LiveSessionEntry = {
+                openedRuntimeMode: input.runtimePolicy.runtimeMode,
                 attachedThreadIds: new Set([input.threadId]),
                 loadedProviderThreadKeyByThread: new Map(),
                 openedWithLinkedEnvironments,

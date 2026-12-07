@@ -14,7 +14,6 @@ import {
   type OrchestrationV2DomainEvent,
   type OrchestrationV2ContextHandoff,
   type OrchestrationV2ExecutionNode,
-  type OrchestrationV2ProviderCapabilities,
   type OrchestrationV2ProviderThread,
   type OrchestrationV2Run,
   type OrchestrationV2RunAttempt,
@@ -348,46 +347,6 @@ const nativeSessionMissesKeptTurns = (
     )
   );
 };
-
-const nativeSessionHasDifferentRuntimeMode = (
-  projection: Pick<OrchestrationV2ThreadProjection, "thread" | "runs" | "attempts">,
-  providerThread: OrchestrationV2ProviderThread,
-  currentAttemptId: RunAttemptId,
-): boolean => {
-  const nativeId = providerThread.nativeThreadRef?.nativeId;
-  if (nativeId === undefined) return false;
-  const runsById = new Map(projection.runs.map((source) => [source.id, source]));
-  const sortAttempts = (attempts: ReadonlyArray<OrchestrationV2RunAttempt>) =>
-    attempts.toSorted(
-      (a, b) =>
-        (runsById.get(a.runId)?.ordinal ?? 0) - (runsById.get(b.runId)?.ordinal ?? 0) ||
-        a.attemptOrdinal - b.attemptOrdinal,
-    );
-  const createdAttempt = sortAttempts(
-    projection.attempts.filter(
-      (source) =>
-        source.providerThreadId === providerThread.id && source.nativeThreadId === nativeId,
-    ),
-  )[0];
-  const referenceAttempt =
-    createdAttempt ??
-    sortAttempts(
-      projection.attempts.filter(
-        (source) => source.providerThreadId === providerThread.id && source.id !== currentAttemptId,
-      ),
-    )[0];
-  if (referenceAttempt?.startedModes === undefined) return false;
-  return referenceAttempt.startedModes.runtimeMode !== projection.thread.runtimeMode;
-};
-
-const nativeSessionMismatchesRuntimeMode = (
-  projection: Pick<OrchestrationV2ThreadProjection, "thread" | "runs" | "attempts">,
-  providerThread: OrchestrationV2ProviderThread,
-  currentAttemptId: RunAttemptId,
-  capabilities: OrchestrationV2ProviderCapabilities | undefined,
-): boolean =>
-  capabilities?.sessions.supportsRuntimeModeSwitchOnResume === false &&
-  nativeSessionHasDifferentRuntimeMode(projection, providerThread, currentAttemptId);
 
 /** Missing execution records cannot be repaired by retrying a start. */
 export class ProviderTurnStartRunStateMissingError extends Schema.TaggedError<ProviderTurnStartRunStateMissingError>()(
@@ -1274,30 +1233,11 @@ export const layer: Layer.Layer<
         sourceOrdinalWithinScope,
       });
       const brokenNativeThread = providerThread.status === "error";
-      const capabilitiesBeforeOpen =
-        existingSessionProjection?.capabilities ??
-        (nativeSessionHasDifferentRuntimeMode(projection, providerThread, attempt.id)
-          ? yield* Effect.suspend(() => {
-              const getCapabilities = providerSessions.getCapabilities;
-              return getCapabilities === undefined
-                ? Effect.undefined
-                : getCapabilities({
-                    providerSessionId,
-                    instanceId: run.providerInstanceId,
-                    expectedDriver: providerThread.nativeThreadRef?.driver ?? providerThread.driver,
-                  });
-            }).pipe(Effect.catchCause(() => Effect.undefined))
-          : undefined);
-      const runtimeModeMismatchesBeforeOpen = nativeSessionMismatchesRuntimeMode(
-        projection,
-        providerThread,
-        attempt.id,
-        capabilitiesBeforeOpen,
-      );
-      const skipInitialResume = brokenNativeThread || runtimeModeMismatchesBeforeOpen;
-      // Opened without the unusable native id, a session that was not live starts fresh.
-      const opensFreshSession =
-        skipInitialResume &&
+      // Old attempts can describe a resumed session with its caller's mode, even when creation used another.
+      const nativeModeUnverified =
+        providerThread.nativeThreadRef?.runtimeModeAtCreation !== resolvedRuntimePolicy.runtimeMode;
+      const opensFreshForBrokenThread =
+        brokenNativeThread &&
         providerThread.nativeThreadRef !== null &&
         !(yield* providerSessions.isLive(providerSessionId));
       const sessionResult = yield* Effect.result(
@@ -1310,7 +1250,8 @@ export const layer: Layer.Layer<
           ...(existingSessionProjection === undefined
             ? {}
             : { resumeFromSession: existingSessionProjection }),
-          ...(providerThread.nativeThreadRef?.nativeId == null || skipInitialResume
+          requireFreshSessionIfModePinned: nativeModeUnverified,
+          ...(providerThread.nativeThreadRef?.nativeId == null || brokenNativeThread
             ? {}
             : { initialNativeThreadId: providerThread.nativeThreadRef.nativeId }),
           ...(providerThread.nativeMetadata?.itemIdentityVersion === undefined
@@ -2226,12 +2167,9 @@ export const layer: Layer.Layer<
           rewoundHandoff === undefined &&
           !session.providerSession.capabilities.checkpointing.providerCanRollbackConversation &&
           nativeSessionMissesKeptTurns(projection, providerThread, run);
-        const runtimeModeMismatchesNativeSession = nativeSessionMismatchesRuntimeMode(
-          projection,
-          providerThread,
-          attempt.id,
-          session.providerSession.capabilities,
-        );
+        const runtimeModeMismatchesNativeSession =
+          nativeModeUnverified &&
+          session.providerSession.capabilities.sessions.supportsRuntimeModeSwitchOnResume === false;
         // Dispatch prepares no import handoff for a session import: its history is in the native session.
         const importedNativeSession =
           projection.thread.historyOrigin === "v1_import" &&
@@ -2259,7 +2197,7 @@ export const layer: Layer.Layer<
                     : nativeSessionLacksKeptTurns
                       ? "Native session holds none of the kept conversation"
                       : runtimeModeMismatchesNativeSession
-                        ? "Native session was created under a different runtime mode"
+                        ? "Cannot verify that the native session was created under the current runtime mode"
                         : "Rejected native history",
                 }),
               )
@@ -2374,7 +2312,8 @@ export const layer: Layer.Layer<
             // Clear the native ref to force a fresh session while preserving row identity.
             existingProviderThread: { ...providerThread, nativeThreadRef: null },
             // A fresh session that never loaded the broken history needs no replacement.
-            ...(opensFreshSession && resumed._tag === "Failure"
+            ...((runtimeModeMismatchesNativeSession || opensFreshForBrokenThread) &&
+            resumed._tag === "Failure"
               ? {}
               : { forceNewNativeThread: true }),
           }),

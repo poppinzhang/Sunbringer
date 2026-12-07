@@ -1354,7 +1354,13 @@ export const OrchestrationV2ProviderThread = Schema.Struct({
   providerSessionId: Schema.NullOr(ProviderSessionId),
   appThreadId: Schema.NullOr(ThreadId),
   ownerNodeId: Schema.NullOr(NodeId),
-  nativeThreadRef: Schema.NullOr(OrchestrationV2ProviderRef),
+  nativeThreadRef: Schema.NullOr(
+    Schema.Struct({
+      ...OrchestrationV2ProviderRef.fields,
+      /** The enforced mode when the provider created this native session, if it pins permissions. */
+      runtimeModeAtCreation: Schema.optional(RuntimeMode),
+    }),
+  ),
   nativeConversationHeadRef: Schema.NullOr(OrchestrationV2ProviderRef),
   status: Schema.Literals(["not_loaded", "idle", "active", "archived", "closed", "error"]),
   firstRunOrdinal: Schema.NullOr(PositiveInt),

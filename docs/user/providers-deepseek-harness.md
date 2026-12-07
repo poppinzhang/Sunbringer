@@ -31,7 +31,7 @@ Available models and **Reasoning effort** levels (`Off`, `Low`, `High`, `Max`) a
 - **Auto-accept edits**: Runs `dsh` in `workspace-write` sandbox mode. File edits and sandboxed commands inside the workspace run without prompts, while actions escaping the workspace sandbox request one-time approval (**Allow once** / **Reject**).
 - **Full access**: Runs `dsh` in `danger-full-access` mode without sandbox restrictions or approval prompts.
 
-**Auto** is not supported and falls back to **Supervised**. Because `dsh` pins its sandbox and approval policy into each session when created, changing the thread's permission mode starts a fresh `dsh` session under the new mode and carries the conversation over via portable context handoff instead of resuming the previous native session.
+**Auto** uses the same permissions as **Supervised**. A `dsh` session keeps the permissions it was created with. If the next turn needs different permissions, or Sunbringer cannot verify the session’s original mode, Sunbringer starts a fresh session and carries over a summary of the conversation. After **Edit from here**, only the conversation before the edit is carried over.
 
 ## Capabilities and limits
 

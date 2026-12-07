@@ -4,6 +4,7 @@ import { assert, describe, it } from "@effect/vitest";
 import {
   CommandId,
   EnvironmentId,
+  EventId,
   MessageId,
   NodeId,
   ProjectId,
@@ -45,10 +46,13 @@ import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
+import * as ChildProcess from "effect/process/ChildProcess";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
 import * as ProviderAdapterRegistry from "../ProviderAdapterRegistry.ts";
-import { runOrchestratorV2Scenario } from "../testkit/OrchestratorScenario.ts";
+import * as Orchestrator from "../Orchestrator.ts";
+import * as EventSink from "../EventSink.ts";
+import * as EffectWorker from "../EffectWorker.ts";
 import * as ProviderReplayHarness from "../testkit/ProviderReplayHarness.ts";
 import {
   decodeAcpReplayTranscript,
@@ -1064,356 +1068,255 @@ describe("DeepSeekHarnessAdapterV2", () => {
       }).pipe(Effect.provide(testLayer)),
   );
 
-  // Derived from `dsh@0.2.2-rc.5` source (`dsh-permission-presets/src/index.ts`): because `dsh`
-  // pins sandbox/approval into each session log at creation, changing runtime mode on an existing
-  // thread must open a fresh `dsh` session (never `session/resume` the old one) with portable handoff.
-  it.live(
-    "starts a fresh dsh session with portable handoff on runtime mode change instead of resuming the pinned native session",
-    () =>
-      Effect.gen(function* () {
-        const childProcessSpawner = yield* ChildProcessSpawner.ChildProcessSpawner;
-        const fileSystem = yield* FileSystem.FileSystem;
-        const path = yield* Path.Path;
-        const selfInvocation = yield* resolveSelfInvocation();
-        const replayScriptPath = yield* path.fromFileUrl(
-          new URL("../../../scripts/acp-replay-agent.ts", import.meta.url),
-        );
-        const replayDir = yield* fileSystem.makeTempDirectoryScoped({
-          prefix: "t3-dsh-mode-change-",
-        });
-
-        const SESSION_FULL_ACCESS = "11111111-1111-4111-8111-111111111111";
-        const SESSION_SUPERVISED = "22222222-2222-4222-8222-222222222222";
-        const SESSION_WORKSPACE_WRITE = "33333333-3333-4333-8333-333333333333";
-
-        const processSpecs: ReadonlyArray<{
-          readonly name: string;
-          readonly frames: ReadonlyArray<Frame>;
-        }> = [
-          {
-            name: "process-1-full-access",
-            frames: [
-              ...initializeFrames,
-              outbound("session/new", { cwd: "<workspace>", mcpServers: "<any>" }),
-              answer("session/new", {
-                sessionId: SESSION_FULL_ACCESS,
-                configOptions: SOURCE_DERIVED_ACCOUNT_CONFIG_OPTIONS(
-                  '["deepseek-account","deepseek-flash"]',
-                ),
-              }),
-              outbound("session/prompt"),
-              sessionUpdate(
-                {
-                  sessionUpdate: "agent_message_chunk",
-                  content: { type: "text", text: "Remembered code word BLUE-42." },
-                },
-                SESSION_FULL_ACCESS,
-              ),
-              answer("session/prompt", { stopReason: "end_turn" }),
-              ...closeSessionFrames(SESSION_FULL_ACCESS),
-            ],
-          },
-          {
-            // Must issue `session/new` (never `session/resume`) after mode change to approval-required,
-            // and handle both Turn 2 (with handoff) and Turn 3 (same mode, reused live session).
-            name: "process-2-supervised",
-            frames: [
-              ...initializeFrames,
-              outbound("session/new", { cwd: "<workspace>", mcpServers: "<any>" }),
-              answer("session/new", {
-                sessionId: SESSION_SUPERVISED,
-                configOptions: SOURCE_DERIVED_ACCOUNT_CONFIG_OPTIONS(
-                  '["deepseek-account","deepseek-flash"]',
-                ),
-              }),
-              outbound("session/prompt"),
-              sessionUpdate(
-                {
-                  sessionUpdate: "agent_message_chunk",
-                  content: { type: "text", text: "The code word is BLUE-42." },
-                },
-                SESSION_SUPERVISED,
-              ),
-              answer("session/prompt", { stopReason: "end_turn" }),
-              outbound("session/prompt"),
-              sessionUpdate(
-                {
-                  sessionUpdate: "agent_message_chunk",
-                  content: { type: "text", text: "Still supervised on the same session." },
-                },
-                SESSION_SUPERVISED,
-              ),
-              answer("session/prompt", { stopReason: "end_turn" }),
-              ...closeSessionFrames(SESSION_SUPERVISED),
-            ],
-          },
-          {
-            // Mode change to auto-accept-edits also starts a fresh session rather than resuming.
-            name: "process-3-auto-accept-edits",
-            frames: [
-              ...initializeFrames,
-              outbound("session/new", { cwd: "<workspace>", mcpServers: "<any>" }),
-              answer("session/new", {
-                sessionId: SESSION_WORKSPACE_WRITE,
-                configOptions: SOURCE_DERIVED_ACCOUNT_CONFIG_OPTIONS(
-                  '["deepseek-account","deepseek-flash"]',
-                ),
-              }),
-              outbound("session/prompt"),
-              sessionUpdate(
-                {
-                  sessionUpdate: "agent_message_chunk",
-                  content: { type: "text", text: "Now in workspace-write mode." },
-                },
-                SESSION_WORKSPACE_WRITE,
-              ),
-              answer("session/prompt", { stopReason: "end_turn" }),
-              ...closeSessionFrames(SESSION_WORKSPACE_WRITE),
-            ],
-          },
-        ];
-
-        const preparedProcesses = yield* Effect.forEach(processSpecs, (spec) =>
-          Effect.gen(function* () {
-            const statusPath = path.join(replayDir, `${spec.name}.status.json`);
-            const transcript = yield* decodeAcpReplayTranscript(
-              {
-                provider: DEEPSEEK_HARNESS_DRIVER_KIND,
-                protocol: ACP_PROTOCOL,
-                version: "1",
-                scenario: spec.name,
-                entries: spec.frames as never,
+  it.live.each([
+    "mode changed during open",
+    "mode changed after rollback",
+    "a legacy rollback has no recorded creation mode",
+    "rollback kept the selected permissions",
+  ] as const)("prompts a session created with the selected dsh permissions when %s", (scenario) =>
+    Effect.gen(function* () {
+      const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const dir = yield* fs.makeTempDirectoryScoped({ prefix: "dsh-mode-" });
+      const agent = yield* path.fromFileUrl(
+        new URL("../../../scripts/acp-mock-agent.ts", import.meta.url),
+      );
+      const firstSpawn = yield* Deferred.make<void>();
+      const allowSpawn = yield* Deferred.make<void>();
+      const launches: Array<{ mode: string; log: string; newId: string }> = [];
+      // Substitute only the executable. The production adapter must supply the sandbox and approval patch.
+      const mockDsh = ChildProcessSpawner.make((cmd) =>
+        Effect.gen(function* () {
+          if (!ChildProcess.isStandardCommand(cmd) || cmd.command !== "dsh")
+            return yield* spawner.spawn(cmd);
+          const mode = cmd.options.env?.DSH_PERMISSION_MODE;
+          const patchPath = cmd.args[3];
+          assert(typeof mode === "string" && typeof patchPath === "string");
+          assert.deepEqual(cmd.args.slice(0, 3), ["--profile", "acp", "--patch"]);
+          const patch = yield* fs.readFileString(patchPath).pipe(Effect.orDie);
+          assert.include(patch, `    mode: ${mode}\n`);
+          assert.include(patch, `    defaultPreset: ${mode}\n`);
+          assert.include(patch, `    policy: ${mode === "danger-full-access" ? "never" : "ask"}\n`);
+          const newId = `native-${launches.length + 1}`;
+          const log = path.join(dir, newId + ".ndjson");
+          launches.push({ mode, log, newId });
+          if (launches.length === 1 && scenario === "mode changed during open") {
+            yield* Deferred.succeed(firstSpawn, undefined);
+            yield* Deferred.await(allowSpawn);
+          }
+          return yield* spawner.spawn(
+            ChildProcess.make(process.execPath, [agent], {
+              ...cmd.options,
+              env: {
+                ...cmd.options.env,
+                SUNBRINGER_ACP_SESSION_ID: newId,
+                SUNBRINGER_ACP_SESSION_LIFECYCLE: "1",
+                SUNBRINGER_ACP_MCP_HTTP: "1",
+                SUNBRINGER_ACP_OMIT_MODEL_OPTIONS: "1",
+                SUNBRINGER_ACP_REQUEST_LOG_PATH: log,
               },
-              DEEPSEEK_HARNESS_DRIVER_KIND,
-            );
-            return {
-              statusPath,
-              transcript,
-              makeRuntime: makeAcpReplayRuntime({
-                transcript,
-                statusPath,
-                scriptPath: replayScriptPath,
-                childProcessSpawner,
-                fileSystem,
-              }),
-            };
-          }),
-        );
+            }),
+          );
+        }),
+      );
+      const instanceId = ProviderInstanceId.make("deepseekHarness");
+      const threadId = ThreadId.make("thread:dsh-permissions");
+      const modelSelection = { instanceId, model: "default" };
+      const selfInvocation = yield* resolveSelfInvocation();
+      const registry = ProviderAdapterRegistry.layerFromAdaptersEffect(
+        makeDeepSeekHarnessAdapterV2({
+          instanceId,
+          settings: ENABLED_SETTINGS,
+          environment: {},
+          selfInvocation,
+        }).pipe(
+          Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, mockDsh),
+          Effect.map((adapter) => [adapter]),
+        ),
+      ).pipe(Layer.provide(testLayer));
 
-        const instanceId = ProviderInstanceId.make("deepseekHarness");
-        const projectId = ProjectId.make("project:dsh-mode-change");
-        const threadId = ThreadId.make("thread:dsh-mode-change");
-        const modelSelection = { instanceId, model: "default" } as const;
-        const openedRuntimes: Array<{
-          readonly runtimeMode: RuntimeMode;
-          readonly resumeSessionId: string | undefined;
-        }> = [];
-        const sentPromptTexts: Array<string> = [];
-        let nextProcessIndex = 0;
-
-        const registryLayer = ProviderAdapterRegistry.layerFromAdaptersEffect(
-          Effect.gen(function* () {
-            const adapter = yield* makeDeepSeekHarnessAdapterV2({
-              instanceId,
-              settings: ENABLED_SETTINGS,
-              environment: {},
-              selfInvocation,
-              makeRuntime: (runtimeInput) => {
-                const entry = preparedProcesses[nextProcessIndex++];
-                if (entry === undefined) {
-                  return Effect.die(new Error(`Unexpected extra dsh launch #${nextProcessIndex}`));
-                }
-                openedRuntimes.push({
-                  runtimeMode: runtimeInput.runtimePolicy.runtimeMode,
-                  resumeSessionId: runtimeInput.resumeSessionId,
-                });
-                return entry.makeRuntime(runtimeInput).pipe(
-                  Effect.map((runtime) => ({
-                    ...runtime,
-                    prompt: (payload, promptOptions) => {
-                      sentPromptTexts.push(
-                        payload.prompt
-                          .flatMap((block) => (block.type === "text" ? [block.text] : []))
-                          .join("\n"),
-                      );
-                      return runtime.prompt(payload, promptOptions);
-                    },
-                  })),
-                );
-              },
-            });
-            return [adapter];
-          }),
-        ).pipe(
-          Layer.provide(
-            Layer.mergeAll(
-              NodeServices.layer,
-              NodeCrypto.layer,
-              IdAllocator.layer,
-              TestProviderHost.layer().pipe(
-                Layer.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
-              ),
+      const rollback = scenario !== "mode changed during open";
+      yield* Effect.gen(function* () {
+        const orch = yield* Orchestrator.OrchestratorV2;
+        const worker = yield* EffectWorker.OrchestrationEffectWorkerV2;
+        const setMode = (runtimeMode: RuntimeMode) =>
+          orch.dispatch({
+            type: "thread.runtime-mode.set",
+            threadId,
+            runtimeMode,
+            commandId: CommandId.make(`mode:${runtimeMode}`),
+          });
+        const send = Effect.fn("send")(function* (ordinal: number, text: string) {
+          const ended = yield* orch.streamStoredEvents.pipe(
+            Stream.filter(
+              ({ event }) =>
+                event.type === "run.updated" &&
+                event.payload.ordinal === ordinal &&
+                ["completed", "failed"].includes(event.payload.status),
             ),
+            Stream.runHead,
+            Effect.forkScoped({ startImmediately: true }),
+          );
+          yield* orch.dispatch({
+            type: "message.dispatch",
+            threadId,
+            commandId: CommandId.make(`send:${ordinal}`),
+            messageId: MessageId.make(`message:${ordinal}`),
+            createdBy: "user",
+            creationSource: "web",
+            text,
+            attachments: [],
+            modelSelection,
+            dispatchMode: { type: "start_immediately" },
+          });
+          yield* Fiber.join(ended);
+          yield* worker.drain();
+        });
+        yield* orch.dispatch({
+          type: "thread.create",
+          threadId,
+          commandId: CommandId.make("create"),
+          projectId: ProjectId.make("project:dsh-permissions"),
+          modelSelection,
+          createdBy: "user",
+          creationSource: "web",
+          title: scenario,
+          branch: null,
+          worktreePath: null,
+          runtimeMode: rollback ? "approval-required" : "full-access",
+          interactionMode: "default",
+        });
+        const first = yield* send(1, "Remember BLUE-42.").pipe(Effect.forkScoped);
+        if (!rollback) {
+          yield* Deferred.await(firstSpawn);
+          yield* setMode("approval-required");
+          yield* Deferred.succeed(allowSpawn, undefined);
+        }
+        yield* Fiber.join(first);
+        if (rollback) {
+          yield* setMode("full-access");
+          yield* worker.drain();
+          const baseline = (yield* orch.getThreadProjection(threadId)).checkpoints.find(
+            (checkpoint) => checkpoint.ordinalWithinScope === 0,
+          );
+          assert.isDefined(baseline);
+          const rolledBack = yield* orch.streamStoredEvents.pipe(
+            Stream.filter(
+              ({ event }) =>
+                (event.type === "run.updated" && event.payload.status === "rolled_back") ||
+                (event.type === "thread.metadata-updated" && event.payload.rollbackFailure != null),
+            ),
+            Stream.runHead,
+            Effect.forkScoped({ startImmediately: true }),
+          );
+          yield* orch.dispatch({
+            type: "checkpoint.rollback",
+            threadId,
+            commandId: CommandId.make("rollback"),
+            checkpointId: baseline.id,
+            scopeId: baseline.scopeId,
+            restoreFiles: false,
+          });
+          yield* Fiber.join(rolledBack);
+          yield* worker.drain();
+          const edited = yield* orch.getThreadProjection(threadId);
+          assert.equal(edited.runs[0]?.status, "rolled_back");
+          assert.equal(
+            edited.providerThreads[0]?.nativeThreadRef?.nativeId,
+            launches.at(-1)?.newId,
+          );
+          assert.equal(launches.at(-1)?.mode, "danger-full-access");
+          if (scenario === "rollback kept the selected permissions") {
+            const rollbackSession = launches.at(-1)!;
+            yield* send(2, "Continue in full access.");
+            const after = yield* orch.getThreadProjection(threadId);
+            assert.equal(after.runs.at(-1)?.status, "completed");
+            assert.equal(
+              after.providerThreads[0]?.nativeThreadRef?.nativeId,
+              rollbackSession.newId,
+            );
+            assert.equal(launches.at(-1), rollbackSession);
+            assert.deepEqual(after.contextHandoffs, []);
+            return;
+          }
+          if (scenario === "a legacy rollback has no recorded creation mode") {
+            const thread = edited.providerThreads[0]!;
+            const { runtimeModeAtCreation: _mode, ...legacyRef } = thread.nativeThreadRef!;
+            yield* (yield* EventSink.EventSinkV2).write({
+              events: [
+                {
+                  id: EventId.make("legacy-rollback"),
+                  threadId,
+                  type: "provider-thread.updated",
+                  occurredAt: thread.updatedAt,
+                  payload: { ...thread, nativeThreadRef: legacyRef },
+                },
+              ],
+            });
+          }
+          yield* setMode("approval-required");
+          yield* worker.drain();
+        }
+        const nextLaunch = launches.length;
+        yield* send(2, "Continue in supervised mode.");
+        const projection = yield* orch.getThreadProjection(threadId);
+        assert.equal(projection.runs.at(-1)?.status, "completed");
+        const turnLaunches = launches.slice(nextLaunch);
+        assert.deepEqual(
+          turnLaunches.map((launch) => launch.mode),
+          ["read-only"],
+        );
+        const supervised = turnLaunches[0]!;
+        const requests = yield* fs.readFileString(supervised.log);
+        const decodeRequest = Schema.decodeUnknownEffect(
+          Schema.fromJsonString(
+            Schema.Struct({
+              method: Schema.optional(Schema.String),
+              params: Schema.optional(Schema.Struct({ sessionId: Schema.optional(Schema.String) })),
+            }),
           ),
         );
-
-        const scenario = {
-          name: "deepseek-harness-runtime-mode-change",
-          commands: [],
-          steps: [
-            {
-              type: "dispatch" as const,
-              command: {
-                type: "thread.create" as const,
-                commandId: CommandId.make("cmd:dsh:thread"),
-                threadId,
-                projectId,
-                createdBy: "user" as const,
-                creationSource: "web" as const,
-                title: "Mode Change Thread",
-                modelSelection,
-                runtimeMode: "full-access" as const,
-                interactionMode: "default" as const,
-                branch: null,
-                worktreePath: null,
-              },
-            },
-            {
-              type: "dispatch" as const,
-              command: {
-                type: "message.dispatch" as const,
-                commandId: CommandId.make("cmd:dsh:turn-1"),
-                threadId,
-                messageId: MessageId.make("msg:dsh:1"),
-                createdBy: "user" as const,
-                creationSource: "web" as const,
-                text: "Remember code word BLUE-42.",
-                attachments: [],
-                modelSelection,
-                dispatchMode: { type: "start_immediately" as const },
-              },
-            },
-            { type: "await_thread_idle" as const, threadId },
-            {
-              type: "dispatch" as const,
-              command: {
-                type: "thread.runtime-mode.set" as const,
-                commandId: CommandId.make("cmd:dsh:mode-supervised"),
-                threadId,
-                runtimeMode: "approval-required" as const,
-              },
-            },
-            {
-              type: "dispatch" as const,
-              command: {
-                type: "message.dispatch" as const,
-                commandId: CommandId.make("cmd:dsh:turn-2"),
-                threadId,
-                messageId: MessageId.make("msg:dsh:2"),
-                createdBy: "user" as const,
-                creationSource: "web" as const,
-                text: "What was the code word?",
-                attachments: [],
-                modelSelection,
-                dispatchMode: { type: "start_immediately" as const },
-              },
-            },
-            { type: "await_thread_idle" as const, threadId },
-            {
-              type: "dispatch" as const,
-              command: {
-                type: "message.dispatch" as const,
-                commandId: CommandId.make("cmd:dsh:turn-3"),
-                threadId,
-                messageId: MessageId.make("msg:dsh:3"),
-                createdBy: "user" as const,
-                creationSource: "web" as const,
-                text: "Stay in supervised mode.",
-                attachments: [],
-                modelSelection,
-                dispatchMode: { type: "start_immediately" as const },
-              },
-            },
-            { type: "await_thread_idle" as const, threadId },
-            {
-              type: "dispatch" as const,
-              command: {
-                type: "thread.runtime-mode.set" as const,
-                commandId: CommandId.make("cmd:dsh:mode-auto-accept-edits"),
-                threadId,
-                runtimeMode: "auto-accept-edits" as const,
-              },
-            },
-            {
-              type: "dispatch" as const,
-              command: {
-                type: "message.dispatch" as const,
-                commandId: CommandId.make("cmd:dsh:turn-4"),
-                threadId,
-                messageId: MessageId.make("msg:dsh:4"),
-                createdBy: "user" as const,
-                creationSource: "web" as const,
-                text: "Now edit inside the workspace.",
-                attachments: [],
-                modelSelection,
-                dispatchMode: { type: "start_immediately" as const },
-              },
-            },
-            { type: "await_thread_idle" as const, threadId },
-          ],
-        };
-
-        const result = yield* runOrchestratorV2Scenario(scenario).pipe(
-          Effect.provide(ProviderReplayHarness.layerWithRegistry(scenario, registryLayer)),
+        const frames = yield* Effect.forEach(requests.trim().split("\n"), (line) =>
+          decodeRequest(line),
         );
-
-        const projection = result.projections.get(threadId);
-        assert.isDefined(projection);
-        assert.equal(projection?.runs.length, 4);
+        const sessionRequests = frames.filter((request) => request.method?.startsWith("session/"));
         assert.deepEqual(
-          projection?.runs.map((run) => [run.ordinal, run.status]),
+          sessionRequests.map(({ method, params }) => [method, params?.sessionId]),
           [
-            [1, "completed"],
-            [2, "completed"],
-            [3, "completed"],
-            [4, "completed"],
+            ["session/new", undefined],
+            ["session/prompt", supervised.newId],
           ],
         );
-
-        // Three fresh dsh launches; none passed resumeSessionId from a different runtime mode.
-        assert.deepEqual(openedRuntimes, [
-          { runtimeMode: "full-access", resumeSessionId: undefined },
-          { runtimeMode: "approval-required", resumeSessionId: undefined },
-          { runtimeMode: "auto-accept-edits", resumeSessionId: undefined },
-        ]);
-
-        for (const prepared of preparedProcesses) {
-          yield* makeAcpReplayCompletenessAssertion(
-            fileSystem,
-            prepared.statusPath,
-            prepared.transcript,
-          );
-        }
         assert.equal(
-          projection?.providerThreads[0]?.nativeThreadRef?.nativeId,
-          SESSION_WORKSPACE_WRITE,
+          projection.attempts.find((attempt) => attempt.runId === projection.runs.at(-1)?.id)
+            ?.nativeThreadId,
+          supervised.newId,
+        );
+        assert.equal(requests.includes("BLUE-42"), !rollback);
+        assert.deepEqual(
+          projection.contextHandoffs.map((handoff) => handoff.strategy),
+          ["full_thread_summary"],
         );
 
-        // Two portable full-thread summary handoffs: one for full-access -> approval-required,
-        // one for approval-required -> auto-accept-edits (none for same-mode Turn 3).
-        const summaryHandoffs = (projection?.contextHandoffs ?? []).filter(
-          (handoff) => handoff.strategy === "full_thread_summary",
-        );
-        assert.equal(summaryHandoffs.length, 2);
-
-        // Turn 2 carried Turn 1's conversation context into the fresh supervised dsh session.
-        assert.equal(sentPromptTexts.length, 4);
-        assert.include(sentPromptTexts[1] ?? "", "BLUE-42");
-        assert.include(sentPromptTexts[1] ?? "", "What was the code word?");
-        // Turn 3 reused the supervised session without duplicating a recovery handoff.
-        assert.notInclude(sentPromptTexts[2] ?? "", "BLUE-42");
-        // Turn 4 carried the conversation into the fresh auto-accept-edits session.
-        assert.include(sentPromptTexts[3] ?? "", "BLUE-42");
-      }).pipe(Effect.provide(testLayer)),
+        if (!rollback) {
+          yield* send(3, "Stay in supervised mode.");
+          assert.equal(launches.length, nextLaunch + 1);
+          yield* setMode("auto-accept-edits");
+          yield* worker.drain();
+          yield* send(4, "Edit inside the workspace.");
+          assert.equal(launches.at(-1)?.mode, "workspace-write");
+          assert.include(yield* fs.readFileString(launches.at(-1)!.log), "BLUE-42");
+          const after = yield* orch.getThreadProjection(threadId);
+          assert.deepEqual(
+            after.runs.map((run) => run.status),
+            Array(4).fill("completed"),
+          );
+          assert.equal(after.contextHandoffs.length, 2);
+        }
+      }).pipe(
+        Effect.provide(ProviderReplayHarness.layerWithRegistry({ name: scenario }, registry)),
+      );
+    }).pipe(Effect.provide(testLayer)),
   );
 });

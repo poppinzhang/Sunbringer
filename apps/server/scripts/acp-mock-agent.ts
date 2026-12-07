@@ -142,7 +142,7 @@ const permissionOptionIds = {
   allowAlways: "allow-always",
   rejectOnce: "reject-once",
 };
-const sessionId = "mock-session-1";
+const sessionId = process.env.SUNBRINGER_ACP_SESSION_ID ?? "mock-session-1";
 
 let currentModeId = antigravityProfile
   ? (process.env.SUNBRINGER_ACP_INITIAL_MODE ?? "default")

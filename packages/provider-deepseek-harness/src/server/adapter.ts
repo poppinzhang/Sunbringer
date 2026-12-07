@@ -17,6 +17,7 @@ import { mergeProviderInstanceEnvironment } from "@t3tools/provider-core/server/
 import type * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderSessions";
 import * as ProviderEventLoggers from "@t3tools/provider-core/server/ProviderEventLoggers";
 import * as ProviderHost from "@t3tools/provider-core/server/ProviderHost";
+import { writeFileStringAtomically } from "@t3tools/shared/atomicWrite";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import { resolveSelfInvocation, type SelfInvocation } from "@t3tools/shared/nodeRuntime";
 import * as EffectAcpErrors from "effect-acp/errors";
@@ -261,8 +262,13 @@ export const makeDeepSeekHarnessAdapterV2 = Effect.fn("makeDeepSeekHarnessAdapte
   const ensurePermissionPatchFile = Effect.fn("DeepSeekHarness.ensurePermissionPatchFile")(
     function* (mode: DeepSeekHarnessPermissionMode) {
       const filePath = path.join(patchDir, `permission-${mode}.yml`);
-      yield* fileSystem.makeDirectory(patchDir, { recursive: true });
-      yield* fileSystem.writeFileString(filePath, deepSeekHarnessPermissionPatchYaml(mode));
+      yield* writeFileStringAtomically({
+        filePath,
+        contents: deepSeekHarnessPermissionPatchYaml(mode),
+      }).pipe(
+        Effect.provideService(FileSystem.FileSystem, fileSystem),
+        Effect.provideService(Path.Path, path),
+      );
       return filePath;
     },
     (effect, mode) =>
