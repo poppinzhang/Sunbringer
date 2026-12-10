@@ -968,7 +968,7 @@ elif [ -n "$REMOTE_PORT" ] && managed_server_running "$REMOTE_PID"; then
   elif managed_server_stopping; then
     wait_for_pid_exit "$REMOTE_PID"
     # A server already in its teardown ignores another SIGTERM and has no exit deadline.
-    if managed_server_running "$REMOTE_PID"; then
+    if [ "$FOREIGN_LAUNCHER" -eq 0 ] && managed_server_running "$REMOTE_PID"; then
       kill -9 "$REMOTE_PID" 2>/dev/null || true
       wait_for_pid_exit "$REMOTE_PID"
     fi

@@ -1688,28 +1688,34 @@ server.listen(Number(flag("--port") ?? 0), "127.0.0.1", () => {
     }).pipe(Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
   );
 
-  it.live("a reconnect names the previous server while it is still shutting down", () =>
+  it.live("a reconnect from another desktop names the server that is still shutting down", () =>
     Effect.gen(function* () {
       const { fs, fakeServer, sshAsLocalShell, stateDir } = yield* prepare("an unrelated process");
-      const launch = SshTunnel.launchOrReuseRemoteServer(target, undefined, {
-        nodeScriptPath: fakeServer,
-      }).pipe(Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, sshAsLocalShell));
-
-      const first = yield* launch;
-      const pid = Number((yield* fs.readFileString(`${stateDir}/pid`)).trim());
-      yield* Effect.addFinalizer(() =>
-        Effect.sync(() => {
-          try {
-            process.kill(pid, "SIGKILL");
-          } catch {}
-        }),
-      );
-      yield* HttpClient.get(`http://127.0.0.1:${first.remotePort}/stop`).pipe(
+      const launch = (launcherId: string) =>
+        Effect.gen(function* () {
+          const { remotePort } = yield* SshTunnel.launchOrReuseRemoteServer(
+            target,
+            undefined,
+            { nodeScriptPath: fakeServer },
+            launcherId,
+          ).pipe(Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, sshAsLocalShell));
+          const pid = Number((yield* fs.readFileString(`${stateDir}/pid`)).trim());
+          yield* Effect.addFinalizer(() =>
+            Effect.sync(() => {
+              try {
+                process.kill(pid, "SIGKILL");
+              } catch {}
+            }),
+          );
+          return { pid, remotePort };
+        });
+      const { pid, remotePort } = yield* launch("a".repeat(32));
+      yield* HttpClient.get(`http://127.0.0.1:${remotePort}/stop`).pipe(
         Effect.flatMap((response) => response.text),
         Effect.provide(FetchHttpClient.layer),
       );
 
-      const error = yield* Effect.flip(launch);
+      const error = yield* Effect.flip(launch("b".repeat(32)));
       assert.include(
         error.message,
         `The previous remote Sunbringer server (PID ${pid}) is still shutting down.`,
