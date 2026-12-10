@@ -223,16 +223,21 @@ describe("file metadata", () => {
     Effect.gen(function* () {
       const h = yield* makeHarness();
       const threadId = ThreadId.make("offscreen-thread");
+      const path = "/workspace/file";
+      const afterRegistryTasks = Effect.callback<void>((resume) => {
+        h.registry.schedulerAsync.makeDispatcher().scheduleTask(() => resume(Effect.void), 0);
+      });
       h.registry.mount(h.atoms.retainThread({ environmentId: ENVIRONMENT_ID, threadId }));
-      yield* h.read("/workspace/file", ENVIRONMENT_ID, threadId);
+      expect(yield* h.read(path, ENVIRONMENT_ID, threadId)).toBeNull();
+      yield* afterRegistryTasks;
       yield* h.atoms
-        .invalidate("/workspace/file")
+        .invalidate(path)
         .pipe(Effect.provideService(EnvironmentSupervisor.EnvironmentSupervisor, h.supervisor));
-      h.atoms.refreshPath(ENVIRONMENT_ID, "/workspace/file", h.registry);
-      yield* Effect.yieldNow;
+      h.atoms.refreshPath(ENVIRONMENT_ID, path, h.registry);
+      yield* afterRegistryTasks;
       expect(h.batches).toHaveLength(1);
-      h.values.set("/workspace/file", { kind: "directory" });
-      expect(yield* h.read("/workspace/file", ENVIRONMENT_ID, threadId)).toEqual({
+      h.values.set(path, { kind: "directory" });
+      expect(yield* h.read(path, ENVIRONMENT_ID, threadId)).toEqual({
         kind: "directory",
       });
       expect(h.batches).toHaveLength(2);

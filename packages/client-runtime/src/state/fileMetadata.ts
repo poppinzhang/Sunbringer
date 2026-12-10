@@ -78,7 +78,11 @@ export function createFileMetadataAtoms<R, E>(
     }).pipe(Atom.setIdleTTL(0), Atom.withLabel(`file-metadata-thread:${key}`)),
   );
   const revisions = Atom.family((key: string) =>
-    Atom.make(0).pipe(Atom.withLabel(`file-metadata-revision:${key}`)),
+    // An offscreen query still holds its answer, so its revision must survive the same idle window.
+    Atom.make(0).pipe(
+      Atom.setIdleTTL(METADATA_STALE_TIME_MS),
+      Atom.withLabel(`file-metadata-revision:${key}`),
+    ),
   );
   const revision = (environmentId: EnvironmentId, path: string) =>
     revisions(JSON.stringify([environmentId, normalizeFileMetadataPath(path)]));
