@@ -215,6 +215,12 @@ jobs:
             ~/.cache/electron-builder/7zip@*/7zip-linux-*.tar.gz
           key: electron-builder-linux-tools-${{ inputs.arch }}-${{ hashFiles('node_modules/.pnpm/app-builder-lib@*/node_modules/app-builder-lib/out/toolsets/linux.js', 'node_modules/.pnpm/app-builder-lib@*/node_modules/app-builder-lib/out/toolsets/7zip.js') }}
 
+      - name: Select the macOS 26 SDK for Apple Speech
+        if: inputs.runner == 'macos-15' && inputs.platform == 'mac'
+        run: |
+          sudo xcode-select --switch /Applications/Xcode_26.3.app/Contents/Developer
+          xcrun --sdk macosx --show-sdk-version
+
       - name: Ensure Rosetta for macOS x64 bytecode generation
         if: inputs.platform == 'mac' && inputs.arch == 'x64'
         shell: bash
