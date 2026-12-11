@@ -1143,6 +1143,7 @@ const SourceControlWritingStyleSetting = Schema.Union([
 
 export const BranchNamingMode = Schema.Literals(["static", "semantic", "custom"]);
 export type BranchNamingMode = typeof BranchNamingMode.Type;
+export const WORKTREE_BRANCH_PREFIX = "sunbringer";
 
 export interface BranchNamingOptions {
   mode: BranchNamingMode;
@@ -1714,7 +1715,9 @@ export const ServerSettings = Schema.Struct({
   branchNamingMode: BranchNamingMode.pipe(
     Schema.withDecodingDefault(Effect.succeed("static" as const)),
   ),
-  branchNamePrefix: TrimmedString.pipe(Schema.withDecodingDefault(Effect.succeed("t3"))),
+  branchNamePrefix: TrimmedString.pipe(
+    Schema.withDecodingDefault(Effect.succeed(WORKTREE_BRANCH_PREFIX)),
+  ),
   branchNameInstructions: TrimmedString.pipe(Schema.withDecodingDefault(Effect.succeed(""))),
   removeAgentCreditsOnMerge: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
   sourceControlWritingStyle: SourceControlWritingStyleSetting.pipe(

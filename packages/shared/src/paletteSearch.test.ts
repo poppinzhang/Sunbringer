@@ -336,7 +336,7 @@ describe("scoreThreadSearch beyond Latin text and titles", () => {
 
   it("says which field matched when the title does not", () => {
     const subject = thread("Trim model lists", {
-      branch: "t3/cleanup-payloads",
+      branch: "sunbringer/cleanup-payloads",
       pullRequests: [{ number: 22889, title: "Smaller MCP payloads" }],
     });
     for (const query of ["#22889", "pr 22889", "pr22889", "pull request #22889"]) {
@@ -355,13 +355,18 @@ describe("scoreThreadSearch beyond Latin text and titles", () => {
       ranges: [{ start: 0, end: 7 }],
     });
     expect(scoreThreadSearch("trim", subject, NOW)?.explain?.()).toBeUndefined();
-    // Nor is it in the flat t3-<hex> form used when a `t3` branch blocks nested refs.
-    const flat = thread("Add search", { branch: "t3-abcd1234" });
-    expect(scoreThreadSearch("t3", flat, NOW)).toBeNull();
-    expect(scoreThreadSearch("t3 connect", flat, NOW)).toBeNull();
-    expect(scoreThreadSearch("abcd1234", flat, NOW)).not.toBeNull();
-    for (const query of ["t3-abcd", "t3-abcd1234 connect", "connect t3-abcd1234"]) {
-      expect(scoreThreadSearch(query, { ...flat, projectTitle: "connect" }, NOW)).not.toBeNull();
+    for (const prefix of ["sunbringer", "t3"]) {
+      const flat = thread("Add search", { branch: `${prefix}-abcd1234` });
+      expect(scoreThreadSearch(prefix, flat, NOW)).toBeNull();
+      expect(scoreThreadSearch(`${prefix} connect`, flat, NOW)).toBeNull();
+      expect(scoreThreadSearch("abcd1234", flat, NOW)).not.toBeNull();
+      for (const query of [
+        `${prefix}-abcd`,
+        `${prefix}-abcd1234 connect`,
+        `connect ${prefix}-abcd1234`,
+      ]) {
+        expect(scoreThreadSearch(query, { ...flat, projectTitle: "connect" }, NOW)).not.toBeNull();
+      }
     }
   });
 

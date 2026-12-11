@@ -69,6 +69,6 @@ test(
     await screen.getByRole("button", "Other repositories...", { exact: true }).waitFor();
     await app.screenshot("after-adding-repo");
     const row = screen.getByRole("group", { name: "Repository repo", exact: true });
-    await expect(row.getByText(/^t3\//)).toBeVisible();
+    await expect(row.getByText(/^sunbringer\//)).toBeVisible();
   },
 );

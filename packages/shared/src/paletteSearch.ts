@@ -1315,18 +1315,16 @@ export interface SearchMatchHint {
   readonly ranges: ReadonlyArray<SearchRange>;
 }
 
-// Most threads' branches start with the app's own worktree prefix ("t3/", and
-// "t3code/" before it, "t3-<hex>" when a "t3" branch blocks nested refs), so
-// "t3 connect" would match nearly every thread.
-// Only before more text, so typing "t3/" does not empty the list for a keystroke.
+// Ignore current and historical worktree prefixes so they don't match every thread.
+// Wait for more text so typing the prefix alone doesn't empty the list for a keystroke.
+const FLAT_WORKTREE_PREFIX = `(?:${WORKTREE_BRANCH_PREFIX}|t3)`;
 const WORKTREE_BRANCH_PREFIX_PATTERN = new RegExp(
-  `^(?:(?:${WORKTREE_BRANCH_PREFIX}|t3code)/(?=\\S)|${WORKTREE_BRANCH_PREFIX}-(?=[0-9a-f]{8}$))`,
+  `^(?:(?:${WORKTREE_BRANCH_PREFIX}|t3|t3code)/(?=\\S)|${FLAT_WORKTREE_PREFIX}-(?=[0-9a-f]{8}$))`,
 );
 
-// The flat prefix anywhere in a query, while its hex is still being typed, so
-// "t3-abcd" and "connect t3-abcd1234" still reach the stripped branch field.
+// Match a flat prefix anywhere in a query, even while its hex is still being typed.
 const FLAT_BRANCH_QUERY_PREFIX_PATTERN = new RegExp(
-  `(^| )${WORKTREE_BRANCH_PREFIX}-(?=[0-9a-f]{1,8}(?: |$))`,
+  `(^| )${FLAT_WORKTREE_PREFIX}-(?=[0-9a-f]{1,8}(?: |$))`,
   "g",
 );
 

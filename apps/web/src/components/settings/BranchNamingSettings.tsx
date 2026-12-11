@@ -1,6 +1,10 @@
 import { msg, useGT, useMessages } from "gt-react";
 import { useRef } from "react";
-import { BranchNamingMode, DEFAULT_SERVER_SETTINGS } from "@t3tools/contracts";
+import {
+  BranchNamingMode,
+  DEFAULT_SERVER_SETTINGS,
+  WORKTREE_BRANCH_PREFIX as defaultPrefix,
+} from "@t3tools/contracts";
 
 import { Input } from "../ui/input";
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";
@@ -89,7 +93,7 @@ export function BranchNamingSettings() {
           serverScoped
           settingKeys={["branchNamePrefix"]}
           title={gt`Branch prefix`}
-          description={gt`For example, t3 or t3/ produces t3/add-search. Leave empty for no prefix.`}
+          description={gt`Use ${{ short: defaultPrefix }} or ${{ slash: `${defaultPrefix}/` }} for ${{ example: `${defaultPrefix}/add-search` }}. Leave empty for no prefix.`}
           resetAction={
             prefixMixed ||
             settings.branchNamePrefix !== DEFAULT_SERVER_SETTINGS.branchNamePrefix ? (

@@ -15147,7 +15147,15 @@
   "5247ed94e26abd56": "Återställ namngivning av grenar till standard",
   "9a835a956650e76e": "Namngivning av worktree-grenar",
   "74676ac4a7cd9524": "Grenprefix",
-  "19d337d9daa26d6c": "Till exempel ger t3 eller t3/ resultatet t3/add-search. Lämna tomt för inget prefix.",
+  "17e45d6cdbbb63c0": [
+    "Använd ",
+    ["short"],
+    " eller ",
+    ["slash"],
+    " för ",
+    ["example"],
+    ". Lämna tomt för inget prefix."
+  ],
   "d6f4fc131b68cf58": "Återställ grenprefix till standard",
   "b61b6fd318d4cd4c": "Inget prefix",
   "ea59a37d51ad7dd7": "Instruktioner för grennamngivning",

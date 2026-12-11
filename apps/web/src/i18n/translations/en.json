@@ -15041,7 +15041,15 @@
   "5247ed94e26abd56": "Reset branch naming to default",
   "9a835a956650e76e": "Worktree branch naming",
   "74676ac4a7cd9524": "Branch prefix",
-  "19d337d9daa26d6c": "For example, t3 or t3/ produces t3/add-search. Leave empty for no prefix.",
+  "17e45d6cdbbb63c0": [
+    "Use ",
+    ["short"],
+    " or ",
+    ["slash"],
+    " for ",
+    ["example"],
+    ". Leave empty for no prefix."
+  ],
   "d6f4fc131b68cf58": "Reset branch prefix to default",
   "b61b6fd318d4cd4c": "No prefix",
   "ea59a37d51ad7dd7": "Branch naming instructions",

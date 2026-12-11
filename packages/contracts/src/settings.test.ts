@@ -56,6 +56,13 @@ it("drops theme defaults from a client's settings patch", () => {
   ).toEqual({ newWorktreesStartFromOrigin: false });
 });
 
+it("uses the default branch prefix only when the setting is absent", () => {
+  expect(decodeServerSettings({}).branchNamePrefix).toBe("sunbringer");
+  for (const branchNamePrefix of ["t3", "team/topic", ""]) {
+    expect(decodeServerSettings({ branchNamePrefix }).branchNamePrefix).toBe(branchNamePrefix);
+  }
+});
+
 describe("storage cleanup settings", () => {
   it("keeps cleanup disabled for existing installations", () => {
     expect(decodeServerSettings({}).worktreeCleanup).toBeNull();

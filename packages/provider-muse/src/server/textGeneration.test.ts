@@ -110,6 +110,18 @@ const finish =
   };
 
 it.layer(NodeServices.layer)("Muse text generation", (it) => {
+  it.effect("applies the configured static prefix to the generated branch fragment", () =>
+    Effect.gen(function* () {
+      const service = yield* fixture(finish('{"branch":"fix-login"}')).make;
+      expect(
+        yield* service.generateBranchName({
+          ...titleInput,
+          naming: { mode: "static", prefix: "sunbringer", instructions: "" },
+        }),
+      ).toEqual({ branch: "sunbringer/fix-login" });
+    }),
+  );
+
   it.effect("validates the final item once and closes an isolated restrictive host", () =>
     Effect.gen(function* () {
       const test = fixture(finish('{"title":"Fix login form"}'));
