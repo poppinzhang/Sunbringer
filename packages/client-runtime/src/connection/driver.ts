@@ -30,6 +30,7 @@ import {
 } from "./routes.ts";
 import * as RemoteEnvironmentAuthorization from "../authorization/service.ts";
 import * as RpcSession from "../rpc/session.ts";
+import { OpenTailnetRoute, resolveConnectionHttpBaseUrl } from "./embeddedTailnet.ts";
 import { fetchRemoteEnvironmentDescriptor } from "../environment/descriptor.ts";
 
 export type ConnectionDriverProgress =
@@ -218,6 +219,7 @@ export const make = Effect.gen(function* () {
   const sessions = yield* RpcSession.RpcSessionFactory;
   const remote = yield* RemoteEnvironmentAuthorization.RemoteEnvironmentAuthorization;
   const routeOrder = yield* ConnectionRouteOrder;
+  const openTailnetRoute = yield* OpenTailnetRoute;
   const httpClient = yield* HttpClient.HttpClient;
 
   // The descriptor is public, so this sends no credential to whatever
@@ -246,7 +248,11 @@ export const make = Effect.gen(function* () {
   const checkRoute = (entry: ConnectionCatalogEntry, route: ConnectionRoute) => {
     const httpBaseUrl = routeHttpBaseUrl(route);
     if (httpBaseUrl === null) return Effect.succeed<RouteCheck>("unchecked");
-    return checkDescriptor(httpBaseUrl, entry.target.environmentId, routeKeepsItsHost(route)).pipe(
+    return resolveConnectionHttpBaseUrl(httpBaseUrl, openTailnetRoute).pipe(
+      Effect.flatMap((endpoint) =>
+        checkDescriptor(endpoint, entry.target.environmentId, routeKeepsItsHost(route)),
+      ),
+      Effect.orElseSucceed(() => "silent" as const),
       Effect.withSpan("ConnectionDriver.checkRoute", {
         attributes: { "connection.target.kind": route.target._tag },
       }),

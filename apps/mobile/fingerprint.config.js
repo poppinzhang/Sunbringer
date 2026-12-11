@@ -16,6 +16,9 @@ module.exports = {
   nativeModuleSourceType: "files",
   extraSources: [
     { type: "contents", id: "appMajorVersion", contents: majorVersion },
+    // Expo autolinking hashes the platform directories; both compile these shared inputs.
+    { type: "dir", filePath: "modules/sunbringer-tailnet/go", reasons: ["tailnetGo"] },
+    { type: "dir", filePath: "modules/sunbringer-tailnet/scripts", reasons: ["tailnetBuild"] },
     // Expo skips symlinks when hashing local modules.
     {
       type: "file",

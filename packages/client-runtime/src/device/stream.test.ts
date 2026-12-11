@@ -49,7 +49,7 @@ describe("native device stream transport", () => {
     vi.unstubAllGlobals();
   });
 
-  function setup(platform: "ios" | "android") {
+  function setup(platform: "ios" | "android", pathTicket = false) {
     vi.useFakeTimers();
     vi.stubGlobal("VideoDecoder", vi.fn());
     vi.stubGlobal("EncodedVideoChunk", vi.fn());
@@ -93,7 +93,7 @@ describe("native device stream transport", () => {
           httpBase: "https://environment.test/api/device-hub",
           wsBase: "wss://environment.test/api/device-hub",
           credentials: false,
-          query: { wsTicket: "stream-ticket", hostId: "ssh-host" },
+          query: { ...(pathTicket ? {} : { wsTicket: "stream-ticket" }), hostId: "ssh-host" },
         },
       },
       { getContext: () => null } as unknown as HTMLCanvasElement,
@@ -102,15 +102,18 @@ describe("native device stream transport", () => {
     return { client, opened, waitForSocket, events, fetch };
   }
 
-  it("renews an expired Android ticket when the HTTP upgrade is rejected instead of retrying it forever", async () => {
-    const { client, opened, events } = setup("android");
-    client.start();
-    const socket = await opened;
-    socket.onclose?.({ code: 1006, reason: "" });
-    expect(events.onUnauthorized).toHaveBeenCalledTimes(1);
-    expect(vi.getTimerCount()).toBe(0);
-    client.stop();
-  });
+  it.each([true, false])(
+    "renews an expired Android ticket when its upgrade is rejected (ticket in path: %s)",
+    async (pathTicket) => {
+      const { client, opened, events } = setup("android", pathTicket);
+      client.start();
+      const socket = await opened;
+      socket.onclose?.({ code: 1006, reason: "" });
+      expect(events.onUnauthorized).toHaveBeenCalledTimes(1);
+      expect(vi.getTimerCount()).toBe(0);
+      client.stop();
+    },
+  );
 
   it.each(["ios", "android"] as const)(
     "keeps a restarted %s stream connected when the discarded socket closes late",

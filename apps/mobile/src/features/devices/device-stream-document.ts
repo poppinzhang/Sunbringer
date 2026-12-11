@@ -2,6 +2,7 @@ import type { DeviceHubAccess } from "@t3tools/client-runtime/device/hub-access"
 import { isMarked } from "@t3tools/client-runtime/errors";
 import type { DevicePlatform } from "@t3tools/contracts";
 import type { PlatformOSType } from "react-native";
+import { tailnetListenerOrigin } from "../../connection/tailnet-listeners";
 
 export interface DeviceStreamConfiguration {
   readonly access: DeviceHubAccess;
@@ -29,6 +30,9 @@ export function deviceStreamBaseUrl(
   devicePlatform: DevicePlatform,
   httpBase: string,
 ) {
+  // The local listener accepts browser requests only from its own origin.
+  const listener = tailnetListenerOrigin(httpBase);
+  if (listener !== null) return `${listener}/`;
   if (viewerPlatform !== "android") return "file:///";
   // Android targets stream through WebCodecs, which needs a secure context. iOS targets
   // stream an MJPEG image from the environment, which a synthetic https document blocks as

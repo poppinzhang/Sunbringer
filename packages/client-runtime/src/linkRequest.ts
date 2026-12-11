@@ -13,6 +13,7 @@ import {
 import { isLocalLoopbackHost } from "@t3tools/shared/hostClassification";
 
 import type { EnvironmentPresentation } from "./connection/presentation.ts";
+import { isEmbeddedTailnetHostname } from "./connection/embeddedTailnet.ts";
 import { connectionRoutes, routeHttpBaseUrl } from "./connection/routes.ts";
 import { mFallback, msg } from "gt-i18n";
 import type { M } from "gt-i18n";
@@ -91,10 +92,12 @@ export interface LinkableMachine {
   readonly urls: ReadonlyArray<string>;
 }
 
-/** A loopback address names whichever machine opens it: the linking server, not this one. */
-const isLoopbackUrl = (url: string) => {
+/** Loopback and embedded tailnet routes are meaningful only on the originating client. */
+const isClientLocalUrl = (url: string) => {
   const hostname = parsedUrl(url)?.hostname;
-  return hostname !== undefined && isLocalLoopbackHost(hostname);
+  return (
+    hostname !== undefined && (isLocalLoopbackHost(hostname) || isEmbeddedTailnetHostname(hostname))
+  );
 };
 
 /**
@@ -128,7 +131,7 @@ export function linkableMachines(input: {
         machine: resolveEnvironmentMachineKind(environment.serverConfig),
         connected: environment.connection.phase === "connected",
         linked: linkedIds.has(environment.environmentId),
-        urls: [...new Set([...reported, ...routes])].filter((url) => !isLoopbackUrl(url)),
+        urls: [...new Set([...reported, ...routes])].filter((url) => !isClientLocalUrl(url)),
       };
     });
 }

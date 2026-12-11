@@ -11,6 +11,7 @@ import {
   connectionRouteKind,
   connectionRouteLabelText,
   connectionRoutes,
+  isEmbeddedTailnetOrigin,
   isLearned,
   pendingRouteOrder,
 } from "@t3tools/client-runtime/connection";
@@ -37,6 +38,12 @@ import { connectionTone } from "../connection/connectionTone";
 import { ListActionRow as SettingsActionRow } from "../../components/ui/ListActionRow";
 import { SettingsDragHandle } from "./components/SettingsDragHandle";
 import { SettingsSection } from "./components/SettingsSection";
+
+/** The app's own Tailscale route goes by its label; its address is an internal id, not a host. */
+function shownRouteAddress(route: ConnectionRoute): string | null {
+  const address = connectionRouteAddress(route);
+  return isEmbeddedTailnetOrigin(address) ? null : address;
+}
 
 const ICON_SIZE = Platform.OS === "android" ? 24 : 22;
 const REMOVE_SIZE = 20;
@@ -119,7 +126,7 @@ export function EnvironmentRoutesSection({
   const confirmRemove = (route: ConnectionRoute) =>
     Dialog.alert(
       gt`Remove ${{ route: connectionRouteLabelText(route, messages) }}?`,
-      connectionRouteAddress(route) ?? undefined,
+      shownRouteAddress(route) ?? undefined,
       [
         { text: gt`Cancel`, style: "cancel" },
         {
@@ -254,9 +261,9 @@ function RouteRow(props: {
   const messages = useMessages();
   const { route, lifted, offset } = props;
   const label = connectionRouteLabelText(route, messages);
-  const address = connectionRouteAddress(route);
+  const address = shownRouteAddress(route);
   const refusedHint =
-    props.refused && address !== null
+    props.refused && connectionRouteAddress(route) !== null
       ? gt`The host refused this device's sign-in. Pair this address again with Add route.`
       : null;
   const style = useAnimatedStyle(() => ({

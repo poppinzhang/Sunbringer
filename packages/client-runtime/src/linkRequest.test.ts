@@ -152,7 +152,12 @@ describe("linkableMachines", () => {
     const here = presentation("environment-here", "Here", { saved: ["http://localhost:3773"] });
     // A loopback address would name the linking server itself, so it is no address of the VPS.
     const vps = presentation("environment-vps", "VPS", {
-      saved: ["https://vps.example.com", "https://vps.ts.net", "http://127.0.0.1:3773"],
+      saved: [
+        "https://vps.example.com",
+        "https://vps.ts.net",
+        "http://127.0.0.1:3773",
+        `https://${"a".repeat(52)}.sunbringer-tailnet.invalid`,
+      ],
       reported: ["https://vps.ts.net", "http://localhost:3773"],
     });
     const mini = presentation("environment-mini", "Mini", { connected: false });

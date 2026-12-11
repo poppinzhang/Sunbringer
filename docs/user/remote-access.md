@@ -22,6 +22,24 @@ Join both devices to a tailnet with [MagicDNS and HTTPS certificates](https://ta
 - **Desktop**: Enable **Settings → Sharing & access → Tailscale HTTPS**. In WSL-only mode, sign in to Tailscale on Windows and keep WSL localhost forwarding enabled.
 - **CLI**: Run `sunbringer serve --tailscale-serve` or `sunbringer pair --tailscale` (use `--tailscale-serve-port` if 443 is taken; remove with `tailscale serve --https=443 --set-path=/ off`).
 
+### Embedded Tailscale on mobile
+
+The iOS and Android apps can join your tailnet as their own node. Only Sunbringer traffic uses this connection.
+
+1. Assign `tag:sunbringer` to the host running Sunbringer. Define the tag owner in your tailnet policy and allow the mobile user's identity to reach that tag on TCP port `3773`. See the guides for [Tailscale tags](https://tailscale.com/docs/features/tags) or [Headscale tags](https://headscale.net/stable/ref/tags/).
+2. Make Sunbringer reachable on the host's tailnet address at port `3773`. For example, this starts a server listening only on its Tailscale IPv4 address.
+
+   ```sh
+   sunbringer serve --host "$(tailscale ip -4)" --port 3773
+   ```
+
+   For a background service, set `SUNBRINGER_HOST` to the tailnet IP and `SUNBRINGER_PORT=3773` in its [service environment](./background-service.md#configure-the-service-environment). Desktop **Network access** and CLI `--lan` also work when the server uses port `3773`.
+
+3. On the phone, open **Add environment**. For Headscale, first enable **Use a Headscale server** and enter your control server's HTTPS address. Turn on **Connect over Tailscale**, follow the sign-in link, and return to Sunbringer. If your tailnet requires device approval, ask its administrator to approve the phone. Discovery starts automatically once the phone joins.
+4. Select the host under **On your tailnet** and enter its one-time Sunbringer pairing code. Run `sunbringer auth pairing create` on the host to print the token, or copy the code from **Settings → Sharing & access** on desktop. If you have already saved this environment, pairing adds the Tailscale route to it.
+
+Discovery checks that each tagged host serves a Sunbringer environment descriptor. If a host is missing, check its tag, port and access policy, then tap **Refresh**. To disconnect or change control servers, turn off **Connect over Tailscale**. Each control server keeps a separate node identity on the phone.
+
 ### Balance new threads across machines
 
 On web and desktop with 2+ connected machines, enable **Settings → Environments → Load balancing** (per client) to auto-select a host for new threads in shared projects. Set each machine to **Prefer**, **Normal**, **Less often**, or **Manual only**.

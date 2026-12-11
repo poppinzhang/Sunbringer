@@ -43,6 +43,7 @@ import { LoadingScreen } from "../../components/LoadingScreen";
 import { attachmentTextAtom, noAttachmentText } from "../../lib/attachmentDocument";
 import { copyTextWithHaptic } from "../../lib/copyTextWithHaptic";
 import { tryOpenExternalUrl } from "../../lib/openExternalUrl";
+import { tailnetListenerOrigin } from "../../connection/tailnet-listeners";
 import { useUniwindTheme } from "../../lib/useUniwindTheme";
 import type { MediaVideoPreviewSource } from "../../lib/videoPreviewSource";
 import { useMediaActions } from "../../state/mediaActions";
@@ -1029,7 +1030,9 @@ export function ThreadFileScreen(props: ThreadFileRouteScreenProps) {
               }),
           } as const)
         : null,
-      isBrowserFile && typeof assetPreviewUri === "string"
+      isBrowserFile &&
+      typeof assetPreviewUri === "string" &&
+      tailnetListenerOrigin(assetPreviewUri) === null
         ? ({
             id: "open-browser",
             title: Platform.OS === "ios" ? gt`Open in Safari` : gt`Open in browser`,

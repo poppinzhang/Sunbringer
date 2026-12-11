@@ -2,7 +2,7 @@ import { resolveFilesystemReadAccess } from "@t3tools/client-runtime/state/files
 import { useEnvironmentPresentation } from "../state/presentation";
 import { useEnvironmentQuery } from "../state/query";
 import { resolveMobileMarkdownMediaSource } from "../lib/markdownMediaSource";
-import { resolveAssetUrl } from "@t3tools/client-runtime/state/assets";
+import { presentationAssetUrl } from "../connection/tailnet-presentation";
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import type { MarkdownImageSourceResolver } from "./SelectableMarkdownText.types";
 import { normalizeNativeMarkdownUrl } from "../lib/markdownLinks";
@@ -58,7 +58,7 @@ export function useMarkdownImageSource(props: {
         throw new Error("Markdown image is unavailable");
       const result = await createUrl({ environmentId, input: { resource: media.resource } });
       if (result._tag !== "Success") throw new Error("Could not authorize Markdown image");
-      const uri = resolveAssetUrl(httpBaseUrl, result.value.relativeUrl);
+      const uri = presentationAssetUrl(httpBaseUrl, result.value.relativeUrl);
       if (uri === null) throw new Error("Markdown image URL is invalid");
       return { uri };
     },

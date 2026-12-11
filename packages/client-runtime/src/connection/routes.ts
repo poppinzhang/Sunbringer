@@ -18,6 +18,7 @@ import {
   PrimaryConnectionTarget,
   SshConnectionTarget,
 } from "./model.ts";
+import { isEmbeddedTailnetHostname, isEmbeddedTailnetOrigin } from "./embeddedTailnet.ts";
 import { mFallback, msg } from "gt-i18n";
 import type { M } from "gt-i18n";
 
@@ -111,7 +112,7 @@ function routeHostname(route: ConnectionRoute): string | null {
 
 function directAddressKind(hostname: string, tailscale = false) {
   if (isLocalLoopbackHost(hostname)) return "loopback";
-  if (tailscale || isTailnetHost(hostname)) return "tailnet";
+  if (tailscale || isTailnetHost(hostname) || isEmbeddedTailnetHostname(hostname)) return "tailnet";
   if (isSharedAddressSpaceHost(hostname)) return "vpn";
   return isPrivateNetworkHost(hostname) ? "lan" : "public";
 }
@@ -221,6 +222,7 @@ export function connectionRouteLabelText(route: ConnectionRoute, resolve: M = mF
     case "tailnet":
       // Tailscale Serve answers over HTTPS on the machine's name; the same machine's
       // plain address is another route, so the two are told apart.
+      if (isEmbeddedTailnetOrigin(routeHttpBaseUrl(route))) return "Tailscale";
       return routeHttpBaseUrl(route)?.startsWith("https:") === true
         ? resolve(msg("Tailscale HTTPS"))
         : "Tailscale";
@@ -260,6 +262,8 @@ export function mergeLearnedRoutes(input: {
   const active = input.activeRoute.target;
   const saved = connectionRoutes(entry);
   if (active._tag !== "BearerConnectionTarget") return null;
+  // A credential paired through the embedded node stays on that node’s authenticated route.
+  if (isEmbeddedTailnetOrigin(routeHttpBaseUrl(input.activeRoute))) return null;
   const sharedCredential = credentialConnectionId(active.connectionId);
   const reported = new Map<string, URL>();
   const tailscaleOrigins = new Set<string>();
@@ -273,7 +277,7 @@ export function mergeLearnedRoutes(input: {
     if (url.protocol !== "http:" && url.protocol !== "https:") continue;
     if (url.protocol === "http:" && !input.allowInsecure) continue;
     // A loopback address names whichever device opens it, never the server.
-    if (isLocalLoopbackHost(url.hostname)) continue;
+    if (isLocalLoopbackHost(url.hostname) || isEmbeddedTailnetHostname(url.hostname)) continue;
     reported.set(url.origin, url);
     if (endpoint.kind === "tailnet") tailscaleOrigins.add(url.origin);
   }

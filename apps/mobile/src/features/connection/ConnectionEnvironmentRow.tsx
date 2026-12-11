@@ -3,7 +3,11 @@ import { msg, T, useGT, useMessages } from "gt-react-native";
 import * as Dialog from "../../components/ui/Dialog";
 import { ConnectionTraceId } from "./ConnectionTraceId";
 import { SymbolView } from "../../components/ui/AppSymbol";
-import { hasSavedBearerRoute, hostFreezeNotice } from "@t3tools/client-runtime/connection";
+import {
+  hasSavedBearerRoute,
+  hostFreezeNotice,
+  isEmbeddedTailnetOrigin,
+} from "@t3tools/client-runtime/connection";
 import type { AtomCommandResult } from "@t3tools/client-runtime/state/runtime";
 import { type EnvironmentId, resolveEnvironmentMachineKind } from "@t3tools/contracts";
 import { useAtomValue } from "@effect/atom-react";
@@ -69,6 +73,9 @@ export function ConnectionEnvironmentRow(props: {
   const [aliasDraft, setAliasDraft] = useState<string | null>(null);
   const [localUrl, setLocalUrl] = useState(props.environment.displayUrl);
   const url = props.draftUrl ?? localUrl;
+  // The app's own Tailscale route has an internal id for an address: nothing to read, edit or share.
+  const tailnetRoute = isEmbeddedTailnetOrigin(props.environment.displayUrl);
+  const shownUrl = tailnetRoute ? "Tailscale" : props.environment.displayUrl.trim();
   const setUrl = (nextUrl: string) => {
     setLocalUrl(nextUrl);
     props.onDraftUrlChange?.(props.environment.environmentId, nextUrl);
@@ -105,7 +112,7 @@ export function ConnectionEnvironmentRow(props: {
     (props.environment.connectionState === "connecting" ||
       props.environment.connectionState === "reconnecting");
   const handleSave = async () => {
-    const trimmedUrl = url.trim();
+    const trimmedUrl = tailnetRoute ? props.environment.displayUrl : url.trim();
     const result = await props.onUpdate(props.environment.environmentId, {
       ...(aliasDraft === null ? {} : { label: label.trim() }),
       displayUrl: trimmedUrl,
@@ -158,9 +165,9 @@ export function ConnectionEnvironmentRow(props: {
               {props.environment.environmentLabel}
             </Text>
           </View>
-          {props.environment.displayUrl.trim() ? (
+          {shownUrl ? (
             <Text className="text-xs text-foreground-muted" numberOfLines={1}>
-              {props.environment.displayUrl}
+              {shownUrl}
             </Text>
           ) : null}
           {diagnosis ? (
@@ -275,15 +282,31 @@ export function ConnectionEnvironmentRow(props: {
             onChangeText={setAliasDraft}
           />
 
-          <ConnectionFormField
-            label="URL"
-            autoCapitalize="none"
-            autoCorrect={false}
-            keyboardType="url"
-            placeholder="192.168.1.100:8080"
-            value={url}
-            onChangeText={setUrl}
-          />
+          {tailnetRoute ? (
+            <View className="gap-1.5">
+              <ConnectionFormField
+                label="URL"
+                className="opacity-60"
+                editable={false}
+                value={shownUrl}
+              />
+              <Text className="text-xs text-foreground-muted">
+                <T>
+                  Reached through this app’s Tailscale connection, so there is no address to edit.
+                </T>
+              </Text>
+            </View>
+          ) : (
+            <ConnectionFormField
+              label="URL"
+              autoCapitalize="none"
+              autoCorrect={false}
+              keyboardType="url"
+              placeholder="192.168.1.100:8080"
+              value={url}
+              onChangeText={setUrl}
+            />
+          )}
 
           {Platform.OS === "android" ? (
             <View className="flex-row items-center justify-end gap-2">

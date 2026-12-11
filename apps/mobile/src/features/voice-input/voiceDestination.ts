@@ -26,6 +26,7 @@ import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import { Atom, AsyncResult, AtomRegistry } from "effect/reactivity";
 import { requireOptionalNativeModule } from "expo";
+import { withTailnetTransfer } from "../../connection/tailnet-listeners";
 import { fetch as expoFetch } from "expo/fetch";
 
 import { appAtomRegistry } from "../../state/atom-registry";
@@ -129,7 +130,12 @@ export function runSpeech<A, E>(
                 code: "cancelled",
                 message: m(msg("Your transcription choice changed.")),
               });
-            return expoFetch(url, { ...options, redirect: "error" });
+            const request = typeof url === "object" && "url" in url ? url : undefined;
+            return withTailnetTransfer(
+              request?.url ?? String(url),
+              options?.signal ?? request?.signal,
+              (signal) => expoFetch(url, { ...options, redirect: "error", signal }),
+            );
           }),
           Effect.provide(context),
         ),

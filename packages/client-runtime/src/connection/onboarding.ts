@@ -34,6 +34,11 @@ import {
   SshConnectionProfile,
   SshConnectionRegistration,
 } from "./catalog.ts";
+import {
+  OpenTailnetRoute,
+  isEmbeddedTailnetOrigin,
+  resolveConnectionHttpBaseUrl,
+} from "./embeddedTailnet.ts";
 import * as ConnectionCredentialStore from "./credentialStore.ts";
 import { mapRemoteDpopEnvironmentError, mapRemoteEnvironmentError } from "./errors.ts";
 import {
@@ -125,8 +130,12 @@ export const preparePairingRegistration = Effect.fn(
 )(function* (input: PairingConnectionInput) {
   const target = yield* resolvePairingTarget(input);
   const presentation = yield* ClientCapabilities.ClientPresentation;
+  const httpBaseUrl = yield* resolveConnectionHttpBaseUrl(
+    target.httpBaseUrl,
+    yield* OpenTailnetRoute,
+  );
   const descriptor = yield* fetchRemoteEnvironmentDescriptor({
-    httpBaseUrl: target.httpBaseUrl,
+    httpBaseUrl,
   }).pipe(Effect.mapError(mapRemoteEnvironmentError));
   // Checked before redeeming the one-time code, so a wrong link is not spent.
   if (
@@ -168,13 +177,13 @@ export const preparePairingRegistration = Effect.fn(
       ? yield* signer.value
           .createProof({
             method: "POST",
-            url: environmentEndpointUrl(target.httpBaseUrl, "/oauth/token"),
+            url: environmentEndpointUrl(httpBaseUrl, "/oauth/token"),
           })
           .pipe(Effect.option)
       : Option.none<string>();
   if (Option.isSome(dpopProof)) {
     const access = yield* exchangeRemoteDpopAccessToken({
-      httpBaseUrl: target.httpBaseUrl,
+      httpBaseUrl,
       credential: target.credential,
       clientMetadata: presentation.metadata,
       dpopProof: dpopProof.value,
@@ -195,7 +204,7 @@ export const preparePairingRegistration = Effect.fn(
     });
   }
   const access = yield* bootstrapRemoteBearerSession({
-    httpBaseUrl: target.httpBaseUrl,
+    httpBaseUrl,
     credential: target.credential,
     clientMetadata: presentation.metadata,
   }).pipe(Effect.mapError(mapRemoteEnvironmentError));
@@ -237,7 +246,7 @@ const reachesEnvironment = Effect.fn("clientRuntime.connection.onboarding.reache
         }),
     });
     const descriptor = yield* fetchRemoteEnvironmentDescriptor({
-      httpBaseUrl,
+      httpBaseUrl: yield* resolveConnectionHttpBaseUrl(httpBaseUrl, yield* OpenTailnetRoute),
       timeoutMs: REACHABILITY_TIMEOUT_MS,
     });
     return descriptor.environmentId === input.environmentId;
@@ -322,6 +331,16 @@ export const prepareBearerConnectionUpdate = Effect.fn(
           : translatableDetail(msg("The environment URL is invalid."))),
       }),
   });
+  if (
+    (isEmbeddedTailnetOrigin(entry.profile.value.httpBaseUrl) ||
+      isEmbeddedTailnetOrigin(httpBaseUrl)) &&
+    new URL(httpBaseUrl).origin !== new URL(entry.profile.value.httpBaseUrl).origin
+  ) {
+    return yield* new ConnectionBlockedError({
+      reason: "configuration",
+      ...translatableDetail(msg("The pairing details are invalid.")),
+    });
+  }
   const connectionId = entry.target.connectionId;
   return new BearerConnectionRegistration({
     target: new BearerConnectionTarget({
@@ -422,6 +441,8 @@ export const make = Effect.gen(function* () {
   const ssh = yield* ClientCapabilities.SshEnvironmentGateway;
   const credentials = yield* ConnectionCredentialStore.ConnectionCredentialStore;
 
+  const openTailnetRoute = yield* OpenTailnetRoute;
+
   // Provisioning retains the delegated onboarding operation spans.
   return ConnectionOnboarding.of({
     registerPairing: Effect.fnUntraced(
@@ -431,6 +452,7 @@ export const make = Effect.gen(function* () {
       Effect.provideService(EnvironmentRegistry.EnvironmentRegistry, registry),
       Effect.provideService(ClientCapabilities.ClientPresentation, presentation),
       Effect.provideService(HttpClient.HttpClient, httpClient),
+      Effect.provideService(OpenTailnetRoute, openTailnetRoute),
     ),
     registerSsh: Effect.fnUntraced(
       function* (input) {
@@ -451,6 +473,7 @@ export const make = Effect.gen(function* () {
         return yield* reachesEnvironment(input);
       },
       Effect.provideService(HttpClient.HttpClient, httpClient),
+      Effect.provideService(OpenTailnetRoute, openTailnetRoute),
     ),
   });
 });

@@ -117,6 +117,8 @@
       "entry": [
         "index.ts!",
         "fingerprint.config.js",
+        // Gradle and Xcode run this to build the Go bindings.
+        "modules/sunbringer-tailnet/scripts/bind.mjs",
         "plugins/*.cjs",
         "scripts/generate-device-stream.mts",
         "src/features/devices/device-stream.browser.ts!",

@@ -1,9 +1,28 @@
 import * as NodeVM from "node:vm";
 import { describe, expect, it, vi } from "vite-plus/test";
 
-import { deviceStreamDocument, deviceStreamMessage } from "./device-stream-document";
+import { recordTailnetListener } from "../../connection/tailnet-listeners";
+import {
+  deviceStreamBaseUrl,
+  deviceStreamDocument,
+  deviceStreamMessage,
+} from "./device-stream-document";
 
 describe("native device stream document", () => {
+  it("loads the stream document on the listener's origin on both mobile platforms", () => {
+    const origin = "http://127.0.0.1:4611";
+    recordTailnetListener(origin);
+    for (const viewer of ["ios", "android"] as const) {
+      for (const device of ["ios", "android"] as const) {
+        expect(deviceStreamBaseUrl(viewer, device, `${origin}/api/device-hub`)).toBe(`${origin}/`);
+      }
+    }
+    expect(deviceStreamBaseUrl("android", "android", "http://192.168.1.2")).toBe(
+      "https://localhost/",
+    );
+    expect(deviceStreamBaseUrl("ios", "ios", "http://192.168.1.2")).toBe("file:///");
+  });
+
   it("keeps ticket and device values from terminating the embedded script", () => {
     const deviceId = '</script><script>alert("device")</script>';
     const configuration = JSON.stringify({ deviceId, ticket: "<ticket>" });

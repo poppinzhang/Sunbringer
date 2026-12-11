@@ -18,6 +18,7 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { Atom, AsyncResult } from "effect/reactivity";
 
+import { presentationAssetUrl } from "../connection/tailnet-presentation";
 import { environmentCatalog } from "../connection/catalog";
 import { connectionAtomRuntime } from "../connection/runtime";
 import { projectFaviconDatabaseCache } from "../lib/projectFaviconDatabaseCache";
@@ -35,6 +36,7 @@ export const assetEnvironment = createAssetEnvironmentAtoms(connectionAtomRuntim
 
 export const projectFaviconUrlAtom = createProjectFaviconUrlAtomFamily({
   imageCache: projectFaviconDatabaseCache,
+  resolveUrl: presentationAssetUrl,
   createUrl: assetEnvironment.createUrl,
   preparedConnection: environmentSession.preparedConnectionValueAtom,
   projectClones: environmentProjectCloneListAtom,
@@ -80,6 +82,7 @@ export function useAssetUrlState(
     assetUrlStateFromResult(
       result,
       preparedConnection._tag === "Some" ? preparedConnection.value.httpBaseUrl : null,
+      presentationAssetUrl,
     );
   return deriveAssetUrlState({
     connectionPhase,
@@ -111,6 +114,7 @@ export function useRefreshAssetUrl(
     const state = assetUrlStateFromResult(
       await createUrl({ environmentId, input: { resource } }),
       httpBaseUrl,
+      presentationAssetUrl,
     );
     return state._tag === "Success" ? state.url : null;
   };
@@ -138,7 +142,7 @@ export async function refreshAssetUrl(
   // A route can change while the query runs; resolve against the connection now current.
   const connection = appAtomRegistry.get(connectionAtom);
   if (connection._tag === "None") return null;
-  const state = assetUrlStateFromResult(result, connection.value.httpBaseUrl);
+  const state = assetUrlStateFromResult(result, connection.value.httpBaseUrl, presentationAssetUrl);
   return state._tag === "Success" ? state.url : null;
 }
 

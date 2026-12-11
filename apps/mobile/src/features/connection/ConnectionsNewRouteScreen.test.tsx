@@ -18,12 +18,34 @@ const { Children, harness } = vi.hoisted(() => ({
     },
     leaveSettingsPage: vi.fn(),
     haptics: vi.fn(async () => {}),
+    // What the app's own Tailscale node offers; null until it has looked.
+    offerTailnetServices: (_: ReadonlyArray<TailnetService> | null) => {},
+    cameraGranted: false,
+    scan: (_: { readonly data: string }) => {},
   },
 }));
 
+type TailnetService = {
+  readonly label: string;
+  readonly environmentId: string;
+  readonly routeId: string;
+};
+
 vi.mock("react-native", () => ({
   View: Children,
-  Pressable: Children,
+  Pressable: ({
+    children,
+    accessibilityLabel,
+    onPress,
+  }: {
+    children?: ReactNode;
+    accessibilityLabel?: string;
+    onPress?: () => void;
+  }) => (
+    <div role="button" aria-label={accessibilityLabel} onClick={onPress}>
+      {children}
+    </div>
+  ),
   Linking: { openSettings: vi.fn() },
   StyleSheet: { absoluteFill: {} },
 }));
@@ -43,8 +65,11 @@ vi.mock("@react-navigation/native", () => ({
 }));
 vi.mock("@effect/atom-react", () => ({ useAtomValue: () => null }));
 vi.mock("expo-camera", () => ({
-  CameraView: () => null,
-  useCameraPermissions: () => [null, vi.fn()],
+  CameraView: (props: { onBarcodeScanned: (result: { readonly data: string }) => void }) => {
+    harness.scan = props.onBarcodeScanned;
+    return null;
+  },
+  useCameraPermissions: () => [harness.cameraGranted ? { granted: true } : null, vi.fn()],
 }));
 vi.mock("expo-haptics", () => ({
   notificationAsync: harness.haptics,
@@ -102,6 +127,37 @@ vi.mock("../settings/settings-navigation", () => ({
 vi.mock("../layout/workspace/workspace-selection-store", () => ({
   workspaceHasColumns: () => false,
 }));
+vi.mock("../../connection/tailnet", () => ({
+  tailnetRouteOrigin: (routeId: string) => `https://${routeId}.sunbringer-tailnet.invalid`,
+}));
+vi.mock("./useTailnetSetup", async () => {
+  const { useState } = await import("react");
+  return {
+    useTailnetSetup: () => {
+      const [services, setServices] = useState<ReadonlyArray<TailnetService> | null>(null);
+      harness.offerTailnetServices = setServices;
+      return { services };
+    },
+  };
+});
+vi.mock("./TailnetSection", () => ({
+  TailnetSection: (props: {
+    services: ReadonlyArray<TailnetService>;
+    selectedRouteId: string | null;
+    onSelectService: (service: TailnetService) => void;
+  }) => (
+    <>
+      {props.services.map((service) => (
+        <button
+          key={service.routeId}
+          aria-label={`tailnet ${service.label}`}
+          aria-pressed={service.routeId === props.selectedRouteId}
+          onClick={() => props.onSelectService(service)}
+        />
+      ))}
+    </>
+  ),
+}));
 vi.mock("./devAutoConnect", () => ({
   autoConnectReport: () => ({ connecting: false, error: null }),
   devAutoConnectAttemptAtom: {},
@@ -121,6 +177,8 @@ vi.mock("../../state/use-remote-environment-registry", () => ({
     onRemoveEnvironmentPress: vi.fn(),
   }),
 }));
+
+import { EnvironmentId } from "@t3tools/contracts";
 
 import { ConnectionsNewRouteScreen } from "./ConnectionsNewRouteScreen";
 
@@ -177,18 +235,31 @@ it("splits a pasted pairing link and preserves the code during address edits", (
   }
 });
 
-function mountForm() {
+function mountForm(params?: { readonly routeFor: EnvironmentId }) {
   const el = document.createElement("div");
   const root = createRoot(el);
-  act(() => root.render(<ConnectionsNewRouteScreen route={{ params: undefined }} />));
+  act(() => root.render(<ConnectionsNewRouteScreen route={{ params }} />));
   const address = () => el.querySelector<HTMLInputElement>('input[aria-label="Address"]')!;
   const submit = () => el.querySelector<HTMLButtonElement>('button[aria-label="submit"]')!;
-  const setAddress = (v: string) =>
+  const enter = (input: HTMLInputElement, v: string) =>
     act(() => {
-      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(address(), v);
-      address().dispatchEvent(new Event("input", { bubbles: true }));
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, v);
+      input.dispatchEvent(new Event("input", { bubbles: true }));
     });
-  return { address, submit, setAddress, unmount: () => act(() => root.unmount()) };
+  const code = () => el.querySelector<HTMLInputElement>('input[aria-label="Code"]')!;
+  return {
+    el,
+    address,
+    code,
+    submit,
+    setAddress: (v: string) => enter(address(), v),
+    setCode: (v: string) => enter(code(), v),
+    enterAddressInstead: () =>
+      el.querySelector<HTMLElement>('[aria-label="Enter an address instead"]')!,
+    tailnetService: (label: string) =>
+      el.querySelector<HTMLButtonElement>(`button[aria-label="tailnet ${label}"]`),
+    unmount: () => act(() => root.unmount()),
+  };
 }
 
 it("keeps a reopened or unfocused form open when an earlier pairing succeeds", async () => {
@@ -243,5 +314,86 @@ it("keeps a reopened or unfocused form open when an earlier pairing succeeds", a
   } finally {
     first.unmount();
     second?.unmount();
+  }
+});
+
+it("sends a tailnet service only the code entered for it, and only when the user connects", async () => {
+  (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+  vi.stubGlobal("__DEV__", false);
+  vi.clearAllMocks();
+  harness.isFocused = true;
+  harness.cameraGranted = true;
+  harness.connectPress.mockResolvedValue({
+    ok: false,
+    error: "That pairing code was not accepted.",
+  });
+  const studio = { label: "Studio", environmentId: "environment-studio", routeId: "route-studio" };
+  const cabin = { label: "Cabin", environmentId: "environment-cabin", routeId: "route-cabin" };
+
+  const form = mountForm();
+  try {
+    act(() => harness.offerTailnetServices([studio, cabin]));
+
+    // A code typed for an address is not the service's to redeem.
+    form.setAddress("192.168.1.20:3773");
+    form.setCode("code-for-the-address");
+    act(() => form.tailnetService("Studio")!.click());
+    expect(form.code().value).toBe("");
+    // The service's name stands where the typed address was.
+    expect(form.address()).toBeNull();
+    expect(form.el.textContent).toContain("Studio");
+
+    // Choosing the same service again keeps what was entered for it; another service does not.
+    form.setCode("code-for-studio");
+    act(() => form.tailnetService("Studio")!.click());
+    expect(form.code().value).toBe("code-for-studio");
+    act(() => form.tailnetService("Cabin")!.click());
+    expect(form.tailnetService("Cabin")!.getAttribute("aria-pressed")).toBe("true");
+    expect(form.code().value).toBe("");
+
+    // Nor does a scan's code follow the user to a service.
+    act(() => harness.scan({ data: "http://100.82.53.91:3773/pair#token=scanned-code" }));
+    expect(form.address().value).toBe("http://100.82.53.91:3773");
+    expect(form.code().value).toBe("scanned-code");
+    act(() => form.tailnetService("Cabin")!.click());
+    expect(form.code().value).toBe("");
+
+    // Going back to a typed address leaves the service's code behind.
+    form.setCode("code-for-cabin");
+    act(() => form.enterAddressInstead().click());
+    expect(form.address().value).toBe("");
+    expect(form.code().value).toBe("");
+    expect(harness.connectPress).not.toHaveBeenCalled();
+
+    act(() => form.tailnetService("Cabin")!.click());
+    form.setCode("code-for-cabin");
+    await act(async () => form.submit().click());
+    expect(harness.connectPress).toHaveBeenCalledExactlyOnceWith(
+      "https://route-cabin.sunbringer-tailnet.invalid/#token=code-for-cabin",
+      "environment-cabin",
+    );
+
+    // A service the node stops offering takes its code with it, also once it is offered again.
+    act(() => harness.offerTailnetServices([studio]));
+    expect(form.address().value).toBe("");
+    expect(form.code().value).toBe("");
+    expect(form.submit().disabled).toBe(true);
+    act(() => harness.offerTailnetServices([studio, cabin]));
+    expect(form.tailnetService("Cabin")!.getAttribute("aria-pressed")).toBe("false");
+    expect(form.submit().disabled).toBe(true);
+    expect(harness.connectPress).toHaveBeenCalledTimes(1);
+  } finally {
+    form.unmount();
+    harness.cameraGranted = false;
+  }
+
+  // Adding a route to one environment offers that environment only.
+  const routeForm = mountForm({ routeFor: EnvironmentId.make(studio.environmentId) });
+  try {
+    act(() => harness.offerTailnetServices([studio, cabin]));
+    expect(routeForm.tailnetService("Studio")).not.toBeNull();
+    expect(routeForm.tailnetService("Cabin")).toBeNull();
+  } finally {
+    routeForm.unmount();
   }
 });

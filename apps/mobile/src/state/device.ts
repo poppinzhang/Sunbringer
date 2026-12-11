@@ -1,11 +1,11 @@
 import { createDeviceEnvironmentAtoms } from "@t3tools/client-runtime/state/device";
-import { resolveDeviceHubAccess } from "@t3tools/client-runtime/state/deviceHubAccess";
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import { AsyncResult, Atom } from "effect/reactivity";
 import { useAtomValue } from "@effect/atom-react";
 
+import { resolvePresentationHubAccess } from "../connection/tailnet-presentation";
 import { connectionAtomRuntime } from "../connection/runtime";
 import { useEnvironmentQuery } from "./query";
 import { environmentSession, usePreparedConnection } from "./session";
@@ -51,7 +51,7 @@ const deviceHubAccessAtom = Atom.family((environmentId: EnvironmentId) =>
         );
         return prepared === null
           ? Effect.never
-          : resolveDeviceHubAccess({ prepared, hubBasePath: "/api/device-hub" });
+          : resolvePresentationHubAccess({ prepared, hubBasePath: "/api/device-hub" });
       })
       .pipe(Atom.withLabel(`mobile-device-hub-access:${environmentId}`)),
   ),

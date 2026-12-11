@@ -1,6 +1,7 @@
 import { EnvironmentId } from "@t3tools/contracts";
 import { describe, expect, it } from "@effect/vitest";
 import * as Option from "effect/Option";
+import * as Effect from "effect/Effect";
 import { mFallback } from "gt-i18n";
 import type { M } from "gt-i18n";
 
@@ -10,6 +11,7 @@ import {
   type ConnectionRoute,
 } from "./catalog.ts";
 import { pullRequestRoutingConnectionKey } from "./pullRequestRoutingPermissions.ts";
+import { resolveConnectionHttpBaseUrl, tailnetRouteOrigin } from "./embeddedTailnet.ts";
 import { BearerConnectionTarget } from "./model.ts";
 import {
   connectionRouteId,
@@ -63,6 +65,27 @@ function learned(id: string, httpBaseUrl: string): ConnectionRoute {
 }
 
 describe("connection routes", () => {
+  it.effect("leaves regular connections direct on clients without URL.canParse", () =>
+    Effect.gen(function* () {
+      const canParse = URL.canParse;
+      Reflect.deleteProperty(URL, "canParse");
+      try {
+        const direct = "https://desk.example.test/";
+        expect(
+          yield* resolveConnectionHttpBaseUrl(direct, () => Effect.die("unexpected route")),
+        ).toBe(direct);
+        const listener = "http://127.0.0.1:4011/";
+        expect(
+          yield* resolveConnectionHttpBaseUrl(tailnetRouteOrigin("a".repeat(52)), () =>
+            Effect.succeed(listener),
+          ),
+        ).toBe(listener);
+      } finally {
+        URL.canParse = canParse;
+      }
+    }),
+  );
+
   it("classifies direct routes by address", () => {
     expect(connectionRouteKind(LAN)).toBe("lan");
     // Tailscale, Cloudflare WARP and Mesh, and other VPNs share 100.64.0.0/10.
@@ -162,6 +185,27 @@ describe("learned routes", () => {
   const ids = (routes: ReadonlyArray<ConnectionRoute> | null) =>
     routes?.map((route) => connectionRouteId(route.target)) ?? null;
   const profileOf = (route: ConnectionRoute) => Option.getOrThrow(route.profile);
+
+  it("keeps the embedded route’s credential off advertised addresses", () => {
+    const host = tailnetRouteOrigin("a".repeat(52));
+    const embedded = direct("embedded", host);
+    expect(
+      mergeLearnedRoutes({
+        entry: { ...embedded, enabled: true },
+        activeRoute: embedded,
+        reported: [{ httpBaseUrl: "https://desk.example.test" }],
+        allowInsecure: true,
+      }),
+    ).toBeNull();
+    expect(
+      mergeLearnedRoutes({
+        entry: lanOnly,
+        activeRoute: LAN,
+        reported: [{ httpBaseUrl: host }],
+        allowInsecure: true,
+      }),
+    ).toBeNull();
+  });
 
   it("learns another address over a paired route, borrowing its token", () => {
     const routes = mergeLearnedRoutes({

@@ -4,6 +4,7 @@ import * as Dialog from "../../components/ui/Dialog";
 import { useAtomValue } from "@effect/atom-react";
 import {
   connectionCatalogDisplayUrl,
+  isEmbeddedTailnetOrigin,
   pullRequestRoutingConnectionKey,
   pullRequestRoutingPermissionFor,
   type PullRequestRoutingPermission,
@@ -56,6 +57,7 @@ export function PullRequestRoutingSettings() {
       <SettingsSection title={gt`Pull request routing`}>
         {[...catalog.entries.values()].map((entry) => {
           const environmentId = entry.target.environmentId;
+          const address = connectionCatalogDisplayUrl(entry);
           const selected = pullRequestRoutingPermissionFor(entry, permissions);
           const disabled =
             !catalog.isReady || saving || pullRequestRoutingConnectionKey(entry) === null;
@@ -73,7 +75,7 @@ export function PullRequestRoutingSettings() {
                     {entry.target.label}
                   </Text>
                   <Text className="text-xs text-foreground-muted" numberOfLines={1}>
-                    {connectionCatalogDisplayUrl(entry) ?? ""}
+                    {isEmbeddedTailnetOrigin(address) ? "Tailscale" : address}
                   </Text>
                 </View>
                 <Text className="text-sm text-foreground-muted">

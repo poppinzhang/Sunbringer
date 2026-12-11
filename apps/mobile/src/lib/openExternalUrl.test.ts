@@ -1,6 +1,7 @@
 import { Linking } from "react-native";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
+import { recordTailnetListener, retireTailnetListeners } from "../connection/tailnet-listeners";
 import { tryOpenExternalUrl, tryOpenWebLink } from "./openExternalUrl";
 
 vi.mock("react-native", () => ({
@@ -18,6 +19,17 @@ afterEach(() => {
 });
 
 describe("tryOpenExternalUrl", () => {
+  it("keeps signed tailnet URLs in the app even after the listener retires", async () => {
+    const origin = "http://127.0.0.1:49801";
+    const asset = `${origin}/api/assets/file?token=private`;
+    recordTailnetListener(origin);
+    expect(await tryOpenExternalUrl(asset, "file-preview")).toBe(false);
+    expect(await tryOpenWebLink(asset.replace("http:", "HTTP:"), "markdown-link")).toBe(false);
+    retireTailnetListeners();
+    expect(await tryOpenExternalUrl(asset, "file-preview")).toBe(false);
+    expect(openURL).not.toHaveBeenCalled();
+  });
+
   it("keeps provider sign-in URLs unchanged and out of failure logs", async () => {
     const url =
       "https://accounts.google.com/o/oauth2/v2/auth?state=private-state&code_challenge=private-challenge&redirect_uri=http%3A%2F%2F127.0.0.1%3A43123%2F";

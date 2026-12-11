@@ -10,19 +10,23 @@ import {
   useNavigation,
   type StaticScreenProps,
 } from "@react-navigation/native";
-import type { EnvironmentId } from "@t3tools/contracts";
+import { EnvironmentId } from "@t3tools/contracts";
 import { useAtomValue } from "@effect/atom-react";
 import { useEffect, useRef, useState } from "react";
-import { Linking, Pressable, StyleSheet, View } from "react-native";
+import { Linking, Pressable, StyleSheet, View, type TextInputInstance } from "react-native";
 import Svg, { Defs, RadialGradient, Rect, Stop } from "react-native-svg";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { cn } from "../../lib/cn";
 import { useUniwindTheme } from "../../lib/useUniwindTheme";
 import { useAppearancePreferences } from "../settings/appearance/AppearancePreferencesProvider";
 import { SettingsScreen } from "../settings/components/SettingsScreen";
-import { AppText as Text, AppTextInput, type AppTextInputProps } from "../../components/ui/AppText";
+import { AppText as Text } from "../../components/ui/AppText";
 import { FrostedCutout } from "../../components/ui/FrostedCutout";
 import { buildPairingUrl, extractPairingUrlFromQrPayload, parsePairingUrl } from "./pairing";
+import { PairingChoiceRow, PairingInputRow } from "./PairingInputRow";
+import { TailnetSection } from "./TailnetSection";
+import { useTailnetSetup, type TailnetService } from "./useTailnetSetup";
+import { tailnetRouteOrigin } from "../../connection/tailnet";
 import { useRemoteConnections } from "../../state/use-remote-environment-registry";
 import { SymbolView } from "../../components/ui/AppSymbol";
 import {
@@ -73,8 +77,12 @@ function PairingForm({
   readonly linked: { readonly label: string; readonly host: string | null } | null;
 }) {
   const gt = useGT();
-  const { connectionPairingUrl, onChangeConnectionPairingUrl, onConnectPress } =
-    useRemoteConnections();
+  const {
+    connectionPairingUrl,
+    connectedEnvironments,
+    onChangeConnectionPairingUrl,
+    onConnectPress,
+  } = useRemoteConnections();
   const navigation = useNavigation();
   const insets = useSafeAreaInsets();
   const [initialPairing] = useState(() => parsePairingUrl(routePairingUrl || connectionPairingUrl));
@@ -107,7 +115,27 @@ function PairingForm({
 
   const headerIconColor = useUniwindTheme()["--color-icon"];
 
-  const connectDisabled = connecting || hostInput.trim().length === 0;
+  const tailnet = useTailnetSetup(screenFocused);
+  const tailnetServices = (tailnet.services ?? []).filter(
+    (service) => routeFor === undefined || service.environmentId === routeFor,
+  );
+  const [selectedRouteId, setSelectedRouteId] = useState<string | null>(null);
+  const selectedService =
+    tailnetServices.find((service) => service.routeId === selectedRouteId) ?? null;
+  // Dropped during render with the code typed for it, so a service that comes back later is not
+  // the target again unasked and no other address is sent its code.
+  if (selectedRouteId !== null && selectedService === null) {
+    setSelectedRouteId(null);
+    setCodeInput("");
+  }
+  const codeInputRef = useRef<TextInputInstance>(null);
+
+  const connectDisabled = connecting || (selectedService === null && hostInput.trim().length === 0);
+  // Whichever machine the form already names is where its pairing code comes from.
+  const pairingWith = selectedService?.label ?? linked?.label;
+  const savedEnvironmentIds = new Set<string>(
+    connectedEnvironments.map((environment) => environment.environmentId),
+  );
 
   const clearError = () => {
     setSubmitError(null);
@@ -127,6 +155,23 @@ function PairingForm({
 
   const handleCodeChange = (value: string) => {
     setCodeInput(value);
+    clearError();
+  };
+
+  // Choosing only names the target; the code is sent when the user connects. A code belongs to
+  // the machine it was made on, so one entered or scanned for another target goes with it.
+  const handleSelectService = (service: TailnetService) => {
+    if (service.routeId === selectedRouteId) return;
+    setSelectedRouteId(service.routeId);
+    setHostInput("");
+    setCodeInput("");
+    clearError();
+    codeInputRef.current?.focus();
+  };
+
+  const handleClearService = () => {
+    setSelectedRouteId(null);
+    setCodeInput("");
     clearError();
   };
 
@@ -157,6 +202,7 @@ function PairingForm({
     try {
       const pairingUrl = extractPairingUrlFromQrPayload(data);
       const { host, code } = parsePairingUrl(pairingUrl);
+      setSelectedRouteId(null);
       setHostInput(host);
       setCodeInput(code);
       onChangeConnectionPairingUrl(pairingUrl);
@@ -177,12 +223,19 @@ function PairingForm({
   };
 
   const handleSubmit = async () => {
-    const pairingUrl = buildPairingUrl(hostInput, codeInput);
+    const pairingUrl = buildPairingUrl(
+      selectedService ? tailnetRouteOrigin(selectedService.routeId) : hostInput,
+      codeInput,
+    );
+    // The machine the user picked is the only one that may redeem the code.
+    const expectedEnvironmentId =
+      routeFor ?? (selectedService ? EnvironmentId.make(selectedService.environmentId) : undefined);
     setOwnAttempt(true);
     setSubmitError(null);
     setIsSubmitting(true);
-    onChangeConnectionPairingUrl(pairingUrl);
-    const outcome = await onConnectPress(pairingUrl, routeFor);
+    // A tailnet route's address is this app's own name for it, so it is not kept as a typed draft.
+    if (selectedService === null) onChangeConnectionPairingUrl(pairingUrl);
+    const outcome = await onConnectPress(pairingUrl, expectedEnvironmentId);
     if (!mountedRef.current) return;
     setIsSubmitting(false);
     setSubmitError(outcome.error);
@@ -254,15 +307,26 @@ function PairingForm({
                 pairingConnectionError ? "border-danger-foreground" : "border-transparent",
               )}
             >
-              <PairingInputRow
-                label={gt`Address`}
-                keyboardType="url"
-                placeholder="192.168.1.100:3773"
-                value={hostInput}
-                onChangeText={handleHostChange}
-              />
+              {selectedService ? (
+                <PairingChoiceRow
+                  label={gt`Address`}
+                  value={selectedService.label}
+                  clearLabel={gt`Enter an address instead`}
+                  disabled={connecting}
+                  onClear={handleClearService}
+                />
+              ) : (
+                <PairingInputRow
+                  label={gt`Address`}
+                  keyboardType="url"
+                  placeholder="192.168.1.100:3773"
+                  value={hostInput}
+                  onChangeText={handleHostChange}
+                />
+              )}
               <View className="ml-4 border-t border-border-subtle" />
               <PairingInputRow
+                ref={codeInputRef}
                 label={gt({ context: "pairing code field" })`Code`}
                 placeholder={gt`Pairing code`}
                 returnKeyType="go"
@@ -281,11 +345,21 @@ function PairingForm({
               )}
             >
               {pairingConnectionError ??
-                (linked
-                  ? gt`Create a pairing code on ${{ environment: linked.label }}, in its Settings → Sharing & access or with \`sunbringer auth pairing create\`, and enter it here.`
+                (pairingWith !== undefined
+                  ? gt`Create a pairing code on ${{ environment: pairingWith }}, in its Settings → Sharing & access or with \`sunbringer auth pairing create\`, and enter it here.`
                   : gt`For machines on your local network or tailnet. The machine keeps its own provider credentials.`)}
             </Text>
           </View>
+
+          <TailnetSection
+            tailnet={tailnet}
+            services={tailnetServices}
+            scoped={routeFor !== undefined}
+            savedEnvironmentIds={savedEnvironmentIds}
+            selectedRouteId={selectedService?.routeId ?? null}
+            disabled={connecting}
+            onSelectService={handleSelectService}
+          />
         </View>
       </ScrollView>
     </SettingsScreen>
@@ -382,33 +456,5 @@ function PairingScanCard(props: {
         </Text>
       </View>
     </Pressable>
-  );
-}
-
-function PairingInputRow({
-  label,
-  ...inputProps
-}: Omit<AppTextInputProps, "accessibilityLabel" | "className"> & {
-  readonly label: string;
-}) {
-  return (
-    <View collapsable={false} className="min-h-[48px] flex-row items-center gap-3 px-4">
-      <Text
-        accessibilityElementsHidden
-        importantForAccessibility="no-hide-descendants"
-        className="w-20 text-base leading-[23px] text-foreground-muted"
-      >
-        {label}
-      </Text>
-      <AppTextInput
-        {...inputProps}
-        accessibilityLabel={label}
-        autoCapitalize="none"
-        autoCorrect={false}
-        lineBreakModeIOS="middle"
-        textAlignVertical="center"
-        className="min-h-[48px] flex-1 self-stretch rounded-none border-0 bg-transparent p-0 text-base leading-[23px]"
-      />
-    </View>
   );
 }

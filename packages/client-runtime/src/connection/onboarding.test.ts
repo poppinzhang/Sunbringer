@@ -32,6 +32,7 @@ import {
   ConnectionBlockedError,
   PrimaryConnectionTarget,
 } from "./model.ts";
+import { OpenTailnetRoute, tailnetRouteOrigin } from "./embeddedTailnet.ts";
 import * as Onboarding from "./onboarding.ts";
 import {
   prepareBearerConnectionUpdate,
@@ -253,6 +254,45 @@ const registerSwitchedOffEnvironment = Effect.gen(function* () {
 });
 
 describe("connection onboarding", () => {
+  it.effect("pairs over the embedded listener and saves only its logical address", () =>
+    Effect.gen(function* () {
+      const calls: Array<{ readonly url: string; readonly init: RequestInit }> = [];
+      const host = tailnetRouteOrigin("a".repeat(52));
+      const registration = yield* preparePairingRegistration({
+        host,
+        pairingCode: "pairing-token",
+        expectedEnvironmentId: PAIRED_ENVIRONMENT_ID,
+      }).pipe(
+        Effect.provide(layerPairingOnboarding({ accessTokenRenewal: true }, calls)),
+        Effect.provideService(OpenTailnetRoute, () => Effect.succeed("http://127.0.0.1:4110/")),
+        Effect.provideService(Dpop.DpopSigner, {
+          thumbprint: Effect.succeed("device-key"),
+          createProof: (input) => Effect.succeed(input.url),
+        }),
+      );
+      expect(calls.map(({ url }) => url)).toEqual([
+        "http://127.0.0.1:4110/.well-known/t3/environment",
+        "http://127.0.0.1:4110/oauth/token",
+      ]);
+      expect(new Headers(calls[1]!.init.headers).get("dpop")).toBe(calls[1]!.url);
+      expect(registration.profile).toMatchObject({
+        connectionId: `bearer:${PAIRED_ENVIRONMENT_ID}:${host}`,
+        httpBaseUrl: `${host}/`,
+        wsBaseUrl: `${host.replace("https:", "wss:")}/`,
+      });
+      const edit = yield* prepareBearerConnectionUpdate({
+        input: { environmentId: PAIRED_ENVIRONMENT_ID, httpBaseUrl: "https://another.test" },
+        entry: Option.some({
+          target: registration.target,
+          profile: Option.some(registration.profile),
+          enabled: true,
+        }),
+        credential: Option.some(registration.credential),
+      }).pipe(Effect.flip);
+      expect(edit.reason).toBe("configuration");
+    }),
+  );
+
   it.effect("prepares a persisted bearer registration from pairing details", () =>
     Effect.gen(function* () {
       const calls: Array<{ readonly url: string; readonly init: RequestInit }> = [];

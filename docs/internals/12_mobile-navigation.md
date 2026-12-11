@@ -48,3 +48,8 @@ behavior that is easy to break:
 - Pin the initial signed asset URL for a video preview's lifetime (reacting to token refreshes
   restarts playback), and copy Quick Look inputs into a temporary directory so preview/sharing
   cannot mutate workspace files.
+- A native player, thumbnail, or WebView can retry while JavaScript is suspended and iOS has
+  reclaimed the embedded tailnet listener's port. Hand those consumers a
+  [binding-local presentation URL](../../apps/mobile/src/connection/tailnet-presentation.ts).
+  Only the verified proxy connection receives the upstream credential. This includes the
+  WebSocket that supplies frames to browser picture-in-picture.

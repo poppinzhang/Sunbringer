@@ -1,0 +1,64 @@
+apply plugin: 'com.android.library'
+apply plugin: 'org.jetbrains.kotlin.android'
+
+group = 'com.sunbringer.tailnet'
+version = '1.0.0'
+
+def archNames = ['arm64-v8a': 'arm64', 'armeabi-v7a': 'arm', 'x86': '386', 'x86_64': 'amd64']
+def abis = providers.gradleProperty('reactNativeArchitectures').getOrElse(archNames.keySet().join(','))
+  .split(',').collect { it.trim() }.unique().sort()
+def targets = abis.collect { abi ->
+  def arch = archNames[abi]
+  if (!arch) throw new GradleException("Unsupported tailnet ABI: ${abi}")
+  "android/${arch}"
+}.join(',')
+def abiSet = abis.join('-')
+def archive = layout.buildDirectory.file("tailnet/${abiSet}/Tailnet.aar")
+def extracted = layout.buildDirectory.dir("generated/tailnet/${abiSet}")
+def api = rootProject.ext.minSdkVersion
+def goSources = file('../go')
+def bootstrap = file('../scripts/bind.mjs')
+
+android {
+  namespace 'expo.modules.sunbringertailnet'
+  compileSdk rootProject.ext.compileSdkVersion
+  ndkVersion rootProject.ext.ndkVersion
+  defaultConfig {
+    minSdkVersion api
+    targetSdkVersion rootProject.ext.targetSdkVersion
+    consumerProguardFiles extracted.get().file('proguard.txt').asFile
+  }
+  sourceSets.main.jniLibs.srcDir extracted.get().dir('jni')
+  sourceSets.main.assets.srcDir extracted.get().dir('assets')
+}
+
+def bind = tasks.register('buildTailnetBindings', Exec) {
+  inputs.dir(goSources)
+  inputs.file(bootstrap)
+  inputs.properties([targets: targets, api: api, compileSdk: android.compileSdk, ndk: android.ndkVersion])
+  outputs.file(archive)
+  doFirst {
+    def jar = android.bootClasspath.find { it.name == 'android.jar' }
+    def output = archive.get().asFile
+    output.parentFile.mkdirs()
+    environment 'ANDROID_HOME', android.sdkDirectory.absolutePath
+    environment 'ANDROID_NDK_HOME', new File(android.sdkDirectory, "ndk/${android.ndkVersion}").absolutePath
+    environment 'JAVA_HOME', System.getProperty('java.home')
+    environment 'PATH', new File(System.getProperty('java.home'), 'bin').absolutePath + File.pathSeparator + System.getenv('PATH')
+    commandLine 'node', bootstrap, "-target=${targets}", "-androidapi=${api}", "-bootclasspath=${jar}",
+      '-ldflags=-s -w -extldflags=-Wl,-z,max-page-size=16384', '-o', output
+  }
+}
+
+// AGP cannot package a file-backed AAR inside another Android library.
+def unpack = tasks.register('extractTailnetBindings', Sync) {
+  dependsOn(bind)
+  from({ zipTree(archive.get().asFile) })
+  into(extracted)
+}
+tasks.named('preBuild').configure { dependsOn(unpack) }
+
+dependencies {
+  implementation project(':expo-modules-core')
+  implementation files(extracted.get().file('classes.jar')).builtBy(unpack)
+}

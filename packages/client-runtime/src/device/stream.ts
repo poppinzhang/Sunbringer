@@ -1265,7 +1265,7 @@ export function createDeviceStreamClient(
       if (
         event.code === 1008 ||
         event.code === 4401 ||
-        (event.code === 1006 && access.query.wsTicket)
+        (event.code === 1006 && !access.credentials)
       )
         return handleUnauthorized();
       scheduleRetry("input", () => void connectIosInput());
@@ -1336,7 +1336,7 @@ export function createDeviceStreamClient(
       if (
         event.code === 1008 ||
         event.code === 4401 ||
-        (event.code === 1006 && access.query.wsTicket)
+        (event.code === 1006 && !access.credentials)
       )
         return handleUnauthorized();
       if (!inputOnly) {

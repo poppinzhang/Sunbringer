@@ -23,7 +23,8 @@ import {
   DpopConnectionCredential,
 } from "../connection/catalog.ts";
 import * as ConnectionCredentialStore from "../connection/credentialStore.ts";
-import { BearerConnectionTarget } from "../connection/model.ts";
+import { OpenTailnetRoute, tailnetRouteOrigin } from "../connection/embeddedTailnet.ts";
+import { BearerConnectionTarget, ConnectionTransientError } from "../connection/model.ts";
 import * as ConnectionProfileStore from "../connection/profileStore.ts";
 import * as ConnectionResolver from "../connection/resolver.ts";
 
@@ -137,6 +138,8 @@ const makeHarness = Effect.fn("TestRemoteAuthorization.makeHarness")(function* (
 const prepareDirectBearer = Effect.fn("TestRemoteAuthorization.prepareDirectBearer")(function* (
   harness: Effect.Success<ReturnType<typeof makeHarness>>,
   times: number,
+  endpoint: Pick<typeof ENDPOINT, "httpBaseUrl" | "wsBaseUrl"> = ENDPOINT,
+  credential: ConnectionCredential = new BearerConnectionCredential({ token: "bearer-token" }),
 ) {
   const target = new BearerConnectionTarget({
     environmentId: ENVIRONMENT_ID,
@@ -150,8 +153,8 @@ const prepareDirectBearer = Effect.fn("TestRemoteAuthorization.prepareDirectBear
         connectionId: target.connectionId,
         environmentId: ENVIRONMENT_ID,
         label: target.label,
-        httpBaseUrl: ENDPOINT.httpBaseUrl,
-        wsBaseUrl: ENDPOINT.wsBaseUrl,
+        httpBaseUrl: endpoint.httpBaseUrl,
+        wsBaseUrl: endpoint.wsBaseUrl,
       }),
     ),
     enabled: true,
@@ -167,7 +170,7 @@ const prepareDirectBearer = Effect.fn("TestRemoteAuthorization.prepareDirectBear
           remove: unused,
         }),
         Layer.succeed(ConnectionCredentialStore.ConnectionCredentialStore, {
-          get: () => Effect.succeedSome(new BearerConnectionCredential({ token: "bearer-token" })),
+          get: () => Effect.succeedSome(credential),
           put: unused,
           remove: unused,
         }),
@@ -189,6 +192,76 @@ const prepareDirectBearer = Effect.fn("TestRemoteAuthorization.prepareDirectBear
 });
 
 describe("RemoteEnvironmentAuthorization", () => {
+  it.effect(
+    "reopens the embedded route and signs each ticket and upgrade for its current listener",
+    () =>
+      Effect.gen(function* () {
+        const host = tailnetRouteOrigin("a".repeat(52));
+        const credential = new DpopConnectionCredential({
+          accessToken: "paired",
+          expiresAtEpochMs: Number.MAX_SAFE_INTEGER,
+        });
+        const harness = yield* makeHarness({
+          descriptor: {
+            ...DESCRIPTOR,
+            orchestrationProtocolVersion: ORCHESTRATION_PROTOCOL_VERSION,
+          },
+          responses: [websocketTicket("first"), websocketTicket("second")],
+          credentials: [["direct-1", credential]],
+        });
+        const ports = [4011, 4022];
+        const prepared = yield* prepareDirectBearer(
+          harness,
+          3,
+          {
+            httpBaseUrl: host,
+            wsBaseUrl: host.replace("https:", "wss:"),
+          },
+          credential,
+        ).pipe(
+          Effect.provideService(OpenTailnetRoute, () => {
+            const port = ports.shift();
+            return port === undefined
+              ? Effect.fail(
+                  new ConnectionTransientError({
+                    reason: "endpoint-unavailable",
+                    detail: "Stopped",
+                  }),
+                )
+              : Effect.succeed(`http://127.0.0.1:${port}/`);
+          }),
+        );
+        for (const [index, port] of [4011, 4022].entries()) {
+          expect(prepared[index]).toMatchObject({
+            _tag: "Success",
+            success: {
+              httpBaseUrl: `http://127.0.0.1:${port}/`,
+              socketUrl: expect.stringContaining(`ws://127.0.0.1:${port}/ws?`),
+              httpAuthorization: {
+                directConnection: {
+                  connectionId: "direct-1",
+                  httpBaseUrl: `http://127.0.0.1:${port}/`,
+                },
+              },
+            },
+          });
+        }
+        expect(prepared[2]).toMatchObject({
+          _tag: "Failure",
+          failure: { reason: "endpoint-unavailable" },
+        });
+        expect(harness.fetch.calls.map(([url]) => new URL(String(url)).port)).toEqual([
+          "4011",
+          "4011",
+          "4022",
+          "4022",
+        ]);
+        expect(
+          (yield* Ref.get(harness.proofInputs)).map((proof) => new URL(proof.url).port),
+        ).toEqual(["4011", "4011", "4022", "4022"]);
+      }),
+  );
+
   it.effect.each([
     { label: "mints a WebSocket ticket by default", directWebSocketHeaders: false },
     {

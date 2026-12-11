@@ -1,12 +1,17 @@
+import type { EnvironmentId } from "@t3tools/contracts";
 import { createPreviewTunnelUrlReader } from "@t3tools/client-runtime/state/previewTunnel";
 
+import { presentationTunnelUrl } from "../connection/tailnet-presentation";
 import { connectionAtomRuntime } from "../connection/runtime";
 import { appAtomRegistry } from "./atom-registry";
 import { environmentSession } from "./session";
 
-/** The environment's tunnel WebSocket URL with a live media ticket, or null when unreachable. */
-export const readPreviewTunnelUrl = createPreviewTunnelUrlReader({
+const readTunnelUrl = createPreviewTunnelUrlReader({
   runtime: connectionAtomRuntime,
   registry: appAtomRegistry,
   preparedConnectionAtom: environmentSession.preparedConnectionValueAtom,
 });
+
+export async function readPreviewTunnelUrl(environmentId: EnvironmentId) {
+  return presentationTunnelUrl(await readTunnelUrl(environmentId));
+}

@@ -34,6 +34,13 @@ sockets whose access token nears expiry renew in place on the same session so op
 not interrupted. Session listings retain unrevoked connected sessions after credential expiry so
 active connections stay manageable without extending the credential's lifetime.
 
+Mobile saves an embedded Tailscale route under a stable logical origin. Its loopback port can
+change across launches or after iOS reclaims a suspended app’s listener. Pairing and reconnect
+resolve that origin before signing DPoP proofs, so HTTP and WebSocket requests use the host the server sees.
+The native node checks the tagged peer and environment descriptor on each new upstream connection.
+The credential stays on the paired route even when the server advertises other reachable addresses.
+Apple describes when a suspended app can lose a socket in [TN2277](https://developer.apple.com/library/archive/technotes/tn2277/_index.html).
+
 ## Transport health and data freshness are separate
 
 - An open socket does not mean the environment is usable. The RPC session waits for initial server

@@ -1,5 +1,6 @@
 import * as Schema from "effect/Schema";
 import { Linking } from "react-native";
+import { tailnetListenerOrigin } from "../connection/tailnet-listeners";
 
 const ExternalUrlTarget = Schema.Literals([
   "file-preview",
@@ -46,6 +47,7 @@ export async function tryOpenExternalUrl(
   target: ExternalUrlTarget = "external-link",
 ): Promise<boolean> {
   try {
+    if (tailnetListenerOrigin(url) !== null) return false;
     await Linking.openURL(url);
     return true;
   } catch (cause) {

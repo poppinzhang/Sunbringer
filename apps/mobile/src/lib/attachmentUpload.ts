@@ -20,6 +20,7 @@ import {
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 
+import { withTailnetTransfer } from "../connection/tailnet-listeners";
 import { appAtomRegistry } from "../state/atom-registry";
 import { assetEnvironment } from "../state/assets";
 import { attachmentEnvironment } from "../state/attachments";
@@ -249,18 +250,21 @@ async function uploadFileBytes(
     armStallCheck();
     let result: Awaited<ReturnType<typeof file.upload>>;
     try {
-      result = await file.upload(url, {
-        httpMethod: "POST",
-        uploadType: UploadType.BINARY_CONTENT,
-        headers: { "Content-Type": composerAttachmentWireMimeType(attachment) },
-        signal,
-        // Native events carry Int64 counts, which expo-modules-jsi delivers as BigInt despite the `number` type.
-        onProgress: ({ bytesSent, totalBytes }) => {
-          armStallCheck();
-          const total = Number(totalBytes);
-          if (total > 0) onProgress?.(Number(bytesSent) / total);
-        },
-      });
+      result = await withTailnetTransfer(url, signal, (transferSignal, embedded) =>
+        file.upload(url, {
+          ...(embedded ? { sessionType: "foreground" } : {}),
+          httpMethod: "POST",
+          uploadType: UploadType.BINARY_CONTENT,
+          headers: { "Content-Type": composerAttachmentWireMimeType(attachment) },
+          signal: transferSignal,
+          // Native events carry Int64 counts, which expo-modules-jsi delivers as BigInt despite the `number` type.
+          onProgress: ({ bytesSent, totalBytes }) => {
+            armStallCheck();
+            const total = Number(totalBytes);
+            if (total > 0) onProgress?.(Number(bytesSent) / total);
+          },
+        }),
+      );
     } catch (cause) {
       if (!signal.aborted && file.exists) {
         onTransportFailure?.();

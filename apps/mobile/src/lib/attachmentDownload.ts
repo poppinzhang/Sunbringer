@@ -1,3 +1,4 @@
+import { withTailnetTransfer } from "../connection/tailnet-listeners";
 import type { ChatFileAttachment } from "@t3tools/contracts";
 import type { Directory } from "expo-file-system";
 import type { SharingOptions } from "expo-sharing";
@@ -201,7 +202,9 @@ export async function openAttachmentInViewer(input: {
     if (/^(file|content):/.test(input.uri)) {
       await new File(input.uri).copy(cached.file);
     } else {
-      await File.downloadFileAsync(input.uri, cached.file, { signal: input.signal });
+      await withTailnetTransfer(input.uri, input.signal, (signal) =>
+        File.downloadFileAsync(input.uri, cached.file, { signal }),
+      );
     }
     if (input.signal.aborted) return;
     const endHandoff = beginForegroundHandoff();
@@ -254,7 +257,9 @@ export async function downloadAttachmentForPreview(input: {
         await cached.file.write(Uint8Array.from(bytes));
       }
     } else {
-      await File.downloadFileAsync(input.url, cached.file, { signal: input.signal });
+      await withTailnetTransfer(input.url, input.signal, (signal) =>
+        File.downloadFileAsync(input.url, cached.file, { signal }),
+      );
     }
     if (input.signal.aborted) {
       cached.preview.dispose();

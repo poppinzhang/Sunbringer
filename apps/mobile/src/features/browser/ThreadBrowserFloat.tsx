@@ -1,6 +1,6 @@
 import { useIsFocused } from "@react-navigation/native";
 import type { EnvironmentId, PreviewSessionSnapshot, ThreadId } from "@t3tools/contracts";
-import { previewPdfAssetUrl } from "@t3tools/shared/preview";
+import { presentationPdfUrl } from "../../connection/tailnet-presentation";
 import * as Option from "effect/Option";
 import { useGT, useMessages } from "gt-react-native";
 import { useState } from "react";
@@ -118,7 +118,7 @@ function FloatingBrowserPlayer(props: {
             tabId={props.tab.tabId}
             pdfUri={
               props.tab.navStatus._tag === "Success"
-                ? previewPdfAssetUrl(props.tab.navStatus.url, httpBaseUrl)
+                ? presentationPdfUrl(props.tab.navStatus.url, httpBaseUrl)
                 : null
             }
             interactive={false}

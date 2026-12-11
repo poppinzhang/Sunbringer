@@ -27,6 +27,7 @@ import { LegendList } from "@legendapp/list/react-native";
 import { WebView } from "react-native-webview";
 import * as Clipboard from "expo-clipboard";
 
+import { tailnetListenerOrigin, tailnetTransferSignal } from "../../connection/tailnet-listeners";
 import { AppText } from "../../components/ui/AppText";
 import { ListChoiceRow } from "../../components/ui/ListChoiceRow";
 import { Sheet } from "../../components/ui/Sheet";
@@ -95,6 +96,7 @@ async function sendFilesToPage(chooser: PreviewStreamFileChooser, pick: boolean)
   }
   try {
     const response = await fetch(chooser.uploadUrl, {
+      signal: tailnetTransferSignal(chooser.uploadUrl),
       method: "POST",
       body,
       credentials: chooser.credentials ? "include" : "omit",
@@ -190,6 +192,7 @@ function AuthorizedPreviewStream({
   }
   const processRetried = useRef(false);
   const unauthorized = useRef(0);
+  const listenerOrigin = tailnetListenerOrigin(props.access.httpBase);
   const configuration = JSON.stringify({
     access: props.access,
     threadId: props.threadId,
@@ -209,6 +212,13 @@ function AuthorizedPreviewStream({
       {...props}
       ref={ref}
       configuration={configuration}
+      baseUrl={
+        listenerOrigin !== null
+          ? `${listenerOrigin}/`
+          : Platform.OS === "android"
+            ? "https://localhost/"
+            : "file:///"
+      }
       onUnauthorized={() => {
         const refusals = ++unauthorized.current;
         if (refusals >= MAX_REFUSALS) return false;
@@ -237,6 +247,7 @@ function AuthorizedPreviewStream({
 function PreviewStreamDocumentView({
   ref,
   configuration,
+  baseUrl,
   background,
   compact,
   pdfUri,
@@ -252,6 +263,7 @@ function PreviewStreamDocumentView({
   onRecoverProcess,
 }: Omit<NativeStreamBridge, "onUnauthorized" | "onRefused"> & {
   readonly configuration: string;
+  readonly baseUrl: string;
   readonly background: string;
   readonly onUnauthorized: () => boolean;
   readonly onRetry: () => void;
@@ -343,7 +355,7 @@ function PreviewStreamDocumentView({
       previewStreamScript,
       gt`Browser viewer stopped unexpectedly.`,
     ),
-    baseUrl: Platform.OS === "android" ? "https://localhost/" : "file:///",
+    baseUrl,
   };
   useImperativeHandle(ref, () => ({
     command,
