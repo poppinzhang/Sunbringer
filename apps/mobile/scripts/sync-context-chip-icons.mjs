@@ -146,6 +146,14 @@ const providerLogos = [
     svg: providerSvg("0 0 256 257", [{ d: bundledPath("0 0 256 257"), fill: "#D97757" }]),
   },
   ...packageClients.map(({ driverKind, icon }) => {
+    if (icon.image) {
+      return {
+        driverKind,
+        source: `../../../../packages/${icon.image}`,
+        tintsIcon: false,
+        accent: icon.fill.light,
+      };
+    }
     const tintsIcon = icon.fill.light !== icon.fill.dark;
     return {
       driverKind,
@@ -165,7 +173,7 @@ const providerLogos = [
   }),
 ];
 for (const { driverKind, svg } of providerLogos) {
-  await renderIcon(`provider-${driverKind}`, svg);
+  if (svg) await renderIcon(`provider-${driverKind}`, svg);
 }
 
 const tokens = [...lucideIcons, "skill"].sort();
@@ -185,8 +193,13 @@ const providerSource = `\nexport const PROVIDER_CHIP_ICONS: Readonly<\n  Record<
   >\n> = {\n${providerLogos
     .toSorted((left, right) => left.driverKind.localeCompare(right.driverKind))
     .map(
-      ({ driverKind, tintsIcon, accent }) =>
-        `  ${driverKind}: {\n    source: require("../../assets/context-chip-icons/provider-${driverKind}.png"),\n    tintsIcon: ${tintsIcon},\n${accent ? `    accent: "${accent}",\n` : ""}  },`,
+      ({
+        driverKind,
+        tintsIcon,
+        accent,
+        source = `../../assets/context-chip-icons/provider-${driverKind}.png`,
+      }) =>
+        `  ${driverKind}: {\n    source: require(${JSON.stringify(source)}),\n    tintsIcon: ${tintsIcon},\n${accent ? `    accent: "${accent}",\n` : ""}  },`,
     )
     .join(
       "\n",

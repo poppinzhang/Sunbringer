@@ -16,9 +16,9 @@ export const miniMaxCodeClient = defineProviderClient({
       sensitive: true,
     },
   ],
+  // Source: https://cdn.hailuoai.video/open-hailuo-video-web/public_assets/agent-archon/download/2026-09-25/content-symbol.webp
   icon: {
-    viewBox: "0 0 24 24",
-    fill: { light: "#202124", dark: "#f4f4f5" },
-    paths: [{ d: "M2 4h3v16H2zm5 9 5-7 5 7-2.4 1.7L12 11l-2.6 3.7zM19 4h3v16h-3z" }],
+    image: "provider-minimax-code/src/icon.png",
+    fill: { light: "#0073FF", dark: "#0073FF" },
   },
 });

@@ -4,12 +4,26 @@ import type { ProviderIcon } from "@t3tools/provider-core/client";
 
 import { cn } from "~/lib/utils";
 
+const providerImages = import.meta.glob<string>("./provider-*/src/icon.png", {
+  base: "../../../../../packages",
+  eager: true,
+  import: "default",
+  query: "?url",
+});
+
 export function ProviderPackageIcon({
   icon,
   className,
   ...props
 }: { readonly icon: ProviderIcon } & SVGProps<SVGSVGElement>) {
   const gradientId = useId();
+  if ("image" in icon) {
+    return (
+      <svg {...props} viewBox="0 0 1 1" data-provider-package-icon className={className}>
+        <image href={providerImages[`./${icon.image}`]} width="1" height="1" />
+      </svg>
+    );
+  }
   return (
     <svg
       {...props}

@@ -13,16 +13,24 @@ export interface ProviderEnvironmentField {
   readonly sensitive?: boolean;
 }
 
-export interface ProviderIcon {
-  readonly viewBox: string;
-  readonly fill: { readonly light: string; readonly dark: string };
-  readonly paths: ReadonlyArray<{
-    readonly d: string;
-    readonly fillRule?: "evenodd" | "nonzero";
-    readonly fill?: { readonly light: string; readonly dark: string };
-    readonly gradient?: ProviderIconGradient;
-  }>;
-}
+type ProviderIconFill = { readonly light: string; readonly dark: string };
+
+export type ProviderIcon =
+  | {
+      readonly viewBox: string;
+      readonly fill: ProviderIconFill;
+      readonly paths: ReadonlyArray<{
+        readonly d: string;
+        readonly fillRule?: "evenodd" | "nonzero";
+        readonly fill?: ProviderIconFill;
+        readonly gradient?: ProviderIconGradient;
+      }>;
+    }
+  | {
+      /** PNG path relative to packages/, resolved by each client's bundler. */
+      readonly image: string;
+      readonly fill: ProviderIconFill;
+    };
 
 export interface ProviderIconGradient {
   readonly x1: number;
