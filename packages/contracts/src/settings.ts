@@ -2039,6 +2039,9 @@ export const providerInstanceConfigEnabledFlag = (config: unknown): boolean | un
 const LEGACY_DISABLED_PROVIDER_DRIVERS = new Set([
   "cursor",
   "deepseekHarness",
+  "kimiCode",
+  "minimaxCode",
+  "glmZcode",
   "grok",
   "fx",
   "kiro",

@@ -57,6 +57,7 @@ import type {
 } from "@t3tools/provider-core/client";
 import {
   deriveProviderSettingsFields,
+  localizeProviderEnvironmentField,
   ProviderSettingsForm,
   reconcileRowsDraft,
   seedRowsDraft,
@@ -357,12 +358,13 @@ function ProviderEnvironmentFieldRow(props: {
   readonly environmentId?: EnvironmentId | undefined;
 }) {
   const gt = useGT();
+  const label = props.field.label;
   const inputId = `${props.idPrefix}-environment-${props.field.name}`;
   const value = props.variable?.valueRedacted ? "" : (props.variable?.value ?? "");
 
   return (
     <SettingsRow
-      title={<label htmlFor={inputId}>{props.field.label}</label>}
+      title={<label htmlFor={inputId}>{label}</label>}
       description={props.field.description}
       managed={props.managedReason}
       control={
@@ -388,7 +390,7 @@ function ProviderEnvironmentFieldRow(props: {
               placeholder={props.field.placeholder}
               configured={props.variable?.valueRedacted === true}
               spellCheck={false}
-              aria-label={props.field.label}
+              aria-label={label}
               sources={props.secretSources}
               environmentId={props.environmentId}
               onSecretChange={(secret) => props.onSecretChange(props.field, secret)}
@@ -400,7 +402,7 @@ function ProviderEnvironmentFieldRow(props: {
               size="icon-sm"
               variant="ghost-destructive"
               onClick={() => props.onRemove(props.field)}
-              aria-label={gt`Clear ${{ field: props.field.label }}`}
+              aria-label={gt`Clear ${{ field: label }}`}
             >
               <XIcon className="size-3.5" />
             </Button>
@@ -986,9 +988,11 @@ export function ProviderInstanceCard({
     onUpdate({ ...instance, enabled: value });
   };
 
-  const readsUsage = Object.values(PROVIDER_PRESENTATION).some(
-    (presentation) => presentation.driverKind === instance.driver,
-  );
+  const readsUsage =
+    driverOption?.quotaRequiresUsageAccess === true ||
+    Object.values(PROVIDER_PRESENTATION).some(
+      (presentation) => presentation.driverKind === instance.driver,
+    );
   const updateUsageAccess = (allowed: boolean) =>
     onUpdate({ ...instance, usageAccess: allowed ? "allowed" : "denied" });
 
@@ -1475,7 +1479,7 @@ export function ProviderInstanceCard({
               {environmentFields.map((field) => (
                 <ProviderEnvironmentFieldRow
                   key={field.name}
-                  field={field}
+                  field={localizeProviderEnvironmentField(field, m)}
                   variable={readProviderEnvironmentVariable(instance.environment, field.name)}
                   idPrefix={`provider-instance-${instanceId}`}
                   onCommit={updateEnvironmentField}

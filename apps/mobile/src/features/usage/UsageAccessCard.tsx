@@ -29,7 +29,7 @@ import { serverEnvironment } from "../../state/server";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { SettingsSection } from "../settings/components/SettingsSection";
 
-export interface UsageAccessPrompt extends UsageAccessRequest {
+export interface UsageAccessPrompt extends Pick<UsageAccessRequest, "driver" | "instanceId"> {
   readonly environmentId: EnvironmentId;
   readonly environmentLabel: string;
 }

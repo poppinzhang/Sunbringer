@@ -1,3 +1,8 @@
+export const miniMaxCodeInstaller = {
+  unixUrl: "https://filecdn.minimax.chat/public/install.sh",
+  windowsUrl: "https://filecdn.minimax.chat/public/install.ps1",
+} as const;
+
 /**
  * The vendors' own install scripts for the CLIs Sunbringer can set up on first run. The server runs
  * these and the clients show them, so both read this one table. None needs Node or sudo.

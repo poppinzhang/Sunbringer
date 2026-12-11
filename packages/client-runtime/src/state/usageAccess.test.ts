@@ -7,7 +7,11 @@ import {
 } from "@t3tools/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
-import { resolveUsageAccess, unansweredUsageAccessRequests } from "./usageAccess.ts";
+import {
+  resolveUsageAccess,
+  unansweredUsageAccessRequests,
+  usageAccessReadsLabel,
+} from "./usageAccess.ts";
 
 describe("resolveUsageAccess", () => {
   it.each(["available", "offline", "error"] as const)(
@@ -89,6 +93,29 @@ describe("unansweredUsageAccessRequests", () => {
     { instanceId: codex, enabled: true },
     { instanceId: custom, enabled: true },
   ];
+
+  it("asks about native quota when there is no transcript reader or usage summary", () => {
+    const instanceId = ProviderInstanceId.make("minimax-work");
+    const driver = ProviderDriverKind.make("minimaxCode");
+    const providers = [
+      { instanceId, driver, enabled: true, usageLimits: { needsUsageAccess: true } },
+    ];
+    expect(
+      unansweredUsageAccessRequests({
+        canAnswer: true,
+        summary: null,
+        config: config({}, providers),
+      }),
+    ).toEqual([{ instanceId, driver }]);
+    expect(
+      unansweredUsageAccessRequests({
+        canAnswer: true,
+        summary: null,
+        config: config({ [instanceId]: { driver, usageAccess: "denied" } }, providers),
+      }),
+    ).toEqual([]);
+    expect(usageAccessReadsLabel("kimiCode")).toBe("Kimi Code sign-in for remaining quota");
+  });
 
   it("asks about live agents that have no saved answer", () => {
     expect(

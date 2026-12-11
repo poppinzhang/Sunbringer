@@ -10,7 +10,10 @@ import { makeProviderClientRegistry, type ProviderIcon } from "@t3tools/provider
 import { modelShortName } from "@t3tools/provider-core/modelShortName";
 import { cursorClient } from "@t3tools/provider-cursor/client";
 import { deepSeekHarnessClient } from "@t3tools/provider-deepseek-harness/client";
+import { glmZcodeClient } from "@t3tools/provider-glm-zcode/client";
+import { miniMaxCodeClient } from "@t3tools/provider-minimax-code/client";
 import { fxClient } from "@t3tools/provider-fx/client";
+import { kimiCodeClient } from "@t3tools/provider-kimi-code/client";
 import { kiroClient } from "@t3tools/provider-kiro/client";
 import { museClient } from "@t3tools/provider-muse/client";
 import { openCodeClient } from "@t3tools/provider-opencode/client";
@@ -65,6 +68,8 @@ export const providerClients = makeProviderClientRegistry([
   },
   cursorClient,
   deepSeekHarnessClient,
+  glmZcodeClient,
+  miniMaxCodeClient,
   fxClient,
   openCodeClient,
   {
@@ -74,6 +79,7 @@ export const providerClients = makeProviderClientRegistry([
     acpRegistryAgentIds: ["antigravity-acp"],
     settingsSchema: AntigravitySettings,
   },
+  kimiCodeClient,
   kiroClient,
   museClient,
   piClient,

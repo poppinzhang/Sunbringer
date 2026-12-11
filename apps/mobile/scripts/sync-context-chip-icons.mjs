@@ -100,7 +100,18 @@ function bundledPath(viewBox) {
   return path;
 }
 const packageClients = await Promise.all(
-  ["cursor", "deepseek-harness", "fx", "kiro", "muse", "opencode", "pi"].map(async (name) => {
+  [
+    "cursor",
+    "deepseek-harness",
+    "minimax-code",
+    "fx",
+    "glm-zcode",
+    "kimi-code",
+    "kiro",
+    "muse",
+    "opencode",
+    "pi",
+  ].map(async (name) => {
     const module = await import(
       NodeURL.pathToFileURL(
         NodePath.join(repositoryRoot, `packages/provider-${name}/src/client.ts`),

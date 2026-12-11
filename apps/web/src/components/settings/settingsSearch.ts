@@ -908,7 +908,7 @@ export const SETTINGS_SEARCH_ITEMS = [
     to: "/settings/maintenance",
     searchTerms: [
       msg(
-        "installed cli versions newer available codex claude cursor grok fx kiro deepseek dsh opencode",
+        "installed cli versions newer available codex claude cursor grok fx kiro deepseek dsh minimax mcode m plan region kimi glm zcode z.ai bigmodel opencode",
       ),
     ],
     scope: "environment-defaults",
@@ -1129,7 +1129,7 @@ export const SETTINGS_SEARCH_ITEMS = [
     searchTerms: [
       msg("ChatGPT account"),
       msg(
-        "agents cli codex claude cursor grok fx kiro deepseek dsh opencode antigravity google sign in sign out install subscription instances authentication api key models configuration binary path config directory codex_home shadow home dsh_home endpoint arguments environment variables display name accent color custom favorite hidden auto compact native sessions import resume",
+        "agents cli codex claude cursor grok fx kiro deepseek dsh minimax mcode m plan region kimi moonshot glm zcode z.ai bigmodel opencode antigravity google sign in sign out install subscription instances authentication api key models configuration binary path config directory codex_home shadow home dsh_home kimi_code_home zcode_data_base_dir endpoint arguments environment variables display name accent color custom favorite hidden auto compact native sessions import resume",
       ),
     ],
   },

@@ -240,6 +240,17 @@ const shouldRetainMissingProviderModels = (provider: ServerProvider): boolean =>
     );
   }
 
+  // mcode model IDs belong to the active profile. Its driver already retains live session models.
+  if (provider.driver === ProviderDriverKind.make("minimaxCode")) return false;
+
+  if (provider.driver === ProviderDriverKind.make("kimiCode")) {
+    return (
+      provider.enabled &&
+      provider.auth.status !== "unauthenticated" &&
+      provider.modelsIncomplete === true
+    );
+  }
+
   if (provider.driver === ProviderDriverKind.make("kiro")) {
     // Kiro is ready once `whoami` confirms the account, even when `--list-models` failed and
     // the snapshot fell back to the built-in list.

@@ -10,7 +10,12 @@ import {
   DeepSeekHarnessDriver,
   type DeepSeekHarnessDriverEnv,
 } from "@t3tools/provider-deepseek-harness/server";
+import {
+  MiniMaxCodeDriver,
+  type MiniMaxCodeDriverEnv,
+} from "@t3tools/provider-minimax-code/server";
 import { FxDriver, type FxDriverEnv } from "@t3tools/provider-fx/server";
+import { GlmZcodeDriver, type GlmZcodeDriverEnv } from "@t3tools/provider-glm-zcode/server";
 import { OpenCodeDriver, type OpenCodeDriverEnv } from "@t3tools/provider-opencode/server";
 import { MuseDriver, type MuseDriverEnv } from "@t3tools/provider-muse/server";
 import { PiDriver, type PiDriverEnv } from "@t3tools/provider-pi/server";
@@ -18,6 +23,7 @@ import type {
   AnyProviderDriver,
   ProviderUsageReaderEnv,
 } from "@t3tools/provider-core/server/driver";
+import { KimiCodeDriver, type KimiCodeDriverEnv } from "@t3tools/provider-kimi-code/server";
 import { KiroDriver, type KiroDriverEnv } from "@t3tools/provider-kiro/server";
 
 import { withHostCliInstallation } from "./hostCliDriver.ts";
@@ -28,8 +34,11 @@ export type BuiltInDriversEnv =
   | ClaudeDriverEnv
   | CodexDriverEnv
   | CursorDriverEnv
+  | MiniMaxCodeDriverEnv
   | DeepSeekHarnessDriverEnv
   | FxDriverEnv
+  | GlmZcodeDriverEnv
+  | KimiCodeDriverEnv
   | KiroDriverEnv
   | OpenCodeDriverEnv
   | PiDriverEnv
@@ -42,11 +51,14 @@ export const BUILT_IN_DRIVERS: ReadonlyArray<AnyProviderDriver<BuiltInDriversEnv
   withHostCliInstallation(FxDriver),
   withHostCliInstallation(OpenCodeDriver),
   AntigravityDriver,
+  withHostCliInstallation(KimiCodeDriver),
   withHostCliInstallation(KiroDriver),
   DeepSeekHarnessDriver,
+  withHostCliInstallation(MiniMaxCodeDriver),
   withHostCliInstallation(PiDriver),
   withHostCliInstallation(MuseDriver),
   AcpRegistryDriver,
+  GlmZcodeDriver,
 ];
 
 export type BuiltInUsageReadersEnv =

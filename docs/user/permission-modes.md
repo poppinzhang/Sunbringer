@@ -25,13 +25,16 @@ When an agent below **Full access** opens a PR using Sunbringer's built-in pull 
 
 Providers enforce permissions differently, and some read-only actions proceed even in **Supervised**:
 
-- **Auto mode**: Supported by Codex, Claude, Grok Build, Antigravity (account-dependent; falls back to Supervised if unavailable), and fx. Providers without an equivalent (including OpenCode) fall back to asking.
+- **Auto mode**: Supported by Codex, Claude, Grok Build, Antigravity (account-dependent; falls back to Supervised if unavailable), Kimi Code, MiniMax Code, and fx. Providers without an equivalent (including OpenCode) fall back to asking.
 - **Claude**: In **Auto**, asks about actions its review leaves open (unavailable if disabled in Claude settings or by the model). In **Full access**, Claude's own settings can still require approval or block dangerous removals. While an approval is pending, typing a reply declines it with feedback directly to that agent or subagent.
 - **Codex**: In **Full access**, skips dangerous-command prompts, though managed network restrictions can still prompt unless commands were allowed for the session.
 - **Grok Build**: Restricted modes enable the SDK sandbox where supported. See the [Windows permission limits](./providers-grok.md#capabilities-and-limits).
 - **fx**: No **Auto-accept edits**; **Full access** requires fx 0.0.14+ (otherwise falls back to Supervised).
 - **Muse Code & Kiro**: Only **Supervised** and **Full access** (other modes fall back to Supervised). In Supervised, Kiro also asks you to review turn file changes; see [Kiro](./providers-kiro.md#permission-modes).
+- **Kimi Code**: Enforces modes natively over `kimi acp`—**Supervised** (`default`, manual approval for tool execution), **Auto** (`yolo`, runs routine edits and commands automatically while risky actions still ask), and **Full access** (`auto`, runs unattended while honoring explicit deny rules); **Auto-accept edits** falls back to Supervised. Modes can also be switched mid-session. See [Kimi Code](./providers-kimi-code.md#permission-modes).
 - **DeepSeek Harness**: Supports **Supervised** (`read-only` sandbox with one-time approval escalation), **Auto-accept edits** (`workspace-write` sandbox with one-time escalation outside the workspace), and **Full access** (`danger-full-access`); **Auto** falls back to Supervised. Sunbringer resumes a `dsh` session only when its original permissions match the next turn. Otherwise it opens a fresh session with a conversation summary. After **Edit from here**, the summary covers only the history you kept. See [DeepSeek Harness](./providers-deepseek-harness.md#permission-modes).
+- **MiniMax Code**: Supports **Supervised** (`default`), **Auto** (`auto`), and **Full access** (`bypassPermissions`) natively over `mcode acp`, switchable mid-session; no **Auto-accept edits** (falls back to Supervised). See [MiniMax Code](./providers-minimax-code.md#permission-modes).
+- **GLM ZCode** enforces **Supervised** (`build`), **Auto-accept edits** (`edit`), and **Full access** (`yolo`). **Plan mode** (`plan`) lets you review a proposed plan before implementation. See [GLM ZCode](./providers-glm-zcode.md#permission-modes-and-plan-mode).
 - **Antigravity**: May still send native approval prompts in **Full access**.
 - **ACP Registry agents**: Sunbringer answers their approval requests according to the selected mode; see [ACP Registry permissions](./providers-acp.md#permissions-and-terminals).
 

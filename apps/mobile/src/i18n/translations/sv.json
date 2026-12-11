@@ -3526,6 +3526,8 @@
   "89e943b7b71b1bef": "Den här anslutningen har inte åtkomst till diagnostik och användning.",
   "9f57a1daf0a75a15": "Sessionshistorik och inloggning",
   "a8c1a1e41c6653b5": "Användningsdatabas och Go-nyckel",
+  "721444fcfb903bd4": "Kimi Code-inloggning för att läsa återstående kvot",
+  "a51f4c7abdb930fe": "MiniMax-inloggning eller API-nyckel för M Plan för att läsa återstående kvot",
   "38d3b175ee996092": "Kontots användning från Cursor",
   "991b6ef93df44316": "Sessionshistorik",
   "ffe2543835965fb9": ["Uppdaterar ", ["provider"], "…"],

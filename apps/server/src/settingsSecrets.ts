@@ -19,6 +19,9 @@ import * as Predicate from "effect/Predicate";
 import { acpRegistryClient } from "@t3tools/provider-acp-registry/client";
 import { cursorClient } from "@t3tools/provider-cursor/client";
 import { deepSeekHarnessClient } from "@t3tools/provider-deepseek-harness/client";
+import { glmZcodeClient } from "@t3tools/provider-glm-zcode/client";
+import { miniMaxCodeClient } from "@t3tools/provider-minimax-code/client";
+import { kimiCodeClient } from "@t3tools/provider-kimi-code/client";
 import { kiroClient } from "@t3tools/provider-kiro/client";
 import { museClient } from "@t3tools/provider-muse/client";
 import { openCodeClient } from "@t3tools/provider-opencode/client";
@@ -39,6 +42,9 @@ const providerSecretFields = new Map([
   ...[
     cursorClient,
     deepSeekHarnessClient,
+    glmZcodeClient,
+    miniMaxCodeClient,
+    kimiCodeClient,
     kiroClient,
     museClient,
     openCodeClient,

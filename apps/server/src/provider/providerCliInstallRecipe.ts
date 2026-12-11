@@ -1,5 +1,6 @@
 import { ProviderDriverKind } from "@t3tools/contracts";
 import * as HostProcess from "@t3tools/shared/HostProcess";
+import { miniMaxCodeInstaller } from "@t3tools/shared/vendorCliInstall";
 import { resolveCommandPath } from "@t3tools/shared/shell";
 import * as Effect from "effect/Effect";
 import * as Path from "effect/Path";
@@ -13,6 +14,7 @@ type Installer = {
   readonly windowsUrl?: string;
   readonly windowsDirectory?: InstallDirectory;
   readonly directoryOverride?: readonly [variable: string, ...segments: string[]];
+  readonly windowsDirectoryOverride?: readonly [variable: string, ...segments: string[]];
 };
 
 const installers = new Map<string, Installer>([
@@ -33,6 +35,28 @@ const installers = new Map<string, Installer>([
       windowsUrl: "https://chatgpt.com/codex/install.ps1",
       windowsDirectory: ["LOCALAPPDATA", "Programs", "OpenAI", "Codex", "bin"],
       directoryOverride: ["CODEX_INSTALL_DIR"],
+    },
+  ],
+  [
+    "minimaxCode",
+    {
+      binaryName: "mcode",
+      ...miniMaxCodeInstaller,
+      unixDirectory: ["home", ".minimax-code", "bin"],
+      windowsDirectory: ["home", ".minimax-code"],
+      directoryOverride: ["MCODE_INSTALL_DIR", "bin"],
+      windowsDirectoryOverride: ["MCODE_INSTALL_DIR"],
+    },
+  ],
+  [
+    "kimiCode",
+    {
+      binaryName: "kimi",
+      unixUrl: "https://code.kimi.com/kimi-code/install.sh",
+      unixDirectory: ["home", ".kimi-code", "bin"],
+      windowsUrl: "https://code.kimi.com/kimi-code/install.ps1",
+      windowsDirectory: ["home", ".kimi-code", "bin"],
+      directoryOverride: ["KIMI_INSTALL_DIR", "bin"],
     },
   ],
   [
@@ -103,7 +127,11 @@ export function getProviderCliInstallRecipe(
   if (driver === "fx" && platform === "darwin" && kernelRelease && parseInt(kernelRelease, 10) < 24)
     return null;
 
-  const { binaryName, directoryOverride } = installer;
+  const { binaryName } = installer;
+  const directoryOverride =
+    platform === "win32"
+      ? (installer.windowsDirectoryOverride ?? installer.directoryOverride)
+      : installer.directoryOverride;
   const localBin = ["home", ".local", "bin"] as const;
   const options = { binaryName, ...(directoryOverride ? { directoryOverride } : {}) };
   if (platform === "win32") {

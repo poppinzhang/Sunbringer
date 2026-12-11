@@ -78,7 +78,10 @@ Open **Settings → Providers** (web or desktop), select the environment, and ch
 | **Antigravity**      | **Set up** on the Welcome page installs Google's CLI (or the managed runtime) and signs in with Google.                                 | [Antigravity](./providers-antigravity.md)           |
 | **OpenCode**         | Install [OpenCode](https://opencode.ai) and run `opencode auth login`.                                                                  | [OpenCode](./providers-opencode.md)                 |
 | **Kiro**             | Install [Kiro CLI](https://kiro.dev/docs/cli/) and run `kiro-cli login`.                                                                | [Kiro](./providers-kiro.md)                         |
+| **Kimi Code**        | Install [Kimi Code](https://code.kimi.com) (`kimi` v2.9+) in Settings and sign in (`kimi.com` / `kimi.ai`), or set `KIMI_API_KEY`.      | [Kimi Code](./providers-kimi-code.md)               |
 | **DeepSeek Harness** | Install `@deepseek-ai/dsh` (Node.js 24.9+), then set `DEEPSEEK_API_KEY` or sign in via `dsh web`.                                       | [DeepSeek Harness](./providers-deepseek-harness.md) |
+| **MiniMax Code**     | Install [MiniMax Code](https://github.com/MiniMax-AI/minimax-code) (`mcode`) in Settings and sign in, or set **M Plan API key**.        | [MiniMax Code](./providers-minimax-code.md)         |
+| **GLM ZCode**        | Install ZCode Desktop on the server, then sign in to your Z.ai or BigModel subscription or enter a Coding Plan API key in Settings.     | [GLM ZCode](./providers-glm-zcode.md)               |
 | **Pi**               | Install [Pi](./providers-pi.md) (Node.js 22.19+) and run `pi` → `/login`.                                                               | [Pi](./providers-pi.md)                             |
 | **Muse Code**        | Install [Muse Code](https://dev.meta.ai/docs/muse-code) and run `muse login`.                                                           | [Muse Code](./providers-muse.md)                    |
 | **fx**               | Install [fx](https://fx.sh) and run `fx login`.                                                                                         | [fx](./providers-fx.md)                             |
@@ -103,7 +106,9 @@ SUNBRINGER_CODEX_PROBE_TIMEOUT_MS=60000 SUNBRINGER_CLAUDE_PROBE_TIMEOUT_MS=60000
 | Grok Build       | `SUNBRINGER_CURSOR_PROBE_TIMEOUT_MS`           |
 | Antigravity      | `SUNBRINGER_ANTIGRAVITY_PROBE_TIMEOUT_MS`      |
 | Kiro             | `SUNBRINGER_KIRO_PROBE_TIMEOUT_MS`             |
+| Kimi Code        | `SUNBRINGER_KIMI_CODE_PROBE_TIMEOUT_MS`        |
 | DeepSeek Harness | `SUNBRINGER_DEEPSEEK_HARNESS_PROBE_TIMEOUT_MS` |
+| GLM ZCode        | `SUNBRINGER_GLMZCODE_PROBE_TIMEOUT_MS`         |
 | fx               | `SUNBRINGER_FX_PROBE_TIMEOUT_MS`               |
 | Pi               | `SUNBRINGER_PI_PROBE_TIMEOUT_MS`               |
 | Muse Code        | `SUNBRINGER_MUSE_PROBE_TIMEOUT_MS`             |

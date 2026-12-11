@@ -31,7 +31,7 @@ export interface EnvironmentUsageStatus {
   readonly isConnected: boolean;
   readonly canReadDiagnostics: boolean;
   /** Agents still waiting for a usage access answer that this session may save. */
-  readonly accessRequests: readonly UsageAccessRequest[];
+  readonly accessRequests: readonly Pick<UsageAccessRequest, "driver" | "instanceId">[];
   readonly error: string | null;
   readonly summary: UsageSummary | null;
 }
@@ -80,14 +80,11 @@ const usageByWindowAtom = Atom.family((windowKey: string) =>
         isPending: result.waiting,
         isConnected: presentation.connection.phase === "connected",
         canReadDiagnostics: true,
-        accessRequests:
-          (summary?.accessRequests?.length ?? 0) === 0
-            ? []
-            : unansweredUsageAccessRequests({
-                canAnswer: sessionHasScope(sessionResult, AuthProvidersManageScope),
-                summary,
-                config: get(serverEnvironment.configValueAtom(environmentId)),
-              }),
+        accessRequests: unansweredUsageAccessRequests({
+          canAnswer: sessionHasScope(sessionResult, AuthProvidersManageScope),
+          summary,
+          config: get(serverEnvironment.configValueAtom(environmentId)),
+        }),
         error: result._tag === "Failure" ? msg("This environment could not report usage.") : null,
         summary,
       });

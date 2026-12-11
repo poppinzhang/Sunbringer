@@ -50,6 +50,18 @@ export function autoDispatchUsageWindow(
   });
 }
 
+function miniMaxQuotaModel(model: string, provider: ServerProvider): string {
+  const base = model.replace(/#.*$/, "").replace(/:v:[^:]*$/, ":u");
+  if (base === "default" || base.includes("/") || base.startsWith("m:")) return base;
+  // mcode also accepts a short custom name when only one provider advertises that model.
+  const routes = new Set(
+    provider.models
+      .map(({ slug }) => slug.replace(/#.*$/, ""))
+      .filter((slug) => slug.endsWith(`/${base}`)),
+  );
+  return routes.size === 1 ? (routes.values().next().value ?? base) : base;
+}
+
 function findUsageWindow(
   provider: ServerProvider | undefined,
   now: number,
@@ -57,10 +69,20 @@ function findUsageWindow(
   blocks: (window: ServerProviderUsageWindow) => boolean,
 ): ServerProviderUsageWindow | undefined {
   const windows = provider?.usageLimits?.windows ?? [];
+  const quotaModel =
+    provider?.driver === "minimaxCode" && model !== undefined
+      ? miniMaxQuotaModel(model, provider)
+      : model;
   const exhausted = windows.filter(
     (window) =>
       blocks(window) &&
-      (model === undefined || window.modelIds === undefined || window.modelIds.includes(model)) &&
+      (quotaModel === undefined ||
+        window.modelIds === undefined ||
+        window.modelIds.includes(quotaModel) ||
+        (provider?.driver === "minimaxCode" &&
+          window.modelIds.some(
+            (id) => id.endsWith("*") && quotaModel.startsWith(id.slice(0, -1)),
+          ))) &&
       (model === undefined ||
         window.providerIds === undefined ||
         window.providerIds.includes(model.split("/")[0] ?? "")) &&
@@ -70,6 +92,8 @@ function findUsageWindow(
   );
   if (model === undefined) return exhausted[0];
   switch (provider?.driver) {
+    case "glmZcode":
+      return exhausted.find((window) => window.id !== "monthly_mcp");
     case "cursor": {
       const api = exhausted.find((window) => window.id === "apiPercentUsed");
       const auto = exhausted.find((window) => window.id === "autoPercentUsed");

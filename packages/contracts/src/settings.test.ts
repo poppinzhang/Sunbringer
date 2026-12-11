@@ -565,6 +565,23 @@ describe("resolveProjectProviderInstanceEnabled", () => {
   const projectId = "project-a" as ProjectId;
   const instanceId = ProviderInstanceId.make("codex_work");
 
+  it("keeps unconfigured GLM ZCode instances opt-in for legacy registrations", () => {
+    const driver = ProviderDriverKind.make("glmZcode");
+    const instanceId = ProviderInstanceId.make(driver);
+    const settings = {
+      providerInstances: { [instanceId]: { driver, config: {} } },
+      projectSettingsOverrides: {},
+    };
+    expect(resolveProjectProviderInstanceEnabled(settings, null, instanceId)).toBe(false);
+    expect(
+      resolveProjectProviderInstanceEnabled(
+        { ...settings, explicitProviderRegistration: true },
+        null,
+        instanceId,
+      ),
+    ).toBe(true);
+  });
+
   it("lets a project disable an instance the machine enabled", () => {
     const settings: ServerSettings = {
       ...DEFAULT_SERVER_SETTINGS,

@@ -118,6 +118,25 @@ describe("new thread model fallback", () => {
       }).selection,
     ).toEqual(selection);
   });
+  it.each([
+    [["monthly_mcp"], undefined],
+    [["monthly_mcp", "five_hour"], "five_hour"],
+    [["monthly_mcp", "seven_day"], "seven_day"],
+  ] as const)(
+    "uses GLM ZCode prompt quotas for fallback and auto-dispatch: %j",
+    (ids, blocking) => {
+      const glm = provider({
+        driver: ProviderDriverKind.make("glmZcode"),
+        usageLimits: {
+          checkedAt: limited.checkedAt,
+          windows: ids.map((id) => ({ ...window, id, usedPercent: 100 })),
+        },
+      });
+      expect(exhaustedUsageWindow(glm, now, "default")?.id).toBe(blocking);
+      expect(autoDispatchUsageWindow(glm, now, "default", 5)?.id).toBe(blocking);
+    },
+  );
+
   it.each([undefined, "invalid"])("treats an unknown reset as exhausted: %s", (resetsAt) => {
     expect(
       exhaustedUsageWindow(

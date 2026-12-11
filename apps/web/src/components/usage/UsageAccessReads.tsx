@@ -15,6 +15,10 @@ export function UsageAccessReads({ driver }: { readonly driver: ProviderDriverKi
       return <T>Reads its usage database, and its Go key to ask OpenCode for your Go limits.</T>;
     case "antigravity":
       return <T>Reads its conversation history, and its sign-in to ask Google for your limits.</T>;
+    case "kimiCode":
+      return <T>Uses your Kimi Code sign-in to read your remaining quota.</T>;
+    case "minimaxCode":
+      return <T>Uses your MiniMax sign-in or M Plan API key to read your remaining quota.</T>;
     case "cursor":
       return (
         <T>Asks Grok Build for your account's usage, using the API key you gave Sunbringer.</T>

@@ -34,8 +34,11 @@ const BUILT_IN_DRIVER_ORDER: ReadonlyArray<string> = [
   "opencode",
   "antigravity",
   "fx",
+  "kimiCode",
   "kiro",
   "deepseekHarness",
+  "minimaxCode",
+  "glmZcode",
 ];
 
 const driverRank = (driver: string): number => {
@@ -79,7 +82,10 @@ export const hydrateCachedProvider = (input: {
   const { message: _fallbackMessage, ...fallbackWithoutMessage } = input.fallbackProvider;
   const hydratedProvider: ServerProvider = {
     ...fallbackWithoutMessage,
-    models: mergeProviderModels(input.fallbackProvider.models, input.cachedProvider.models),
+    models:
+      input.fallbackProvider.driver === "minimaxCode"
+        ? input.fallbackProvider.models
+        : mergeProviderModels(input.fallbackProvider.models, input.cachedProvider.models),
     installed: input.cachedProvider.installed,
     version: input.cachedProvider.version,
     status: input.cachedProvider.status,

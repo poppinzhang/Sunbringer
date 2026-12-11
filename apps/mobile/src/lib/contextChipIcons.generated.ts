@@ -48,10 +48,22 @@ export const PROVIDER_CHIP_ICONS: Readonly<
     source: require("../../assets/context-chip-icons/provider-fx.png"),
     tintsIcon: true,
   },
+  glmZcode: {
+    source: require("../../assets/context-chip-icons/provider-glmZcode.png"),
+    tintsIcon: true,
+  },
+  kimiCode: {
+    source: require("../../assets/context-chip-icons/provider-kimiCode.png"),
+    tintsIcon: true,
+  },
   kiro: {
     source: require("../../assets/context-chip-icons/provider-kiro.png"),
     tintsIcon: false,
     accent: "#9046FF",
+  },
+  minimaxCode: {
+    source: require("../../assets/context-chip-icons/provider-minimaxCode.png"),
+    tintsIcon: true,
   },
   muse: {
     source: require("../../assets/context-chip-icons/provider-muse.png"),

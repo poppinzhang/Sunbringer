@@ -171,6 +171,15 @@ describe("searchSettings", () => {
     }
   });
 
+  it.each(["GLM ZCode", "zcode", "Z.ai", "BigModel", "glm"])(
+    "finds GLM ZCode's provider settings and update checks by %s",
+    (query) => {
+      expect(searchSettings(query).map((item) => item.id)).toEqual(
+        expect.arrayContaining(["providers", "provider-update-checks"]),
+      );
+    },
+  );
+
   it("finds the Scheduled tasks page", () => {
     expect(searchSettings("scheduled tasks")[0]).toMatchObject({
       id: "scheduled-tasks",

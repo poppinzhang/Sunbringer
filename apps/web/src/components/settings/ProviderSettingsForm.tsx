@@ -25,7 +25,10 @@ import { SecretSourceInput, useSecretSources } from "./SecretSourceInput";
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";
 import { Switch } from "../ui/switch";
 import { Textarea } from "../ui/textarea";
-import type { ProviderClientDefinition } from "@t3tools/provider-core/client";
+import type {
+  ProviderClientDefinition,
+  ProviderEnvironmentField,
+} from "@t3tools/provider-core/client";
 
 export type SettingsFormDefinition = Pick<ProviderClientDefinition, "settingsSchema"> & {
   readonly driverKind?: ProviderClientDefinition["driverKind"];
@@ -104,11 +107,16 @@ function fieldAcceptsString(
 // also imports. Keyed by that English; text not listed here shows as authored.
 const PACKAGE_FIELD_TEXT: ReadonlyMap<string, string | Msg> = new Map([
   ["Binary path", msg("Binary path")],
+  ["Account region", msg("Account region")],
+  ["Global", msg("Global")],
+  ["Mainland China", msg("Mainland China")],
   ["CODEX_HOME path", msg("CODEX_HOME path")],
   ["Shadow home path", msg("Shadow home path")],
   ["Launch arguments", msg("Launch arguments")],
   ["CLAUDE_CONFIG_DIR path", msg("CLAUDE_CONFIG_DIR path")],
   ["DSH_HOME path", msg("DSH_HOME path")],
+  ["KIMI_CODE_HOME path", msg("KIMI_CODE_HOME path")],
+  ["ZCODE_DATA_BASE_DIR path", msg("ZCODE_DATA_BASE_DIR path")],
   ["Auto-compact after", msg("Auto-compact after")],
   ["Compact idle threads", msg("Compact idle threads")],
   ["Sign-in method", msg("Sign-in method")],
@@ -210,6 +218,31 @@ const PACKAGE_FIELD_TEXT: ReadonlyMap<string, string | Msg> = new Map([
     "Custom DeepSeek Harness home directory. Keeps sessions and credentials separate.",
     msg("Custom DeepSeek Harness home directory. Keeps sessions and credentials separate."),
   ],
+  ["Path to the Kimi Code (kimi) binary.", msg("Path to the Kimi Code (kimi) binary.")],
+  [
+    "Custom Kimi Code home directory. Keeps sessions and credentials separate.",
+    msg("Custom Kimi Code home directory. Keeps sessions and credentials separate."),
+  ],
+  [
+    "Use an API key for this instance in place of a Kimi Code subscription.",
+    msg("Use an API key for this instance in place of a Kimi Code subscription."),
+  ],
+  [
+    "Path to the GLM ZCode app bundle, zcode.cjs runtime, or CLI binary.",
+    msg("Path to the GLM ZCode app bundle, zcode.cjs runtime, or CLI binary."),
+  ],
+  [
+    "Custom GLM ZCode data directory. Keeps sessions and settings separate.",
+    msg("Custom GLM ZCode data directory. Keeps sessions and settings separate."),
+  ],
+  [
+    "Optional. Use a Z.ai international Coding Plan API key instead of signing in.",
+    msg("Optional. Use a Z.ai international Coding Plan API key instead of signing in."),
+  ],
+  [
+    "Optional. Use a BigModel China Coding Plan API key instead of signing in.",
+    msg("Optional. Use a BigModel China Coding Plan API key instead of signing in."),
+  ],
   [
     "Path to the Muse Code binary on this environment. Sign in with muse login on that host.",
     msg("Path to the Muse Code binary on this environment. Sign in with muse login on that host."),
@@ -249,6 +282,7 @@ const PACKAGE_FIELD_TEXT: ReadonlyMap<string, string | Msg> = new Map([
   ],
   ["e.g. --chrome", msg("e.g. --chrome")],
   ["e.g. 300000", msg("e.g. 300000")],
+  ["ZCode.app or zcode.cjs", msg("ZCode.app or zcode.cjs")],
   ["Optional", msg({ context: "placeholder of an optional settings field" })`Optional`],
   ["Automatic", msg({ context: "placeholder, chosen automatically when empty" })`Automatic`],
   ["Registry default", msg("Registry default")],
@@ -258,12 +292,33 @@ const PACKAGE_FIELD_TEXT: ReadonlyMap<string, string | Msg> = new Map([
   ["Use default", msg("Use default")],
   ["Google account", msg("Google account")],
   ["Gemini API key", msg("Gemini API key")],
+  ["M Plan API key", msg("M Plan API key")],
+  ["Kimi API key", msg("Kimi API key")],
+  ["Z.ai Coding Plan API key", msg("Z.ai Coding Plan API key")],
+  ["BigModel Coding Plan API key", msg("BigModel Coding Plan API key")],
+  ["Paste API key", msg("Paste API key")],
   ["Local command", msg("Local command")],
 ]);
 
 function packageFieldText(text: string, resolve: MessageResolver): string {
   const entry = PACKAGE_FIELD_TEXT.get(text);
   return entry === undefined ? text : resolve(entry);
+}
+
+export function localizeProviderEnvironmentField(
+  field: ProviderEnvironmentField,
+  resolve: MessageResolver,
+): ProviderEnvironmentField {
+  return {
+    ...field,
+    label: packageFieldText(field.label, resolve),
+    ...(field.description === undefined
+      ? {}
+      : { description: packageFieldText(field.description, resolve) }),
+    ...(field.placeholder === undefined
+      ? {}
+      : { placeholder: packageFieldText(field.placeholder, resolve) }),
+  };
 }
 
 /** An unset select shows, and acts as, its first option. */

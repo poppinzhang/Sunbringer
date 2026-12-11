@@ -1435,6 +1435,8 @@ it.layer(
       ["cursor", "error"],
       ["muse", "error"],
       ["fx", "warning"],
+      ["glmZcode", "error"],
+      ["glmZcode", "warning"],
     ] as const)("drops %s models a completed listing no longer returns", (driver, failedStatus) => {
       const previousProvider = {
         instanceId: ProviderInstanceId.make(driver),
@@ -1524,7 +1526,30 @@ it.layer(
       );
     });
 
-    it.each(["kiro", "claudeAgent"] as const)(
+    it("drops MiniMax model IDs when a new profile has not advertised its catalog", () => {
+      const driver = ProviderDriverKind.make("minimaxCode");
+      const current = {
+        instanceId: ProviderInstanceId.make(driver),
+        driver,
+        status: "ready",
+        enabled: true,
+        installed: true,
+        auth: { status: "unknown" },
+        checkedAt: "2026-10-30T00:00:00.000Z",
+        version: "0.8.4",
+        modelsIncomplete: true,
+        models: [{ slug: "default", name: "Default", isCustom: false, capabilities: null }],
+        skills: [],
+        slashCommands: [],
+      } as const satisfies ServerProvider;
+      const previous = { ...current, models: [{ ...current.models[0], slug: "minimax/Previous" }] };
+      assert.deepStrictEqual(
+        ProviderRegistry.mergeProviderSnapshot(previous, current).models,
+        current.models,
+      );
+    });
+
+    it.each(["kiro", "claudeAgent", "kimiCode"] as const)(
       "keeps %s models a ready probe can omit",
       (driver) => {
         const previousProvider = {
@@ -1547,7 +1572,7 @@ it.layer(
           ...previousProvider,
           checkedAt: "2026-10-30T00:01:00.000Z",
           models: [previousProvider.models[0]],
-          ...(driver === "claudeAgent" ? { modelsIncomplete: true } : {}),
+          ...(driver !== "kiro" ? { modelsIncomplete: true } : {}),
         } satisfies ServerProvider;
 
         assert.deepStrictEqual(

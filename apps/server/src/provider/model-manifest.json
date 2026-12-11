@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-06T09:00:00Z",
+  "updatedAt": "2026-12-08T01:00:00Z",
   "compatibility": [
     {
       "driver": "codex",
@@ -119,6 +119,28 @@
       "ranges": [
         { "range": ">=0.0.13", "status": "supported" },
         { "range": "<0.0.13", "status": "unsupported" }
+      ]
+    },
+    {
+      "driver": "glmZcode",
+      "t3CodeRange": ">=0.1.4",
+      "recommendedRange": ">=4.0.0",
+      "ranges": [{ "range": ">=4.0.0", "status": "supported" }]
+    },
+    {
+      "driver": "minimaxCode",
+      "t3CodeRange": ">=0.1.4",
+      "recommendedRange": ">=0.8.4",
+      "ranges": [{ "range": ">=0.8.4", "status": "supported" }]
+    },
+    {
+      "driver": "kimiCode",
+      "t3CodeRange": ">=0.1.4",
+      "versionPattern": "^(\\d+\\.\\d+\\.\\d+)(?:-[0-9A-Za-z.-]+)?(?:\\+[0-9A-Za-z.-]+)?$",
+      "recommendedRange": ">=2.9.0",
+      "ranges": [
+        { "range": ">=2.9.0", "status": "supported" },
+        { "range": "<2.9.0", "status": "unsupported" }
       ]
     },
     {

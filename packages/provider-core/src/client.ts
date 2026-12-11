@@ -40,6 +40,7 @@ export interface ProviderClientDefinition {
   readonly modelFamilies?: ReadonlyArray<string>;
   readonly settingsSchema: ProviderSettingsSchema;
   readonly environmentFields?: ReadonlyArray<ProviderEnvironmentField>;
+  readonly quotaRequiresUsageAccess?: boolean;
   readonly hasDefaultInstance?: boolean;
   readonly badgeLabel?: string;
   /** `false` lists the provider under Add provider's "Show more" instead of up front. */

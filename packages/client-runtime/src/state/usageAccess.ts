@@ -58,11 +58,19 @@ export function unansweredUsageAccessRequests(input: {
   readonly summary: Pick<UsageSummary, "accessRequests"> | null;
   /** Null until the environment's settings and provider list have loaded. */
   readonly config: Pick<ServerConfig, "settings" | "providers"> | null;
-}): readonly UsageAccessRequest[] {
+}): readonly Pick<UsageAccessRequest, "instanceId" | "driver">[] {
   const { config } = input;
   // An answer is saved by rewriting the instance from live settings, so nothing is asked before they load.
   if (!input.canAnswer || config === null) return [];
-  return (input.summary?.accessRequests ?? []).filter(
+  const reported = input.summary?.accessRequests ?? [];
+  const quotaOnly = config.providers
+    .filter(
+      (provider) =>
+        provider.usageLimits?.needsUsageAccess &&
+        !reported.some((request) => request.instanceId === provider.instanceId),
+    )
+    .map(({ instanceId, driver }) => ({ instanceId, driver }));
+  return [...reported, ...quotaOnly].filter(
     (request) =>
       config.settings.providerInstances[request.instanceId]?.usageAccess === undefined &&
       // An agent removed or turned off since the scan must not be saved back into settings.
@@ -81,6 +89,10 @@ export function usageAccessReadsLabel(driver: string, resolve: M = mFallback): s
       return resolve(msg("Session history and sign-in"));
     case "opencode":
       return resolve(msg("Usage database and Go key"));
+    case "kimiCode":
+      return resolve(msg("Kimi Code sign-in for remaining quota"));
+    case "minimaxCode":
+      return resolve(msg("MiniMax sign-in or M Plan API key for remaining quota"));
     case "cursor":
       return resolve(msg("Account usage from Cursor"));
     default:

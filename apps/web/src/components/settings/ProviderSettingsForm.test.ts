@@ -7,9 +7,11 @@ import {
 } from "@t3tools/contracts";
 import * as Schema from "effect/Schema";
 
+import { m, type MessageResolver } from "../../i18n/messages";
 import { providerClients } from "./providerDriverMeta";
 import {
   deriveProviderSettingsFields,
+  localizeProviderEnvironmentField,
   nextProviderConfigWithFieldValue,
   reconcileRowsDraft,
   seedRowsDraft,
@@ -31,6 +33,109 @@ describe("ProviderSettingsForm helpers", () => {
     ).toEqual([
       { key: "token", secret: true, acceptsSecretReference: undefined },
       { key: "apiKey", secret: true, acceptsSecretReference: true },
+    ]);
+  });
+
+  it("offers both MiniMax account regions and keeps the M Plan key in the secret environment fields", () => {
+    const definition = providerClients.get(ProviderDriverKind.make("minimaxCode"));
+    expect(definition).toBeDefined();
+    const fields = deriveProviderSettingsFields(definition!);
+    expect(fields.map((field) => field.key)).toEqual(["region", "binaryPath"]);
+    expect(fields[0]).toMatchObject({
+      label: "Account region",
+      control: "select",
+      options: [
+        { label: "Global", value: "global" },
+        { label: "Mainland China", value: "cn" },
+      ],
+    });
+    expect(definition?.environmentFields).toEqual([
+      expect.objectContaining({ name: "MCODE_PROVIDER_API_KEY", sensitive: true }),
+    ]);
+  });
+
+  it("resolves every Kimi Code settings and API key string through the translation table", () => {
+    const definition = providerClients.get(ProviderDriverKind.make("kimiCode"));
+    expect(definition).toBeDefined();
+    // Text missing from the table would come back as authored, without the brackets.
+    const translated = ((message, values) => `[${m(message, values)}]`) as MessageResolver;
+
+    expect(
+      deriveProviderSettingsFields(definition!, undefined, translated).map(
+        ({ key, label, description }) => ({ key, label, description }),
+      ),
+    ).toEqual([
+      {
+        key: "binaryPath",
+        label: "[Binary path]",
+        description: "[Path to the Kimi Code (kimi) binary.]",
+      },
+      {
+        key: "homePath",
+        label: "[KIMI_CODE_HOME path]",
+        description: "[Custom Kimi Code home directory. Keeps sessions and credentials separate.]",
+      },
+    ]);
+    expect(
+      definition!.environmentFields?.map((field) =>
+        localizeProviderEnvironmentField(field, translated),
+      ),
+    ).toEqual([
+      {
+        name: "KIMI_API_KEY",
+        label: "[Kimi API key]",
+        description: "[Use an API key for this instance in place of a Kimi Code subscription.]",
+        placeholder: "[Paste API key]",
+        sensitive: true,
+      },
+    ]);
+  });
+
+  it("resolves every GLM ZCode settings and Coding Plan key string through the translation table", () => {
+    const definition = providerClients.get(ProviderDriverKind.make("glmZcode"));
+    expect(definition).toBeDefined();
+    // Text missing from the table would come back as authored, without the brackets.
+    const translated = ((message, values) => `[${m(message, values)}]`) as MessageResolver;
+
+    expect(
+      deriveProviderSettingsFields(definition!, undefined, translated).map(
+        ({ key, label, description, placeholder }) => ({ key, label, description, placeholder }),
+      ),
+    ).toEqual([
+      {
+        key: "binaryPath",
+        label: "[Binary path]",
+        description: "[Path to the GLM ZCode app bundle, zcode.cjs runtime, or CLI binary.]",
+        placeholder: "[ZCode.app or zcode.cjs]",
+      },
+      {
+        key: "homePath",
+        label: "[ZCODE_DATA_BASE_DIR path]",
+        description: "[Custom GLM ZCode data directory. Keeps sessions and settings separate.]",
+        // A path, so it stays as authored in every language.
+        placeholder: "~/.zcode",
+      },
+    ]);
+    expect(
+      definition!.environmentFields?.map((field) =>
+        localizeProviderEnvironmentField(field, translated),
+      ),
+    ).toEqual([
+      {
+        name: "ZAI_API_KEY",
+        label: "[Z.ai Coding Plan API key]",
+        description:
+          "[Optional. Use a Z.ai international Coding Plan API key instead of signing in.]",
+        placeholder: "[Paste API key]",
+        sensitive: true,
+      },
+      {
+        name: "BIGMODEL_API_KEY",
+        label: "[BigModel Coding Plan API key]",
+        description: "[Optional. Use a BigModel China Coding Plan API key instead of signing in.]",
+        placeholder: "[Paste API key]",
+        sensitive: true,
+      },
     ]);
   });
 

@@ -122,6 +122,29 @@ it.layer(NodeServices.layer)("providerStatusCache", (it) => {
     );
   });
 
+  it("keeps MiniMax Code on its current profile's models while awaiting a live ACP session", () => {
+    const driver = ProviderDriverKind.make("minimaxCode");
+    const fallbackProvider = makeProvider(driver, {
+      models: [
+        { slug: "default", name: "Default", isCustom: false, capabilities: emptyCapabilities },
+      ],
+    });
+    const cachedProvider = makeProvider(driver, {
+      models: [
+        {
+          slug: "m:minimax:Stale:u",
+          name: "Stale",
+          isCustom: false,
+          capabilities: emptyCapabilities,
+        },
+      ],
+    });
+    assert.deepStrictEqual(
+      hydrateCachedProvider({ cachedProvider, fallbackProvider }).models,
+      fallbackProvider.models,
+    );
+  });
+
   it("ignores stale cached enabled state when the provider is now disabled", () => {
     const cachedCodex = makeProvider(CODEX_DRIVER, {
       checkedAt: "2026-04-10T12:00:00.000Z",

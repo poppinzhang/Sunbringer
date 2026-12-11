@@ -130,8 +130,11 @@ const CODEX_DRIVER_KIND = ProviderDriverKind.make("codex");
 const CLAUDE_DRIVER_KIND = ProviderDriverKind.make("claudeAgent");
 const CURSOR_DRIVER_KIND = ProviderDriverKind.make("cursor");
 const DEEPSEEK_HARNESS_DRIVER_KIND = ProviderDriverKind.make("deepseekHarness");
+const MINIMAX_CODE_DRIVER_KIND = ProviderDriverKind.make("minimaxCode");
 const GROK_DRIVER_KIND = ProviderDriverKind.make("grok");
 const FX_DRIVER_KIND = ProviderDriverKind.make("fx");
+const GLM_ZCODE_DRIVER_KIND = ProviderDriverKind.make("glmZcode");
+const KIMI_CODE_DRIVER_KIND = ProviderDriverKind.make("kimiCode");
 const KIRO_DRIVER_KIND = ProviderDriverKind.make("kiro");
 const MUSE_DRIVER_KIND = ProviderDriverKind.make("muse");
 const PI_DRIVER_KIND = ProviderDriverKind.make("pi");
@@ -159,7 +162,10 @@ export const DEFAULT_MODEL_BY_PROVIDER: Partial<Record<ProviderDriverKind, strin
   [CLAUDE_DRIVER_KIND]: "claude-opus-5-5",
   [CURSOR_DRIVER_KIND]: "auto",
   [DEEPSEEK_HARNESS_DRIVER_KIND]: "default",
+  [MINIMAX_CODE_DRIVER_KIND]: "default",
   [FX_DRIVER_KIND]: "default",
+  [GLM_ZCODE_DRIVER_KIND]: "default",
+  [KIMI_CODE_DRIVER_KIND]: "default",
   // Keeps the Kiro session's current model; real models come from its `model` config option.
   [KIRO_DRIVER_KIND]: "default",
   [MUSE_DRIVER_KIND]: MUSE_DEFAULT_MODEL,
@@ -212,8 +218,11 @@ export const PROVIDER_DISPLAY_NAMES: Partial<Record<ProviderDriverKind, string>>
   [CLAUDE_DRIVER_KIND]: "Claude",
   [CURSOR_DRIVER_KIND]: "Grok Build",
   [DEEPSEEK_HARNESS_DRIVER_KIND]: "DeepSeek Harness",
+  [MINIMAX_CODE_DRIVER_KIND]: "MiniMax Code",
   [GROK_DRIVER_KIND]: "Grok Build (legacy ACP)",
   [FX_DRIVER_KIND]: "fx",
+  [GLM_ZCODE_DRIVER_KIND]: "GLM ZCode",
+  [KIMI_CODE_DRIVER_KIND]: "Kimi Code",
   [KIRO_DRIVER_KIND]: "Kiro",
   [MUSE_DRIVER_KIND]: "Muse Code",
   [ACP_REGISTRY_DRIVER_KIND]: "ACP Registry",
