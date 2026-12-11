@@ -18417,6 +18417,7 @@
   "b885cead8901c361": "Fenstertitel für Screenreader",
   "6e01051c277edcf0": "Antwort-Streaming",
   "bcc780e6b128c078": "Update-Prüfungen für Anbieter",
+  "cbecf7d84e31a37c": "Geheimnisse in Nachrichten schützen",
   "57f49234792f5ab8": "Threads nach Neustarts fortsetzen",
   "786cf46a0c226dc5": "Hintergrundaktivität",
   "ed2b58aa84b4ca1c": "Wach halten, während Agenten arbeiten",
@@ -18460,6 +18461,12 @@
   "38eb041dfa98da64": "Rich-Text-Eingabefeld auf Standard zurücksetzen",
   "eeaf7e17a6924e98": "Lege fest, wann Enter einen Prompt sendet oder eine neue Zeile einfügt",
   "9258c0e31a62c306": "Tastenkürzel zum Senden auf Standard zurücksetzen",
+  "268fc7ce47a0e31a": [
+    "Hält API-Schlüssel, Tokens und Passwörter, die du eingibst, aus der Unterhaltung heraus. Sunbringer speichert sie in der Umgebung und sendet stattdessen einen Platzhalter wie ",
+    ["placeholder"],
+    ", den Agenten in Befehlen verwenden, ohne den Wert zu sehen."
+  ],
+  "44b4209579b50171": "„Geheimnisse in Nachrichten schützen“ auf Standard zurücksetzen",
   "67684646fd3d0740": "Skills auch im /-Befehlsmenü anzeigen. Skills erscheinen immer, wenn du $ tippst.",
   "5330d83faeb09d76": "Skills im Slash-Menü auf Standard zurücksetzen",
   "35e215c75ee4d42c": "Folgenachrichten",
@@ -20460,6 +20467,7 @@
   "4a474a930795b92a": "befehlsmenü dollar $ slash /",
   "6f260bda07e34519": "eingabefeld rich text tiptap fett kursiv markdown formatiert wysiwyg",
   "6aa85bf2d9d5f5e1": "enter return befehl strg ctrl mehrzeilig prompt neue zeile eingabefeld",
+  "baa7a01ae0f28c30": "schwärzen maskieren verbergen api schlüssel key token passwort zugangsdaten platzhalter datenschutz sensibel",
   "f4746c09bca05263": "warteschlange einreihen umlenken laufende runde senden standardverhalten eingabefeld",
   "638e14382e89a758": "subagent nebenchat verknüpfter thread klick rechte leiste seitenleiste hauptansicht befehl strg mittelklick",
   "825ace69750eca19": "installierte cli versionen neuer verfügbar codex claude cursor grok fx kiro deepseek dsh opencode minimax mcode m plan kontoregion kimi glm zcode z.ai bigmodel",

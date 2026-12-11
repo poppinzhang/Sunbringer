@@ -19,6 +19,17 @@ Credential fields in Settings (provider env vars, source control tokens, usage k
 - Sunbringer reads secrets on demand (e.g. when starting a provider). If 1Password is locked, unlock it on the server and click **Refresh** in **Settings → Providers**.
 - Removing a secret provider clears fields referencing it in Sunbringer without touching 1Password.
 
+## Protect secrets you type
+
+Turn on **Settings → Chat → Protect secrets in messages** to keep API keys, tokens, and passwords you type out of the conversation. It is off by default and set per environment.
+
+- When you send a message, Sunbringer stores each secret it recognizes on the server machine and sends a placeholder like `{{API_KEY_ab2cd3ef}}` in its place. The thread, its history, and the model see only the placeholder.
+- An agent uses a stored secret by running a command through Sunbringer, which gives the command the value and puts the placeholder back in the output. The thread must be in **Full access**.
+- A secret belongs to the project it was typed in and is forgotten after 30 days without use.
+- Sunbringer recognizes common key formats, private keys, and values written next to a name, such as `password: …` or `密码：…`. A bare password inside a sentence is not recognized: write it as `name: value`, or let the agent ask with a secret card.
+- Only the text you type in a message is covered. Attachments, files in your project, and output an agent reads on its own are not.
+- If a message is changed when it should not be, turn the setting off. Messages are then sent exactly as written, and placeholders already in a thread keep working.
+
 ## When an agent asks for a secret
 
 When an agent calls `request_secret`, Sunbringer displays a private card in the thread (web, desktop, and mobile) instead of asking you to paste into chat.

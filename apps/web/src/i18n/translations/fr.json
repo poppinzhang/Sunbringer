@@ -18450,6 +18450,7 @@
   "b885cead8901c361": "Titre de fenêtre pour le lecteur d’écran",
   "6e01051c277edcf0": "Affichage progressif des réponses",
   "bcc780e6b128c078": "Vérification des mises à jour des fournisseurs",
+  "cbecf7d84e31a37c": "Protéger les secrets dans les messages",
   "57f49234792f5ab8": "Poursuivre les fils après un redémarrage",
   "786cf46a0c226dc5": "Activité en arrière-plan",
   "ed2b58aa84b4ca1c": "Empêcher la mise en veille pendant que les agents travaillent",
@@ -18493,6 +18494,12 @@
   "38eb041dfa98da64": "Réinitialiser la zone de saisie en texte enrichi à la valeur par défaut",
   "eeaf7e17a6924e98": "Choisissez quand Enter envoie un prompt ou insère une nouvelle ligne",
   "9258c0e31a62c306": "Réinitialiser le raccourci d’envoi à la valeur par défaut",
+  "268fc7ce47a0e31a": [
+    "Garde les clés d’API, jetons et mots de passe que vous saisissez hors de la conversation. Sunbringer les stocke dans l’environnement et envoie à la place un espace réservé comme ",
+    ["placeholder"],
+    ", que les agents utilisent dans des commandes sans voir la valeur."
+  ],
+  "44b4209579b50171": "Réinitialiser la protection des secrets dans les messages à la valeur par défaut",
   "67684646fd3d0740": "Inclut aussi les skills dans le menu de commandes /. Les skills apparaissent toujours quand vous tapez $.",
   "5330d83faeb09d76": "Réinitialiser les skills dans le menu slash à la valeur par défaut",
   "35e215c75ee4d42c": "Relances",
@@ -20497,6 +20504,7 @@
   "4a474a930795b92a": "commande menu dollar $ slash /",
   "6f260bda07e34519": "zone de saisie texte enrichi tiptap gras italique markdown stylé wysiwyg",
   "6aa85bf2d9d5f5e1": "entrée retour commande ctrl multiligne prompt nouvelle ligne zone de saisie",
+  "baa7a01ae0f28c30": "caviarder masquer cacher clé api key jeton token mot de passe identifiant espace réservé confidentialité sensible",
   "f4746c09bca05263": "file d’attente réorienter tour en cours envoyer comportement par défaut zone de saisie",
   "638e14382e89a758": "sous-agent discussion annexe fil associé clic panneau droit panneau latéral vue principale commande ctrl clic du milieu",
   "825ace69750eca19": "installé cli versions plus récentes disponibles codex claude cursor grok fx kiro deepseek dsh opencode minimax mcode m plan région du compte kimi glm zcode z.ai bigmodel",

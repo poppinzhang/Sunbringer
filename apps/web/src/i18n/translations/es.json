@@ -18379,6 +18379,7 @@
   "b885cead8901c361": "Título de ventana para el lector de pantalla",
   "6e01051c277edcf0": "Streaming de respuestas",
   "bcc780e6b128c078": "Comprobación de actualizaciones de proveedores",
+  "cbecf7d84e31a37c": "Proteger secretos en los mensajes",
   "57f49234792f5ab8": "Continuar los hilos tras los reinicios",
   "786cf46a0c226dc5": "Actividad en segundo plano",
   "ed2b58aa84b4ca1c": "Mantener activo mientras trabajan los agentes",
@@ -18422,6 +18423,12 @@
   "38eb041dfa98da64": "Restablecer el cuadro de mensaje con texto enriquecido al valor predeterminado",
   "eeaf7e17a6924e98": "Elige cuándo Enter envía un prompt o inserta una línea nueva",
   "9258c0e31a62c306": "Restablecer el atajo de envío al valor predeterminado",
+  "268fc7ce47a0e31a": [
+    "Mantiene fuera de la conversación las claves de API, los tokens y las contraseñas que escribes. Sunbringer guarda cada uno en el entorno y envía en su lugar un marcador como ",
+    ["placeholder"],
+    ", que los agentes usan en comandos sin ver el valor."
+  ],
+  "44b4209579b50171": "Restablecer la protección de secretos en los mensajes al valor predeterminado",
   "67684646fd3d0740": "Incluye también las skills en el menú de comandos /. Las skills siempre aparecen al escribir $.",
   "5330d83faeb09d76": "Restablecer las skills del menú de barra al valor predeterminado",
   "35e215c75ee4d42c": "Seguimientos",
@@ -20400,6 +20407,7 @@
   "4a474a930795b92a": "menú de comandos dólar $ barra /",
   "6f260bda07e34519": "cuadro mensaje compositor texto enriquecido tiptap negrita cursiva markdown con estilo wysiwyg",
   "6aa85bf2d9d5f5e1": "enter intro comando ctrl multilínea prompt nueva línea cuadro mensaje compositor",
+  "baa7a01ae0f28c30": "censurar enmascarar ocultar clave api key token contraseña credencial marcador privacidad sensible",
   "f4746c09bca05263": "cola redirigir turno en ejecución enviar comportamiento predeterminado cuadro mensaje compositor",
   "638e14382e89a758": "subagente chat lateral hilo vinculado clic panel derecho panel lateral vista principal comando ctrl clic central",
   "825ace69750eca19": "instalado cli versiones más recientes disponibles codex claude cursor grok fx kiro deepseek dsh opencode minimax mcode m plan región de la cuenta kimi glm zcode z.ai bigmodel",

@@ -19826,6 +19826,7 @@
   "b885cead8901c361": "Tytuł okna czytnika ekranu",
   "6e01051c277edcf0": "Streamowanie odpowiedzi",
   "bcc780e6b128c078": "Sprawdzanie aktualizacji dostawców",
+  "cbecf7d84e31a37c": "Chroń sekrety w wiadomościach",
   "57f49234792f5ab8": "Kontynuuj wątki po restartach",
   "786cf46a0c226dc5": "Aktywność w tle",
   "ed2b58aa84b4ca1c": "Nie usypiaj podczas pracy agentów",
@@ -19869,6 +19870,12 @@
   "38eb041dfa98da64": "Zresetuj composer tekstu sformatowanego do domyślnego",
   "eeaf7e17a6924e98": "Wybierz, kiedy Enter wysyła prompt lub wstawia nowy wiersz",
   "9258c0e31a62c306": "Zresetuj skrót wysyłania do domyślnego",
+  "268fc7ce47a0e31a": [
+    "Trzyma wpisywane klucze API, tokeny i hasła poza rozmową. Sunbringer zapisuje każdy z nich w środowisku i wysyła w jego miejsce symbol zastępczy, taki jak ",
+    ["placeholder"],
+    ", którego agenci używają w poleceniach, nie widząc wartości."
+  ],
+  "44b4209579b50171": "Zresetuj ochronę sekretów w wiadomościach do domyślnej",
   "67684646fd3d0740": "Uwzględnij też umiejętności w menu poleceń /. Umiejętności pojawiają się zawsze, gdy wpisujesz $.",
   "5330d83faeb09d76": "Zresetuj umiejętności w menu slash do domyślnych",
   "35e215c75ee4d42c": "Kontynuacje",
@@ -21918,6 +21925,7 @@
   "4a474a930795b92a": "menu komend dolar $ ukośnik /",
   "6f260bda07e34519": "composer rich text tiptap pogrubienie kursywa markdown stylizowany wysiwyg",
   "6aa85bf2d9d5f5e1": "enter return komenda ctrl wielolinijkowy prompt nowa linia composer",
+  "baa7a01ae0f28c30": "redagowanie maskowanie ukryj klucz api key token hasło dane logowania symbol zastępczy prywatność wrażliwe",
   "f4746c09bca05263": "kolejka steruj uruchomione tura wyślij domyślne zachowanie composer",
   "638e14382e89a758": "podagent czat boczny powiązany wątek kliknięcie prawy panel panel boczny widok główny komenda ctrl środkowe kliknięcie",
   "825ace69750eca19": "zainstalowane wersje cli nowsza dostępna codex claude cursor grok fx kiro deepseek dsh opencode minimax mcode m plan region konta kimi glm zcode z.ai bigmodel",

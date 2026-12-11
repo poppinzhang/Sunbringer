@@ -1,4 +1,5 @@
 import { projectComposerContextForProvider } from "@t3tools/shared/composerContextReferences";
+import { withStoredSecretsNote } from "@t3tools/shared/secretPlaceholders";
 import {
   MessageId,
   type ModelSelection,
@@ -469,10 +470,12 @@ export const layer: Layer.Layer<
                   message,
                   withMessageSenderNote(
                     message,
-                    projectComposerContextForProvider({
-                      text: message.text,
-                      records: message.context?.records ?? [],
-                    }),
+                    withStoredSecretsNote(
+                      projectComposerContextForProvider({
+                        text: message.text,
+                        records: message.context?.records ?? [],
+                      }),
+                    ),
                   ),
                   isAutoDispatched(message) &&
                     (yield* projections.listAppOwnedChildThreadIds(input.threadId)).length > 0,

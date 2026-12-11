@@ -332,6 +332,14 @@
       "types": "./src/composerContextReferences.ts",
       "import": "./src/composerContextReferences.ts"
     },
+    "./secretDetection": {
+      "types": "./src/secretDetection.ts",
+      "import": "./src/secretDetection.ts"
+    },
+    "./secretPlaceholders": {
+      "types": "./src/secretPlaceholders.ts",
+      "import": "./src/secretPlaceholders.ts"
+    },
     "./diffExcerpt": {
       "types": "./src/diffExcerpt.ts",
       "import": "./src/diffExcerpt.ts"

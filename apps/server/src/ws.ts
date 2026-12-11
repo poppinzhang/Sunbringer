@@ -213,6 +213,7 @@ import * as ThreadSearch from "./orchestration-v2/ThreadSearch.ts";
 import * as OrchestrationEventStore from "./persistence/OrchestrationEventStore.ts";
 import { userFacingDispatchErrorMessage } from "./orchestration-v2/UserFacingErrors.ts";
 import * as ProviderRegistry from "./provider/ProviderRegistry.ts";
+import * as MessageSecrets from "./secrets/MessageSecrets.ts";
 import * as SecretCheck from "./secrets/SecretCheck.ts";
 import * as AcpRegistrySessions from "./provider/AcpRegistrySessions.ts";
 import * as ProviderInstanceRegistry from "./provider/ProviderInstanceRegistry.ts";
@@ -1909,6 +1910,7 @@ export const layerWsRpc = (
         | ServerConfig.ServerConfig
         | ServerSettings.ServerSettingsService
         | DocumentText.DocumentText
+        | MessageSecrets.MessageSecrets
       >();
       const applicationEvents = yield* OrchestrationEventStore.OrchestrationEventStore;
       const projectStore = yield* ProjectStore.ProjectStoreV2;
@@ -2552,16 +2554,22 @@ export const layerWsRpc = (
                 .enqueueCommand(
                   (command.type === "prepared-run.retry"
                     ? threadLaunch.retryPreparation(command)
-                    : ThreadMessageIntake.dispatchCommand(
-                        ThreadManagementService.withCreationProvenance(command, {
-                          createdBy: "user",
-                          creationSource:
-                            "creationSource" in command ? command.creationSource : "web",
-                        }),
-                        {
-                          managesProviders:
-                            currentSession.scopes.includes(AuthProvidersManageScope),
-                        },
+                    : MessageSecrets.protectCommand(command).pipe(
+                        Effect.flatMap((protectedCommand) =>
+                          ThreadMessageIntake.dispatchCommand(
+                            ThreadManagementService.withCreationProvenance(protectedCommand, {
+                              createdBy: "user",
+                              creationSource:
+                                "creationSource" in protectedCommand
+                                  ? protectedCommand.creationSource
+                                  : "web",
+                            }),
+                            {
+                              managesProviders:
+                                currentSession.scopes.includes(AuthProvidersManageScope),
+                            },
+                          ),
+                        ),
                       )
                   ).pipe(Effect.provide(intakeContext)),
                 )
@@ -2835,6 +2843,12 @@ export const layerWsRpc = (
                       }),
                     ),
                     Effect.flatMap((workspaceStrategy) =>
+                      Effect.map(MessageSecrets.protectLaunch(input), (typed) => ({
+                        workspaceStrategy,
+                        typed,
+                      })),
+                    ),
+                    Effect.flatMap(({ workspaceStrategy, typed }) =>
                       ThreadMessageIntake.launchThread({
                         commandId: input.commandId,
                         ...(input.threadId === undefined ? {} : { threadId: input.threadId }),
@@ -2842,7 +2856,7 @@ export const layerWsRpc = (
                           ? {}
                           : { reuseExistingThread: input.reuseExistingThread }),
                         projectId: input.projectId,
-                        title: input.title,
+                        title: typed.title,
                         ...(input.generateTitle === undefined
                           ? {}
                           : { generateTitle: input.generateTitle }),
@@ -2857,7 +2871,7 @@ export const layerWsRpc = (
                                 ...(input.initialMessage.messageId === undefined
                                   ? {}
                                   : { messageId: input.initialMessage.messageId }),
-                                text: input.initialMessage.text,
+                                text: typed.text,
                                 attachments: input.initialMessage.attachments,
                                 ...(input.initialMessage.context === undefined
                                   ? {}
@@ -2878,6 +2892,13 @@ export const layerWsRpc = (
                   })),
                   Effect.catchTags({
                     AttachmentClaimError: (cause) =>
+                      new OrchestrationV2ThreadLaunchError({
+                        commandId: input.commandId,
+                        projectId: input.projectId,
+                        message: cause.message,
+                        cause,
+                      }),
+                    MessageSecretError: (cause) =>
                       new OrchestrationV2ThreadLaunchError({
                         commandId: input.commandId,
                         projectId: input.projectId,

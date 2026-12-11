@@ -887,6 +887,15 @@ export const SETTINGS_SEARCH_ITEMS = [
     searchTerms: [msg("enter return command ctrl multiline prompt new line composer")],
   },
   {
+    id: "protect-message-secrets",
+    title: msg("Protect secrets in messages"),
+    to: "/settings/chat",
+    searchTerms: [
+      msg("redact mask hide api key token password credential placeholder privacy sensitive"),
+    ],
+    scope: "environment-defaults",
+  },
+  {
     id: "follow-up-behavior",
     title: msg("Follow-up behavior"),
     to: "/settings/chat",

@@ -407,6 +407,21 @@ function ServerSettingsDetail(props: { readonly page: SettingsPage }) {
                     onValueChange={(value) => write({ enableAgentBrowserAccess: value })}
                   />
                 </SettingsSection>
+                <SettingsSection title={gt`Messages`}>
+                  <SettingsSwitchRow
+                    icon="eye.slash"
+                    label={gt`Protect secrets in messages`}
+                    subtitle={managedSubtitle(
+                      "protectMessageSecrets",
+                      projectSelected
+                        ? gt`Environment-wide setting. Select All projects to change it.`
+                        : gt`Store API keys, tokens, and passwords you type on the environment and send a placeholder in their place. Agents use them in commands without seeing the values.`,
+                    )}
+                    value={uniform("protectMessageSecrets")}
+                    disabled={disabledFor("protectMessageSecrets")}
+                    onValueChange={(value) => write({ protectMessageSecrets: value })}
+                  />
+                </SettingsSection>
                 <AutoSettleSettingsRows write={write} pending={pendingWrites > 0} />
               </>
             ) : null}

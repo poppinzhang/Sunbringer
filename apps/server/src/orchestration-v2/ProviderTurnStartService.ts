@@ -2,6 +2,7 @@ import { WORKSPACE_MISSING_ERROR_CODE, missingWorkspaceMessage } from "@t3tools/
 import { classifyCodexManagedError } from "../provider/CodexManagedErrors.ts";
 import { modelSelectionsEqual } from "@t3tools/shared/model";
 import { projectComposerContextForProvider } from "@t3tools/shared/composerContextReferences";
+import { withStoredSecretsNote } from "@t3tools/shared/secretPlaceholders";
 import { expandAssistantCitationsForProvider } from "@t3tools/shared/assistantCitations";
 import {
   CommandId,
@@ -1437,10 +1438,12 @@ export const layer: Layer.Layer<
         providerMessage,
         withMessageSenderNote(
           providerMessage,
-          projectComposerContextForProvider({
-            text: providerMessage.text,
-            records: providerMessage.context?.records ?? [],
-          }),
+          withStoredSecretsNote(
+            projectComposerContextForProvider({
+              text: providerMessage.text,
+              records: providerMessage.context?.records ?? [],
+            }),
+          ),
         ),
         isAutoDispatched(providerMessage) &&
           (yield* projectionStore.listAppOwnedChildThreadIds(input.threadId)).length > 0,

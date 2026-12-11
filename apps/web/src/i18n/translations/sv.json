@@ -18293,6 +18293,7 @@
   "b885cead8901c361": "Fönstertitel för skärmläsare",
   "6e01051c277edcf0": "Strömning av svar",
   "bcc780e6b128c078": "Uppdateringskontroller för leverantörer",
+  "cbecf7d84e31a37c": "Skydda hemligheter i meddelanden",
   "57f49234792f5ab8": "Fortsätt trådar efter omstarter",
   "786cf46a0c226dc5": "Bakgrundsaktivitet",
   "ed2b58aa84b4ca1c": "Håll vaken medan agenter arbetar",
@@ -18336,6 +18337,12 @@
   "38eb041dfa98da64": "Återställ inmatningsfält med formaterad text till standard",
   "eeaf7e17a6924e98": "Välj när Enter skickar en prompt eller infogar en ny rad",
   "9258c0e31a62c306": "Återställ kortkommando för att skicka till standard",
+  "268fc7ce47a0e31a": [
+    "Håller API-nycklar, token och lösenord som du skriver utanför konversationen. Sunbringer sparar var och en i miljön och skickar en platshållare som ",
+    ["placeholder"],
+    " i stället, som agenter använder i kommandon utan att se värdet."
+  ],
+  "44b4209579b50171": "Återställ skydd av hemligheter i meddelanden till standard",
   "67684646fd3d0740": "Ta även med färdigheter i kommandomenyn /. Färdigheter visas alltid när du skriver $.",
   "5330d83faeb09d76": "Återställ färdigheter i snedstrecksmenyn till standard",
   "35e215c75ee4d42c": "Uppföljningar",
@@ -20328,6 +20335,7 @@
   "4a474a930795b92a": "kommandomeny dollar $ snedstreck /",
   "6f260bda07e34519": "inmatningsfält formaterad text tiptap fet kursiv markdown formaterad wysiwyg",
   "6aa85bf2d9d5f5e1": "enter retur command ctrl flera rader prompt ny rad inmatningsfält",
+  "baa7a01ae0f28c30": "maskera dölja api nyckel key token lösenord inloggningsuppgifter platshållare integritet känslig",
   "f4746c09bca05263": "kö styr om pågående omgång skicka standardbeteende inmatningsfält",
   "638e14382e89a758": "subagent sidochatt länkad tråd klick högerpanel sidopanel huvudvy kommando ctrl mittenklick",
   "825ace69750eca19": "installerade cli versioner nyare tillgänglig codex claude cursor grok fx kiro deepseek dsh opencode minimax mcode m plan kontoregion kimi glm zcode z.ai bigmodel",

@@ -18406,6 +18406,7 @@
   "b885cead8901c361": "Título da janela para leitor de tela",
   "6e01051c277edcf0": "Streaming de respostas",
   "bcc780e6b128c078": "Verificação de atualizações dos provedores",
+  "cbecf7d84e31a37c": "Proteger segredos nas mensagens",
   "57f49234792f5ab8": "Continuar threads após reinícios",
   "786cf46a0c226dc5": "Atividade em segundo plano",
   "ed2b58aa84b4ca1c": "Manter ativo enquanto os agentes trabalham",
@@ -18449,6 +18450,12 @@
   "38eb041dfa98da64": "Redefinir o editor de mensagens com rich text para o padrão",
   "eeaf7e17a6924e98": "Escolha quando Enter envia um prompt ou insere uma nova linha",
   "9258c0e31a62c306": "Redefinir o atalho de envio para o padrão",
+  "268fc7ce47a0e31a": [
+    "Mantém fora da conversa as chaves de API, os tokens e as senhas que você digita. O Sunbringer guarda cada um no ambiente e envia no lugar um marcador como ",
+    ["placeholder"],
+    ", que os agentes usam em comandos sem ver o valor."
+  ],
+  "44b4209579b50171": "Redefinir a proteção de segredos nas mensagens para o padrão",
   "67684646fd3d0740": "Inclui também as skills no menu de comandos /. As skills sempre aparecem quando você digita $.",
   "5330d83faeb09d76": "Redefinir as skills no menu de barra para o padrão",
   "35e215c75ee4d42c": "Mensagens de acompanhamento",
@@ -20439,6 +20446,7 @@
   "4a474a930795b92a": "menu de comandos cifrão $ barra /",
   "6f260bda07e34519": "editor de mensagens rich text tiptap negrito itálico markdown estilizado wysiwyg",
   "6aa85bf2d9d5f5e1": "enter return command ctrl várias linhas prompt nova linha editor de mensagens",
+  "baa7a01ae0f28c30": "ocultar mascarar esconder chave api key token senha credencial marcador privacidade sensível",
   "f4746c09bca05263": "fila enfileirar direcionar turno em execução enviar comportamento padrão editor de mensagens",
   "638e14382e89a758": "subagente chat paralelo thread vinculada clique painel direito painel lateral visualização principal comando ctrl clique do meio",
   "825ace69750eca19": "cli instaladas versões mais novas disponíveis codex claude cursor grok fx kiro deepseek dsh opencode minimax mcode m plan região da conta kimi glm zcode z.ai bigmodel",

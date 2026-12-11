@@ -180,6 +180,13 @@ describe("searchSettings", () => {
     },
   );
 
+  it.each(["redact", "api key", "password", "secrets in messages"])(
+    "finds secret protection for messages by %s",
+    (query) => {
+      expect(searchSettings(query).map((item) => item.id)).toContain("protect-message-secrets");
+    },
+  );
+
   it("finds the Scheduled tasks page", () => {
     expect(searchSettings("scheduled tasks")[0]).toMatchObject({
       id: "scheduled-tasks",

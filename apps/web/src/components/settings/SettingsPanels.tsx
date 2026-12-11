@@ -595,6 +595,9 @@ export function useSettingsRestore(onRestored?: () => void) {
     ...(settings.enableProviderUpdateChecks !== DEFAULT_UNIFIED_SETTINGS.enableProviderUpdateChecks
       ? [gt`Provider update checks`]
       : []),
+    ...(settings.protectMessageSecrets !== DEFAULT_UNIFIED_SETTINGS.protectMessageSecrets
+      ? [gt`Protect secrets in messages`]
+      : []),
     ...(settings.continueThreadsAfterServerUpdate !==
     DEFAULT_UNIFIED_SETTINGS.continueThreadsAfterServerUpdate
       ? [gt`Continue threads after restarts`]
@@ -730,6 +733,7 @@ export function useSettingsRestore(onRestored?: () => void) {
       snoozePresets: DEFAULT_UNIFIED_SETTINGS.snoozePresets,
       responseStreamingMode: DEFAULT_UNIFIED_SETTINGS.responseStreamingMode,
       enableProviderUpdateChecks: DEFAULT_UNIFIED_SETTINGS.enableProviderUpdateChecks,
+      protectMessageSecrets: DEFAULT_UNIFIED_SETTINGS.protectMessageSecrets,
       continueThreadsAfterServerUpdate: DEFAULT_UNIFIED_SETTINGS.continueThreadsAfterServerUpdate,
       backgroundActivity: DEFAULT_UNIFIED_SETTINGS.backgroundActivity,
       keepAwakeWhileAgentsWork: DEFAULT_UNIFIED_SETTINGS.keepAwakeWhileAgentsWork,
@@ -1302,6 +1306,34 @@ export function ChatSettingsPanel() {
                 ))}
               </SelectPopup>
             </Select>
+          }
+        />
+        <SettingsRow
+          serverScoped
+          settingKeys={["protectMessageSecrets"]}
+          {...setting("protect-message-secrets")}
+          description={gt`Keep API keys, tokens, and passwords you type out of the conversation. Sunbringer stores each one on the environment and sends a placeholder like ${{ placeholder: "{{API_KEY_ab2cd3ef}}" }} in its place, which agents use in commands without seeing the value.`}
+          resetAction={
+            settings.protectMessageSecrets !== DEFAULT_UNIFIED_SETTINGS.protectMessageSecrets ? (
+              <SettingResetButton
+                ariaLabel={gt`Reset protect secrets in messages to default`}
+                onClick={() =>
+                  updateSettings({
+                    protectMessageSecrets: DEFAULT_UNIFIED_SETTINGS.protectMessageSecrets,
+                  })
+                }
+              />
+            ) : null
+          }
+          control={
+            <ScopedSwitch
+              settingKeys={["protectMessageSecrets"]}
+              checked={settings.protectMessageSecrets}
+              onCheckedChange={(checked) =>
+                updateSettings({ protectMessageSecrets: Boolean(checked) })
+              }
+              aria-label={gt`Protect secrets in messages`}
+            />
           }
         />
         <AdvancedSettings targetIds={[setting("skills-in-slash-menu").id]}>
