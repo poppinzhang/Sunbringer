@@ -278,6 +278,7 @@ describe("serializeRenderedMarkdownFragment", () => {
     String.raw`C:\work\_build`,
     "C:/work/_build/out.txt",
     String.raw`C:\work\a-_b.txt`,
+    String.raw`edit C:\proj\pkg\__init__.py and C:/temp/**bold**.txt`,
     "a*word*b and a_word_b; ~~literal~~ and ~single~",
     String.raw`before\ after\	end`,
     "- item\n+ item\n* item",
@@ -481,6 +482,9 @@ describe("serializeRenderedMarkdownFragment", () => {
   it.each([
     ["array[index]", "https://example.com"] as const,
     ["C:\\repo\\file[1].ts", "https://example.com"] as const,
+    [String.raw`C:\work\[id]\page.tsx`, "https://example.com"] as const,
+    ["C:/work/a]b", "https://example.com"] as const,
+    ["C:]", "https://example.com"] as const,
     ["https://T3.CODES/docs.", "https://t3.codes/docs."] as const,
     ["https://T3.CODES/docs)", "https://t3.codes/docs)"] as const,
     ...[

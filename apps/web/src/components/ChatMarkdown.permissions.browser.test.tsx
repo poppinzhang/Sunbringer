@@ -357,6 +357,7 @@ it("preserves keyboard activation of a file-options button", async () => {
       resolveDragPath={async () => "/work/readme.md"}
       resolveCopyPaths={async () => ({ relativePath: "readme.md", fullPath: "/work/readme.md" })}
       openInEditorMenuLabel="Open in editor"
+      spoken={false}
     />,
   );
   const button = screen.container.querySelector("button")!;

@@ -91,4 +91,11 @@ describe("projectMonogram", () => {
     expect(projectMonogram("")).toBe("PR");
     expect(projectMonogram("—")).toBe("PR");
   });
+
+  it("keeps a Chakma conjunct whole instead of joining its virama to another letter", () => {
+    expect(projectMonogram("\u{11107}\u{11133}\u{11125}\u{11122}")).toBe(
+      "\u{11107}\u{11133}\u{11125}\u{11122}",
+    );
+    expect(projectMonogram("a\u{11133}\u{11108}")).toBe("A\u{11133}\u{11108}");
+  });
 });

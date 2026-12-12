@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vite-plus/test";
 import {
   buildFileLinkParentSuffixByPath,
   fileLinkLabel,
+  fileLinkLabelParts,
   parseFileUrlHref,
   splitFilePathPosition,
   resolveMarkdownLinkPath,
@@ -105,6 +106,28 @@ describe("buildFileLinkParentSuffixByPath", () => {
     expect(result).toEqual(new Map(paths.map((path, i) => [path, `pkg-${i}/src`])));
     // Count work instead of elapsed time so a pairwise scan fails on every machine.
     expect(suffixConstructions).toBeLessThan(paths.length * 20);
+  });
+});
+
+describe("fileLinkLabelParts", () => {
+  it.each([
+    { file: { path: "/repo/src/app.ts" }, folder: undefined, parts: ["app.ts"] },
+    { file: { path: "/repo/src/app.ts", line: 12 }, folder: "repo/src", parts: ["app.ts", "12"] },
+    {
+      file: { path: "/repo/L1.ts", line: 3, endLine: 40 },
+      folder: undefined,
+      parts: ["L1.ts", "3", "40"],
+    },
+    {
+      file: { path: "/repo/a b.ts", line: 7, column: 9 },
+      folder: undefined,
+      parts: ["a b.ts", "7"],
+    },
+  ])("finds the name and lines in the label of $file", ({ file, folder, parts }) => {
+    const label = fileLinkLabel(file, new Map(folder ? [[file.path, folder]] : []));
+    expect(fileLinkLabelParts(label).map((part) => label.slice(part.start, part.end))).toEqual(
+      parts,
+    );
   });
 });
 
@@ -218,6 +241,8 @@ describe("resolvePathLinkTarget", () => {
     ["./note.txt", "/tmp/photos\\", "/tmp/photos\\/note.txt"],
     ["./note.txt", "/tmp/C:\\files", "/tmp/C:\\files/note.txt"],
     ["~\\note.txt", "/tmp/C:\\files", "/tmp/C:\\files/~\\note.txt"],
+    ["~/notes.md:3", "/root/project", "/root/notes.md:3"],
+    ["~/notes.md:3", "/rootfs/project", "~/notes.md:3"],
     // A terminal path keeps `..`: through a symlinked `link` it names a file the text does not.
     ["link/../only.txt", "/workspace", "/workspace/link/../only.txt"],
   ])("resolves %s using the connected environment cwd %s", (path, cwd, expected) => {

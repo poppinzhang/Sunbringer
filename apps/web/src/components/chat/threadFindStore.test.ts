@@ -1,5 +1,6 @@
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { EnvironmentId, MessageId, ThreadId } from "@t3tools/contracts";
+import { countThreadSearchOccurrences } from "@t3tools/shared/threadSearch";
 import { describe, expect, it, vi } from "vite-plus/test";
 
 import { hostRightPanel } from "../../rightPanelStore";
@@ -66,6 +67,26 @@ describe("thread find store", () => {
     detach();
   });
 
+  it("reads the viewport of the thread's own timeline while a side chat timeline is mounted", () => {
+    const { navigate, readPosition, timeline } = setup();
+    const sideChat = {
+      threadKey: "env-1:side-chat",
+      navigate: vi.fn(),
+      readPosition: vi.fn(() => undefined),
+    };
+    const detachMain = attachThreadFindTimeline(timeline);
+    const detachSideChat = attachThreadFindTimeline(sideChat);
+    openThreadFind(threadKey);
+    expect(navigate).toHaveBeenCalledTimes(1);
+    setThreadFindQuery(threadKey, "needle");
+    openThreadFind(threadKey);
+    expect(readPosition).toHaveBeenLastCalledWith("needle");
+    expect(useThreadFindStore.getState().start).toEqual({ entryId: "entry-9", occurrence: 1 });
+    expect(sideChat.readPosition).not.toHaveBeenCalled();
+    detachSideChat();
+    detachMain();
+  });
+
   it("keeps find over Settings and Usage, and closes it on any other route", () => {
     setup();
     openThreadFindOnQuery(threadKey, { query: "x" });
@@ -119,5 +140,13 @@ describe("findForMessageMatch", () => {
     expect(findForMessageMatch({ snippet: "cafe opening; Café open" }, '"cafe open"')).toEqual({
       query: "Café open",
     });
+  });
+});
+
+describe("findForMessageMatch", () => {
+  it("keeps the last word's decomposed accent in the find a phrase result opens", () => {
+    const find = findForMessageMatch({ snippet: "Le Cafe\u0301 ouvert" }, "le cafe");
+    expect(find.query).toBe("Le Cafe\u0301");
+    expect(countThreadSearchOccurrences("le cafeteria", find.query)).toBe(0);
   });
 });

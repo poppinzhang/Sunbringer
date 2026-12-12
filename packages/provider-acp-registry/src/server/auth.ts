@@ -11,6 +11,7 @@ import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import * as Predicate from "effect/Predicate";
 import * as Scope from "effect/Scope";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import * as Schema from "effect/Schema";
@@ -27,11 +28,29 @@ import * as AcpSessionRuntime from "@t3tools/provider-acp/server/AcpSessionRunti
 
 const isAcpRequestError = Schema.is(EffectAcpErrors.AcpRequestError);
 
-export const formatFailureDetail = (detail: string, cause?: unknown): string => {
+const requestError = (cause: unknown) => {
   const unwrapped = Cause.isCause(cause) ? Cause.squash(cause) : cause;
-  return isAcpRequestError(unwrapped)
-    ? appendFailureDetail(detail, unwrapped.errorMessage)
-    : detail;
+  return isAcpRequestError(unwrapped) ? unwrapped : undefined;
+};
+
+export const formatFailureDetail = (detail: string, cause?: unknown): string => {
+  const error = requestError(cause);
+  return error ? appendFailureDetail(detail, error.errorMessage) : detail;
+};
+
+// JSON-RPC leaves `data` open. The ACP SDKs put the reason behind a generic message there, as a
+// string or as `details`. It stays in the cause and is only read to present the failed state.
+const describeFailure = (error: ProviderSetupError): string => {
+  const data = requestError(error.cause)?.data;
+  const details =
+    typeof data === "string"
+      ? data
+      : Predicate.hasProperty(data, "details") && typeof data.details === "string"
+        ? data.details
+        : "";
+  return error.detail.includes(details.trim())
+    ? error.detail
+    : appendFailureDetail(error.detail, details);
 };
 
 type Runtime = Pick<
@@ -320,5 +339,6 @@ export const makeAcpRegistryAuth = Effect.fn("makeAcpRegistryAuth")(function* (o
     ...(options.settings.authMethodId ? { defaultMethodId: options.settings.authMethodId } : {}),
     authenticate,
     logout: signOut,
+    describeFailure,
   });
 });

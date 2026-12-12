@@ -8,7 +8,7 @@ import {
 } from "@t3tools/contracts";
 import { AsyncResult } from "effect/reactivity";
 import JSZip from "jszip";
-import { StrictMode, type ReactNode } from "react";
+import { StrictMode, useSyncExternalStore, type ReactNode } from "react";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { cdp, page, userEvent } from "vite-plus/test/browser";
 import { act, fakeTimers, render, stubGlobal } from "../../../test/render";
@@ -37,6 +37,22 @@ const state = vi.hoisted(() => ({
   openedBrowserUrls: [] as string[],
   diffWorkersReady: true,
 }));
+// The real asset URL state is an atom that re-renders its readers; tests call publish to do the same.
+const assetUrlStore = vi.hoisted(() => {
+  let version = 0;
+  const listeners = new Set<() => void>();
+  return {
+    subscribe: (listener: () => void) => {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+    version: () => version,
+    publish: () => {
+      version += 1;
+      for (const listener of listeners) listener();
+    },
+  };
+});
 
 vi.mock(import("@t3tools/client-runtime/state/runtime"), async (original) => ({
   ...(await original()),
@@ -86,6 +102,7 @@ vi.mock(import("~/assets/assetUrls"), async (original) => ({
     resource: import("@t3tools/contracts").AssetResource | null,
     revision?: string | null,
   ) => {
+    useSyncExternalStore(assetUrlStore.subscribe, assetUrlStore.version);
     if (resource) state.assetResources.push(resource);
     return state.assetUrlForRevision ? state.assetUrlForRevision(revision) : state.assetUrl;
   },
@@ -1190,7 +1207,7 @@ describe("workspace large file preview refresh", () => {
     waitingForRefresh = true;
     await userEvent.click(screen.getByRole("button", { name: "Refresh workspace files" }));
     waitingForRefresh = false;
-    await screen.rerender(filePreview("large.md", workspaceMutationId));
+    await act(async () => assetUrlStore.publish());
 
     await expect.element(screen.getByText("Updated large body.")).toBeVisible();
   });

@@ -366,3 +366,25 @@ describe("citation comment dictation", () => {
     await vi.waitFor(() => expect(onSave).toHaveBeenCalledWith("dictated comment"));
   });
 });
+
+describe("citation comment Enter shortcuts", () => {
+  it("does not save on Alt+Enter or Ctrl+Alt+Enter", async () => {
+    using source = setup();
+    const onSave = vi.fn(() => true);
+    await using _screen = await mount(source.sourceAnchor, onSave);
+    await typeComment("draft");
+
+    const press = (init: KeyboardEventInit) =>
+      act(async () => {
+        textarea()!.dispatchEvent(
+          new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true, ...init }),
+        );
+      });
+    await press({ altKey: true });
+    await press({ altKey: true, ctrlKey: true });
+    expect(onSave).not.toHaveBeenCalled();
+
+    await press({});
+    expect(onSave).toHaveBeenCalledExactlyOnceWith("draft");
+  });
+});

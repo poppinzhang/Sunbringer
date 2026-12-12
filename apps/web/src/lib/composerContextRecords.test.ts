@@ -25,6 +25,7 @@ import {
   previewAnnotationContextRecord,
   previewAnnotationFromRecord,
   pullRequestContextKindLabel,
+  previewAnnotationTargetText,
   resolveUserMessageContext,
   responseContextRecord,
   reviewCommentContextLabel,
@@ -35,6 +36,7 @@ import {
   terminalContextDraftFromRecord,
   uploadedAttachmentContextRecord,
 } from "./composerContextRecords";
+import { m } from "~/i18n/messages";
 
 const decodeMessageContext = Schema.decodeUnknownSync(OrchestrationMessageContext);
 
@@ -311,10 +313,23 @@ describe("composerContextRecords", () => {
     expect(record.elements?.[0]?.pageTitle).toBe(`${pageTitle.slice(0, 2_047)}…`);
   });
 
+  it.each([
+    ["a joined emoji", "\u{1F469}\u200D\u{1F4BB}"],
+    ["combining marks", "e\u0301\u0302"],
+  ])("drops %s that would cross the annotation label limit whole", (_name, cluster) => {
+    const prefix = "a".repeat(45);
+    const record = previewAnnotationContextRecord({
+      ...annotation,
+      comment: `${prefix}${cluster} and make the button bigger`,
+    });
+    expect(record.label).toBe(`${prefix}…`);
+  });
+
   it("keeps an annotation whose element metadata exceeds the contract limits", () => {
     const longSelector = `body > ${"div:nth-child(1) > ".repeat(120)}button`;
     const longTagName = `custom-${"x".repeat(260)}`;
     const longFileName = `/repo/${"f".repeat(2_100)}.tsx`;
+    const longStyleValue = "8px ".repeat(2_100);
     const record = previewAnnotationContextRecord({
       ...annotation,
       elements: annotation.elements.map((target) => ({
@@ -335,6 +350,8 @@ describe("composerContextRecords", () => {
       styleChanges: annotation.styleChanges.map((change) => ({
         ...change,
         selector: longSelector,
+        previousValue: longStyleValue,
+        value: longStyleValue,
       })),
     });
 
@@ -351,6 +368,34 @@ describe("composerContextRecords", () => {
       },
     });
     expect(record.styleChangeDetails?.[0]?.selector).toBe(`${longSelector.slice(0, 2_047)}…`);
+    const clampedStyleValue = `${longStyleValue.slice(0, 7_999)}…`;
+    expect(record.styleChangeDetails?.[0]).toMatchObject({
+      previousValue: clampedStyleValue,
+      value: clampedStyleValue,
+    });
+    expect(record.styleChanges[0]).toBe(`font-size: ${longStyleValue.slice(0, 2_036)}…`);
+  });
+
+  it("keeps an annotation with more selected elements and style changes than a record holds", () => {
+    // Each Region drag adds up to 20 elements to the selection, so three drags pass 50.
+    const elements = Array.from({ length: 60 }, (_, index) => ({
+      ...annotation.elements[0]!,
+      id: `el_${index}`,
+    }));
+    const styleChanges = elements.flatMap((target) =>
+      ["font-size", "color", "padding", "margin"].map((property) => ({
+        targetId: target.id,
+        selector: "#pay",
+        property,
+        previousValue: "",
+        value: "1px",
+      })),
+    );
+    const record = previewAnnotationContextRecord({ ...annotation, elements, styleChanges });
+
+    expect(decodeMessageContext({ version: 1, records: [record] }).records).toEqual([record]);
+    expect(record.elementIds).toHaveLength(50);
+    expect(record.elementIds?.[49]).toBe("el_49");
   });
 
   it("removes an expired terminal chip by its kind-scoped id, not the producer id", () => {
@@ -447,6 +492,14 @@ describe("composerContextRecords", () => {
 
     expect(isSameComposerContextPayload(canonical, imported)).toBe(true);
     expect(isSameComposerContextPayload(canonical, { ...canonical, text: "B" })).toBe(false);
+  });
+
+  it("keeps marked regions and drawings that older messages list only in their summary", () => {
+    const targetText = (targetSummary: string) => previewAnnotationTargetText({ targetSummary }, m);
+    expect(targetText("1 selected element, 2 marked regions, 3 drawings.")).toBe(
+      "1 selected element, 2 marked regions, 3 drawings",
+    );
+    expect(targetText("1 marked region, 1 drawing.")).toBe("1 marked region, 1 drawing");
   });
 
   it("resolves structured context directly and upgrades legacy text otherwise", () => {

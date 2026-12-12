@@ -102,6 +102,15 @@ const lines = (stream: NodeJS.ReadableStream) => {
   return { seen, until };
 };
 
+const isAlive = (pid: number) => {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+};
+
 describe("renderCliShim", () => {
   // Ctrl-C, an SSH hangup, or a supervisor signals the process group. systemd's default KillMode
   // also signals the mounter, and KillMode=mixed signals only the launcher.
@@ -167,6 +176,56 @@ describe("renderCliShim", () => {
     expect(result.stdout).toContain(`appimage=${appImage}`);
     const closedStdin = NodeChildProcess.spawnSync("sh", ["-c", '"$0" --version <&-', shim]);
     expect(closedStdin.status).toBe(3);
+  });
+
+  // AppImageLauncher's binfmt-bypass runs the runtime as a child, and a caller that ignores HUP
+  // leaves both ignoring it on top of the TERM the shim ignores.
+  it.skipIf(!hasSetsid)("tears down the whole mounter session on exit", () => {
+    const root = tempRoot();
+    const image = NodePath.join(root, "image");
+    // The CLI empties the mount, as the server's files leave it once the image is unmounted.
+    writeExecutable(NodePath.join(image, "sunbringer"), '#!/bin/sh\nrm -f "$0"\nexit 3\n');
+    const runtime = NodePath.join(root, "runtime");
+    writeExecutable(
+      runtime,
+      [
+        "#!/bin/sh",
+        "trap '' HUP TERM",
+        `echo $$ >'${root}/runtime.pid'`,
+        `echo '${image}'`,
+        "while :; do sleep 60; done",
+        "",
+      ].join("\n"),
+    );
+    const appImage = NodePath.join(root, "Sunbringer.AppImage");
+    writeExecutable(
+      appImage,
+      [
+        "#!/bin/sh",
+        '[ "$1" = --appimage-mount ] || exit 9',
+        "trap '' HUP",
+        `echo $$ >'${root}/wrapper.pid'`,
+        `'${runtime}' &`,
+        "wait",
+        "",
+      ].join("\n"),
+    );
+    const shim = writeShim(root, { kind: "appimage", appImage, executableName: "sunbringer" });
+    const pids: Array<number> = [];
+    try {
+      expect(run(shim, ["--version"]).status).toBe(3);
+      for (const name of ["wrapper.pid", "runtime.pid"]) {
+        pids.push(Number(NodeFS.readFileSync(NodePath.join(root, name), "utf8")));
+      }
+      expect(pids.filter(isAlive)).toEqual([]);
+      expect(NodeFS.existsSync(image)).toBe(false);
+    } finally {
+      for (const pid of pids) {
+        try {
+          process.kill(pid, "SIGKILL");
+        } catch {}
+      }
+    }
   });
 
   it("keeps the install's Sunbringer home under sudo, unless one is set", () => {

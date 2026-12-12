@@ -100,6 +100,14 @@ it("searches displayed prose and file-chip labels without hidden paths", () => {
   expect(
     assistantSegments("[important description](/tmp/actual.ts). `/tmp/inline-example.ts:42`"),
   ).toEqual(["important description actual.ts. inline-example.ts · L42"]);
+  expect(assistantSegments("[important\ndescription](/tmp/actual.ts)")).toEqual([
+    "important description actual.ts",
+  ]);
+  const text = "See [first\nsecond](/tmp/actual.ts)";
+  expect(searchableMessageSegments({ role: "user", text, streaming: false })).toEqual([
+    "See first",
+    " second actual.ts",
+  ]);
   expect(assistantSegments("See <code>./src/index.ts:42</code>.", "/work")).toEqual([
     "See index.ts · L42.",
   ]);
@@ -338,4 +346,13 @@ it.each(["\n", "\r\n", "\r"])(
 it("projects carriage-return soft line breaks to a space outside code blocks", () => {
   expect(assistantSegments("First\rsecond")).toEqual(["First second"]);
   expect(assistantSegments("```text\nFirst\rsecond\n```")).toEqual(["First\rsecond\n"]);
+});
+
+it("searches skill chip labels inside table cells as the chat renders them", () => {
+  const text = "| $design |\n| --- |\n| Use $design |";
+  expect(
+    searchableMessageSegments({ role: "assistant", text, streaming: false }, undefined, [
+      { name: "design", displayName: "Design" },
+    ]),
+  ).toEqual(["Design", "Use Design"]);
 });

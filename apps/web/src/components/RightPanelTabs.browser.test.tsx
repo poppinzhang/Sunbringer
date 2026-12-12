@@ -14,7 +14,12 @@ import { RightPanelTabs, type RightPanelTabsProps } from "./RightPanelTabs";
 import { subscribePreviewAction } from "./preview/previewActionBus";
 
 const navigateHistory = vi.hoisted(() => vi.fn());
+const showContextMenu = vi.hoisted(() => vi.fn());
 vi.mock("../navigationHistory", () => ({ canNavigateHistory: () => true, navigateHistory }));
+vi.mock(import("../localApi"), async (original) => ({
+  ...(await original()),
+  readLocalApi: () => ({ contextMenu: { show: showContextMenu } }) as never,
+}));
 
 // Chromium starts a gesture scroll, and Electron reports its begin, only for a
 // wheel event the page did not preventDefault; it then scrolls the latched scroller.
@@ -302,9 +307,16 @@ it("drags a Shift-clicked range and closes it from a selected tab's menu", async
   }
   expect(onMoveSurfaces).toHaveBeenCalledExactlyOnceWith(["diff", "files"], "pull-requests");
 
+  showContextMenu.mockReset();
+  showContextMenu.mockResolvedValueOnce("close-selected");
   await userEvent.click(diffTab, { button: "right" });
-  await userEvent.click(page.getByRole("menuitem", { name: "Close selected tabs" }));
-  expect(onCloseSelectedSurfaces).toHaveBeenCalledExactlyOnceWith([DIFF_SURFACE, files]);
+  await vi.waitFor(() =>
+    expect(onCloseSelectedSurfaces).toHaveBeenCalledExactlyOnceWith([DIFF_SURFACE, files]),
+  );
+  expect(showContextMenu.mock.calls[0]?.[0]).toContainEqual({
+    id: "close-selected",
+    label: "Close selected tabs",
+  });
 });
 
 // Chromium focuses on an uncancelled mousedown and runs history back/forward on an
@@ -559,5 +571,63 @@ describe("add surface launcher", () => {
       expect(onAddFiles).toHaveBeenCalledTimes(1);
     });
     await expect.element(menu).not.toBeInTheDocument();
+  });
+});
+
+describe("preview file tab context menu", () => {
+  it("offers Keep open on preview file tabs and omits it on kept file tabs", async () => {
+    showContextMenu.mockReset();
+    const previewFile: RightPanelSurface = {
+      id: "file:src/preview.ts",
+      kind: "file",
+      relativePath: "src/preview.ts",
+      revealLine: null,
+      revealRequestId: 1,
+      tabMode: "preview",
+    };
+    const keptFile: RightPanelSurface = {
+      id: "file:src/kept.ts",
+      kind: "file",
+      relativePath: "src/kept.ts",
+      revealLine: null,
+      revealRequestId: 2,
+    };
+    const onKeepFile = vi.fn();
+    await using screen = await render(
+      <RightPanelTabs
+        {...(panel(previewFile).props as RightPanelTabsProps)}
+        surfaces={[previewFile, keptFile]}
+        activeSurfaceId={previewFile.id}
+        onKeepFile={onKeepFile}
+      >
+        {null}
+      </RightPanelTabs>,
+    );
+
+    showContextMenu.mockResolvedValueOnce("keep-open");
+    await act(async () => {
+      screen
+        .getByRole("button", { name: "preview.ts" })
+        .element()
+        .dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
+    });
+    await vi.waitFor(() => {
+      expect(onKeepFile).toHaveBeenCalledWith("src/preview.ts");
+    });
+    const previewItems = showContextMenu.mock.calls[0]?.[0] as Array<{ id: string; label: string }>;
+    expect(previewItems).toContainEqual({ id: "keep-open", label: "Keep open" });
+
+    showContextMenu.mockResolvedValueOnce(null);
+    await act(async () => {
+      screen
+        .getByRole("button", { name: "kept.ts" })
+        .element()
+        .dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
+    });
+    await vi.waitFor(() => {
+      expect(showContextMenu).toHaveBeenCalledTimes(2);
+    });
+    const keptItems = showContextMenu.mock.calls[1]?.[0] as Array<{ id: string; label: string }>;
+    expect(keptItems.some((item) => item.id === "keep-open")).toBe(false);
   });
 });

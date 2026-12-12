@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { commandDisplayText, commandProgramName } from "./commandLabel.ts";
+import {
+  commandDisplayText,
+  commandHighlightLanguage,
+  commandProgramName,
+} from "./commandLabel.ts";
 
 describe("commandProgramName", () => {
   it.each([
@@ -28,6 +32,14 @@ describe("commandProgramName", () => {
     ["pwsh -Command '& Get-Date; Get-Location'", "Get-Date"],
     ["pwsh -Command '& git|Out-Null'", "git"],
     ["pwsh -Command '& “./build;release.ps1”'", "build;release.ps1”"],
+    ['powershell -Command ".venv\\Scripts\\python.exe -m pytest"', "python.exe"],
+    ['cmd /c "node_modules\\.bin\\vitest run"', "vitest"],
+    // cmd strips the outer pair of doubled quotes, leaving the spaced path quoted
+    ['cmd /s /c ""C:\\Program Files\\Git\\cmd\\git.exe" status"', "git.exe"],
+    // one quoted pair cannot be told from an inline script: the first word is the program
+    ['cmd /c "C:\\Python312\\python scripts\\build.bat"', "python"],
+    // POSIX shells read `\` as an escape, not a path separator
+    ["bash -c 'my\\tool --version'", "mytool"],
   ])("unwraps shell scripts without executing them: %s", (command, program) => {
     expect(commandProgramName(command)).toBe(program);
   });
@@ -46,9 +58,26 @@ describe("commandProgramName", () => {
     ["zsh -onoclobber run.sh", "zsh"],
     ["my-shell -c 'git status'", "my-shell"],
     ["$HOME/.bun/bin/bun test", "bun"],
+    ["my\\tool --version", "mytool"],
+    ["a\\b\\c --version", "abc"],
   ])("preserves ordinary programs and actual shell launches: %s", (command, program) => {
     expect(commandProgramName(command)).toBe(program);
   });
+
+  it.each([
+    [".venv\\Scripts\\python.exe -m pytest", "python.exe"],
+    ["node_modules\\.bin\\vitest run", "vitest"],
+    ["bash -c 'my\\tool --version'", "mytool"],
+  ])("reads bare backslash paths as Windows paths on a Windows host: %s", (command, program) => {
+    expect(commandProgramName(command, true)).toBe(program);
+  });
+
+  it.each(["pwsh -NoProfile -Command -", "powershell -c -", "powershell.exe -File -"])(
+    "does not take a PowerShell stdin marker for a program: %s",
+    (command) => {
+      expect(commandProgramName(command)).toBeNull();
+    },
+  );
 
   it.each([
     ["bash -c 'env X=one\u00a0two printf ok'", "printf"],
@@ -152,6 +181,8 @@ describe("commandProgramName", () => {
 
   it.each([
     ["timeout 10s python3 script.py", "python3"],
+    ['script -qec "cd /app && pytest -q" /dev/null', "pytest"],
+    ["script -q -a /dev/null git status", "git"],
     ["arch -arch arm64 /opt/tools/check", "check"],
     ["timeout 60 script -q /dev/null env CI=1 node app.js", "node"],
     ["timeout -s KILL 30 npm test", "npm"],
@@ -283,6 +314,22 @@ describe("commandProgramName", () => {
     expect(commandProgramName(command)).toBeNull();
   });
 
+  it.each([
+    ['>"" git status', "git"],
+    ["2>'' git status", "git"],
+    ['nohup >"" git status', "git"],
+    ['command sudo >"" git status', "git"],
+    ["command nohup 2>err git status", "git"],
+    ["command nohup > out git status", "git"],
+    ['command <<<"" -p git status', "git"],
+    ['builtin <<<"" -- echo hi', "echo"],
+  ])(
+    "skips redirections, including empty quoted targets, before the program: %s",
+    (command, program) => {
+      expect(commandProgramName(command)).toBe(program);
+    },
+  );
+
   it("bounds the number of top-level setup segments", () => {
     const command = [
       ...Array.from({ length: 2_000 }, (_, index) => `export VALUE_${index}=configured`),
@@ -406,7 +453,19 @@ describe("commandDisplayText control characters", () => {
     ["printf '\u001b[31mred\u001b[0m'", "printf '␛[31mred␛[0m'"],
     ["zsh -lc 'printf \"\u001b[1m\"'", 'printf "␛[1m"'],
     ["printf 'a\\tb'\r\necho done", "printf 'a\\tb'\r\necho done"],
+    ["pwsh -NoProfile -Command -", "pwsh -NoProfile -Command -"],
   ])("shows %j as %j", (input, expected) => {
     expect(commandDisplayText(input)).toBe(expected);
+  });
+});
+
+describe("commandHighlightLanguage", () => {
+  it.each([
+    ["& ./build.ps1 -Release", "powershell"],
+    ["&'C:\\tools\\run.ps1'", "powershell"],
+    ["&>/dev/null npm test", "shellscript"],
+    ["&>>build.log make", "shellscript"],
+  ] as const)("detects %s as %s", (command, language) => {
+    expect(commandHighlightLanguage(command)).toBe(language);
   });
 });

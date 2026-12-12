@@ -23,8 +23,9 @@ import { deviceEnvironment } from "../../state/device";
 import { ChatCanvas } from "../chat/ChatCanvas";
 import { ComposerCommandMenuLayer } from "../chat/ComposerCommandMenuLayer";
 import { createChatCanvasStore } from "../chat/canvasStore";
-import { deviceStreamScreenAtom } from "../device/deviceStreamSession";
-import { ThreadPreviewMiniPlayer, useThreadPreviewCanvasSource } from "./ThreadPreviewMiniPlayer";
+import { deviceStreamScreenAtom } from "../device/deviceStreamScreen";
+import { ThreadPreviewMiniPlayer } from "./ThreadPreviewMiniPlayer";
+import { useThreadPreviewCanvasSource } from "./threadPreviewMiniPlayerState";
 
 vi.mock(import("../device/DeviceStreamView"), () => ({
   DeviceStreamView: (({ viewId }: { viewId: string }) => (

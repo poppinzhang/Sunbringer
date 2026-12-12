@@ -4,6 +4,7 @@ import { upgradeLegacyContextMessage } from "@t3tools/shared/composerContextLega
 import { formatComposerContextReference } from "@t3tools/shared/composerContextReferences";
 
 import { pullRequestComposerContext } from "@t3tools/client-runtime/pull-request-agent-tasks";
+import { isUserAuthoredReviewComment } from "@t3tools/shared/reviewCommentFormat";
 
 import {
   clearReviewCommentTarget,
@@ -359,6 +360,28 @@ describe("review selected range label", () => {
         ],
       }),
     ).toBe("2 lines");
+  });
+
+  it("recognizes user-authored comments after local-record and legacy PR parsing", () => {
+    const localDraft = reviewCommentComposerDraft(makeTarget(), "Keep $x^2$ literal");
+    const prSelectionTarget: ReviewCommentTarget = {
+      ...makeTarget(),
+      sectionId: "pull-request:42",
+      sectionTitle: "PR #42 review",
+    };
+    const [legacyPrSegment] = parseReviewCommentMessageSegments(
+      formatReviewCommentContext(prSelectionTarget, "Keep $x^2$ literal"),
+    );
+    const [localComment] = parseReviewInlineComments(localDraft.text, {
+      version: 1,
+      records: localDraft.records,
+    });
+    expect(localComment).toBeDefined();
+    expect(isUserAuthoredReviewComment(localComment!)).toBe(true);
+    expect(legacyPrSegment?.kind).toBe("review-comment");
+    if (legacyPrSegment?.kind === "review-comment") {
+      expect(isUserAuthoredReviewComment(legacyPrSegment.comment)).toBe(true);
+    }
   });
 });
 
