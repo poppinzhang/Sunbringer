@@ -97,6 +97,7 @@ overrides:
   mdast-util-to-hast: 13.2.1
   expo-audio: 58.0.12
   expo-network: 58.0.5
+  expo-quick-actions: 6.0.2
   "@cursor/sdk": 1.5.5
   expo-sharing: 58.0.23
   expo-widgets: 58.0.29
@@ -209,6 +210,7 @@ patchedDependencies:
   expo-audio@58.0.12: patches/expo-audio@58.0.12.patch
   expo-video@58.0.14: patches/expo-video@58.0.14.patch
   expo-network@58.0.5: patches/expo-network@58.0.5.patch
+  expo-quick-actions@6.0.2: patches/expo-quick-actions@6.0.2.patch
   "@effect/vitest@4.2.0": patches/@effect__vitest@4.2.0.patch
   expo-sharing@58.0.23: patches/expo-sharing@58.0.23.patch
   expo-widgets@58.0.29: patches/expo-widgets@58.0.29.patch
