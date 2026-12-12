@@ -765,4 +765,13 @@ describe("root reopen shortcut", () => {
     expect(state.navigate).not.toHaveBeenCalled();
     expect(useClosedViewStore.getState().entries.map((entry) => entry.id)).toEqual([id]);
   });
+
+  it("forwards thread.copyReference to the desktop preview bridge", async () => {
+    setup();
+    await using _view = await renderShortcut();
+
+    expect(state.setShortcuts).toHaveBeenCalledWith(
+      expect.arrayContaining([expect.objectContaining({ command: "thread.copyReference" })]),
+    );
+  });
 });

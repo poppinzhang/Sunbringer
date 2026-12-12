@@ -122,7 +122,6 @@ describe("RotatingFileSink", () => {
   it("never reports a rotation failure after successfully appending a chunk", () => {
     const directory = makeTempDirectory();
     const filePath = NodePath.join(directory, "log.ndjson");
-    NodeFS.mkdirSync(`${filePath}.1`);
     const sink = new RotatingFileSink({
       filePath,
       maxBytes: 1,
@@ -133,6 +132,9 @@ describe("RotatingFileSink", () => {
     sink.write("oversized");
 
     expect(NodeFS.readFileSync(filePath, "utf8")).toBe("oversized");
+    // A directory where rotation stages the active file makes the next rotation fail.
+    NodeFS.mkdirSync(`${filePath}.rotating`);
+    NodeFS.writeFileSync(NodePath.join(`${filePath}.rotating`, "keep"), "");
     const thrown = captureError(() => sink.write("next"));
     expect(thrown).toMatchObject({ operation: "rotate", filePath });
     expect(NodeFS.readFileSync(filePath, "utf8")).toBe("oversized");

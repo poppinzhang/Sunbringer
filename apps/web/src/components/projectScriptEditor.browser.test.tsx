@@ -1,5 +1,5 @@
 import { act, render, type Screen } from "../../test/render";
-import { EnvironmentId } from "@t3tools/contracts";
+import { EnvironmentId, type ProjectScript } from "@t3tools/contracts";
 import { AsyncResult } from "effect/reactivity";
 import { StrictMode } from "react";
 import { describe, expect, it, vi } from "vite-plus/test";
@@ -31,13 +31,27 @@ function request(name: string, error?: string): ProjectScriptEditorRequest {
   };
 }
 
-const open = (screen: Screen, nextRequest: ProjectScriptEditorRequest) =>
+// Editing saves only while the action is still listed.
+const listed = (...names: string[]): ProjectScript[] =>
+  names.map((name) => ({
+    id: name,
+    name,
+    command: `run-${name}`,
+    icon: "build",
+    runOnWorktreeCreate: false,
+  }));
+
+const open = (
+  screen: Screen,
+  nextRequest: ProjectScriptEditorRequest,
+  scripts: ProjectScript[] = [],
+) =>
   screen.rerender(
     <StrictMode>
       <ProjectScriptEditorDialog
         environmentId={EnvironmentId.make("test")}
         request={nextRequest}
-        scripts={[]}
+        scripts={scripts}
         onSubmit={onSubmit}
         onClose={onClose}
         onDelete={onDelete}
@@ -71,10 +85,10 @@ describe("project action editor save lifecycle", () => {
     const first = deferredSave();
     const second = deferredSave();
     onSubmit.mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise);
-    await open(screen, request("build"));
+    await open(screen, request("build"), listed("build", "test"));
     await act(async () => submit());
 
-    await open(screen, request("test"));
+    await open(screen, request("test"), listed("build", "test"));
     expect(saveButton().disabled).toBe(false);
     expect(document.querySelector<HTMLInputElement>("#script-name")!.value).toBe("test");
     await act(async () => submit());
@@ -166,5 +180,45 @@ describe("project action editor delete", () => {
     (page.getByRole("button", { name: "Delete", exact: true }).element() as HTMLElement).click();
 
     await expect.element(page.getByText('Delete action "Test"?')).toBeVisible();
+  });
+});
+
+describe("project action editor removed elsewhere", () => {
+  it("does not save over an action re-added elsewhere with the same name", async () => {
+    setup();
+    await using screen = await render(null);
+    const request: ProjectScriptEditorRequest = {
+      scriptId: "build",
+      initial: { ...EMPTY_PROJECT_SCRIPT_INPUT, name: "Build", command: "bun run build" },
+    };
+    const show = (scripts: ProjectScript[]) =>
+      screen.rerender(
+        <StrictMode>
+          <ProjectScriptEditorDialog
+            environmentId={EnvironmentId.make("test")}
+            request={request}
+            scripts={scripts}
+            onSubmit={onSubmit}
+            onClose={onClose}
+            onDelete={onDelete}
+          />
+        </StrictMode>,
+      );
+    const build = (command: string): ProjectScript => ({
+      id: "build",
+      name: "Build",
+      command,
+      icon: "build",
+      runOnWorktreeCreate: false,
+    });
+    await show([build("bun run build")]);
+    await expect.element(page.getByRole("dialog")).toBeVisible();
+    // Another window deletes the action, then adds a new one with the same name.
+    await show([]);
+    await show([build("bun run build:prod")]);
+    (page.getByRole("button", { name: "Save changes" }).element() as HTMLElement).click();
+
+    await expect.element(page.getByText("Script not found.")).toBeVisible();
+    expect(onSubmit).not.toHaveBeenCalled();
   });
 });

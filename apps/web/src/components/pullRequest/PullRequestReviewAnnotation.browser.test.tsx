@@ -5,7 +5,7 @@ import { page, userEvent } from "vite-plus/test/browser";
 import { registerCommands } from "~/shortcuts/dispatcher";
 import { act, render } from "../../../test/render";
 import { RightPanelSheet } from "../RightPanelSheet";
-import { ReviewThreadCard } from "./PullRequestReviewAnnotation";
+import { PendingReviewCommentCard, ReviewThreadCard } from "./PullRequestReviewAnnotation";
 
 const thread: PullRequestReviewThread = {
   id: "thread",
@@ -150,4 +150,20 @@ it("renders the outdated label in the UI language", async () => {
   );
 
   await expect.element(screen.getByText("Veraltet", { exact: true })).toBeVisible();
+});
+
+it("lays a pending right-to-left comment out right to left, as its editor did", async () => {
+  await using screen = await render(
+    <PendingReviewCommentCard
+      comment={{
+        id: "pending",
+        body: "يرجى إعادة تسمية `fetchUser` هنا.",
+        path: "a.ts",
+        position: { kind: "added", newLine: 3 },
+      }}
+      onRemove={() => {}}
+    />,
+  );
+  const body = screen.getByText("يرجى إعادة تسمية `fetchUser` هنا.");
+  await expect.element(body).toHaveAttribute("dir", "rtl");
 });

@@ -907,28 +907,18 @@ it.effect(
     }).pipe(Effect.scoped, Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
 );
 
-it("tells the simulator 0.21.31's --foreground and session list behaviour", () => {
-  // Opus R11-B3(b): 0.21.31 (session2.js ys) refuses only an open --foreground with no app or URL.
-  // Run 6's simulator refused `open <app> --foreground` in 9 base samples.
-  assert.include(
-    AGENT_DEVICE_SHELL,
-    "open --foreground with no app or URL fails with exit code 1 when the command passes --udid or --device",
-  );
-  assert.include(AGENT_DEVICE_SHELL, "open <app> --foreground works.");
+it("tells the simulator agent-device's session list behaviour", () => {
   // Run 6's simulator answered the DEVICE_IN_USE hint's `session list` with "Unknown command".
   assert.include(
     AGENT_DEVICE_SHELL,
     "session list prints, as JSON, the started sessions on the launcher's host, other threads' too",
   );
-  // Neither is refused without the simulator.
-  for (const args of ["open com.acme.app --foreground", "session list"]) {
-    assert.isUndefined(
-      agentDeviceSessionError(
-        [boundTarget],
-        new Map([["t3-bound", undefined]]),
-        `${boundTarget.command} ${args}`,
-      ),
-      args,
-    );
-  }
+  // It is not refused without the simulator.
+  assert.isUndefined(
+    agentDeviceSessionError(
+      [boundTarget],
+      new Map([["t3-bound", undefined]]),
+      `${boundTarget.command} session list`,
+    ),
+  );
 });

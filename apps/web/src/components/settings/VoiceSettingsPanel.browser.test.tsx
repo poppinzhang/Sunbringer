@@ -177,8 +177,9 @@ it.each([{ cpu: null, accelerated: 2.1 }, { cpu: 5, accelerated: null }, { accel
           </SettingsScopeProvider>
         );
         await using screen = await render(panel());
-        await expect.element(screen.getByText(cpuBenchmark)).toBeVisible();
+        // Advanced stays open across destination switches.
         await userEvent.click(screen.getByRole("button", { name: "Advanced", exact: true }));
+        await expect.element(screen.getByText(cpuBenchmark)).toBeVisible();
         const streaming = screen.getByRole("switch", { name: "Streaming transcription" });
         await expect.element(streaming).toBeEnabled();
         await expect.element(streaming).toBeChecked();
@@ -198,7 +199,6 @@ it.each([{ cpu: null, accelerated: 2.1 }, { cpu: 5, accelerated: null }, { accel
           }),
         );
         await expect.element(screen.getByText(gpuBenchmark)).toBeVisible();
-        await userEvent.click(screen.getByRole("button", { name: "Advanced", exact: true }));
         await expect.element(streaming).toBeDisabled();
         await expect.element(streaming).not.toBeChecked();
         await expect
@@ -207,7 +207,6 @@ it.each([{ cpu: null, accelerated: 2.1 }, { cpu: 5, accelerated: null }, { accel
         prepared = local;
         await screen.rerender(panel());
         await expect.element(screen.getByText(cpuBenchmark)).toBeVisible();
-        await userEvent.click(screen.getByRole("button", { name: "Advanced", exact: true }));
         await expect.element(screen.getByText(gpuBenchmark)).not.toBeInTheDocument();
         await expect.element(streaming).toBeEnabled();
         await expect.element(streaming).not.toBeChecked();
@@ -277,7 +276,7 @@ it("tests the selected model after download and preserves its transcript across 
               id: "both",
               name: "Bilingual",
               active: false,
-              languages: ["en", "fr"],
+              languages: ["en", "fr", "nb"],
               ...(url.searchParams.has("benchmarks")
                 ? {
                     benchmark: {
@@ -324,6 +323,7 @@ it("tests the selected model after download and preserves its transcript across 
           preview: null,
           level: 0,
           recordingStartedAt: null,
+          draftHadText: false,
           preparing: false,
           busyElsewhere: false,
           blocksSubmission: false,
@@ -344,11 +344,14 @@ it("tests the selected model after download and preserves its transcript across 
             </SettingsScopeProvider>,
           );
           const testModel = screen.getByRole("button", { name: "Test model", exact: true });
+          // The default view's model line downloads; the browser and its test sit under Advanced.
           const download = screen.getByRole("button", { name: "Download", exact: true });
           await expect.element(download).toBeVisible();
-          expect(testModel.query()).toBeNull();
+          await expect.element(screen.getByText("Not downloaded", { exact: true })).toBeVisible();
           expect(screen.getByRole("button", { name: "Set up voice input" }).query()).toBeNull();
           await userEvent.click(download);
+          await expect.element(screen.getByText("Ready", { exact: true })).toBeVisible();
+          await userEvent.click(screen.getByRole("button", { name: "Advanced", exact: true }));
           await expect.element(testModel).toBeVisible();
           expect(screen.getByRole("button", { name: "Set up voice input" }).query()).toBeNull();
           await userEvent.click(testModel);
@@ -362,6 +365,15 @@ it("tests the selected model after download and preserves its transcript across 
           const languages = screen.getByRole("button", { name: /^Filter by language/ });
           const languageSearch = screen.getByPlaceholder("Search languages");
           await userEvent.click(languages);
+          await userEvent.fill(languageSearch, "bokmal");
+          await expect
+            .element(
+              screen.getByRole("menuitemcheckbox", { name: "Norwegian Bokmål", exact: true }),
+            )
+            .toBeVisible();
+          expect(
+            screen.getByRole("menuitemcheckbox", { name: "French", exact: true }).query(),
+          ).toBeNull();
           await userEvent.fill(languageSearch, "fr");
           const french = screen.getByRole("menuitemcheckbox", { name: "French", exact: true });
           await userEvent.click(french);
@@ -505,6 +517,7 @@ it.each([
     await vi.waitFor(() => expect(authorizations.length + notify.mock.calls.length).not.toBe(0));
     expect(notify).not.toHaveBeenCalled();
     expect(authorizations).toEqual(["DPoP current-access-token"]);
+    await userEvent.click(screen.getByRole("button", { name: "Advanced", exact: true }));
     const region = screen.getByRole("region", { name: "Transcription models" });
     await vi.waitFor(() => expect(region.element().textContent).toContain("CPU pick"));
     if (legacy) {
@@ -581,11 +594,15 @@ it("caps progress while downloading, recovers from a failed poll, and reports a 
         </SettingsScopeProvider>
       );
       await using screen = await render(panel("first"));
+      // The model browser and its download progress sit under Advanced.
+      await userEvent.click(screen.getByRole("button", { name: "Advanced", exact: true }));
       const progress = screen.getByRole("progressbar", { name: "Tiny download progress" });
       await expect.element(progress).toHaveAttribute("aria-valuenow", "99");
       expect(progress.element().querySelector("div")?.style.width).toBe("99%");
       installed.resolve(Response.json({ models: [{ ...model, state: "installed" }] }));
-      await expect.element(screen.getByRole("button", { name: "Use model" })).toBeVisible();
+      await expect
+        .element(screen.getByLabelText("Models").getByRole("button", { name: "Use model" }))
+        .toBeVisible();
       expect(readModels.mock.calls.map(([withBenchmarks]) => withBenchmarks)).toEqual([
         true,
         false,
@@ -887,6 +904,12 @@ it("clears the transcription model search on Esc without closing Settings", asyn
         { router: "/settings/voice" },
       );
       const settings = screen.getByRole("dialog", { name: "Settings" });
+      // The route modal's inert backdrop takes pointer hits, so open the fold with a DOM click.
+      await act(() =>
+        (
+          settings.getByRole("button", { name: "Advanced", exact: true }).element() as HTMLElement
+        ).click(),
+      );
       const search = screen.getByRole("searchbox", { name: "Search transcription models" });
       await expect.element(search).toBeVisible();
 
@@ -952,6 +975,7 @@ it("records from the first connected microphone in the saved order", async () =>
       <VoiceSettingsPanel />
     </SettingsScopeProvider>,
   );
+  await userEvent.click(screen.getByRole("button", { name: "Advanced", exact: true }));
   const list = screen.getByRole("list", { name: "Microphones, preferred first" });
   await expect.poll(saved).toEqual(["Blue Yeti", "System default", "AirPods Pro"]);
   const row = (index: number) => list.getByRole("listitem").nth(index);
@@ -994,6 +1018,7 @@ it("keeps a newer microphone list when an older refresh finishes last", async ()
       <VoiceSettingsPanel />
     </SettingsScopeProvider>,
   );
+  await userEvent.click(screen.getByRole("button", { name: "Advanced", exact: true }));
   const row = screen
     .getByRole("list", { name: "Microphones, preferred first" })
     .getByRole("listitem")
@@ -1067,6 +1092,7 @@ it("finds French in the voice language filter with decomposed accents", async ()
     </SettingsScopeProvider>,
     { locale: "fr" },
   );
+  await userEvent.click(screen.getByRole("button", { name: "Avancé", exact: true }));
   const languages = screen.getByRole("button", { name: /^Filtrer par langue/ });
   await userEvent.click(languages);
   const languageSearch = screen.getByPlaceholder("Rechercher une langue");

@@ -25,7 +25,9 @@ describe("openDiffFilePrimaryAction", () => {
       openInEditor,
     });
 
-    expect(openInEditor).toHaveBeenCalledExactlyOnceWith("/home/alex/repo/~/notes.txt");
+    expect(openInEditor).toHaveBeenCalledExactlyOnceWith("/home/alex/repo/~/notes.txt", {
+      exactPath: true,
+    });
   });
 
   it("opens repository-relative diff files from a nested project", () => {
@@ -46,6 +48,21 @@ describe("openDiffFilePrimaryAction", () => {
       activeSurfaceId: "file:Dockerfile",
     });
     expect(openInEditor).not.toHaveBeenCalled();
+  });
+
+  it("opens a file outside the thread's folder by its exact name in the editor", () => {
+    const openInEditor = vi.fn();
+
+    openDiffFilePrimaryAction({
+      threadRef: null,
+      filePath: "notes/report.txt:12",
+      activeCwd: "/work/tracked",
+      openInEditor,
+    });
+
+    expect(openInEditor).toHaveBeenCalledExactlyOnceWith("/work/tracked/notes/report.txt:12", {
+      exactPath: true,
+    });
   });
 
   it("preserves repository-relative paths in a separate worktree", () => {

@@ -645,6 +645,47 @@ describe("DesktopBrowserHost", () => {
     }).pipe(Effect.scoped),
   );
 
+  // Each focus hold re-took Chromium's "Capturing" wake lock, so an idle page kept the display on.
+  it.effect("leaves an idle guest unfocused while Playwright sets up targets the page starts", () =>
+    Effect.gen(function* () {
+      const host = yield* makeDrawnHost;
+      const debuggee = makeDebuggee();
+      host.attach(key, debuggee.tab);
+      yield* watchReplies(host);
+      const send = (id: number, method: string, sessionId: string) =>
+        host.handleCommandLine(
+          encodeJson({
+            type: "cdp",
+            ...key,
+            message: encodeJson({ id, method, params: { id }, sessionId }),
+          }),
+        );
+
+      // What Playwright sends, outside any turn, for a worker the page starts...
+      debuggee.emit("Target.attachedToTarget", {
+        sessionId: "WORKER-SESSION",
+        targetInfo: { targetId: "WORKER", type: "worker" },
+      });
+      yield* send(1, "Runtime.enable", "WORKER-SESSION");
+      yield* send(2, "Network.enable", "WORKER-SESSION");
+      yield* send(3, "Runtime.runIfWaitingForDebugger", "WORKER-SESSION");
+      yield* send(4, "Target.setAutoAttach", "WORKER-SESSION");
+      // ...and for a target it does not drive, such as a service worker.
+      yield* send(5, "Runtime.runIfWaitingForDebugger", "SERVICE-WORKER-SESSION");
+      yield* send(6, "Target.detachFromTarget", "t3-preview-page");
+      yield* settle;
+      expect(debuggee.sent).toEqual([1, 2, 3, 4, 5, 6]);
+
+      yield* TestClock.adjust("1 hour");
+      expect(debuggee.focusEmulation).toEqual([]);
+      expect(debuggee.nativeCaptures()).toBe(0);
+
+      yield* command(host, 7, "Runtime.evaluate");
+      yield* settle;
+      expect(debuggee.focusEmulation).toEqual([true]);
+    }).pipe(Effect.scoped),
+  );
+
   it.effect("stops waiting on a screenshot the page navigated away from", () =>
     Effect.gen(function* () {
       const host = yield* makeDrawnHost;
@@ -2057,18 +2098,8 @@ describe("DesktopBrowserHost", () => {
         yield* Queue.takeN(events, 2);
       }
 
-      yield* host.handleCommandLine(
-        encodeJson({
-          type: "cdp",
-          ...key,
-          message: encodeJson({
-            id: 2,
-            method: "Target.setAutoAttach",
-            params: { autoAttach: true, waitForDebuggerOnStart: true, flatten: true },
-            sessionId: "t3-preview-page",
-          }),
-        }),
-      );
+      // Both wait on the deferred focus; Target.* commands no longer do.
+      yield* command(host, 2, "Runtime.evaluate");
       yield* command(host, 3, "Page.startScreencast");
       tabs[0]!.emit("Runtime.consoleAPICalled", {
         args: Array(2048).fill("x".repeat(40 * 1024)),
@@ -2085,11 +2116,7 @@ describe("DesktopBrowserHost", () => {
       });
       tabs[0]!.settleFocus();
       yield* settle;
-      expect(send).not.toHaveBeenCalledWith("Target.setAutoAttach", {
-        autoAttach: true,
-        waitForDebuggerOnStart: true,
-        flatten: true,
-      });
+      expect(send.mock.calls.map(([method]) => method)).not.toContain("Runtime.evaluate");
       expect(send).toHaveBeenCalledWith("Page.stopScreencast");
       expect(tabs[0]!.focusEmulation).toEqual([true, false]);
       expect(next).toMatchObject({ type: "cdp", ...keys[1] });

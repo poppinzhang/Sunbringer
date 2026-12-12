@@ -29,7 +29,11 @@ import * as ManagedProjectFolders from "../project/ManagedProjectFolders.ts";
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import * as Scheduler from "../scheduling/Scheduler.ts";
 import * as ScheduledTaskService from "./ScheduledTaskService.ts";
-import { renderWebhookPrompt } from "./webhookTemplate.ts";
+import { vi } from "vite-plus/test";
+import * as WebhookTemplate from "./webhookTemplate.ts";
+
+// A request body can no longer make rendering throw, so a test injects the defect.
+vi.mock("./webhookTemplate.ts", { spy: true });
 
 const decodeUpsertInput = Schema.decodeUnknownEffect(ScheduledTaskUpsertInput);
 
@@ -1606,11 +1610,17 @@ it.effect("removes a window with a render defect and dispatches the task's next 
             body: new TextEncoder().encode(bodyText),
             headers: { "delivery-id": id, group: id },
           });
-        const bad = request(
-          "bad-render",
-          '{"deep":' + "[".repeat(20000) + "0" + "]".repeat(20000) + "}",
+        const actual = yield* Effect.promise(() =>
+          vi.importActual<typeof WebhookTemplate>("./webhookTemplate.ts"),
         );
-        assert.throws(() => renderWebhookPrompt(task.prompt, bad, "frame"), RangeError);
+        vi.mocked(WebhookTemplate.renderWebhookPrompt).mockImplementation(
+          (template, input, frameId, raw) => {
+            if (!raw && input.bodyText.includes("bad-render"))
+              throw new RangeError("render defect");
+            return actual.renderWebhookPrompt(template, input, frameId, raw);
+          },
+        );
+        const bad = request("bad-render", '{"deep":"bad-render"}');
         const accepted = yield* service.triggerWebhook(bad);
         const badId = accepted._tag === "accepted" ? accepted.deliveryId : assert.fail();
         yield* service.triggerWebhook(request("good-render", '{"deep":"next window"}'));
@@ -1633,7 +1643,11 @@ it.effect("removes a window with a render defect and dispatches the task's next 
         assert.equal(failed.error, "The pending webhook payload could not be prepared.");
         yield* workers.get("webhook-coalescing")!;
         assert.equal((yield* service.list()).tasks[0]!.runCount, 1);
-      }),
+      }).pipe(
+        Effect.ensuring(
+          Effect.sync(() => vi.mocked(WebhookTemplate.renderWebhookPrompt).mockRestore()),
+        ),
+      ),
     { workers },
   );
 });

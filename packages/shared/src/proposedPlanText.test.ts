@@ -139,3 +139,10 @@ it.each([
 ])("strips an underlined Summary immediately after the plan title in %j", (plan, body) => {
   expect(stripDisplayedPlanMarkdown(plan)).toBe(body);
 });
+
+it("decodes Markdown escapes and character references in the title", () => {
+  expect(proposedPlanTitle("# Fix \\*.ts &amp; `a\\*b` in **R&amp;D**")).toBe(
+    "Fix *.ts & `a\\*b` in **R&D**",
+  );
+  expect(proposedPlanTitle("# &#32;")).toBeNull();
+});

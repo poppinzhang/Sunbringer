@@ -167,6 +167,10 @@ vi.mock("./videoAudioSession", () => ({
 }));
 vi.mock("../state/assets", () => ({
   useRefreshAssetUrl: () => audio.refresh,
+  useRefreshAssetUrlSuccess: () => async () => {
+    const url = await audio.refresh();
+    return url === null ? null : { url };
+  },
   useAssetUrlState: () => ({ _tag: "Success", url: "https://example.com/clip.mp4" }),
   assetEnvironment: {},
 }));
@@ -1339,10 +1343,9 @@ describe("ThreadInlineFilePreview playback", () => {
       expect(button.getAttribute("aria-busy")).toBe("false");
       if (!isLoaded) await act(async () => resolve("https://example.com/sound.mp3"));
       expect(audio.player.play).toHaveBeenCalledTimes(isLoaded ? 1 : 0);
-      if (!isLoaded) {
-        expect(audio.player.replace).not.toHaveBeenCalled();
-        audio.refresh.mockResolvedValue("https://example.com/sound.mp3");
-      }
+      if (!isLoaded) expect(audio.player.replace).not.toHaveBeenCalled();
+      // Replaying a workspace file looks it up again, so later lookups must settle.
+      audio.refresh.mockResolvedValue("https://example.com/sound.mp3");
       await act(async () => button.click());
       expect(audio.player.play).toHaveBeenCalledTimes(isLoaded ? 2 : 1);
       audio.status = { ...audio.status, isLoaded: true, didJustFinish: true, currentTime: 10 };

@@ -17,6 +17,7 @@ import {
   threadLinkLabelText,
   threadLinkRefs,
 } from "./threadLinks.ts";
+import { parseMarkdownWithMath } from "./markdownMath.ts";
 import { relabelThreadLinks } from "./threadLinksCopy.ts";
 
 const ref = (environmentId: string, threadId = "chat-1") => ({
@@ -645,6 +646,25 @@ describe("thread links", () => {
     expect(relabelThreadLinks(link, local, () => title)).toBe(link);
   });
 
+  it("keeps a title's pipes and dollar signs literal in a table cell with math on", () => {
+    const title = "Audit | Fix $x + 1$ bug";
+    const link = formatThreadLink(ref("there", "t1"), title);
+    const table = parseMarkdownWithMath(`| Thread | Status |\n| --- | --- |\n| ${link} | done |`);
+    expect(table.children[0]).toMatchObject({
+      type: "table",
+      children: [
+        {},
+        {
+          children: [
+            { children: [{ type: "link", children: [{ type: "text", value: title }] }] },
+            { children: [{ type: "text", value: "done" }] },
+          ],
+        },
+      ],
+    });
+    expect(threadLinkLabelText(link.slice(1, link.indexOf("](")))).toBe(title);
+  });
+
   it("keeps a link whose title ends a drive path with a backslash", () => {
     for (const title of ["C:\\draft\\", "C:\\", "C:\\*draft\\"]) {
       const link = relabelThreadLinks("<t3-thread://v2/there/t1>", local, () => title);
@@ -749,6 +769,9 @@ describe("copied thread links", () => {
         [
           "See sunbringer://threads/there/t1.",
           "See sunbringer://threads/local/task.foo.",
+          "Did you check sunbringer://threads/there/t1?",
+          "(sunbringer://threads/there/t1?)",
+          "sunbringer://threads/there/t1?.x",
           "[old](sunbringer://threads/there/t1)",
           "<sunbringer://threads/there/t1>",
           "`sunbringer://threads/there/t1`",
@@ -763,6 +786,9 @@ describe("copied thread links", () => {
       [
         "See [There](t3-thread://v2/there/t1).",
         "See [Dotted](t3-thread://v2/local/task.foo).",
+        "Did you check [There](t3-thread://v2/there/t1)?",
+        "([There](t3-thread://v2/there/t1)?)",
+        "sunbringer://threads/there/t1?.x",
         "[There](t3-thread://v2/there/t1)",
         "[There](t3-thread://v2/there/t1)",
         "`sunbringer://threads/there/t1`",

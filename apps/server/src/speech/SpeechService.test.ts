@@ -138,12 +138,18 @@ it("decodes a pooled Node Buffer without reading adjacent bytes", () => {
   expect([...SpeechService.decodeSpeechPcm(pool.subarray(20, 24))]).toEqual([0.25]);
 });
 
-it("rejects empty, misaligned, non-finite, and oversized PCM as invalid audio", () => {
+it("accepts a recording longer than five minutes", () => {
+  const sixMinutes = new Float32Array(16_000 * 6 * 60);
+  expect(SpeechService.decodeSpeechPcm(new Uint8Array(sixMinutes.buffer))).toHaveLength(
+    sixMinutes.length,
+  );
+});
+
+it("rejects empty, misaligned, and non-finite PCM as invalid audio", () => {
   for (const input of [
     new Uint8Array(),
     new Uint8Array(3),
     new Uint8Array(new Float32Array([Number.NaN]).buffer),
-    new Uint8Array(SpeechService.MAX_SPEECH_BYTES + 4),
   ]) {
     expect(() => SpeechService.decodeSpeechPcm(input)).toThrow(
       expect.objectContaining({ _tag: "SpeechInvalidAudioError" }),
@@ -653,6 +659,26 @@ it.effect("uses vocabulary only for supported transcription and always applies a
       }
     }
   }),
+);
+
+it.effect("matches straight and curly apostrophes in exact dictionary entries", () =>
+  Effect.gen(function* () {
+    const speech = yield* SpeechService.SpeechService;
+    native.supportsVocabulary = true;
+    native.transcribe.mockResolvedValueOnce({
+      text: "Read o’reilly at mac donald's near king's cross.",
+    });
+    expect(
+      yield* speech.transcribe(pcm(), {
+        ...DEFAULT_SPEECH_TRANSCRIPTION_OPTIONS,
+        speechCustomWords: [
+          { term: "O'Reilly", aliases: [] },
+          { term: "McDonald’s", aliases: ["mac donald’s"] },
+          { term: "King’s Cross", aliases: [] },
+        ],
+      }),
+    ).toBe("Read O'Reilly at McDonald’s near King’s Cross.");
+  }).pipe(Effect.scoped, Effect.provide(layer)),
 );
 
 it.effect("unloads after the chosen idle period and reloads on the next recording", () =>

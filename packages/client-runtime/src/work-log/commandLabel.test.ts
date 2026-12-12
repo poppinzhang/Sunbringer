@@ -39,6 +39,9 @@ describe("commandProgramName", () => {
     ['cmd /s /c ""C:\\Program Files\\Git\\cmd\\git.exe" status"', "git.exe"],
     // one quoted pair cannot be told from an inline script: the first word is the program
     ['cmd /c "C:\\Python312\\python scripts\\build.bat"', "python"],
+    // cmd reads a payload attached to /c or /k
+    ['cmd /c"npm test"', "npm"],
+    ["cmd.exe /s /Kgit status", "git"],
     // POSIX shells read `\` as an escape, not a path separator
     ["bash -c 'my\\tool --version'", "mytool"],
     // fish option values: separate, attached, and long, before the script
@@ -48,6 +51,8 @@ describe("commandProgramName", () => {
     // Bash's `-O` takes a shopt name; zsh's is a flag
     ["bash -O extglob -c 'git status'", "git"],
     ["zsh -O -c 'git status'", "git"],
+    // zsh's `--emulate` takes the emulation mode as the next word
+    ["zsh --emulate sh -c 'git status'", "git"],
   ])("unwraps shell scripts without executing them: %s", (command, program) => {
     expect(commandProgramName(command)).toBe(program);
   });
@@ -221,9 +226,22 @@ describe("commandProgramName", () => {
     ["exec -ca '>out' git status", "git"],
     [`script --quiet --return -c "git status" /dev/null`, "git"],
     [`script -qc"npm test" /dev/null`, "npm"],
+    ["nice make -j8", "make"],
+    ['nice -n -5 python3 -c "print(1)"', "python3"],
+    ["nice --adjustment=10 cargo test", "cargo"],
+    ["nice -10 cargo test", "cargo"],
+    ["nice -n 10 -- git status", "git"],
+    ["time -p -- git status", "git"],
   ])("unwraps process-launch wrappers: %s", (command, program) => {
     expect(commandProgramName(command)).toBe(program);
   });
+
+  it.each(["nice -n 10", "nice -n invalid cargo"])(
+    "keeps nice as the program without a valid wrapped command: %s",
+    (command) => {
+      expect(commandProgramName(command)).toBe("nice");
+    },
+  );
 
   it.each([
     ["! git diff --quiet", "git"],
@@ -402,8 +420,24 @@ describe("commandDisplayText with shell option terminators", () => {
     ['fish -c -- "printf ok"', 'fish -c -- "printf ok"'],
     ['bash -c -- "printf ok" arg0', 'bash -c -- "printf ok" arg0'],
     ["ksh -onoclobber run.sh", "ksh -onoclobber run.sh"],
+    ["zsh --emulate sh -c 'printf ok'", "printf ok"],
   ])("shows %j as %j", (input, expected) => {
     expect(commandDisplayText(input)).toBe(expected);
+  });
+});
+
+describe("fish command payloads", () => {
+  it.each<[input: string, program: string | null, display?: string]>([
+    ["fish -c'git status'", "git", "git status"],
+    ["fish -lc'git status'", "git", "git status"],
+    ["fish --command='git status'", "git", "git status"],
+    ['fish -c"echo a\ngit status"', "echo", "echo a\ngit status"],
+    ["fish -dcomplete -c'git status'", "git", "git status"],
+    ["fish -c'git status' extra", "git"],
+    ["fish -c'echo a' -c'echo b'", "echo"],
+    ["fish --command=", null],
+  ])("labels and displays %j", (input, program, display = input) => {
+    expect([commandProgramName(input), commandDisplayText(input)]).toEqual([program, display]);
   });
 });
 
@@ -495,6 +529,7 @@ describe("commandDisplayText control characters", () => {
     ["printf '\u001b[31mred\u001b[0m'", "printf '␛[31mred␛[0m'"],
     ["zsh -lc 'printf \"\u001b[1m\"'", 'printf "␛[1m"'],
     ["printf 'a\\tb'\r\necho done", "printf 'a\\tb'\r\necho done"],
+    ['cmd.exe /c"npm test"', "npm test"],
     ["pwsh -NoProfile -Command -", "pwsh -NoProfile -Command -"],
   ])("shows %j as %j", (input, expected) => {
     expect(commandDisplayText(input)).toBe(expected);
@@ -507,6 +542,8 @@ describe("commandHighlightLanguage", () => {
     ["&'C:\\tools\\run.ps1'", "powershell"],
     ["&>/dev/null npm test", "shellscript"],
     ["&>>build.log make", "shellscript"],
+    ["cd C:\\repo; & ./build.ps1", "powershell"],
+    ["case $x in a) echo a;& b) echo b;; esac", "shellscript"],
   ] as const)("detects %s as %s", (command, language) => {
     expect(commandHighlightLanguage(command)).toBe(language);
   });

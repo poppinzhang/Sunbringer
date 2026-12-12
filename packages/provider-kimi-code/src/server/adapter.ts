@@ -91,6 +91,7 @@ export const makeKimiCodeAdapterV2 = Effect.fn("KimiCode.makeAdapter")(function*
     runtimeHarness: "Kimi Code",
     capabilities: KimiCodeProviderCapabilitiesV2,
     mcpOverHttp: true,
+    deferMcpTools: "proxy",
     preferResumeSession: true,
     ...(input.customModels && input.customModels.length > 0
       ? { customModels: input.customModels }

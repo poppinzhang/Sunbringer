@@ -553,7 +553,7 @@ it("blocks leaving the page until the imported projects have landed", async () =
   expect(state.createProject).toHaveBeenCalledTimes(2);
 });
 
-it("gives projects a later scan finds the default, unless the main box was unchecked", async () => {
+it("gives projects a later scan finds the default, unless the user opted out", async () => {
   using _now = setup();
   await using _screen = await mountWelcome();
   // Turning on another agent rescans and finds a recent project the user has not seen.
@@ -565,13 +565,12 @@ it("gives projects a later scan finds the default, unless the main box was unche
       ]),
     );
 
-  await click("Review all 2");
-  await click("Select none");
   await findProject("/projects/third");
-  await vi.waitFor(() => expect(button("Import 1 project and start").disabled).toBe(false));
+  await vi.waitFor(() => expect(button("Import 3 projects and start").disabled).toBe(false));
 
-  const importProjects = document.querySelector<HTMLElement>('[role="checkbox"]');
-  await act(async () => importProjects?.click());
+  // Select none opts out, so a project a later scan finds stays unselected too.
+  await click("Review all 3");
+  await click("Select none");
   await findProject("/projects/fourth");
   await vi.waitFor(() => expect(button("Start").disabled).toBe(false));
 });

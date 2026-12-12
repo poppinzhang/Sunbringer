@@ -69,4 +69,8 @@ describe("buildCollapsedProposedPlanPreviewMarkdown", () => {
       ["~~~~", "```", "~~~~", "", "```npm i```", "Next", "", "..."].join("\n"),
     );
   });
+
+  it("falls back to the title as authored, since the preview renders Markdown", () => {
+    expect(buildCollapsedProposedPlanPreviewMarkdown("# Fix \\*.ts\n")).toBe("Fix \\*.ts");
+  });
 });

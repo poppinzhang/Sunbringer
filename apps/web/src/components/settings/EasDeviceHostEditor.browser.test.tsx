@@ -29,6 +29,7 @@ describe("EasDeviceHostEditor", () => {
         host={newEasDeviceHost("eas")}
         isNew
         busy={false}
+        removed={false}
         onSave={() => {}}
         onClose={() => {}}
       />,

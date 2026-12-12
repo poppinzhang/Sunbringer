@@ -7,7 +7,7 @@ Connect external agents (Claude Code or Codex in your terminal, ChatGPT, or any 
 Open the command palette (`Cmd/Ctrl+K`) and run **Use Sunbringer in another app (MCP)** (or open **Settings → Sharing & access**), pick your app, and follow the prompts.
 
 - Hosted assistants (like ChatGPT or a bot running in the cloud) must reach the environment from the internet over `https`, for example through a reverse proxy you run. A Tailscale address only works from your own tailnet.
-- To also reach other machines through the same connection, enable **Settings → Labs → Linked environments** and [link them](./remote-access.md#link-another-environment).
+- To also reach other machines through the same connection, [link them](./remote-access.md#link-another-environment).
 - To copy the raw MCP endpoint (`https://<environment-address>/mcp`) of the machine you are on, use **MCP URL** in **Settings → Sharing & access**: it is a `localhost` or `https://` address. For a saved remote environment, open its menu in **Settings → Environments → Copy MCP URL**. OAuth requires `https://` or `localhost` (plain `http://` LAN/Tailscale addresses cannot complete OAuth).
 
 ### CLI clients and ChatGPT
@@ -53,3 +53,4 @@ sunbringer thread list
 
 - Pass `--worktree <base-branch>`, `--title` / `--generate-title`, `--provider <id> --model <slug>`, `--option id=value` (e.g. `reasoningEffort=high` for Codex, `effort=high` for Claude), or `-` to read the prompt from stdin.
 - `--wait` prints the reply and exits `1` on failure/stop or `2` when waiting for user input. Add `--json` for structured output including the thread ID.
+- `sunbringer thread list` shows a thread that asked a question as `needs input`. `sunbringer thread send` answers that question instead of queuing a new turn.

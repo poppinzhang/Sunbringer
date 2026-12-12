@@ -351,7 +351,7 @@ describe("citation comment dictation", () => {
     useDictation();
     const screen = await mount(undefined, onSave);
     await page.getByRole("button", { name: "Start voice input" }).click();
-    await expect.element(page.getByRole("button", { name: "Finish voice input" })).toBeVisible();
+    await expect.element(page.getByRole("button", { name: "Stop voice input" })).toBeVisible();
     return screen;
   }
 
@@ -369,7 +369,7 @@ describe("citation comment dictation", () => {
     await using _screen = await startDictation(onSave);
     let finish!: (text: string) => void;
     mocks.transcript = new Promise((resolve) => (finish = resolve));
-    await page.getByRole("button", { name: "Finish voice input" }).click();
+    await page.getByRole("button", { name: "Stop voice input" }).click();
     await vi.waitFor(() => expect(mocks.transcribeCalls).toBe(1));
 
     await page.getByRole("button", { name: "Outside" }).click();
@@ -467,13 +467,13 @@ describe("citation comment voice persistence across thread switches", () => {
     expect(start).not.toBeNull();
     await act(async () => start!.click());
     await vi.waitFor(() =>
-      expect(document.querySelector('button[aria-label="Finish voice input"]')).not.toBeNull(),
+      expect(document.querySelector('button[aria-label="Stop voice input"]')).not.toBeNull(),
     );
   }
 
   async function stopDictation() {
     const finish = document.querySelector<HTMLButtonElement>(
-      'button[aria-label="Finish voice input"]',
+      'button[aria-label="Stop voice input"]',
     );
     expect(finish).not.toBeNull();
     await act(async () => finish!.click());

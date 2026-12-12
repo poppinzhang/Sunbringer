@@ -319,6 +319,7 @@ describe("looksLikeInterimNarration", () => {
     ["Let me be clear: no files were changed.", false],
     ["Let me know if you want changes.", false],
     ["Let me take a moment to clarify: no files were changed.", false],
+    ["Let me summarise: the build passes.", false],
     ["No files were changed.", false],
   ])("%j is narration: %s", (text, expected) => {
     expect(looksLikeInterimNarration(text)).toBe(expected);

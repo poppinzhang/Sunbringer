@@ -233,6 +233,7 @@ function makeDeepSeekHarnessAcpAdapterFlavor(
     runtimeHarness: "DeepSeek Harness",
     capabilities: DeepSeekHarnessProviderCapabilitiesV2,
     mcpOverHttp: true,
+    deferMcpTools: "proxy",
     makeRuntime,
     normalizeSessionUpdate,
     ...(options.onConfigOptionsUpdated === undefined

@@ -128,7 +128,7 @@ describe("resolveCodexFileCitationLink", () => {
       }),
     ).toEqual({
       path: "reports/100% #1? draft.md",
-      href: "./reports/100%25 %231%3F draft.md#L7",
+      href: "reports/100%25 %231%3F draft.md#L7",
       label: "100% #1? draft.md",
       lineRangeStart: 7,
     });
@@ -176,12 +176,22 @@ describe("resolveCodexFileCitationLink", () => {
   it.each([
     "https://example.com/report.pdf",
     "file:/workspace/notes.txt",
+    "https://example.com/my%20docs/report.pdf?download=1&page=2#summary",
     "sandbox:/mnt/data/report.pdf",
     "/workspace/notes:final.txt",
     "C:\\Users\\test\\report.md",
     "C:/Users/test/report.md",
   ])("preserves supported URIs, absolute paths, and Windows drive paths: %s", (path) => {
     expect(resolveCodexFileCitationLink({ path })?.href).toBe(path);
+  });
+
+  it("keeps a web URL's own fragment instead of adding a second one", () => {
+    expect(
+      resolveCodexFileCitationLink({
+        path: "https://example.com/main.ts#L10",
+        line_range_start: "20",
+      })?.href,
+    ).toBe("https://example.com/main.ts#L10");
   });
 });
 
@@ -210,6 +220,19 @@ describe("codexFileCitationMarkdown", () => {
       url,
       children: [{ type: "text", value: label }],
     });
+  });
+
+  it.each([
+    [
+      "https://example.com/report.pdf?download=1&page=2",
+      "https://example.com/report.pdf?download=1&page=2#L7",
+    ],
+    ["https://example.com/?a=1&copy;", "https://example.com/?a=1%26copy;#L7"],
+  ])("keeps web URL query separators when copied: %s", (path, url) => {
+    const citation = resolveCodexFileCitationLink({ path, line_range_start: "7" });
+    const tree = parseMarkdownWithMath(citation ? codexFileCitationMarkdown(citation) : "");
+    const link = tree.children[0]?.type === "paragraph" ? tree.children[0].children[0] : undefined;
+    expect(link?.type === "link" ? link.url : undefined).toBe(url);
   });
 
   it.each(["/project/config", "file:///project/config", "/project/a b#1"])(

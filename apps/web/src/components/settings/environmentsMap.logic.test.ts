@@ -756,6 +756,11 @@ describe("fleetNeighborhood", () => {
     expect(lit.nodes.has(node("b"))).toBe(false);
     expect(lit.edges.has(`route:${node("a")}:tailnet`)).toBe(true);
   });
+
+  it("matches names when the query leaves out accents", () => {
+    expect(fleetNameMatches("Büro-Mac", "buro")).toBe(true);
+    expect(fleetNameMatches("Büro-Mac", "kitchen")).toBe(false);
+  });
 });
 
 describe("layoutFleetGraph", () => {

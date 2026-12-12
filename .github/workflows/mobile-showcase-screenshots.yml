@@ -77,7 +77,7 @@ jobs:
           "$vp_pnpm_bin/pnpm" --version
 
       - name: Install foldable simulator controls
-        run: npm install --global agent-device@0.21.41
+        run: npm install --global agent-device@0.22.0
 
       - name: Capture iOS showcase
         run: pnpm screenshots:mobile --platform ios --appearance "${{ inputs.appearance }}" --theme "${{ inputs.theme }}"

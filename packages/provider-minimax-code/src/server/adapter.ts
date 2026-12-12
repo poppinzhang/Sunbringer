@@ -45,6 +45,7 @@ export function miniMaxFlavor(options: Options): AcpAdapterV2Flavor {
       runtimePolicy: { enforcement: "native" },
     },
     mcpOverHttp: true,
+    deferMcpTools: "proxy",
     preferResumeSession: true,
     lockSessionModeToPolicy: true,
     sessionModeForPolicy: (policy, modes) =>

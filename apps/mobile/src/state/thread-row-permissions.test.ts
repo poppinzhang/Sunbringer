@@ -24,15 +24,12 @@ function sessionState(scopes: ReadonlyArray<string>): AuthSessionState {
   } as unknown as AuthSessionState;
 }
 
-function serverConfig(options: { readonly linkedEnvironmentsEnabled?: boolean }): ServerConfig {
+function serverConfig(): ServerConfig {
   return {
     environment: {
       capabilities: {
         peerLinks: true,
       },
-    },
-    settings: {
-      linkedEnvironmentsEnabled: options.linkedEnvironmentsEnabled ?? false,
     },
   } as unknown as ServerConfig;
 }
@@ -63,13 +60,13 @@ describe("createThreadRowPermissionsAtom", () => {
     expect(initial.get(ENV_B)).toEqual(DEFAULT_THREAD_ROW_PERMISSIONS);
 
     // Re-emitting an equivalent config keeps the exact Map reference.
-    registry.set(configs, new Map([[ENV_A, serverConfig({})]]));
+    registry.set(configs, new Map([[ENV_A, serverConfig()]]));
     expect(registry.get(permissionsAtom)).toBe(initial);
 
     // Granting operate on ENV_A updates ENV_A while preserving ENV_B's entry reference.
     const previousB = initial.get(ENV_B);
     registry.set(sessionA, AsyncResult.success(sessionState([AuthOrchestrationOperateScope])));
-    registry.set(configs, new Map([[ENV_A, serverConfig({ linkedEnvironmentsEnabled: true })]]));
+    registry.set(configs, new Map([[ENV_A, serverConfig()]]));
     registry.set(moveA, true);
 
     const granted = registry.get(permissionsAtom);
