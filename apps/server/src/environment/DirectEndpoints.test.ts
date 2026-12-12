@@ -30,7 +30,12 @@ vi.mock("node:os", async (importOriginal) => {
 import * as ServerConfig from "../config.ts";
 import * as DirectEndpoints from "./DirectEndpoints.ts";
 import * as ServerEnvironment from "./ServerEnvironment.ts";
-import { readIsolatedLinuxBridges, resolveBoundEndpoints } from "./DirectEndpoints.ts";
+import * as EmbeddedTailnet from "../tailnet/EmbeddedTailnet.ts";
+import {
+  embeddedTailnetEndpoints,
+  readIsolatedLinuxBridges,
+  resolveBoundEndpoints,
+} from "./DirectEndpoints.ts";
 
 const INTERFACES: ReturnType<typeof NodeOS.networkInterfaces> = {
   lo0: [
@@ -573,6 +578,95 @@ describe("DirectEndpoints Tailscale Serve", () => {
   effectIt.effect("leaves the tailnet name out when Serve is not forwarding", () =>
     Effect.gen(function* () {
       expect(yield* resolveWithServe(502)).toEqual([]);
+    }),
+  );
+});
+
+describe("DirectEndpoints built-in Tailscale", () => {
+  it("lists each address of a running node once, on the node's port", () => {
+    expect(
+      embeddedTailnetEndpoints({
+        phase: "running",
+        tailscaleIps: ["100.64.0.7", "fd7a:115c:a1e0::7", "100.64.0.7"],
+        port: 3773,
+      }),
+    ).toEqual([
+      { kind: "tailnet", httpBaseUrl: "http://100.64.0.7:3773/" },
+      { kind: "tailnet", httpBaseUrl: "http://[fd7a:115c:a1e0::7]:3773/" },
+    ]);
+  });
+
+  it.each(["disabled", "starting", "needsLogin", "stopped", "error"] as const)(
+    "lists nothing while the node is %s",
+    (phase) => {
+      expect(embeddedTailnetEndpoints({ phase, tailscaleIps: ["100.64.0.7"], port: 3773 })).toEqual(
+        [],
+      );
+    },
+  );
+
+  effectIt.effect("advertises a running node even when the server binds loopback only", () =>
+    Effect.gen(function* () {
+      const service = yield* DirectEndpoints.make.pipe(
+        Effect.provide(
+          Layer.mergeAll(
+            layerServeConfig("127.0.0.1"),
+            NodeFileSystem.layer,
+            layerTailscaleUp,
+            layerServeProbe(502),
+            EmbeddedTailnet.layerTest({
+              getStatus: Effect.succeed({
+                enabled: true,
+                phase: "running",
+                controlUrl: "",
+                hostname: "sunbringer-test",
+                tailscaleIps: ["100.64.0.7"],
+                tags: ["tag:sunbringer"],
+                tagged: true,
+                port: 3773,
+                binaryAvailable: true,
+              }),
+            }),
+          ),
+        ),
+      );
+
+      expect(yield* service.resolveAvailable()).toEqual([
+        { kind: "tailnet", httpBaseUrl: "http://100.64.0.7:3773/" },
+      ]);
+    }),
+  );
+
+  effectIt.effect("does not repeat an address the server already lists", () =>
+    Effect.gen(function* () {
+      const service = yield* DirectEndpoints.make.pipe(
+        Effect.provide(
+          Layer.mergeAll(
+            layerServeConfig("100.101.102.103"),
+            NodeFileSystem.layer,
+            layerTailscaleUp,
+            layerServeProbe(502),
+            EmbeddedTailnet.layerTest({
+              getStatus: Effect.succeed({
+                enabled: true,
+                phase: "running",
+                controlUrl: "",
+                tailscaleIps: ["100.101.102.103", "100.64.0.7"],
+                tags: [],
+                tagged: false,
+                port: 3773,
+                binaryAvailable: true,
+              }),
+            }),
+          ),
+        ),
+      );
+
+      // The bound entry's kind depends on this machine's interfaces; only its URL matters here.
+      expect((yield* service.resolveAvailable()).map((endpoint) => endpoint.httpBaseUrl)).toEqual([
+        "http://100.101.102.103:3773/",
+        "http://100.64.0.7:3773/",
+      ]);
     }),
   );
 });

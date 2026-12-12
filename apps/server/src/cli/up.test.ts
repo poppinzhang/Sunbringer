@@ -249,6 +249,69 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer, NetService.layer))
       envAfter: "SUNBRINGER_LAN=true\n",
     },
     {
+      label: "built-in Tailscale starts a new service without opening the local network",
+      prints: ["on · built-in node · tailscale.com", "Run `sunbringer pair --base-dir <baseDir>`."],
+      installed: false,
+      env: "",
+      args: ["--tailnet"],
+      installs: 1,
+      restarts: 0,
+      envAfter: "SUNBRINGER_LAN=false\nSUNBRINGER_TAILNET=true\n",
+    },
+    {
+      label: "a Headscale server joins the tailnet and restarts the service",
+      prints: ["on · built-in node · https://hs.example.com"],
+      installed: true,
+      env: "SUNBRINGER_LAN=false\n",
+      args: ["--tailnet-control-url", "https://HS.example.com:443/"],
+      installs: 0,
+      restarts: 1,
+      envAfter:
+        "SUNBRINGER_LAN=false\nSUNBRINGER_TAILNET=true\nSUNBRINGER_TAILNET_CONTROL_URL=https://hs.example.com\n",
+    },
+    {
+      label: "built-in Tailscale turns off and remembers its control server",
+      installed: true,
+      env: "SUNBRINGER_LAN=false\nSUNBRINGER_TAILNET=true\nSUNBRINGER_TAILNET_CONTROL_URL=https://hs.example.com\n",
+      args: ["--no-tailnet"],
+      installs: 0,
+      restarts: 1,
+      envAfter:
+        "SUNBRINGER_LAN=false\nSUNBRINGER_TAILNET=false\nSUNBRINGER_TAILNET_CONTROL_URL=https://hs.example.com\n",
+    },
+    {
+      label: "an invalid control server changes nothing",
+      installed: true,
+      fails: true,
+      env: "SUNBRINGER_LAN=false\n",
+      args: ["--tailnet-control-url", "http://hs.example.com"],
+      installs: 0,
+      restarts: 0,
+      envAfter: "SUNBRINGER_LAN=false\n",
+    },
+    {
+      label: "status reports built-in Tailscale from service.env",
+      installed: true,
+      reportStatus: true,
+      json: { tailnet: { enabled: true, controlUrl: null } },
+      env: "SUNBRINGER_LAN=false\nSUNBRINGER_TAILNET=true\n",
+      args: ["--json"],
+      installs: 0,
+      restarts: 0,
+      envAfter: "SUNBRINGER_LAN=false\nSUNBRINGER_TAILNET=true\n",
+    },
+    {
+      label: "status leaves built-in Tailscale to the app when service.env does not set it",
+      installed: true,
+      reportStatus: true,
+      prints: ["set in the app · Settings → Connections"],
+      env: "SUNBRINGER_LAN=false\n",
+      args: [],
+      installs: 0,
+      restarts: 0,
+      envAfter: "SUNBRINGER_LAN=false\n",
+    },
+    {
       label: "the old default is kept",
       installed: true,
       env: "",
@@ -347,6 +410,94 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer, NetService.layer))
       });
       expect(yield* fs.readFileString(`${baseDir}/service.env`)).toBe(input.envAfter);
     }),
+  );
+
+  it.effect(
+    "refuses sunbringer up when tailnet violates managed policy even if already enabled",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const baseDir = yield* fs.makeTempDirectoryScoped({ prefix: "t3-up-policy-" });
+        const initialEnv = "SUNBRINGER_LAN=false\nSUNBRINGER_TAILNET=true\n";
+        yield* fs.writeFileString(`${baseDir}/service.env`, initialEnv);
+        vi.spyOn(BootService, "layer").mockReturnValue(
+          Layer.succeed(
+            BootService.BootService,
+            BootService.BootService.of({
+              status: Effect.succeed(SERVICE),
+              withStopped: (operation) => operation,
+              restart: Effect.succeed("restarted" as const),
+              install: () =>
+                Effect.succeed({
+                  program: ["t3"],
+                  baseDir,
+                  unitPath: SERVICE.unitPath,
+                  logPath: SERVICE.logPath,
+                }),
+              uninstall: Effect.succeed(false),
+            }),
+          ),
+        );
+
+        const noRemotePath = `${baseDir}/no-remote-policy.json`;
+        yield* fs.writeFileString(
+          noRemotePath,
+          JSON.stringify({
+            schemaVersion: 1,
+            organization: "Acme",
+            limits: { clients: ["desktop", "local-browser"] },
+          }),
+        );
+        const noRemoteExit = yield* Command.runWith(upCommand, { version: packageJson.version })([
+          "--base-dir",
+          baseDir,
+          "--tailnet-control-url",
+          "https://hs.example.com",
+        ]).pipe(
+          Effect.provideService(HostProcess.Environment, {}),
+          Effect.exit,
+          Effect.provide(
+            Layer.mergeAll(
+              ConfigProvider.layer(
+                ConfigProvider.fromEnv({
+                  env: { SUNBRINGER_DEV_MANAGED_POLICY_PATH: noRemotePath },
+                }),
+              ),
+              Layer.fresh(TestConsole.layer),
+            ),
+          ),
+        );
+        expect(noRemoteExit._tag).toBe("Failure");
+        expect(yield* fs.readFileString(`${baseDir}/service.env`)).toBe(initialEnv);
+
+        const lockedPath = `${baseDir}/locked-policy.json`;
+        yield* fs.writeFileString(
+          lockedPath,
+          JSON.stringify({
+            schemaVersion: 1,
+            organization: "Acme",
+            settings: { "embeddedTailnet.enabled": { value: false, locked: true } },
+          }),
+        );
+        const lockedExit = yield* Command.runWith(upCommand, { version: packageJson.version })([
+          "--base-dir",
+          baseDir,
+          "--tailnet",
+        ]).pipe(
+          Effect.provideService(HostProcess.Environment, {}),
+          Effect.exit,
+          Effect.provide(
+            Layer.mergeAll(
+              ConfigProvider.layer(
+                ConfigProvider.fromEnv({ env: { SUNBRINGER_DEV_MANAGED_POLICY_PATH: lockedPath } }),
+              ),
+              Layer.fresh(TestConsole.layer),
+            ),
+          ),
+        );
+        expect(lockedExit._tag).toBe("Failure");
+        expect(yield* fs.readFileString(`${baseDir}/service.env`)).toBe(initialEnv);
+      }),
   );
 });
 

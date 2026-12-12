@@ -108,6 +108,13 @@ export class ServerConfig extends Context.Service<
     readonly desktopBrowserFd?: number | undefined;
     readonly desktopBrowserControlFd?: number | undefined;
     readonly resourceMonitorPath?: string | undefined;
+    readonly tailnetNodePath?: string | undefined;
+    /** CLI/env override of `embeddedTailnet.enabled`; undefined follows the saved setting. */
+    readonly embeddedTailnetEnabled?: boolean | undefined;
+    readonly embeddedTailnetControlUrl?: string | undefined;
+    readonly embeddedTailnetHostname?: string | undefined;
+    /** From SUNBRINGER_TAILNET_AUTH_KEY only; never a flag, never logged or saved. */
+    readonly embeddedTailnetAuthKey?: Redacted.Redacted<string> | undefined;
     readonly autoBootstrapProjectFromCwd: boolean;
     readonly logWebSocketEvents: boolean;
     readonly tailscaleServeEnabled: boolean;

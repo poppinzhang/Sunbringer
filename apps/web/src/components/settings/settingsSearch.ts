@@ -1502,6 +1502,13 @@ export const SETTINGS_SEARCH_ITEMS = [
     localBackendManagementOnly: true,
   },
   {
+    id: "embedded-tailnet",
+    title: msg("Built-in Tailscale"),
+    to: "/settings/access",
+    searchTerms: [msg("tailscale tsnet headscale tailnet vpn remote tag:sunbringer")],
+    environmentOnly: true,
+  },
+  {
     id: "wsl-backend",
     title: msg("WSL backend"),
     to: "/settings/access",

@@ -2636,6 +2636,8 @@
   "7ce5c72d71db3d27": "Error",
   "66185fb44d236449": "Trace ID",
   "1a0b465bc6ae14a6": [["host"], " did not answer on any saved route."],
+  "3cfa4620b84de811": "Client not supported",
+  "9e0bfb0117e752dd": "The environment URL is invalid.",
   "f5ab5f07f6647836": ["Connection profile ", ["connectionId"], " is unavailable."],
   "1b71a62f4551088c": ["Connection credential ", ["connectionId"], " is unavailable."],
   "6d3039c32c18e400": [
@@ -2672,7 +2674,6 @@
     ["host"],
     ", a different machine. Add it as its own environment instead."
   ],
-  "9e0bfb0117e752dd": "The environment URL is invalid.",
   "78b74c9039fcde9a": "Only saved bearer environments can be edited.",
   "3aebd53b885b54da": "The saved bearer credential is unavailable.",
   "fe2193d229c29a16": ["Update Sunbringer on ", ["host"], " manually; it cannot update itself."],
@@ -2683,7 +2684,6 @@
   "ad23f0f364e5ddc1": ["Failed to connect. Reconnecting... Reason: ", ["error"]],
   "41fc7348cf720a15": "Reconnecting...",
   "3f7a4f552eb9ee75": "Connected",
-  "3cfa4620b84de811": "Client not supported",
   "783fe8721ae775b4": ["Connection failed. Reason: ", ["error"]],
   "9dbe8b76006179c9": "Connection failed",
   "1519e7e4a83d00bb": "Failed to connect. Reconnecting...",
@@ -15918,6 +15918,153 @@
   "a0115a6c72e4a254": "Sessions bill the project's Expo account. \"From the thread's project\" reads extra.eas.projectId from the project's app config.",
   "0e195fc3051aab63": "Expo Simulators needs a paid Expo account. A session runs for up to 115 minutes and stops early when it is idle for the idle minutes, so idle minutes must be less than session minutes.",
   "51871067d54921fa": "Saving restarts this host and stops its running sessions.",
+  "45a96453a67fd289": [["host"], " · port ", ["port"]],
+  "3f0c9c0321318203": [["hostname"], " · ", ["ip"], " · port ", ["port"]],
+  "731f088dcf0f7a48": [["ip"], " · port ", ["port"]],
+  "4ad1c79543afb3fc": [["hostname"], " · port ", ["port"]],
+  "4698bddf161cbb30": ["Connected on port ", ["port"], "."],
+  "20ba0493ee352560": "Loading built-in Tailscale status…",
+  "16cb26aa832b6f5a": "Join a Tailscale or Headscale tailnet directly from this server without a separate VPN app.",
+  "2820fa6e00b4c21e": "Starting built-in Tailscale node…",
+  "4a25f73f200eb12c": "Sign in in your browser to register this server on your tailnet.",
+  "400632700a0f0b6b": "Waiting for a tailnet administrator to approve this server.",
+  "bcccded4dbaff86f": "Built-in Tailscale binary is not installed on this server.",
+  "4ffed09efe980670": "Built-in Tailscale node encountered an error.",
+  "e16971b0f3d7bca4": "Built-in Tailscale node is stopped.",
+  "46fd71e0086fa165": "Clipboard API is unavailable while copying sign-in link.",
+  "13373c4a0ba528a5": "Failed to copy sign-in link to the clipboard.",
+  "36fadabe8ebd6bc4": "Could not copy sign-in link",
+  "34e2b34c092f9b1e": "Failed to update built-in Tailscale.",
+  "5f454123023a5dff": "Could not update built-in Tailscale",
+  "ebfa6bd588c406fe": "Tailscale node identity reset",
+  "bf8dba74db33fcf6": "Failed to reset Tailscale node identity.",
+  "97622b7c49d83695": "Could not reset Tailscale node identity",
+  "59059dae43499bf4": "Could not open sign-in link",
+  "688cadd1ffefb5d2": "Enable built-in Tailscale",
+  "e0ff8e4e57e9baef": "Copy link",
+  "212450e8985cde8b": "Use a Headscale server",
+  "9054f2807c272f50": "Server default",
+  "1fc4aef5e36a3884": "Apply",
+  "0811c01752b820b4": "Save and connect",
+  "575ad3e709cb55a4": "Save",
+  "25d81ca861758838": "Reset identity",
+  "4d304f79d41e2b0c": [
+    "Controlled by startup flags or the",
+    " ",
+    {
+      "t": "code",
+      "i": 1,
+      "c": "SUNBRINGER_TAILNET"
+    },
+    " environment variable."
+  ],
+  "fd5a3ee5c60ceb0a": [
+    "Discoverable as",
+    " ",
+    {
+      "t": "code",
+      "i": 1,
+      "c": {
+        "i": 2,
+        "v": "v"
+      }
+    },
+    " ",
+    "on port ",
+    {
+      "i": 3,
+      "v": "v"
+    },
+    "."
+  ],
+  "180fc7c08d78a8e9": "Sign in to tailnet",
+  "32cf555031621669": "Preparing sign-in link…",
+  "d11c822905e078c1": "Approve this machine in your Tailscale or Headscale admin console to finish connecting.",
+  "9f3c5af41f033718": [
+    "Clients auto-discover servers tagged",
+    " ",
+    {
+      "t": "code",
+      "i": 1,
+      "c": {
+        "i": 2,
+        "v": "v"
+      }
+    },
+    " ",
+    "on TCP port ",
+    {
+      "i": 3,
+      "v": "v"
+    },
+    ", but this server does not hold that tag. Define",
+    " ",
+    {
+      "t": "code",
+      "i": 4,
+      "c": {
+        "i": 5,
+        "v": "v"
+      }
+    },
+    " ",
+    "in your Tailscale or Headscale policy, or reset and re-enroll with a tagged auth key."
+  ],
+  "cedff1caaf65f7bb": "Start node",
+  "c86cbdf8889a91b9": "Configure",
+  "e712d6153300cf7f": "Use a Headscale server",
+  "27ef99b6de3c1b28": "Connect to a self-hosted Headscale control server instead of Tailscale.",
+  "648b311386587637": "Headscale server URL",
+  "168ebed735df95fd": [
+    "Enter your Headscale server's HTTPS address, such as",
+    " ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    "."
+  ],
+  "4e1da2ba3955e590": [
+    "Enter an HTTPS origin without a path or credentials, such as",
+    " ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    "."
+  ],
+  "1daf184e8762efe0": "Node hostname (optional)",
+  "2c7973da2783b771": [
+    "Will register as",
+    " ",
+    {
+      "t": "code",
+      "i": 1,
+      "c": {
+        "i": 2,
+        "v": "v"
+      }
+    },
+    "."
+  ],
+  "4cf7e00de5bbd487": "Leave blank to use this server's default name.",
+  "a6efd0fc0674dfd9": "Auth key (optional, one-time)",
+  "9f51985abd6db8c6": [
+    "For headless or pre-tagged (",
+    {
+      "t": "code",
+      "i": 1,
+      "c": {
+        "i": 2,
+        "v": "v"
+      }
+    },
+    ") enrollment. Used once and never stored."
+  ],
+  "7543453c8d29424c": "Reset node identity",
+  "a07a0a7c18106119": "Reset Tailscale node identity?",
+  "71ca956444bc9a6a": "This signs this server out of its current tailnet and deletes its saved node keys. You will need to sign in again or provide a new auth key to reconnect.",
+  "5e871f50826899d4": "Resetting…",
   "36e52cafc2686202": "Connect to this environment to change its icon.",
   "3668294eefc55e68": "Your session on this environment cannot change its settings.",
   "9296fad97c2a6585": "detected",
@@ -20295,6 +20442,8 @@
   "58a065da212cdd50": "Network access",
   "9664d6196205ab00": "expose backend remote pairing local machine interfaces host restart",
   "e40a92cba662a890": "serve magicdns endpoint remote secure network",
+  "50551f3fb177e730": "Built-in Tailscale",
+  "655c26109c7a9324": "tailscale tsnet headscale tailnet vpn remote tag:sunbringer",
   "da569a02e37e8e7a": "windows subsystem linux distro second server projects stop windows backend restart wsl only",
   "cbd886a9eb4918dc": "MCP URL",
   "7d0153532b939385": "outside agents chatgpt claude codex hosted bot oauth server address copy",

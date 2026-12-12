@@ -838,6 +838,7 @@ describe("DesktopBackendConfiguration", () => {
         assert.equal(config.bootstrap.tailscaleServeEnabled, false);
         assert.notProperty(config.bootstrap, "desktopTelemetryFd");
         assert.notProperty(config.bootstrap, "resourceMonitorPath");
+        assert.notProperty(config.bootstrap, "tailnetNodePath");
         assert.equal(config.httpBaseUrl.href, "http://172.27.0.99:5050/");
         assert.equal(config.env.OPENAI_API_KEY, "openai-key");
         assert.equal(config.env.ANTHROPIC_API_KEY, "anthropic-key");
@@ -1033,6 +1034,76 @@ describe("DesktopBackendConfiguration", () => {
         ),
       );
     }).pipe(Effect.scoped, Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
+  );
+
+  it.effect.each([
+    {
+      layout: "packaged",
+      platform: "darwin",
+      processArch: "arm64",
+      binary: "resources/tailnet-node/sunbringer-tailnet",
+    },
+    {
+      layout: "packaged",
+      platform: "win32",
+      processArch: "x64",
+      binary: "resources/tailnet-node/sunbringer-tailnet.exe",
+    },
+    {
+      layout: "development",
+      platform: "darwin",
+      processArch: "arm64",
+      binary: "repo/native/tailnet-node/dist/darwin-arm64/sunbringer-tailnet",
+    },
+    {
+      layout: "development",
+      platform: "win32",
+      processArch: "x64",
+      binary: "repo/native/tailnet-node/dist/windows-x64/sunbringer-tailnet.exe",
+    },
+  ] as const)(
+    "passes the $layout $platform tailnet node to the primary backend",
+    ({ layout, platform, processArch, binary }) =>
+      Effect.gen(function* () {
+        const fileSystem = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const baseDir = yield* fileSystem.makeTempDirectoryScoped({
+          prefix: "t3-desktop-backend-config-test-",
+        });
+        const resourcesPath = path.join(baseDir, "resources");
+        const binaryPath = path.join(baseDir, binary);
+
+        const resolveTailnetNodePath = Effect.gen(function* () {
+          const configuration = yield* DesktopBackendConfiguration.DesktopBackendConfiguration;
+          const config = yield* configuration.resolvePrimary;
+          return config.bootstrap.tailnetNodePath;
+        }).pipe(
+          Effect.provide(
+            layerBackendConfiguration().pipe(
+              Layer.provideMerge(layerServerExposure),
+              Layer.provideMerge(DesktopAppSettings.layerTest()),
+              Layer.provideMerge(DesktopWslServerTree.layerTest()),
+              Layer.provideMerge(DesktopWslEnvironment.layerTest()),
+              Layer.provideMerge(
+                layerEnvironment(baseDir, {
+                  appPath: `${resourcesPath}/app.asar`,
+                  dirname: path.join(baseDir, "repo/apps/desktop/src"),
+                  isPackaged: layout === "packaged",
+                  platform,
+                  processArch,
+                  resourcesPath,
+                  ...(layout === "development" ? { devServerUrl: "http://127.0.0.1:5733" } : {}),
+                }),
+              ),
+            ),
+          ),
+        );
+
+        assert.isUndefined(yield* resolveTailnetNodePath);
+        yield* fileSystem.makeDirectory(path.dirname(binaryPath), { recursive: true });
+        yield* fileSystem.writeFileString(binaryPath, "binary");
+        assert.equal(yield* resolveTailnetNodePath, binaryPath);
+      }).pipe(Effect.scoped, Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
   );
 
   it("resolvePrimaryLabel is runSync-safe against the real WSL availability probe", async () => {

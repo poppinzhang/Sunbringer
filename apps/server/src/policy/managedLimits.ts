@@ -4,10 +4,11 @@
  *
  * @module managedLimits
  */
-import type {
-  ManagedPolicyClient,
-  ManagedPolicyDocument,
-  ServerAuthPolicy,
+import {
+  DEFAULT_SERVER_SETTINGS,
+  type ManagedPolicyClient,
+  type ManagedPolicyDocument,
+  type ServerAuthPolicy,
 } from "@t3tools/contracts";
 import {
   disableTailscaleServe,
@@ -20,13 +21,19 @@ import {
 } from "@t3tools/tailscale";
 import * as Effect from "effect/Effect";
 import * as PlatformError from "effect/PlatformError";
+import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 
 import * as NetService from "@t3tools/shared/Net";
 
 import { loopbackBindAddress } from "../auth/utils.ts";
+import { normalizeEmbeddedTailnetControlUrl } from "../tailnet/controlUrl.ts";
+import type * as ManagedSettings from "./managedSettings.ts";
 
-type PolicyDocument = { readonly document: ManagedPolicyDocument | undefined };
+type PolicyDocument = {
+  readonly document: ManagedPolicyDocument | undefined;
+  readonly settings?: Pick<ManagedSettings.ManagedSettings, "lockedPaths" | "applyLocks">;
+};
 
 export class ManagedPolicyRefusedError extends Schema.TaggedError<ManagedPolicyRefusedError>()(
   "ManagedPolicyRefusedError",
@@ -201,6 +208,83 @@ export const closeTailscaleServeTo = Effect.fn("managedLimits.closeTailscaleServ
 export const refuseRemoteClients = (policy: PolicyDocument, detail?: string) =>
   refuse(policy, AUTH_POLICY_ACTION["remote-reachable"], detail);
 
+export type EmbeddedTailnetPolicyField = "enabled" | "controlUrl" | "hostname";
+
+export const lockedEmbeddedTailnetPath = (
+  lockedPaths: ReadonlyArray<string>,
+  field: EmbeddedTailnetPolicyField,
+): string | undefined => {
+  const leaf = `embeddedTailnet.${field}`;
+  if (lockedPaths.includes(leaf)) return leaf;
+  if (lockedPaths.includes("embeddedTailnet")) return "embeddedTailnet";
+  return undefined;
+};
+
+const sameNormalizedControlUrl = (left: string, right: string): boolean => {
+  const normalizedLeft = normalizeEmbeddedTailnetControlUrl(left);
+  const normalizedRight = normalizeEmbeddedTailnetControlUrl(right);
+  if (Result.isSuccess(normalizedLeft) && Result.isSuccess(normalizedRight)) {
+    return normalizedLeft.success === normalizedRight.success;
+  }
+  return left.trim() === right.trim();
+};
+
+/**
+ * Refuses explicit CLI flags, `service.env`, or offline writes that conflict with a managed
+ * policy lock on `embeddedTailnet` or any of its fields.
+ */
+export const checkEmbeddedTailnetPolicyLocks = Effect.fn(
+  "managedLimits.checkEmbeddedTailnetPolicyLocks",
+)(function* (
+  policy: PolicyDocument,
+  overrides: {
+    readonly enabled?: boolean | undefined;
+    readonly controlUrl?: string | undefined;
+    readonly hostname?: string | undefined;
+  },
+) {
+  if (policy.settings === undefined || policy.settings.lockedPaths.length === 0) return;
+  const lockedPaths = policy.settings.lockedPaths;
+  const locked = policy.settings.applyLocks(DEFAULT_SERVER_SETTINGS).embeddedTailnet;
+
+  const enabledPath = lockedEmbeddedTailnetPath(lockedPaths, "enabled");
+  if (
+    enabledPath !== undefined &&
+    overrides.enabled !== undefined &&
+    overrides.enabled !== locked.enabled
+  ) {
+    return yield* refuse(
+      policy,
+      "changing built-in Tailscale settings",
+      `because "${enabledPath}" is locked by policy`,
+    );
+  }
+  const controlUrlPath = lockedEmbeddedTailnetPath(lockedPaths, "controlUrl");
+  if (
+    controlUrlPath !== undefined &&
+    overrides.controlUrl !== undefined &&
+    !sameNormalizedControlUrl(overrides.controlUrl, locked.controlUrl)
+  ) {
+    return yield* refuse(
+      policy,
+      "changing built-in Tailscale settings",
+      `because "${controlUrlPath}" is locked by policy`,
+    );
+  }
+  const hostnamePath = lockedEmbeddedTailnetPath(lockedPaths, "hostname");
+  if (
+    hostnamePath !== undefined &&
+    overrides.hostname !== undefined &&
+    overrides.hostname.trim() !== locked.hostname.trim()
+  ) {
+    return yield* refuse(
+      policy,
+      "changing built-in Tailscale settings",
+      `because "${hostnamePath}" is locked by policy`,
+    );
+  }
+});
+
 /**
  * Fails when the server would accept clients the policy leaves out; otherwise returns the address
  * to bind. Runs before the server binds, so a refused configuration never listens, not even
@@ -213,6 +297,10 @@ export const checkServerReachability = Effect.fn("managedLimits.checkServerReach
       readonly authPolicy: ServerAuthPolicy;
       readonly host: string | undefined;
       readonly tailscaleServeEnabled: boolean;
+      /** Built-in Tailscale forced on by a flag or SUNBRINGER_TAILNET; saved settings are not refused here. */
+      readonly embeddedTailnetEnabled?: boolean | undefined;
+      readonly embeddedTailnetControlUrl?: string | undefined;
+      readonly embeddedTailnetHostname?: string | undefined;
       /** The background service chose `host` to reach private networks; the user did not. */
       readonly privateNetworkOnly?: boolean | undefined;
     },
@@ -229,9 +317,17 @@ export const checkServerReachability = Effect.fn("managedLimits.checkServerReach
         ? cannotListen()
         : refuse(policy, AUTH_POLICY_ACTION[input.authPolicy]);
     }
+    yield* checkEmbeddedTailnetPolicyLocks(policy, {
+      enabled: input.embeddedTailnetEnabled,
+      controlUrl: input.embeddedTailnetControlUrl,
+      hostname: input.embeddedTailnetHostname,
+    });
     if (allowsRemoteClients(policy)) return input.host ?? "127.0.0.1";
     if (input.tailscaleServeEnabled) {
       return yield* refuseRemoteClients(policy, "so Tailscale Serve cannot be turned on");
+    }
+    if (input.embeddedTailnetEnabled === true) {
+      return yield* refuseRemoteClients(policy, "so built-in Tailscale cannot be turned on");
     }
     return loopbackBindAddress(input.host) ?? (yield* cannotListen());
   },

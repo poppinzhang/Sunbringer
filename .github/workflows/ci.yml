@@ -33,6 +33,7 @@ jobs:
       test_web: ${{ steps.detect.outputs.test_web }}
       test_server: ${{ steps.detect.outputs.test_server }}
       rust: ${{ steps.detect.outputs.rust }}
+      go: ${{ steps.detect.outputs.go }}
       release_smoke: ${{ steps.detect.outputs.release_smoke }}
       mobile_native: ${{ steps.detect.outputs.mobile_native }}
     steps:
@@ -655,6 +656,35 @@ jobs:
             cargo test --locked --manifest-path "native/$crate/Cargo.toml"
           done
 
+  # The tailnet node is a Go module outside the pnpm workspace. Its build script
+  # downloads the pinned Go toolchain, so the job needs neither setup-go nor pnpm.
+  go:
+    name: Go
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.go != 'false' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          sparse-checkout: |
+            /native/tailnet-node/
+            /scripts/build-tailnet-node.mjs
+          sparse-checkout-cone-mode: false
+
+      - name: Cache Go toolchain and modules
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/go-cache
+          key: tailnet-node-go-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('scripts/build-tailnet-node.mjs', 'native/tailnet-node/go.sum') }}
+
+      - name: Test tailnet node
+        env:
+          XDG_CACHE_HOME: ${{ runner.temp }}/go-cache
+          GOMODCACHE: ${{ runner.temp }}/go-cache/mod
+        run: node scripts/build-tailnet-node.mjs --test
+
   mobile_native_static_analysis:
     name: Mobile Native Static Analysis
     needs: changes
@@ -727,6 +757,7 @@ jobs:
         test_web,
         test_server,
         rust,
+        go,
         mobile_native_static_analysis,
         release_smoke,
       ]

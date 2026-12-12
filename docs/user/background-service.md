@@ -20,9 +20,12 @@ Install the `sunbringer` CLI first ([Command line](./install.md#command-line)), 
 - Pairing codes are never written to logs; run `sunbringer pair` or `sunbringer up` on the host to connect a device.
 - `sunbringer update` asks before restarting (pass `--yes` in scripts). Pin a version with `sunbringer update 0.0.42`, switch tracks with `--channel nightly`, or downgrade with `--allow-downgrade`.
 
-## Local network access
+## Local network and Tailscale access
 
-New services bind to localhost only. Run `sunbringer up --lan` (sets `SUNBRINGER_LAN=true` in `service.env`) to listen on LAN and Tailscale addresses for direct desktop/mobile connections, or `sunbringer up --no-lan` to disable it. Anyone on that network can reach the port (gated by pairing). `SUNBRINGER_HOST` overrides `SUNBRINGER_LAN`.
+New services bind to localhost only:
+
+- **Built-in Tailscale**: Run `sunbringer up --tailnet` (sets `SUNBRINGER_TAILNET=true` in `service.env`; pass `--tailnet-control-url https://...` for Headscale) to join a tailnet with Sunbringer's built-in node without exposing a port on your LAN, or `sunbringer up --no-tailnet` to disable it. Run `sunbringer tailnet status` for the sign-in link and tailnet addresses (see [Built-in Tailscale](./remote-access.md#built-in-tailscale)).
+- **Local network**: Run `sunbringer up --lan` (sets `SUNBRINGER_LAN=true` in `service.env`) to listen on LAN and system Tailscale addresses for direct desktop/mobile connections, or `sunbringer up --no-lan` to disable it. Anyone on that network can reach the port (gated by pairing). `SUNBRINGER_HOST` overrides `SUNBRINGER_LAN`.
 
 ## Configure the service environment
 

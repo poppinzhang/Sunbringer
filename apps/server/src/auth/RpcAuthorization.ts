@@ -99,6 +99,10 @@ export const RPC_REQUIRED_SCOPES = {
   [WS_METHODS.serverRemoveKeybinding]: AuthSettingsWriteScope,
   [WS_METHODS.serverGetStorageCleanupReport]: AuthOrchestrationReadScope,
   [WS_METHODS.serverGetDatabaseStorage]: AuthOrchestrationReadScope,
+  // Like the peer link list: who this server is reachable as. The handler hides the login URL
+  // from sessions without access:write.
+  [WS_METHODS.serverGetEmbeddedTailnetStatus]: AuthAccessReadScope,
+  [WS_METHODS.serverSubscribeEmbeddedTailnet]: AuthAccessReadScope,
   [WS_METHODS.serverGetSettings]: AuthOrchestrationReadScope,
   [WS_METHODS.toolsList]: AuthOrchestrationReadScope,
   [WS_METHODS.serverGetProviderInstanceActivity]: AuthProvidersManageScope,

@@ -2673,6 +2673,8 @@
   "7ce5c72d71db3d27": "Fel",
   "66185fb44d236449": "Spårnings-ID",
   "1a0b465bc6ae14a6": [["host"], " svarade inte på någon sparad rutt."],
+  "3cfa4620b84de811": "Klienten stöds inte",
+  "9e0bfb0117e752dd": "Miljöns URL är ogiltig.",
   "f5ab5f07f6647836": ["Anslutningsprofilen ", ["connectionId"], " är inte tillgänglig."],
   "1b71a62f4551088c": [
     "Autentiseringsuppgiften för anslutningen ",
@@ -2713,7 +2715,6 @@
     ["host"],
     ", en annan dator. Lägg till den som en egen miljö i stället."
   ],
-  "9e0bfb0117e752dd": "Miljöns URL är ogiltig.",
   "78b74c9039fcde9a": "Bara sparade bearer-miljöer kan redigeras.",
   "3aebd53b885b54da": "Den sparade bearer-uppgiften är inte tillgänglig.",
   "fe2193d229c29a16": [
@@ -2728,7 +2729,6 @@
   "ad23f0f364e5ddc1": ["Det gick inte att ansluta. Återansluter... Orsak: ", ["error"]],
   "41fc7348cf720a15": "Återansluter...",
   "3f7a4f552eb9ee75": "Ansluten",
-  "3cfa4620b84de811": "Klienten stöds inte",
   "783fe8721ae775b4": ["Anslutningen misslyckades. Orsak: ", ["error"]],
   "9dbe8b76006179c9": "Anslutningen misslyckades",
   "1519e7e4a83d00bb": "Det gick inte att ansluta. Återansluter...",
@@ -16025,6 +16025,143 @@
   "a0115a6c72e4a254": "Sessioner debiteras projektets Expo-konto. ”Från trådens projekt” läser extra.eas.projectId från projektets appkonfiguration.",
   "0e195fc3051aab63": "Expo-simulatorer kräver ett betalt Expo-konto. En session körs i upp till 115 minuter och stoppas tidigare om den är inaktiv i det angivna antalet inaktiva minuter, så inaktiva minuter måste vara färre än sessionsminuterna.",
   "51871067d54921fa": "När du sparar startas värden om och dess pågående sessioner stoppas.",
+  "45a96453a67fd289": [["host"], " · port ", ["port"]],
+  "3f0c9c0321318203": [["hostname"], " · ", ["ip"], " · port ", ["port"]],
+  "731f088dcf0f7a48": [["ip"], " · port ", ["port"]],
+  "4ad1c79543afb3fc": [["hostname"], " · port ", ["port"]],
+  "4698bddf161cbb30": ["Ansluten på port ", ["port"], "."],
+  "20ba0493ee352560": "Läser in status för inbyggd Tailscale…",
+  "16cb26aa832b6f5a": "Anslut direkt till ett Tailscale- eller Headscale-tailnet från den här servern utan en separat VPN-app.",
+  "2820fa6e00b4c21e": "Startar inbyggd Tailscale-nod…",
+  "4a25f73f200eb12c": "Logga in i webbläsaren för att registrera den här servern i ditt tailnet.",
+  "400632700a0f0b6b": "Väntar på att en tailnet-administratör ska godkänna den här servern.",
+  "bcccded4dbaff86f": "Den inbyggda Tailscale-binären är inte installerad på den här servern.",
+  "4ffed09efe980670": "Ett fel uppstod i den inbyggda Tailscale-noden.",
+  "e16971b0f3d7bca4": "Den inbyggda Tailscale-noden är stoppad.",
+  "46fd71e0086fa165": "Urklipps-API:t är inte tillgängligt vid kopiering av inloggningslänken.",
+  "13373c4a0ba528a5": "Det gick inte att kopiera inloggningslänken till urklipp.",
+  "36fadabe8ebd6bc4": "Kunde inte kopiera inloggningslänken",
+  "34e2b34c092f9b1e": "Det gick inte att uppdatera inbyggd Tailscale.",
+  "5f454123023a5dff": "Kunde inte uppdatera inbyggd Tailscale",
+  "ebfa6bd588c406fe": "Tailscale-nodens identitet återställdes",
+  "bf8dba74db33fcf6": "Det gick inte att återställa Tailscale-nodens identitet.",
+  "97622b7c49d83695": "Kunde inte återställa Tailscale-nodens identitet",
+  "59059dae43499bf4": "Kunde inte öppna inloggningslänken",
+  "688cadd1ffefb5d2": "Aktivera inbyggd Tailscale",
+  "e0ff8e4e57e9baef": "Kopiera länk",
+  "212450e8985cde8b": "Använd en Headscale-server",
+  "9054f2807c272f50": "Serverns standard",
+  "1fc4aef5e36a3884": "Tillämpa",
+  "0811c01752b820b4": "Spara och anslut",
+  "575ad3e709cb55a4": "Spara",
+  "25d81ca861758838": "Återställ identitet",
+  "4d304f79d41e2b0c": [
+    "Styrs av startflaggor eller miljövariabeln ",
+    {
+      "t": "code",
+      "i": 1,
+      "c": "SUNBRINGER_TAILNET"
+    },
+    "."
+  ],
+  "fd5a3ee5c60ceb0a": [
+    "Upptäckbar som ",
+    {
+      "t": "code",
+      "i": 1,
+      "c": {
+        "i": 2,
+        "v": "v"
+      }
+    },
+    " på port ",
+    {
+      "i": 3,
+      "v": "v"
+    },
+    "."
+  ],
+  "180fc7c08d78a8e9": "Logga in på tailnet",
+  "32cf555031621669": "Förbereder inloggningslänk…",
+  "d11c822905e078c1": "Godkänn den här datorn i din Tailscale- eller Headscale-adminkonsol för att slutföra anslutningen.",
+  "9f3c5af41f033718": [
+    "Klienter upptäcker automatiskt servrar märkta med ",
+    {
+      "t": "code",
+      "i": 1,
+      "c": {
+        "i": 2,
+        "v": "v"
+      }
+    },
+    " på TCP-port ",
+    {
+      "i": 3,
+      "v": "v"
+    },
+    ", men den här servern saknar den taggen. Definiera ",
+    {
+      "t": "code",
+      "i": 4,
+      "c": {
+        "i": 5,
+        "v": "v"
+      }
+    },
+    " i din Tailscale- eller Headscale-policy, eller återställ och registrera på nytt med en taggad autentiseringsnyckel."
+  ],
+  "cedff1caaf65f7bb": "Starta nod",
+  "c86cbdf8889a91b9": "Konfigurera",
+  "e712d6153300cf7f": "Använd en Headscale-server",
+  "27ef99b6de3c1b28": "Anslut till en egen driftad Headscale-kontrollserver i stället för Tailscale.",
+  "648b311386587637": "Headscale-serverns URL",
+  "168ebed735df95fd": [
+    "Ange HTTPS-adressen till din Headscale-server, till exempel ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    "."
+  ],
+  "4e1da2ba3955e590": [
+    "Ange ett HTTPS-ursprung utan sökväg eller inloggningsuppgifter, till exempel ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    "."
+  ],
+  "1daf184e8762efe0": "Nodens värdnamn (valfritt)",
+  "2c7973da2783b771": [
+    "Registreras som ",
+    {
+      "t": "code",
+      "i": 1,
+      "c": {
+        "i": 2,
+        "v": "v"
+      }
+    },
+    "."
+  ],
+  "4cf7e00de5bbd487": "Lämna tomt för att använda serverns standardnamn.",
+  "a6efd0fc0674dfd9": "Autentiseringsnyckel (valfri, engångs)",
+  "9f51985abd6db8c6": [
+    "För registrering utan webbläsare eller med förvald tagg (",
+    {
+      "t": "code",
+      "i": 1,
+      "c": {
+        "i": 2,
+        "v": "v"
+      }
+    },
+    "). Används en gång och sparas aldrig."
+  ],
+  "7543453c8d29424c": "Återställ nodidentitet",
+  "a07a0a7c18106119": "Återställ Tailscale-nodens identitet?",
+  "71ca956444bc9a6a": "Detta loggar ut den här servern från sitt nuvarande tailnet och tar bort dess sparade nodnycklar. Du måste logga in igen eller ange en ny autentiseringsnyckel för att återansluta.",
+  "5e871f50826899d4": "Återställer…",
   "36e52cafc2686202": "Anslut till den här miljön för att ändra dess ikon.",
   "3668294eefc55e68": "Din session i den här miljön kan inte ändra dess inställningar.",
   "9296fad97c2a6585": "identifierad",
@@ -20428,6 +20565,8 @@
   "58a065da212cdd50": "Nätverksåtkomst",
   "9664d6196205ab00": "exponera backend fjärr parkoppling lokal dator gränssnitt värd starta om",
   "e40a92cba662a890": "serve magicdns slutpunkt fjärr säkert nätverk",
+  "50551f3fb177e730": "Inbyggd Tailscale",
+  "655c26109c7a9324": "tailscale tsnet headscale tailnet vpn remote tag:sunbringer inbyggd fjärr",
   "da569a02e37e8e7a": "windows subsystem linux distro andra server projekt stoppa windows backend starta om bara wsl",
   "cbd886a9eb4918dc": "MCP-URL",
   "7d0153532b939385": "externa agenter chatgpt claude codex molnbaserad bot oauth server adress kopiera",

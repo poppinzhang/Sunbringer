@@ -41,6 +41,7 @@ artifacts/mobile-behavior/
 scripts/.e2e/
 .github/pr-assets/
 native/**/target/
+native/tailnet-node/dist/
 node_modules/
 *.log
 .env*

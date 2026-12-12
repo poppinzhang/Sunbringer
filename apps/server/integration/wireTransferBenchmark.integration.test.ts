@@ -142,6 +142,7 @@ import * as PeerLinks from "../src/peer/PeerLinks.ts";
 import * as PeerThreadRelay from "../src/peer/PeerThreadRelay.ts";
 import * as ThreadHandoff from "../src/peer/handoff/ThreadHandoff.ts";
 import * as DatabaseStorage from "../src/persistence/DatabaseStorage.ts";
+import * as EmbeddedTailnet from "../src/tailnet/EmbeddedTailnet.ts";
 import * as OrchestrationEventStore from "../src/persistence/OrchestrationEventStore.ts";
 import * as SqlitePersistence from "../src/persistence/Sqlite.ts";
 import * as ManagedPolicy from "../src/policy/ManagedPolicy.ts";
@@ -1386,6 +1387,7 @@ const runModeBenchmark = Effect.fn("wireBench.runModeBenchmark")(function* (
         Layer.mock(SourceControlSignIn.SourceControlSignIn)({}),
         Layer.mock(StorageCleanup.StorageCleanup)({}),
         Layer.mock(DatabaseStorage.DatabaseStorage)({}),
+        EmbeddedTailnet.layerTest(),
         Layer.mock(ThreadLaunchService.ThreadLaunchService)({}),
         Layer.mock(ThreadSearch.ThreadSearch)({}),
         Layer.mock(UsageService.UsageService)({}),

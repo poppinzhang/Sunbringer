@@ -51,6 +51,9 @@ import {
   LinuxPackagedAppMissingError,
   MacPackagedAppMissingError,
   stageBrowserSecret,
+  stageTailnetNode,
+  TailnetNodeBuildOutputMissingError,
+  resolveTailnetNodeTargets,
   validateLinuxPackagedPayload,
   validateMacPackagedPayload,
   validateWindowsPackagedPayload,
@@ -175,6 +178,11 @@ const makeWindowsPayloadFixture = Effect.fn("test.makeWindowsPayloadFixture")(fu
   yield* fs.writeFileString(
     path.join(resourcesDir, "resource-monitor/t3-resource-monitor.exe"),
     "monitor",
+  );
+  yield* fs.makeDirectory(path.join(resourcesDir, "tailnet-node"), { recursive: true });
+  yield* fs.writeFileString(
+    path.join(resourcesDir, "tailnet-node/sunbringer-tailnet.exe"),
+    "tailnet",
   );
   const appExecutableName = "t3code.exe";
   yield* fs.writeFileString(path.join(packagedAppDir, appExecutableName), "electron");
@@ -1318,6 +1326,114 @@ it.layer(NodeServices.layer)("build-desktop-artifact", (it) => {
     );
   });
 
+  it("builds one tailnet node target per architecture, with Go's platform names", () => {
+    assert.deepStrictEqual(resolveTailnetNodeTargets("mac", "universal"), [
+      "darwin-arm64",
+      "darwin-x64",
+    ]);
+    assert.deepStrictEqual(resolveTailnetNodeTargets("mac", "x64"), ["darwin-x64"]);
+    assert.deepStrictEqual(resolveTailnetNodeTargets("linux", "arm64"), ["linux-arm64"]);
+    assert.deepStrictEqual(resolveTailnetNodeTargets("win", "x64"), ["windows-x64"]);
+    assert.deepStrictEqual(resolveTailnetNodeTargets("win", "arm64"), ["windows-arm64"]);
+  });
+
+  it.effect("ships the tailnet node only as an external resource on every platform", () =>
+    Effect.gen(function* () {
+      for (const [platform, target] of [
+        ["mac", "dmg"],
+        ["linux", "AppImage"],
+        ["win", "nsis"],
+      ] as const) {
+        const config = yield* createBuildConfig(
+          platform,
+          target,
+          "0.0.33",
+          false,
+          false,
+          undefined,
+          undefined,
+        );
+        assert.deepInclude(config.extraResources, {
+          from: "apps/desktop/prod-resources/tailnet-node",
+          to: "tailnet-node",
+        });
+      }
+      assert.isTrue(
+        DESKTOP_FILE_EXCLUSIONS.some((glob) =>
+          NodePath.matchesGlob(
+            "apps/desktop/prod-resources/tailnet-node/sunbringer-tailnet",
+            glob.slice(1),
+          ),
+        ),
+      );
+    }),
+  );
+
+  it.effect.each([false, true])("stages the tailnet node executable (reuse=%s)", (reuse) => {
+    const commands: Array<{ readonly command: string; readonly args: ReadonlyArray<string> }> = [];
+    const spawnerLayer = Layer.succeed(
+      ChildProcessSpawner.ChildProcessSpawner,
+      ChildProcessSpawner.make((command) => {
+        commands.push(command as unknown as (typeof commands)[number]);
+        return Effect.succeed(mockProcess(0));
+      }),
+    );
+
+    return Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const repoRoot = yield* fs.makeTempDirectoryScoped({ prefix: "t3-tailnet-stage-test-" });
+      const stageResourcesDir = path.join(repoRoot, "stage/resources");
+      const stage = stageTailnetNode({
+        repoRoot,
+        stageResourcesDir,
+        platform: "linux",
+        arch: "x64",
+        verbose: false,
+      });
+
+      const missing = yield* stage.pipe(Effect.flip);
+      assert.instanceOf(missing, TailnetNodeBuildOutputMissingError);
+      assert.equal(missing.target, "linux-x64");
+
+      const builtPath = path.join(
+        repoRoot,
+        "native/tailnet-node/dist/linux-x64/sunbringer-tailnet",
+      );
+      yield* fs.makeDirectory(path.dirname(builtPath), { recursive: true });
+      yield* fs.writeFileString(builtPath, "tailnet");
+      yield* stage;
+
+      const stagedPath = path.join(stageResourcesDir, "tailnet-node/sunbringer-tailnet");
+      assert.equal(yield* fs.readFileString(stagedPath), "tailnet");
+      const staged = yield* fs.stat(stagedPath);
+      assert.equal(staged.mode & 0o777, 0o755);
+      assert.deepStrictEqual(
+        commands.map(({ command, args }) => [command, ...args]),
+        reuse
+          ? []
+          : Array.from({ length: 2 }, () => [
+              "node",
+              path.join(repoRoot, "scripts/build-tailnet-node.mjs"),
+              "--target",
+              "linux-x64",
+            ]),
+      );
+    }).pipe(
+      Effect.scoped,
+      Effect.provide(
+        Layer.mergeAll(
+          spawnerLayer,
+          ConfigProvider.layer(
+            ConfigProvider.fromEnv({
+              env: reuse ? { SUNBRINGER_DESKTOP_REUSE_TAILNET_NODE: "true" } : {},
+            }),
+          ),
+        ),
+      ),
+    );
+  });
+
   it.effect("skips the primary native probe for cross-architecture Windows payloads", () => {
     const commands: Array<{
       readonly command: string;
@@ -1460,6 +1576,27 @@ it.layer(NodeServices.layer)("build-desktop-artifact", (it) => {
         assert.equal(resourceMonitorError.reason, "resource-monitor-missing");
         assert.deepStrictEqual(resourceMonitorError.missingFiles, [
           "resource-monitor/t3-resource-monitor.exe",
+        ]);
+
+        yield* fs.remove(resourceMonitorPath, { recursive: true });
+        yield* fs.writeFileString(resourceMonitorPath, "monitor");
+        const tailnetNodePath = path.join(
+          fixture.packagedAppDir,
+          "resources/tailnet-node/sunbringer-tailnet.exe",
+        );
+        yield* fs.remove(tailnetNodePath);
+        yield* fs.makeDirectory(tailnetNodePath);
+
+        const tailnetNodeError = yield* validateWindowsPackagedPayload({
+          stageDistDir: fixture.stageDistDir,
+          appExecutableName: fixture.appExecutableName,
+          targetArch: "x64",
+          appVersion: WINDOWS_PAYLOAD_FIXTURE_VERSION,
+        }).pipe(Effect.flip);
+        assert.instanceOf(tailnetNodeError, WindowsPackagedPayloadValidationError);
+        assert.equal(tailnetNodeError.reason, "tailnet-node-missing");
+        assert.deepStrictEqual(tailnetNodeError.missingFiles, [
+          "tailnet-node/sunbringer-tailnet.exe",
         ]);
       }),
     ),

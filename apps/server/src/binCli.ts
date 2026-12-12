@@ -40,6 +40,7 @@ import { themeCommand } from "./cli/theme.ts";
 import { traceCommand } from "./cli/trace.ts";
 import { triageCommand } from "./cli/triage.ts";
 import { statusCommand, upCommand } from "./cli/up.ts";
+import { tailnetCommand } from "./cli/tailnet.ts";
 
 const layerCliRuntime = Layer.mergeAll(NodeServices.layer, NodeCrypto.layer, NetService.layer);
 
@@ -70,6 +71,7 @@ export const makeCli = () =>
       workflowCommand,
       upCommand,
       statusCommand,
+      tailnetCommand,
       serviceCommand,
       updateCommand,
       installCommand,

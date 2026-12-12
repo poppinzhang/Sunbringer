@@ -11,10 +11,12 @@ import { afterAll, assert, describe, it } from "@effect/vitest";
 import * as ByteSize from "effect/ByteSize";
 import * as Cause from "effect/Cause";
 import * as ConfigProvider from "effect/ConfigProvider";
+import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Logger from "effect/Logger";
+import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as PlatformError from "effect/PlatformError";
 import * as Sink from "effect/Sink";
@@ -568,6 +570,93 @@ it.layer(NodeServices.layer)("dev-runner", (it) => {
           }
           assert.lengthOf(warnings, cargoFails ? 1 : 0);
           if (cargoFails) assert.include(warnings[0]!, "vp run build:resource-monitor");
+          // A failed build never blocks dev.
+          assert.equal(spawned.at(-1)?.command, "vp");
+        }),
+    );
+
+    it.effect.each([
+      { binary: "current", buildFails: false, expectBuild: false },
+      { binary: "stale", buildFails: false, expectBuild: true },
+      { binary: "missing", buildFails: false, expectBuild: true },
+      { binary: "missing", buildFails: true, expectBuild: true },
+    ] as const)(
+      "builds the tailnet node only when it is missing or stale: binary=$binary buildFails=$buildFails",
+      ({ binary, buildFails, expectBuild }) =>
+        Effect.gen(function* () {
+          const fs = yield* FileSystem.FileSystem;
+          const fileInfo = yield* fs.stat(import.meta.filename);
+          const modifiedAt = (time: number) =>
+            Effect.succeed({
+              ...fileInfo,
+              mtime: Option.some(DateTime.toDateUtc(DateTime.makeUnsafe(time))),
+            });
+          const isTailnetBuild = (args: ReadonlyArray<string>) =>
+            args.some((arg) => arg.endsWith("build-tailnet-node.mjs"));
+          const spawned: Array<{ readonly command: string; readonly args: ReadonlyArray<string> }> =
+            [];
+          const warnings: Array<string> = [];
+          const spawnerLayer = Layer.succeed(
+            ChildProcessSpawner.ChildProcessSpawner,
+            ChildProcessSpawner.make((command) => {
+              const spawn = command as unknown as {
+                readonly command: string;
+                readonly args: ReadonlyArray<string>;
+              };
+              spawned.push({ command: spawn.command, args: spawn.args });
+              return Effect.succeed(mockProcess(isTailnetBuild(spawn.args) && buildFails ? 1 : 0));
+            }),
+          );
+
+          yield* runDevRunnerWithInput(devServerInput).pipe(
+            Effect.provide([
+              emptyConfigLayer,
+              netServiceLayer,
+              spawnerLayer,
+              Logger.layer([
+                Logger.make((options) => {
+                  if (options.logLevel === "Warn") warnings.push(String(options.message));
+                }),
+              ]),
+            ]),
+            Effect.provideService(FileSystem.FileSystem, {
+              ...fs,
+              readDirectory: (directory, options) =>
+                directory.endsWith(NodePath.join("native", "tailnet-node"))
+                  ? Effect.succeed(["dist", "go.mod", "main.go", "main_test.go"])
+                  : fs.readDirectory(directory, options),
+              stat: (file) => {
+                if (NodePath.basename(file) === "sunbringer-tailnet") {
+                  assert.equal(NodePath.basename(NodePath.dirname(file)), "linux-x64");
+                  return binary === "missing"
+                    ? Effect.fail(
+                        PlatformError.systemError({
+                          _tag: "NotFound",
+                          module: "FileSystem",
+                          method: "stat",
+                          pathOrDescriptor: file,
+                        }),
+                      )
+                    : modifiedAt(binary === "current" ? 2_000 : 500);
+                }
+                // Test files do not end up in the binary, so a newer one is not stale.
+                if (NodePath.basename(NodePath.dirname(file)) === "tailnet-node") {
+                  return modifiedAt(NodePath.basename(file) === "main_test.go" ? 3_000 : 1_000);
+                }
+                return fs.stat(file);
+              },
+            }),
+            Effect.provideService(HostProcess.Platform, "linux"),
+            Effect.provideService(HostProcess.Architecture, "x64"),
+          );
+
+          assert.lengthOf(
+            spawned.filter((spawn) => isTailnetBuild(spawn.args)),
+            expectBuild ? 1 : 0,
+          );
+          const tailnetWarnings = warnings.filter((warning) => warning.includes("tailnet node"));
+          assert.lengthOf(tailnetWarnings, buildFails ? 1 : 0);
+          if (buildFails) assert.include(tailnetWarnings[0]!, "vp run build:tailnet-node");
           // A failed build never blocks dev.
           assert.equal(spawned.at(-1)?.command, "vp");
         }),

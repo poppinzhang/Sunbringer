@@ -42,6 +42,11 @@ import {
   PeerLinkThreadReadError,
 } from "./peerLink.ts";
 import {
+  EmbeddedTailnetConfigureInput,
+  EmbeddedTailnetOperationError,
+  EmbeddedTailnetStatus,
+} from "./tailnet.ts";
+import {
   ChatGptReconnectProfileInput,
   ChatGptReconnectProfile,
   ChatGptImportProfileInput,
@@ -633,6 +638,10 @@ export const WS_METHODS = {
   serverGetStorageCleanupReport: "server.getStorageCleanupReport",
   serverGetDatabaseStorage: "server.getDatabaseStorage",
   serverReclaimDatabaseSpace: "server.reclaimDatabaseSpace",
+  serverGetEmbeddedTailnetStatus: "server.getEmbeddedTailnetStatus",
+  serverSubscribeEmbeddedTailnet: "server.subscribeEmbeddedTailnet",
+  serverConfigureEmbeddedTailnet: "server.configureEmbeddedTailnet",
+  serverResetEmbeddedTailnet: "server.resetEmbeddedTailnet",
   peerLinksList: "peerLinks.list",
   peerLinksNames: "peerLinks.names",
   threadHandoffOptions: "threadHandoff.options",
@@ -1069,6 +1078,31 @@ const WsThreadHandoffAdoptRpc = Rpc.make(WS_METHODS.threadHandoffAdopt, {
 const WsServerReclaimDatabaseSpaceRpc = Rpc.make(WS_METHODS.serverReclaimDatabaseSpace, {
   payload: Schema.Struct({}),
   error: Schema.Union([DatabaseReclaimError, EnvironmentAuthorizationError]),
+});
+
+const WsServerGetEmbeddedTailnetStatusRpc = Rpc.make(WS_METHODS.serverGetEmbeddedTailnetStatus, {
+  payload: Schema.Struct({}),
+  success: EmbeddedTailnetStatus,
+  error: Schema.Union([EmbeddedTailnetOperationError, EnvironmentAuthorizationError]),
+});
+
+const WsServerSubscribeEmbeddedTailnetRpc = Rpc.make(WS_METHODS.serverSubscribeEmbeddedTailnet, {
+  payload: Schema.Struct({}),
+  success: EmbeddedTailnetStatus,
+  error: Schema.Union([EmbeddedTailnetOperationError, EnvironmentAuthorizationError]),
+  stream: true,
+});
+
+const WsServerConfigureEmbeddedTailnetRpc = Rpc.make(WS_METHODS.serverConfigureEmbeddedTailnet, {
+  payload: EmbeddedTailnetConfigureInput,
+  success: EmbeddedTailnetStatus,
+  error: Schema.Union([EmbeddedTailnetOperationError, EnvironmentAuthorizationError]),
+});
+
+const WsServerResetEmbeddedTailnetRpc = Rpc.make(WS_METHODS.serverResetEmbeddedTailnet, {
+  payload: Schema.Struct({}),
+  success: EmbeddedTailnetStatus,
+  error: Schema.Union([EmbeddedTailnetOperationError, EnvironmentAuthorizationError]),
 });
 
 const WsPeerLinksListRpc = Rpc.make(WS_METHODS.peerLinksList, {
@@ -2723,6 +2757,10 @@ export const WsRpcGroup = RpcGroup.make(
   WsServerGetSettingsRpc,
   WsServerGetProviderInstanceActivityRpc,
   WsServerReclaimDatabaseSpaceRpc,
+  WsServerGetEmbeddedTailnetStatusRpc,
+  WsServerSubscribeEmbeddedTailnetRpc,
+  WsServerConfigureEmbeddedTailnetRpc,
+  WsServerResetEmbeddedTailnetRpc,
   WsServerUpdateSettingsRpc,
   WsPeerLinksListRpc,
   WsPeerLinksNamesRpc,

@@ -2,6 +2,10 @@ import { describe, expect, it } from "vite-plus/test";
 import * as Schema from "effect/Schema";
 
 import { DEFAULT_READ_ALOUD_SETTINGS } from "./readAloud.ts";
+import { AuthAccessWriteScope, AuthSettingsWriteScope } from "./auth.ts";
+import { clientRpcRequiredScopes } from "./clientRpcPermissions.ts";
+import { WS_METHODS } from "./rpc.ts";
+import { DEFAULT_EMBEDDED_TAILNET_SETTINGS } from "./tailnet.ts";
 import { type CommandId, ProjectId } from "./baseSchemas.ts";
 import {
   ProviderDriverKind,
@@ -18,6 +22,7 @@ import {
   idleCompactionPatch,
   PROJECT_SCOPED_SERVER_SETTING_KEYS,
   requiredScopesForProjectMutation,
+  requiredScopesForServerSettingsPatch,
   resolveIdleCompaction,
   resolveProjectProviderInstanceEnabled,
   resolveProviderInstanceEnabled,
@@ -44,7 +49,7 @@ const encodeServerSettings = Schema.encodeSync(ServerSettings);
 const encodeServerSettingsPatch = Schema.encodeSync(ServerSettingsPatch);
 const decodeClaudeSettings = Schema.decodeUnknownSync(ClaudeSettings);
 
-it("drops theme defaults from a client's settings patch", () => {
+it("drops theme defaults and embedded Tailscale settings from a client's settings patch", () => {
   expect(
     decodeClientServerSettingsPatch({
       newWorktreesStartFromOrigin: false,
@@ -52,6 +57,11 @@ it("drops theme defaults from a client's settings patch", () => {
       defaultThemeSetAt: "2026-11-13T00:00:00.000Z",
       defaultAppearance: "dark",
       defaultAppearanceSetAt: "2026-11-13T00:00:00.000Z",
+      embeddedTailnet: {
+        enabled: true,
+        controlUrl: "http://invalid",
+        hostname: "box",
+      },
     }),
   ).toEqual({ newWorktreesStartFromOrigin: false });
 });
@@ -502,6 +512,35 @@ describe("ServerSettings.sourceControlWritingStyle", () => {
 describe("ServerSettings environment icon", () => {
   it("decodes a kind from a newer server as null instead of failing the snapshot", () => {
     expect(decodeServerSettings({ environmentIcon: "toaster" }).environmentIcon).toBeNull();
+  });
+});
+
+describe("ServerSettings embedded tailnet", () => {
+  it("decodes settings saved before or partway into the feature with the node off", () => {
+    expect(decodeServerSettings({}).embeddedTailnet).toEqual(DEFAULT_EMBEDDED_TAILNET_SETTINGS);
+    expect(
+      decodeServerSettings({ embeddedTailnet: { enabled: true, controlUrl: " https://hs.lan " } })
+        .embeddedTailnet,
+    ).toEqual({ enabled: true, controlUrl: "https://hs.lan", hostname: "" });
+  });
+
+  it("guards joining a tailnet with access:write, as the preview tunnel is", () => {
+    expect(requiredScopesForServerSettingsPatch({ embeddedTailnet: { enabled: true } })).toEqual([
+      AuthAccessWriteScope,
+    ]);
+    expect(
+      requiredScopesForServerSettingsPatch({
+        embeddedTailnet: { hostname: "studio" },
+        branchNamePrefix: "me",
+      }),
+    ).toEqual([AuthSettingsWriteScope, AuthAccessWriteScope]);
+    const configure = { enabled: true, authKey: "tskey-auth-x" };
+    expect(clientRpcRequiredScopes(WS_METHODS.serverConfigureEmbeddedTailnet, configure)).toEqual([
+      AuthAccessWriteScope,
+    ]);
+    expect(clientRpcRequiredScopes(WS_METHODS.serverResetEmbeddedTailnet, {})).toEqual([
+      AuthAccessWriteScope,
+    ]);
   });
 });
 

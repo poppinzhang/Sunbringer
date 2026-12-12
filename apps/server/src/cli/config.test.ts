@@ -55,6 +55,9 @@ const minimalDesktopFlags = (baseDir: string) => ({
   tailscaleServeEnabled: Option.none<boolean>(),
   tailscaleServePort: Option.none<number>(),
   lan: Option.none<boolean>(),
+  tailnet: Option.none<boolean>(),
+  tailnetControlUrl: Option.none<string>(),
+  tailnetHostname: Option.none<string>(),
 });
 
 const encodeDesktopBootstrap = Schema.encodeEffect(Schema.fromJsonString(DesktopBackendBootstrap));
@@ -370,6 +373,9 @@ it.layer(NodeServices.layer)("cli config resolution", (it) => {
         tailscaleServeEnabled: Option.none<boolean>(),
         tailscaleServePort: Option.none<number>(),
         lan: Option.none<boolean>(),
+        tailnet: Option.none<boolean>(),
+        tailnetControlUrl: Option.none<string>(),
+        tailnetHostname: Option.none<string>(),
       };
       const layerConfig = ConfigProvider.layer(
         ConfigProvider.fromEnv({
@@ -415,6 +421,9 @@ it.layer(NodeServices.layer)("cli config resolution", (it) => {
         tailscaleServeEnabled: Option.none<boolean>(),
         tailscaleServePort: Option.none<number>(),
         lan: Option.none<boolean>(),
+        tailnet: Option.none<boolean>(),
+        tailnetControlUrl: Option.none<string>(),
+        tailnetHostname: Option.none<string>(),
       };
       const layerConfig = ConfigProvider.layer(
         ConfigProvider.fromEnv({ env: { SUNBRINGER_DEV_AUTH_TOKEN: secret } }),
@@ -437,6 +446,113 @@ it.layer(NodeServices.layer)("cli config resolution", (it) => {
       expect(serialized).not.toContain(secret);
       expect(desktop.devAuthToken).toBeUndefined();
       expect(staticWeb.devAuthToken).toBeUndefined();
+    }),
+  );
+
+  it.effect("resolves built-in Tailscale from flags over env, and its auth key from env only", () =>
+    Effect.gen(function* () {
+      const authKey = "tskey-auth-secret-value";
+      const baseDir = yield* FileSystem.FileSystem.pipe(
+        Effect.flatMap((fs) => fs.makeTempDirectoryScoped({ prefix: "t3-cli-tailnet-" })),
+      );
+      const resolve = (
+        flags: Partial<ReturnType<typeof minimalDesktopFlags>>,
+        env: Record<string, string>,
+      ) =>
+        resolveServerConfig({ ...minimalDesktopFlags(baseDir), ...flags }, Option.none()).pipe(
+          Effect.provide(
+            Layer.mergeAll(ConfigProvider.layer(ConfigProvider.fromEnv({ env })), NetService.layer),
+          ),
+        );
+
+      const unset = yield* resolve({}, {});
+      expect(unset.embeddedTailnetEnabled).toBeUndefined();
+      expect(unset.embeddedTailnetControlUrl).toBeUndefined();
+      expect(unset.embeddedTailnetHostname).toBeUndefined();
+      expect(unset.embeddedTailnetAuthKey).toBeUndefined();
+
+      const fromEnv = yield* resolve(
+        {},
+        {
+          SUNBRINGER_TAILNET: "true",
+          SUNBRINGER_TAILNET_CONTROL_URL: "https://HS.example.com:443/",
+          SUNBRINGER_TAILNET_HOSTNAME: "  build-box  ",
+          SUNBRINGER_TAILNET_AUTH_KEY: `  ${authKey}  `,
+        },
+      );
+      expect(fromEnv.embeddedTailnetEnabled).toBe(true);
+      expect(fromEnv.embeddedTailnetControlUrl).toBe("https://hs.example.com");
+      expect(fromEnv.embeddedTailnetHostname).toBe("build-box");
+      if (fromEnv.embeddedTailnetAuthKey === undefined) {
+        return yield* Effect.die("Expected the tailnet auth key from SUNBRINGER_TAILNET_AUTH_KEY.");
+      }
+      expect(Redacted.value(fromEnv.embeddedTailnetAuthKey)).toBe(authKey);
+      expect(String(fromEnv.embeddedTailnetAuthKey)).not.toContain(authKey);
+
+      const fromFlags = yield* resolve(
+        {
+          tailnet: Option.some(false),
+          tailnetControlUrl: Option.some("https://login.tailscale.com"),
+          tailnetHostname: Option.some("laptop"),
+        },
+        { SUNBRINGER_TAILNET: "true", SUNBRINGER_TAILNET_HOSTNAME: "build-box" },
+      );
+      expect(fromFlags.embeddedTailnetEnabled).toBe(false);
+      // Tailscale's own control server is saved as the default, an empty string.
+      expect(fromFlags.embeddedTailnetControlUrl).toBe("");
+      expect(fromFlags.embeddedTailnetHostname).toBe("laptop");
+    }),
+  );
+
+  it.effect("refuses an invalid built-in Tailscale control server", () =>
+    Effect.gen(function* () {
+      const baseDir = yield* FileSystem.FileSystem.pipe(
+        Effect.flatMap((fs) => fs.makeTempDirectoryScoped({ prefix: "t3-cli-tailnet-invalid-" })),
+      );
+      const error = yield* resolveServerConfig(
+        {
+          ...minimalDesktopFlags(baseDir),
+          tailnetControlUrl: Option.some("http://hs.example.com"),
+        },
+        Option.none(),
+      ).pipe(
+        Effect.provide(
+          Layer.mergeAll(
+            ConfigProvider.layer(ConfigProvider.fromEnv({ env: {} })),
+            NetService.layer,
+          ),
+        ),
+        Effect.flip,
+      );
+      expect(String(error)).toContain("--tailnet-control-url");
+    }),
+  );
+
+  it.effect("takes the built-in Tailscale node path from the desktop bootstrap", () =>
+    Effect.gen(function* () {
+      const baseDir = yield* FileSystem.FileSystem.pipe(
+        Effect.flatMap((fs) => fs.makeTempDirectoryScoped({ prefix: "t3-cli-tailnet-node-" })),
+      );
+      const fd = yield* openBootstrapFd(
+        makeDesktopBootstrap({
+          t3Home: baseDir,
+          tailnetNodePath: "/Applications/Sunbringer.app/Contents/Resources/sunbringer-tailnet",
+        }),
+      );
+      const resolved = yield* resolveServerConfig(
+        { ...minimalDesktopFlags(baseDir), bootstrapFd: Option.some(fd) },
+        Option.none(),
+      ).pipe(
+        Effect.provide(
+          Layer.mergeAll(
+            ConfigProvider.layer(ConfigProvider.fromEnv({ env: {} })),
+            NetService.layer,
+          ),
+        ),
+      );
+      expect(resolved.tailnetNodePath).toBe(
+        "/Applications/Sunbringer.app/Contents/Resources/sunbringer-tailnet",
+      );
     }),
   );
 
@@ -471,6 +587,9 @@ it.layer(NodeServices.layer)("cli config resolution", (it) => {
           tailscaleServeEnabled: Option.none(),
           tailscaleServePort: Option.none(),
           lan: Option.none(),
+          tailnet: Option.none(),
+          tailnetControlUrl: Option.none(),
+          tailnetHostname: Option.none(),
         },
         Option.none(),
       ).pipe(
@@ -548,6 +667,9 @@ it.layer(NodeServices.layer)("cli config resolution", (it) => {
           tailscaleServeEnabled: Option.none(),
           tailscaleServePort: Option.none(),
           lan: Option.none(),
+          tailnet: Option.none(),
+          tailnetControlUrl: Option.none(),
+          tailnetHostname: Option.none(),
         },
         Option.some("Debug"),
       ).pipe(
@@ -696,6 +818,9 @@ it.layer(NodeServices.layer)("cli config resolution", (it) => {
           tailscaleServeEnabled: Option.none(),
           tailscaleServePort: Option.none(),
           lan: Option.none(),
+          tailnet: Option.none(),
+          tailnetControlUrl: Option.none(),
+          tailnetHostname: Option.none(),
         },
         Option.none(),
       ).pipe(
@@ -747,6 +872,9 @@ it.layer(NodeServices.layer)("cli config resolution", (it) => {
             tailscaleServeEnabled: Option.none(),
             tailscaleServePort: Option.none(),
             lan: Option.none(),
+            tailnet: Option.none(),
+            tailnetControlUrl: Option.none(),
+            tailnetHostname: Option.none(),
           },
           Option.none(),
         ).pipe(
@@ -788,6 +916,9 @@ it.layer(NodeServices.layer)("cli config resolution", (it) => {
           tailscaleServeEnabled: Option.none(),
           tailscaleServePort: Option.none(),
           lan: Option.none(),
+          tailnet: Option.none(),
+          tailnetControlUrl: Option.none(),
+          tailnetHostname: Option.none(),
         },
         Option.none(),
         {
@@ -851,6 +982,9 @@ it.layer(NodeServices.layer)("cli config resolution", (it) => {
           tailscaleServeEnabled: Option.none(),
           tailscaleServePort: Option.none(),
           lan: Option.none(),
+          tailnet: Option.none(),
+          tailnetControlUrl: Option.none(),
+          tailnetHostname: Option.none(),
         },
         Option.none(),
       ).pipe(
@@ -891,6 +1025,9 @@ it.layer(NodeServices.layer)("cli config resolution", (it) => {
     tailscaleServeEnabled: Option.none<boolean>(),
     tailscaleServePort: Option.none<number>(),
     lan: Option.none<boolean>(),
+    tailnet: Option.none<boolean>(),
+    tailnetControlUrl: Option.none<string>(),
+    tailnetHostname: Option.none<string>(),
   });
 
   it.effect("uses the same unbracketed IPv6 wildcard for port selection and startup", () =>

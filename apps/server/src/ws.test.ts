@@ -8,7 +8,9 @@ import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, it } from "@effect/vitest";
 import {
   AuthAccessReadScope,
+  AuthAccessWriteScope,
   AuthEnvironmentScope,
+  type EmbeddedTailnetStatus,
   AuthOrchestrationOperateScope,
   AuthOrchestrationReadScope,
   AuthProvidersManageScope,
@@ -194,6 +196,7 @@ import * as SourceControlRepositoryService from "./sourceControl/SourceControlRe
 import * as SourceControlSignIn from "./sourceControl/SourceControlSignIn.ts";
 import * as StorageCleanup from "./storageCleanup.ts";
 import * as DatabaseStorage from "./persistence/DatabaseStorage.ts";
+import * as EmbeddedTailnet from "./tailnet/EmbeddedTailnet.ts";
 import * as TerminalManager from "./terminal/Manager.ts";
 import * as ThreadLaunchService from "./orchestration-v2/ThreadLaunchService.ts";
 import * as ThreadSearch from "./orchestration-v2/ThreadSearch.ts";
@@ -323,6 +326,32 @@ it.effect("resends a reveal kind and remote targets that outlast the snapshot ti
       assert.deepEqual(remote.config.remoteOpenTargets, targets);
       assert.equal(remote.config.shellRevealInFileManagerKind, "file-explorer");
     }
+  }),
+);
+
+it.effect("pushes live directEndpoint updates when built-in Tailscale connects or stops", () =>
+  Effect.gen(function* () {
+    const tailnetEndpoints = [{ kind: "tailnet" as const, httpBaseUrl: "http://100.64.0.7:3773" }];
+    const events = yield* withLateConfigDiscovery(
+      snapshotConfig({ availableEditors: ["file-manager"], directEndpoints: [] }),
+      Stream.empty,
+      {
+        resolveAvailableEditors: () => Effect.succeed(["file-manager"]),
+        resolveFileManagerRevealKind: () => Effect.undefined,
+      },
+      { resolveTargets: () => Effect.succeed([]) },
+      {
+        resolve: () => Effect.succeed([]),
+        updates: Stream.make(tailnetEndpoints, tailnetEndpoints, []),
+      },
+      Effect.succeed("local"),
+      { discoveryDeltas: true },
+    ).pipe(Stream.runCollect);
+
+    assert.deepEqual(Array.from(events), [
+      { version: 1, type: "discoveryUpdated", payload: { directEndpoints: tailnetEndpoints } },
+      { version: 1, type: "discoveryUpdated", payload: { directEndpoints: [] } },
+    ]);
   }),
 );
 
@@ -1859,6 +1888,7 @@ const layerUnusedConfigRpcServices = Layer.mergeAll(
   Layer.mock(SourceControlSignIn.SourceControlSignIn)({}),
   Layer.mock(StorageCleanup.StorageCleanup)({}),
   Layer.mock(DatabaseStorage.DatabaseStorage)({}),
+  EmbeddedTailnet.layerTest(),
   Layer.mock(TerminalManager.TerminalManager)({}),
   Layer.mock(ThreadLaunchService.ThreadLaunchService)({}),
   Layer.mock(ThreadManagement.ThreadManagementService)({}),
@@ -3505,6 +3535,104 @@ it.effect(
         ),
       ),
     ),
+);
+
+it.effect("shows the built-in Tailscale login link only to sessions that may change access", () =>
+  Effect.gen(function* () {
+    const browser = yield* ServerBrowser.ServerBrowser;
+    const status: EmbeddedTailnetStatus = {
+      enabled: true,
+      phase: "needsLogin",
+      controlUrl: "",
+      hostname: "sunbringer-test",
+      loginUrl: "https://login.tailscale.com/a/secret-login",
+      tailscaleIps: [],
+      tags: [],
+      tagged: false,
+      port: 3773,
+      binaryAvailable: true,
+    };
+    const loginUrls = Effect.fnUntraced(function* (scopes: ReadonlyArray<AuthEnvironmentScope>) {
+      const seen = yield* Queue.unbounded<string | undefined>();
+      const services = Layer.mergeAll(
+        layerUnusedConfigRpcServices,
+        Layer.mock(ExternalLauncher.ExternalLauncher)({}),
+        Layer.mock(ProviderRegistry.ProviderRegistry)({}),
+        Layer.mock(UsageLimitSources.UsageLimitSources)({}),
+        Layer.mock(RemoteOpenTargets.RemoteOpenTargets)({}),
+        Layer.mock(DirectEndpoints.DirectEndpoints)({}),
+        Layer.mock(ManagedProjectFolders.ManagedProjectFolders)({ namedProjectsRoot: "/unused" }),
+        Layer.mock(ThreadWorkspaceService.ThreadWorkspaceService)({}),
+        Layer.mock(ServerEnvironment.ServerEnvironment)({}),
+        Layer.mock(EnvironmentAuth.EnvironmentAuth)({}),
+        EmbeddedTailnet.layerTest({
+          getStatus: Effect.succeed(status),
+          subscribeStatus: Stream.make(status),
+        }),
+      );
+      const server = yield* RpcServer.makeNoSerialization(WsRpcGroup, {
+        ...WS_RPC_SERVER_OPTIONS,
+        onFromServer: (response) => {
+          if (response._tag === "Chunk") {
+            return Effect.forEach(
+              response.values,
+              (value) => Queue.offer(seen, (value as EmbeddedTailnetStatus).loginUrl),
+              { discard: true },
+            );
+          }
+          if (response._tag === "Exit" && Exit.isSuccess(response.exit) && response.exit.value) {
+            return Queue.offer(seen, (response.exit.value as EmbeddedTailnetStatus).loginUrl);
+          }
+          return Effect.void;
+        },
+      }).pipe(
+        Effect.provide(
+          layerWsRpc(
+            {
+              sessionId: AuthSessionId.make("tailnet-test"),
+              subject: "tailnet-test",
+              method: "browser-session-cookie",
+              scopes: [...scopes],
+            },
+            browser,
+            () => Effect.void,
+            { secretReferences: true },
+          ).pipe(Layer.provide(services), Layer.merge(RpcAuthorization.layer(scopes))),
+        ),
+      );
+      yield* server.write(0, {
+        _tag: "Request",
+        id: RpcMessage.RequestId("get"),
+        tag: WS_METHODS.serverGetEmbeddedTailnetStatus,
+        payload: {},
+        headers: Headers.empty,
+      });
+      const fromGet = yield* Queue.take(seen);
+      yield* server.write(0, {
+        _tag: "Request",
+        id: RpcMessage.RequestId("subscribe"),
+        tag: WS_METHODS.serverSubscribeEmbeddedTailnet,
+        payload: {},
+        headers: Headers.empty,
+      });
+      const fromSubscribe = yield* Queue.take(seen);
+      return [fromGet, fromSubscribe];
+    }, Effect.scoped);
+
+    assert.deepEqual(yield* loginUrls([AuthAccessReadScope]), [undefined, undefined]);
+    assert.deepEqual(yield* loginUrls([AuthAccessReadScope, AuthAccessWriteScope]), [
+      status.loginUrl,
+      status.loginUrl,
+    ]);
+  }).pipe(
+    Effect.provide(
+      Layer.mergeAll(
+        Layer.fresh(layerConfigSources),
+        Layer.mock(PreviewAutomationBroker.PreviewAutomationBroker)({}),
+        Layer.mock(ServerBrowser.ServerBrowser)({}),
+      ),
+    ),
+  ),
 );
 
 it.effect(

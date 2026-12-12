@@ -65,10 +65,11 @@ export const isVirtualInterface = (name: string, platform: NodeJS.Platform): boo
   VIRTUAL_INTERFACE.test(name) || (platform === "linux" && LINUX_CONTAINER_INTERFACE.test(name));
 
 /**
- * Loopback or private-range IPv4 (LAN, tailnet, CGNAT), not link-local, in
- * plain or IPv4-mapped IPv6 form.
+ * Loopback (`127.0.0.0/8` or `::1`) or private-range IPv4 (LAN, tailnet, CGNAT), not link-local,
+ * in plain or IPv4-mapped IPv6 form.
  */
 export const isPrivateNetworkAddress = (address: string): boolean => {
+  if (address === "::1") return true;
   const ipv4 = address.replace(/^::ffff:/i, "");
   return NodeNet.isIPv4(ipv4) && !ipv4.startsWith("169.254.") && isPrivateNetworkHost(ipv4);
 };

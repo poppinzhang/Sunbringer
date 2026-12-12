@@ -176,6 +176,8 @@ import * as HeapSnapshot from "./observability/HeapSnapshot.ts";
 import * as EventLoopMonitor from "./observability/EventLoopMonitor.ts";
 import * as ServerEnvironment from "./environment/ServerEnvironment.ts";
 import * as DirectEndpoints from "./environment/DirectEndpoints.ts";
+import * as EmbeddedTailnet from "./tailnet/EmbeddedTailnet.ts";
+import * as EmbeddedTailnetBinary from "./tailnet/EmbeddedTailnetBinary.ts";
 import * as RemoteOpenTargets from "./environment/RemoteOpenTargets.ts";
 import * as AuthHttp from "./auth/http.ts";
 import * as ReplayMarkers from "./auth/replayMarkers.ts";
@@ -333,6 +335,9 @@ const layerHttpServer = Layer.unwrap(
       authPolicy: EnvironmentAuthPolicy.resolveServerAuthPolicy(config),
       host: config.host,
       tailscaleServeEnabled: config.tailscaleServeEnabled,
+      embeddedTailnetEnabled: config.embeddedTailnetEnabled,
+      embeddedTailnetControlUrl: config.embeddedTailnetControlUrl,
+      embeddedTailnetHostname: config.embeddedTailnetHostname,
       privateNetworkOnly: config.privateNetworkOnly,
     });
     yield* ManagedLimits.closeTailscaleServeTo(policy, { host: bindHost, port: config.port });
@@ -537,6 +542,13 @@ const layerProjectFaviconResolver = ProjectFaviconResolver.layer.pipe(
 
 const layerServerEnvironment = ServerEnvironment.layer.pipe(
   Layer.provide(ServerSecretStore.layer),
+  Layer.provide(layerServerSettings),
+);
+
+// One node per server: DirectEndpoints advertises what the startup layer below starts.
+const layerEmbeddedTailnet = EmbeddedTailnet.layer.pipe(
+  Layer.provide(EmbeddedTailnetBinary.layer),
+  Layer.provide(layerServerEnvironment),
   Layer.provide(layerServerSettings),
 );
 
@@ -781,7 +793,13 @@ const layerRuntimeDependencies = layerRuntimeCoreDependencies.pipe(
   Layer.provideMerge(TriageService.layer.pipe(Layer.provide(GitVcsDriver.layer))),
   Layer.provideMerge(ExternalLauncher.layer),
   Layer.provideMerge(RemoteOpenTargets.layer),
-  Layer.provideMerge(DirectEndpoints.layer.pipe(Layer.provide(layerServerEnvironment))),
+  Layer.provideMerge(
+    DirectEndpoints.layer.pipe(
+      Layer.provide(layerServerEnvironment),
+      Layer.provide(layerEmbeddedTailnet),
+    ),
+  ),
+  Layer.provideMerge(layerEmbeddedTailnet),
   Layer.provideMerge(ServerLifecycleEvents.layer),
   // GitVcsDriver.layer is memoized and some of its build sites live outside this file, so the
   // fetch interval goes in context here, before the first build captures it.
@@ -920,6 +938,7 @@ const layerMakeServer = Layer.unwrap(
     const layerActivation = Layer.succeed(ServerActivation.ServerActivation, awaitActivation);
     const runtimeStateParked = yield* Deferred.make<void>();
     const tailscaleParked = yield* Deferred.make<void>();
+    const tailnetParked = yield* Deferred.make<void>();
     const routesReady = yield* Deferred.make<void>();
     const layerLauncher = ServiceLauncherClient.layer;
 
@@ -991,6 +1010,20 @@ const layerMakeServer = Layer.unwrap(
           }),
         ).pipe(Layer.provide(NetService.layer))
       : Layer.empty;
+    // The node forwards to this server's own listener, so it starts once that is bound.
+    const layerEmbeddedTailnetStart = Layer.effectDiscard(
+      Effect.gen(function* () {
+        yield* Deferred.succeed(tailnetParked, undefined).pipe(Effect.orDie);
+        yield* awaitActivation;
+        const server = yield* HttpServer.HttpServer;
+        const address = server.address;
+        if (typeof address === "string" || !("port" in address)) {
+          return;
+        }
+        const tailnet = yield* EmbeddedTailnet.EmbeddedTailnet;
+        yield* tailnet.start(`http://${loopbackUrlHostForAddress(address)}:${address.port}`);
+      }),
+    );
     const layerRuntimeServices = ServerRuntimeStartup.layerWithOptions({
       activate: Deferred.succeed(activation, undefined).pipe(Effect.asVoid),
       abort: (error) => Deferred.die(activation, error).pipe(Effect.asVoid),
@@ -998,6 +1031,7 @@ const layerMakeServer = Layer.unwrap(
         [
           Deferred.await(runtimeStateParked),
           Deferred.await(routesReady),
+          Deferred.await(tailnetParked),
           ...(config.tailscaleServeEnabled ? [Deferred.await(tailscaleParked)] : []),
         ],
         { concurrency: "unbounded" },
@@ -1018,6 +1052,7 @@ const layerMakeServer = Layer.unwrap(
       layerDesktopReadySignal,
       layerRuntimeState.pipe(Layer.provide(layerLauncher)),
       layerTailscaleServe,
+      layerEmbeddedTailnetStart,
       HeapSnapshot.layer,
     );
 

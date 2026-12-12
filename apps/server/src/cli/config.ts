@@ -22,6 +22,7 @@ import * as SchemaIssue from "effect/SchemaIssue";
 import * as SchemaTransformation from "effect/SchemaTransformation";
 import { Argument, Flag } from "effect/cli";
 import * as CliError from "effect/cli/CliError";
+import * as Result from "effect/Result";
 
 import { readBootstrapEnvelope } from "../bootstrap.ts";
 import { resolveServiceLauncherMode } from "../cloud/serviceLauncherClient.ts";
@@ -29,6 +30,10 @@ import * as ServerConfig from "../config.ts";
 import { expandHomePath, resolveBaseDir } from "../os-jank.ts";
 import { isProcessAlive, readPersistedServerRuntimeState } from "../serverRuntimeState.ts";
 import { isServerOwnershipHeld } from "../serverOwnership.ts";
+import {
+  normalizeEmbeddedTailnetControlUrl,
+  publicEmbeddedTailnetControlUrl,
+} from "../tailnet/controlUrl.ts";
 import { resolveHostCliCommand } from "./invocation.ts";
 
 const modeFlag = Flag.Literals("mode", ServerConfig.RuntimeMode.literals).pipe(
@@ -86,6 +91,24 @@ const tailscaleServeFlag = Flag.Boolean("tailscale-serve").pipe(
 const tailscaleServePortFlag = Flag.Int("tailscale-serve-port").pipe(
   Flag.withSchema(PortSchema),
   Flag.withDescription("HTTPS port for Tailscale Serve when --tailscale-serve is enabled."),
+  Flag.optional,
+);
+const tailnetFlag = Flag.Boolean("tailnet").pipe(
+  Flag.withDescription(
+    "Join a Tailscale or Headscale tailnet with the built-in node, overriding the saved setting (equivalent to SUNBRINGER_TAILNET). Turn off with --no-tailnet.",
+  ),
+  Flag.optional,
+);
+const tailnetControlUrlFlag = Flag.String("tailnet-control-url").pipe(
+  Flag.withDescription(
+    "HTTPS origin of a Headscale control server for the built-in tailnet node (equivalent to SUNBRINGER_TAILNET_CONTROL_URL). Defaults to Tailscale.",
+  ),
+  Flag.optional,
+);
+const tailnetHostnameFlag = Flag.String("tailnet-hostname").pipe(
+  Flag.withDescription(
+    "Machine name for the built-in tailnet node (equivalent to SUNBRINGER_TAILNET_HOSTNAME).",
+  ),
   Flag.optional,
 );
 const lanFlag = Flag.Boolean("lan").pipe(
@@ -181,7 +204,27 @@ const EnvServerConfig = Config.all({
     Config.map(Option.getOrUndefined),
   ),
   lan: Config.Boolean("SUNBRINGER_LAN").pipe(Config.option, Config.map(Option.getOrUndefined)),
+  tailnet: Config.Boolean("SUNBRINGER_TAILNET").pipe(
+    Config.option,
+    Config.map(Option.getOrUndefined),
+  ),
+  tailnetControlUrl: Config.String("SUNBRINGER_TAILNET_CONTROL_URL").pipe(
+    Config.option,
+    Config.map(Option.getOrUndefined),
+  ),
+  tailnetHostname: Config.String("SUNBRINGER_TAILNET_HOSTNAME").pipe(
+    Config.option,
+    Config.map(Option.getOrUndefined),
+  ),
 });
+
+// Only from the environment, so it never shows in a process list or shell history.
+const TailnetAuthKeyConfig = Config.Redacted("SUNBRINGER_TAILNET_AUTH_KEY").pipe(
+  Config.option,
+  Config.map(Option.map((key) => Redacted.make(Redacted.value(key).trim()))),
+  Config.map(Option.filter((key) => Redacted.value(key).length > 0)),
+  Config.map(Option.getOrUndefined),
+);
 
 const DevAuthTokenConfig = Config.Redacted("SUNBRINGER_DEV_AUTH_TOKEN").pipe(
   Config.map((token) => Redacted.make(Redacted.value(token).trim())),
@@ -217,6 +260,9 @@ export interface CliServerFlags {
   readonly tailscaleServeEnabled: Option.Option<boolean>;
   readonly tailscaleServePort: Option.Option<number>;
   readonly lan: Option.Option<boolean>;
+  readonly tailnet: Option.Option<boolean>;
+  readonly tailnetControlUrl: Option.Option<string>;
+  readonly tailnetHostname: Option.Option<string>;
 }
 
 export interface CliAuthLocationFlags {
@@ -252,6 +298,9 @@ export const sharedServerCommandFlags = {
   tailscaleServeEnabled: tailscaleServeFlag,
   tailscaleServePort: tailscaleServePortFlag,
   lan: lanFlag,
+  tailnet: tailnetFlag,
+  tailnetControlUrl: tailnetControlUrlFlag,
+  tailnetHostname: tailnetHostnameFlag,
 } as const;
 
 const resolveOptionPrecedence = <Value>(
@@ -312,6 +361,9 @@ export const resolveServerConfig = Effect.fn("config.resolveServerConfig")(funct
     tailscaleServeEnabled: flags.tailscaleServeEnabled ?? Option.none(),
     tailscaleServePort: flags.tailscaleServePort ?? Option.none(),
     lan: flags.lan ?? Option.none(),
+    tailnet: flags.tailnet ?? Option.none(),
+    tailnetControlUrl: flags.tailnetControlUrl ?? Option.none(),
+    tailnetHostname: flags.tailnetHostname ?? Option.none(),
   } satisfies CliServerFlags;
   const bootstrapFd = Option.getOrUndefined(normalizedFlags.bootstrapFd) ?? env.bootstrapFd;
   const bootstrapEnvelope =
@@ -405,6 +457,34 @@ export const resolveServerConfig = Effect.fn("config.resolveServerConfig")(funct
   const desktopBrowserFd = bootstrap?.desktopBrowserFd;
   const desktopBrowserControlFd = bootstrap?.desktopBrowserControlFd;
   const resourceMonitorPath = bootstrap?.resourceMonitorPath;
+  const tailnetNodePath = bootstrap?.tailnetNodePath;
+  const embeddedTailnetEnabled = Option.getOrUndefined(
+    resolveOptionPrecedence(normalizedFlags.tailnet, Option.fromUndefinedOr(env.tailnet)),
+  );
+  const nonEmpty = (value: string) => value.trim().length > 0;
+  const rawTailnetControlUrl = Option.getOrUndefined(
+    resolveOptionPrecedence(
+      Option.filter(normalizedFlags.tailnetControlUrl, nonEmpty),
+      Option.filter(Option.fromUndefinedOr(env.tailnetControlUrl), nonEmpty),
+    ),
+  );
+  let embeddedTailnetControlUrl: string | undefined;
+  if (rawTailnetControlUrl !== undefined) {
+    const normalized = normalizeEmbeddedTailnetControlUrl(rawTailnetControlUrl);
+    if (Result.isFailure(normalized)) {
+      return yield* new CliError.UserError({
+        cause: `--tailnet-control-url (or SUNBRINGER_TAILNET_CONTROL_URL) is invalid. ${normalized.failure}`,
+      });
+    }
+    embeddedTailnetControlUrl = publicEmbeddedTailnetControlUrl(normalized.success);
+  }
+  const embeddedTailnetHostname = Option.getOrUndefined(
+    resolveOptionPrecedence(
+      Option.filter(normalizedFlags.tailnetHostname, nonEmpty),
+      Option.filter(Option.fromUndefinedOr(env.tailnetHostname), nonEmpty),
+    ).pipe(Option.map((hostname) => hostname.trim())),
+  );
+  const embeddedTailnetAuthKey = yield* TailnetAuthKeyConfig;
   const autoBootstrapProjectFromCwd = Option.getOrElse(
     resolveOptionPrecedence(
       Option.fromUndefinedOr(options?.forceAutoBootstrapProjectFromCwd),
@@ -563,6 +643,11 @@ export const resolveServerConfig = Effect.fn("config.resolveServerConfig")(funct
     desktopBrowserFd,
     desktopBrowserControlFd,
     resourceMonitorPath,
+    ...(tailnetNodePath === undefined ? {} : { tailnetNodePath }),
+    ...(embeddedTailnetEnabled === undefined ? {} : { embeddedTailnetEnabled }),
+    ...(embeddedTailnetControlUrl === undefined ? {} : { embeddedTailnetControlUrl }),
+    ...(embeddedTailnetHostname === undefined ? {} : { embeddedTailnetHostname }),
+    ...(embeddedTailnetAuthKey === undefined ? {} : { embeddedTailnetAuthKey }),
     autoBootstrapProjectFromCwd,
     logWebSocketEvents,
     tailscaleServeEnabled,
@@ -592,6 +677,9 @@ export const resolveCliAuthConfig = (
       tailscaleServeEnabled: Option.none(),
       tailscaleServePort: Option.none(),
       lan: Option.none(),
+      tailnet: Option.none(),
+      tailnetControlUrl: Option.none(),
+      tailnetHostname: Option.none(),
     },
     cliLogLevel,
     options,

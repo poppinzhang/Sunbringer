@@ -432,7 +432,8 @@ export const signMacArchiveContents = Effect.fn("signMacArchiveContents")(functi
         entry.endsWith(".node") ||
         entry.endsWith(".dylib") ||
         entry.endsWith("spawn-helper") ||
-        entry.endsWith("t3-resource-monitor"),
+        entry.endsWith("t3-resource-monitor") ||
+        entry.endsWith("sunbringer-tailnet"),
     )
     .map((entry) => path.join(input.contentDir, entry));
 
@@ -459,10 +460,11 @@ export const signMacArchiveContents = Effect.fn("signMacArchiveContents")(functi
     );
     return;
   }
-  // notarytool requires an archive; bare executables rely on online tickets because they cannot be stapled.
-  const notarizeZip = path.join(path.dirname(input.executablePath), ".notarize-t3.zip");
+  // notarytool requires an archive; zip the whole content dir so helper binaries like
+  // sunbringer-tailnet receive online tickets alongside the main CLI executable.
+  const notarizeZip = path.join(path.dirname(input.contentDir), ".notarize-t3.zip");
   yield* runCommand(
-    ChildProcess.make("ditto", ["-c", "-k", "--keepParent", input.executablePath, notarizeZip]),
+    ChildProcess.make("ditto", ["-c", "-k", "--keepParent", input.contentDir, notarizeZip]),
     "ditto (notarization zip)",
   );
   const submission = yield* notarytool(
@@ -548,41 +550,51 @@ const stripStaleAuthenticodeEntry = Effect.fn("stripStaleAuthenticodeEntry")(fun
   );
 });
 
-const signWindowsExecutable = Effect.fn("signWindowsExecutable")(function* (
-  executablePath: string,
-) {
-  const signing = yield* WindowsSigningConfig;
-  const endpoint = Option.getOrUndefined(signing.endpoint);
-  const accountName = Option.getOrUndefined(signing.accountName);
-  const profile = Option.getOrUndefined(signing.certificateProfileName);
-  if (!endpoint || !accountName || !profile) {
-    yield* Effect.log("[cli-archive] Windows signing disabled (missing Azure Trusted Signing).");
-    return;
-  }
-  yield* stripStaleAuthenticodeEntry(executablePath);
-  if ((yield* HostProcess.Platform) !== "win32") {
-    yield* signWithJsign(executablePath);
-    yield* Effect.log("[cli-archive] Signed t3.exe (Azure Trusted Signing via jsign).");
-    return;
-  }
-  const quote = (value: string) => `'${value.replaceAll("'", "''")}'`;
-  const script = [
-    "$ErrorActionPreference = 'Stop';",
-    "Invoke-TrustedSigning",
-    `-Endpoint ${quote(endpoint)}`,
-    `-CodeSigningAccountName ${quote(accountName)}`,
-    `-CertificateProfileName ${quote(profile)}`,
-    "-FileDigest 'SHA256'",
-    "-TimestampRfc3161 'http://timestamp.acs.microsoft.com'",
-    "-TimestampDigest 'SHA256'",
-    `-Files ${quote(executablePath)}`,
-  ].join(" ");
-  yield* runCommand(
-    ChildProcess.make("pwsh", ["-NoProfile", "-NonInteractive", "-Command", script]),
-    "Invoke-TrustedSigning sunbringer.exe",
-  );
-  yield* Effect.log("[cli-archive] Signed sunbringer.exe (Azure Trusted Signing).");
-});
+export const signWindowsArchiveContents = Effect.fn("signWindowsArchiveContents")(
+  function* (input: { readonly contentDir: string; readonly executablePath: string }) {
+    const fs = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+    const signing = yield* WindowsSigningConfig;
+    const endpoint = Option.getOrUndefined(signing.endpoint);
+    const accountName = Option.getOrUndefined(signing.accountName);
+    const profile = Option.getOrUndefined(signing.certificateProfileName);
+    if (!endpoint || !accountName || !profile) {
+      yield* Effect.log("[cli-archive] Windows signing disabled (missing Azure Trusted Signing).");
+      return;
+    }
+    yield* stripStaleAuthenticodeEntry(input.executablePath);
+    const helperExecutables = (yield* fs.readDirectory(input.contentDir, { recursive: true }))
+      .filter((entry) => entry.endsWith("sunbringer-tailnet.exe"))
+      .map((entry) => path.join(input.contentDir, entry));
+    const targets = [...helperExecutables, input.executablePath];
+    const hostPlatform = yield* HostProcess.Platform;
+    for (const target of targets) {
+      const label = path.relative(input.contentDir, target);
+      if (hostPlatform !== "win32") {
+        yield* signWithJsign(target);
+        yield* Effect.log(`[cli-archive] Signed ${label} (Azure Trusted Signing via jsign).`);
+        continue;
+      }
+      const quote = (value: string) => `'${value.replaceAll("'", "''")}'`;
+      const script = [
+        "$ErrorActionPreference = 'Stop';",
+        "Invoke-TrustedSigning",
+        `-Endpoint ${quote(endpoint)}`,
+        `-CodeSigningAccountName ${quote(accountName)}`,
+        `-CertificateProfileName ${quote(profile)}`,
+        "-FileDigest 'SHA256'",
+        "-TimestampRfc3161 'http://timestamp.acs.microsoft.com'",
+        "-TimestampDigest 'SHA256'",
+        `-Files ${quote(target)}`,
+      ].join(" ");
+      yield* runCommand(
+        ChildProcess.make("pwsh", ["-NoProfile", "-NonInteractive", "-Command", script]),
+        `Invoke-TrustedSigning ${label}`,
+      );
+      yield* Effect.log(`[cli-archive] Signed ${label} (Azure Trusted Signing).`);
+    }
+  },
+);
 
 const buildCliArchive = Effect.fn("buildCliArchive")(function* (input: {
   readonly platform: BuildPlatform;
@@ -590,6 +602,7 @@ const buildCliArchive = Effect.fn("buildCliArchive")(function* (input: {
   readonly version: string;
   readonly outputDir: string;
   readonly resourceMonitorDir: Option.Option<string>;
+  readonly tailnetNodeDir: Option.Option<string>;
   readonly notarySubmissionFile: Option.Option<string>;
 }) {
   const fs = yield* FileSystem.FileSystem;
@@ -616,6 +629,9 @@ const buildCliArchive = Effect.fn("buildCliArchive")(function* (input: {
   const resourceMonitorDir = Option.getOrElse(input.resourceMonitorDir, () =>
     path.join(serverDir, "dist/resource-monitor"),
   );
+  const tailnetNodeDir = Option.getOrElse(input.tailnetNodeDir, () =>
+    path.join(serverDir, "dist/tailnet-node"),
+  );
 
   yield* requireInput(
     builtExecutable,
@@ -626,6 +642,7 @@ const buildCliArchive = Effect.fn("buildCliArchive")(function* (input: {
     resourceMonitorDir,
     "Build the resource monitor or pass --resource-monitor-dir.",
   );
+  yield* requireInput(tailnetNodeDir, "Build the tailnet node or pass --tailnet-node-dir.");
 
   const stem = cliArchiveStem(input.version, input.platform, input.arch);
   const stageRoot = yield* fs.makeTempDirectoryScoped({ prefix: "t3-cli-archive-" });
@@ -636,6 +653,7 @@ const buildCliArchive = Effect.fn("buildCliArchive")(function* (input: {
   yield* fs.copyFile(builtExecutable, path.join(contentDir, executableName));
   yield* stageWebClient(webClient, path.join(contentDir, "client"));
   yield* fs.copy(resourceMonitorDir, path.join(contentDir, "resource-monitor"));
+  yield* fs.copy(tailnetNodeDir, path.join(contentDir, "tailnet-node"));
   yield* stageRuntimeExternals({
     repoRoot,
     stageDir: contentDir,
@@ -664,7 +682,7 @@ const buildCliArchive = Effect.fn("buildCliArchive")(function* (input: {
       notarySubmissionFile: input.notarySubmissionFile,
     });
   } else if (input.platform === "win") {
-    yield* signWindowsExecutable(executablePath);
+    yield* signWindowsArchiveContents({ contentDir, executablePath });
   }
   if (input.platform !== "win") {
     yield* fs.chmod(executablePath, 0o755);
@@ -722,6 +740,12 @@ const command = Command.make(
     resourceMonitorDir: Flag.String("resource-monitor-dir").pipe(
       Flag.withDescription(
         "Directory laid out like dist/resource-monitor (defaults to apps/server/dist/resource-monitor).",
+      ),
+      Flag.optional,
+    ),
+    tailnetNodeDir: Flag.String("tailnet-node-dir").pipe(
+      Flag.withDescription(
+        "Directory laid out like dist/tailnet-node (defaults to apps/server/dist/tailnet-node).",
       ),
       Flag.optional,
     ),

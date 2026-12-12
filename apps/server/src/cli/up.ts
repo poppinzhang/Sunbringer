@@ -6,6 +6,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as References from "effect/References";
+import * as Result from "effect/Result";
 import { Command, Flag, GlobalFlag, Prompt } from "effect/cli";
 import * as CliError from "effect/cli/CliError";
 
@@ -15,6 +16,10 @@ import { compareExactServiceVersions } from "../cloud/serviceProtocol.ts";
 import * as ServerConfig from "../config.ts";
 import * as ManagedLimits from "../policy/managedLimits.ts";
 import * as ManagedPolicy from "../policy/ManagedPolicy.ts";
+import {
+  normalizeEmbeddedTailnetControlUrl,
+  publicEmbeddedTailnetControlUrl,
+} from "../tailnet/controlUrl.ts";
 import { projectLocationFlags, resolveCliAuthConfig } from "./config.ts";
 import { resolveHostCliCommand } from "./invocation.ts";
 import * as CliService from "./service.ts";
@@ -26,6 +31,9 @@ interface Setup {
   /** An installed service with no SUNBRINGER_LAN or SUNBRINGER_HOST keeps the old default: on. */
   readonly lanFromOldDefault: boolean;
   readonly host: string | undefined;
+  /** SUNBRINGER_TAILNET in service.env; unset leaves built-in Tailscale to the app's settings. */
+  readonly tailnet: boolean | undefined;
+  readonly tailnetControlUrl: string | undefined;
 }
 
 const readSetup = Effect.fn("cli.up.read_setup")(function* () {
@@ -33,9 +41,9 @@ const readSetup = Effect.fn("cli.up.read_setup")(function* () {
   const service = yield* (yield* BootService.BootService).status;
   const { entries } = yield* CliService.readServiceEnv(baseDir);
   // Parsed as the server parses it.
-  const lan = yield* Config.Boolean("SUNBRINGER_LAN")
-    .pipe(Config.option)
-    .parse(ConfigProvider.fromEnv({ env: entries }));
+  const provider = ConfigProvider.fromEnv({ env: entries });
+  const lan = yield* Config.Boolean("SUNBRINGER_LAN").pipe(Config.option).parse(provider);
+  const tailnet = yield* Config.Boolean("SUNBRINGER_TAILNET").pipe(Config.option).parse(provider);
   // Another home's service doesn't read this home's service.env.
   const servesThisHome = service.installed && service.otherBaseDir === undefined;
   return {
@@ -44,6 +52,8 @@ const readSetup = Effect.fn("cli.up.read_setup")(function* () {
     lanFromOldDefault:
       Option.isNone(lan) && servesThisHome && entries.SUNBRINGER_HOST === undefined,
     host: entries.SUNBRINGER_HOST,
+    tailnet: Option.getOrUndefined(tailnet),
+    tailnetControlUrl: entries.SUNBRINGER_TAILNET_CONTROL_URL?.trim() || undefined,
   } satisfies Setup;
 });
 
@@ -66,6 +76,7 @@ const resolveHints = Effect.fn("cli.up.resolve_hints")(function* (baseDir: Optio
     pair: yield* command("pair"),
     up: yield* command("up"),
     upNoLan: yield* command("up", ["--no-lan"]),
+    tailnetStatus: yield* command("tailnet", ["status"]),
   };
 });
 type Hints = Effect.Success<ReturnType<typeof resolveHints>>;
@@ -99,6 +110,14 @@ const formatSetup = (setup: Setup, hints: Hints) => {
             ? "on · pairing code only"
             : "off",
     ],
+    [
+      "Tailscale",
+      setup.tailnet === undefined
+        ? "set in the app · Settings → Connections"
+        : setup.tailnet
+          ? `on · built-in node · ${setup.tailnetControlUrl ?? "tailscale.com"}`
+          : "off",
+    ],
   ];
   const notes = [
     ...(setup.host === undefined && setup.lan
@@ -107,6 +126,9 @@ const formatSetup = (setup: Setup, hints: Hints) => {
     ...(setup.lanFromOldDefault
       ? [`Older installs keep LAN access on. Turn it off: \`${hints.upNoLan}\`.`]
       : []),
+    ...(setup.tailnet === true
+      ? [`Sign in to the tailnet and check its address: \`${hints.tailnetStatus}\`.`]
+      : []),
   ];
   return [
     ...rows.map(([label, value]) => `  ${label.padEnd(15)}${value}`),
@@ -114,8 +136,8 @@ const formatSetup = (setup: Setup, hints: Hints) => {
   ].join("\n");
 };
 
-const formatNextSteps = (lan: boolean, serviceInstalled: boolean, hints: Hints) =>
-  lan
+const formatNextSteps = (remote: boolean, serviceInstalled: boolean, hints: Hints) =>
+  remote
     ? `Run \`${hints.pair}\`. Use the code on your other device.`
     : serviceInstalled
       ? "Remote access is off. Sunbringer still runs here in the background."
@@ -126,6 +148,8 @@ const interactiveTerminal = () => Boolean(process.stdin.isTTY && process.stdout.
 const setUp = Effect.fn("cli.up")(function* (flags: {
   readonly baseDir: Option.Option<string>;
   readonly lan: Option.Option<boolean>;
+  readonly tailnet: Option.Option<boolean>;
+  readonly tailnetControlUrl: Option.Option<string>;
   readonly yes: boolean;
 }) {
   const { baseDir } = yield* ServerConfig.ServerConfig;
@@ -144,10 +168,39 @@ const setUp = Effect.fn("cli.up")(function* (flags: {
     });
   }
 
+  // A tailnet flag is a choice too, so LAN access stays as it is without a question.
+  const tailnetGiven = Option.isSome(flags.tailnet) || Option.isSome(flags.tailnetControlUrl);
+  let tailnetControlUrl = before.tailnetControlUrl;
+  if (Option.isSome(flags.tailnetControlUrl)) {
+    const normalized = normalizeEmbeddedTailnetControlUrl(flags.tailnetControlUrl.value);
+    if (Result.isFailure(normalized)) {
+      return yield* new CliError.UserError({
+        cause: "tailnet-control-url",
+        userMessage: `--tailnet-control-url is invalid. ${normalized.failure}`,
+      });
+    }
+    // Tailscale's own control server is the default, so it needs no entry.
+    tailnetControlUrl = publicEmbeddedTailnetControlUrl(normalized.success) || undefined;
+  }
+  // Naming a control server asks to join it.
+  const tailnet = Option.getOrElse(
+    flags.tailnet,
+    () => Option.isSome(flags.tailnetControlUrl) || before.tailnet === true,
+  );
+  const tailnetChanged =
+    tailnetGiven && (tailnet !== before.tailnet || tailnetControlUrl !== before.tailnetControlUrl);
+  const tailnetEntries = tailnetGiven
+    ? {
+        SUNBRINGER_TAILNET: String(tailnet),
+        SUNBRINGER_TAILNET_CONTROL_URL: tailnetControlUrl,
+      }
+    : {};
+
   const plan = planLan(before, flags.lan);
+  const ask = plan.ask && !tailnetGiven;
   const interactive = !flags.yes && interactiveTerminal();
   let lan = plan.lan;
-  if (plan.ask && interactive) {
+  if (ask && interactive) {
     if (before.service.installed)
       yield* Console.log(`Current setup\n${formatSetup(before, hints)}\n`);
     const picked = yield* Prompt.run(
@@ -158,23 +211,34 @@ const setUp = Effect.fn("cli.up")(function* (flags: {
     ).pipe(Effect.catchTags({ QuitError: () => Effect.succeed(null) }));
     if (picked === null) return yield* Console.log("Nothing changed.");
     lan = picked;
-  } else if (plan.ask && !flags.yes && !before.service.installed) {
+  } else if (ask && !flags.yes && !before.service.installed) {
     return yield* new CliError.UserError({
       cause: "routes",
       userMessage:
         "No terminal. Choose access with --lan or --no-lan, or use --yes for the default. See `sunbringer up --help`.",
     });
   }
-  if (lan && !before.lan) {
-    const policy = yield* ManagedPolicy.ManagedPolicy;
+  const policy = yield* ManagedPolicy.ManagedPolicy;
+  if (lan || tailnet) {
     if (!ManagedLimits.allowsRemoteClients(policy)) {
-      return yield* ManagedLimits.refuseRemoteClients(policy);
+      return yield* lan
+        ? ManagedLimits.refuseRemoteClients(policy)
+        : ManagedLimits.refuseRemoteClients(policy, "so built-in Tailscale cannot be turned on");
     }
   }
+  if (tailnetGiven || tailnet) {
+    yield* ManagedLimits.checkEmbeddedTailnetPolicyLocks(policy, {
+      enabled: tailnet,
+      ...(Option.isSome(flags.tailnetControlUrl) ? { controlUrl: tailnetControlUrl ?? "" } : {}),
+    });
+  }
   // Nothing to run in the background, but access left on still gets turned off.
-  if (!before.service.installed && !lan) {
-    if (before.lan) yield* CliService.writeServiceEnv(baseDir, { SUNBRINGER_LAN: "false" });
-    return yield* Console.log(formatNextSteps(lan, false, hints));
+  if (!before.service.installed && !lan && !tailnet) {
+    yield* CliService.writeServiceEnv(baseDir, {
+      ...(before.lan ? { SUNBRINGER_LAN: "false" } : {}),
+      ...tailnetEntries,
+    });
+    return yield* Console.log(formatNextSteps(false, false, hints));
   }
   const { installedVersion } = before.service;
   const newer =
@@ -185,11 +249,11 @@ const setUp = Effect.fn("cli.up")(function* (flags: {
   // A stopped service of this version is not current, so reconcile starts it;
   // a newer one is left alone and needs this restart to start.
   const stopped = before.service.problems?.includes("service-stopped") === true;
-  // A running service reads SUNBRINGER_LAN only when it starts.
+  // A running service reads service.env only when it starts.
   const restart =
     before.service.installed &&
     (before.service.current || newer) &&
-    (lan !== before.lan || stopped);
+    (lan !== before.lan || tailnetChanged || stopped);
   // An older or broken service is reinstalled, which restarts it too.
   const update = before.service.installed && !before.service.current && !newer && !stopped;
   if ((restart || update) && interactive && !stopped) {
@@ -204,13 +268,17 @@ const setUp = Effect.fn("cli.up")(function* (flags: {
     if (!confirmed) return yield* Console.log("Nothing changed.");
   }
 
-  const previousLan = (yield* CliService.readServiceEnv(baseDir)).entries.SUNBRINGER_LAN;
+  const previous = (yield* CliService.readServiceEnv(baseDir)).entries;
+  const nextEntries = { SUNBRINGER_LAN: String(lan), ...tailnetEntries };
   // Also with no service manager: the file records the choice that `t3 status` shows.
-  yield* CliService.writeServiceEnv(baseDir, { SUNBRINGER_LAN: String(lan) });
+  yield* CliService.writeServiceEnv(baseDir, nextEntries);
   // When the service step fails, an installed service still runs with the old
-  // value, so the file goes back to match it.
+  // values, so the file goes back to match it.
   const restoreServiceEnv = before.service.installed
-    ? CliService.writeServiceEnv(baseDir, { SUNBRINGER_LAN: previousLan })
+    ? CliService.writeServiceEnv(
+        baseDir,
+        Object.fromEntries(Object.keys(nextEntries).map((key) => [key, previous[key]])),
+      )
     : Effect.void;
   // A failed update or restart may still have started the service with the new
   // settings, so restart it once more on the old ones.
@@ -228,6 +296,15 @@ const setUp = Effect.fn("cli.up")(function* (flags: {
       ...baseDirArgs,
       // Explicit either way, so a SUNBRINGER_LAN in the shell cannot override the choice.
       lan ? "--lan" : "--no-lan",
+      // Only a choice made here; otherwise the server follows the app's setting.
+      ...(tailnetGiven || before.tailnet !== undefined
+        ? tailnet
+          ? [
+              "--tailnet",
+              ...(tailnetControlUrl ? ["--tailnet-control-url", tailnetControlUrl] : []),
+            ]
+          : ["--no-tailnet"]
+        : []),
     ]);
     yield* Console.log(`${reason} Keep this command running:\n  ${command}`);
     // A host wins over --lan and --no-lan, as it does in service.env.
@@ -286,7 +363,7 @@ const setUp = Effect.fn("cli.up")(function* (flags: {
   yield* Console.log(
     // From what took effect: a failed service step can undo a choice.
     `\nThis machine\n${formatSetup(after, hints)}\n\n${formatNextSteps(
-      after.lan,
+      after.lan || after.tailnet === true,
       after.service.installed,
       hints,
     )}`,
@@ -298,6 +375,18 @@ export const upCommand = Command.make("up", {
   lan: Flag.Boolean("lan").pipe(
     Flag.withDescription(
       "Allow LAN and tailnet connections. Anyone there can reach the port; a pairing code is the only lock. Turn off with --no-lan.",
+    ),
+    Flag.optional,
+  ),
+  tailnet: Flag.Boolean("tailnet").pipe(
+    Flag.withDescription(
+      "Join a Tailscale or Headscale tailnet with the built-in node, without opening the local network. Turn off with --no-tailnet.",
+    ),
+    Flag.optional,
+  ),
+  tailnetControlUrl: Flag.String("tailnet-control-url").pipe(
+    Flag.withDescription(
+      "HTTPS origin of a Headscale control server for the built-in node. Implies --tailnet. Defaults to Tailscale.",
     ),
     Flag.optional,
   ),
@@ -316,6 +405,14 @@ export const upCommand = Command.make("up", {
     { command: "sunbringer up", description: "Choose remote access." },
     { command: "sunbringer up --lan", description: "Allow LAN access with pairing codes." },
     { command: "sunbringer up --no-lan", description: "Stop LAN access." },
+    {
+      command: "sunbringer up --tailnet",
+      description: "Join your tailnet with the built-in Tailscale node.",
+    },
+    {
+      command: "sunbringer up --tailnet-control-url https://headscale.example.com",
+      description: "Join a Headscale tailnet instead.",
+    },
     { command: "sunbringer up --yes", description: "Take the defaults with no questions." },
     { command: "sunbringer status --json", description: "Read the settings from a script." },
   ]),
@@ -350,6 +447,11 @@ const setupJson = (setup: Setup) =>
         enabled: setup.lan,
         inheritedDefault: setup.lanFromOldDefault,
         hostOverride: setup.host ?? null,
+      },
+      // `enabled: null` leaves built-in Tailscale to the app's settings.
+      tailnet: {
+        enabled: setup.tailnet ?? null,
+        controlUrl: setup.tailnetControlUrl ?? null,
       },
     },
     null,

@@ -352,6 +352,35 @@ describe("t3 pair", () => {
     ),
   );
 
+  it.effect("points to the mobile Tailscale flow only while built-in Tailscale is on", () =>
+    withDescriptorServer((origin) =>
+      Effect.gen(function* () {
+        const baseDir = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "t3-pair-tailnet-"));
+        NodeFS.mkdirSync(NodePath.join(baseDir, "userdata"), { recursive: true });
+        yield* persistServerRuntimeState({
+          path: NodePath.join(baseDir, "userdata", "server-runtime.json"),
+          state: yield* makePersistedServerRuntimeState({
+            config: { host: "127.0.0.1", devUrl: undefined },
+            port: Number(new URL(origin).port),
+          }),
+        });
+        const note = "On your phone, choose Add environment → Tailscale and paste the token.";
+
+        assert.notInclude(yield* captureStdout(runCli(["pair", "--base-dir", baseDir])), note);
+
+        NodeFS.writeFileSync(
+          NodePath.join(baseDir, "userdata", "settings.json"),
+          JSON.stringify({ embeddedTailnet: { enabled: true } }),
+        );
+        assert.include(yield* captureStdout(runCli(["pair", "--base-dir", baseDir])), note);
+
+        // The background service's pin wins over the saved setting.
+        NodeFS.writeFileSync(NodePath.join(baseDir, "service.env"), "SUNBRINGER_TAILNET=false\n");
+        assert.notInclude(yield* captureStdout(runCli(["pair", "--base-dir", baseDir])), note);
+      }),
+    ).pipe(Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
+  );
+
   it.effect("pairs through the recorded dev web URL for dev servers", () =>
     withDescriptorServer((origin) =>
       Effect.gen(function* () {

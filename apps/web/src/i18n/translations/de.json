@@ -2687,6 +2687,8 @@
   "7ce5c72d71db3d27": "Fehler",
   "66185fb44d236449": "Trace-ID",
   "1a0b465bc6ae14a6": [["host"], " hat auf keiner gespeicherten Route geantwortet."],
+  "3cfa4620b84de811": "Client nicht unterstützt",
+  "9e0bfb0117e752dd": "Die URL der Umgebung ist ungültig.",
   "f5ab5f07f6647836": ["Verbindungsprofil ", ["connectionId"], " ist nicht verfügbar."],
   "1b71a62f4551088c": ["Zugangsdaten der Verbindung ", ["connectionId"], " sind nicht verfügbar."],
   "6d3039c32c18e400": [
@@ -2723,7 +2725,6 @@
     ["host"],
     ", einem anderen Rechner. Füge sie stattdessen als eigene Umgebung hinzu."
   ],
-  "9e0bfb0117e752dd": "Die URL der Umgebung ist ungültig.",
   "78b74c9039fcde9a": "Nur gespeicherte Bearer-Umgebungen können bearbeitet werden.",
   "3aebd53b885b54da": "Die gespeicherten Bearer-Zugangsdaten sind nicht verfügbar.",
   "fe2193d229c29a16": [
@@ -2741,7 +2742,6 @@
   "ad23f0f364e5ddc1": ["Verbindung fehlgeschlagen. Verbinde neu... Grund: ", ["error"]],
   "41fc7348cf720a15": "Verbinde neu...",
   "3f7a4f552eb9ee75": "Verbunden",
-  "3cfa4620b84de811": "Client nicht unterstützt",
   "783fe8721ae775b4": ["Verbindung fehlgeschlagen. Grund: ", ["error"]],
   "9dbe8b76006179c9": "Verbindung fehlgeschlagen",
   "1519e7e4a83d00bb": "Verbindung fehlgeschlagen. Verbinde neu...",
@@ -16138,6 +16138,143 @@
   "a0115a6c72e4a254": "Sitzungen werden über das Expo-Konto des Projekts abgerechnet. „Aus dem Projekt des Threads“ liest extra.eas.projectId aus der App-Konfiguration des Projekts.",
   "0e195fc3051aab63": "Expo-Simulatoren erfordern ein kostenpflichtiges Expo-Konto. Eine Sitzung läuft bis zu 115 Minuten und endet früher, wenn sie für die Leerlaufminuten inaktiv ist. Daher müssen die Leerlaufminuten kleiner als die Sitzungsminuten sein.",
   "51871067d54921fa": "Speichern startet diesen Host neu und beendet seine laufenden Sitzungen.",
+  "45a96453a67fd289": [["host"], " · Port ", ["port"]],
+  "3f0c9c0321318203": [["hostname"], " · ", ["ip"], " · Port ", ["port"]],
+  "731f088dcf0f7a48": [["ip"], " · Port ", ["port"]],
+  "4ad1c79543afb3fc": [["hostname"], " · Port ", ["port"]],
+  "4698bddf161cbb30": ["Verbunden auf Port ", ["port"], "."],
+  "20ba0493ee352560": "Status von integriertem Tailscale wird geladen…",
+  "16cb26aa832b6f5a": "Trete einem Tailscale- oder Headscale-Tailnet direkt von diesem Server aus ohne separate VPN-App bei.",
+  "2820fa6e00b4c21e": "Integrierter Tailscale-Knoten wird gestartet…",
+  "4a25f73f200eb12c": "Melde dich im Browser an, um diesen Server in deinem Tailnet zu registrieren.",
+  "400632700a0f0b6b": "Warten auf die Freigabe dieses Servers durch einen Tailnet-Administrator.",
+  "bcccded4dbaff86f": "Die integrierte Tailscale-Binärdatei ist auf diesem Server nicht installiert.",
+  "4ffed09efe980670": "Beim integrierten Tailscale-Knoten ist ein Fehler aufgetreten.",
+  "e16971b0f3d7bca4": "Der integrierte Tailscale-Knoten ist gestoppt.",
+  "46fd71e0086fa165": "Die Zwischenablage-API ist beim Kopieren des Anmeldelinks nicht verfügbar.",
+  "13373c4a0ba528a5": "Anmeldelink konnte nicht in die Zwischenablage kopiert werden.",
+  "36fadabe8ebd6bc4": "Anmeldelink konnte nicht kopiert werden",
+  "34e2b34c092f9b1e": "Integriertes Tailscale konnte nicht aktualisiert werden.",
+  "5f454123023a5dff": "Integriertes Tailscale konnte nicht aktualisiert werden",
+  "ebfa6bd588c406fe": "Tailscale-Knotenidentität zurückgesetzt",
+  "bf8dba74db33fcf6": "Tailscale-Knotenidentität konnte nicht zurückgesetzt werden.",
+  "97622b7c49d83695": "Tailscale-Knotenidentität konnte nicht zurückgesetzt werden",
+  "59059dae43499bf4": "Anmeldelink konnte nicht geöffnet werden",
+  "688cadd1ffefb5d2": "Integriertes Tailscale aktivieren",
+  "e0ff8e4e57e9baef": "Link kopieren",
+  "212450e8985cde8b": "Headscale-Server verwenden",
+  "9054f2807c272f50": "Serverstandard",
+  "1fc4aef5e36a3884": "Anwenden",
+  "0811c01752b820b4": "Speichern und verbinden",
+  "575ad3e709cb55a4": "Speichern",
+  "25d81ca861758838": "Identität zurücksetzen",
+  "4d304f79d41e2b0c": [
+    "Wird durch Start-Flags oder die Umgebungsvariable ",
+    {
+      "t": "code",
+      "i": 1,
+      "c": "SUNBRINGER_TAILNET"
+    },
+    " gesteuert."
+  ],
+  "fd5a3ee5c60ceb0a": [
+    "Auffindbar als ",
+    {
+      "t": "code",
+      "i": 1,
+      "c": {
+        "i": 2,
+        "v": "v"
+      }
+    },
+    " auf Port ",
+    {
+      "i": 3,
+      "v": "v"
+    },
+    "."
+  ],
+  "180fc7c08d78a8e9": "Beim Tailnet anmelden",
+  "32cf555031621669": "Anmeldelink wird vorbereitet…",
+  "d11c822905e078c1": "Gib dieses Gerät in deiner Tailscale- oder Headscale-Admin-Konsole frei, um die Verbindung abzuschließen.",
+  "9f3c5af41f033718": [
+    "Clients erkennen Server mit dem Tag ",
+    {
+      "t": "code",
+      "i": 1,
+      "c": {
+        "i": 2,
+        "v": "v"
+      }
+    },
+    " auf TCP-Port ",
+    {
+      "i": 3,
+      "v": "v"
+    },
+    " automatisch, aber dieser Server besitzt dieses Tag nicht. Definiere ",
+    {
+      "t": "code",
+      "i": 4,
+      "c": {
+        "i": 5,
+        "v": "v"
+      }
+    },
+    " in deiner Tailscale- oder Headscale-Richtlinie oder setze die Identität zurück und registriere den Knoten mit einem getaggten Auth-Key neu."
+  ],
+  "cedff1caaf65f7bb": "Knoten starten",
+  "c86cbdf8889a91b9": "Konfigurieren",
+  "e712d6153300cf7f": "Headscale-Server verwenden",
+  "27ef99b6de3c1b28": "Mit einem selbst gehosteten Headscale-Steuerungsserver statt Tailscale verbinden.",
+  "648b311386587637": "Headscale-Server-URL",
+  "168ebed735df95fd": [
+    "Gib die HTTPS-Adresse deines Headscale-Servers ein, z. B. ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    "."
+  ],
+  "4e1da2ba3955e590": [
+    "Gib einen HTTPS-Origin ohne Pfad oder Zugangsdaten ein, z. B. ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    "."
+  ],
+  "1daf184e8762efe0": "Knoten-Hostname (optional)",
+  "2c7973da2783b771": [
+    "Wird registriert als ",
+    {
+      "t": "code",
+      "i": 1,
+      "c": {
+        "i": 2,
+        "v": "v"
+      }
+    },
+    "."
+  ],
+  "4cf7e00de5bbd487": "Leer lassen, um den Standardnamen dieses Servers zu verwenden.",
+  "a6efd0fc0674dfd9": "Auth-Key (optional, einmalig)",
+  "9f51985abd6db8c6": [
+    "Für die Headless- oder vorab getaggte (",
+    {
+      "t": "code",
+      "i": 1,
+      "c": {
+        "i": 2,
+        "v": "v"
+      }
+    },
+    ") Registrierung. Wird einmalig verwendet und niemals gespeichert."
+  ],
+  "7543453c8d29424c": "Knotenidentität zurücksetzen",
+  "a07a0a7c18106119": "Tailscale-Knotenidentität zurücksetzen?",
+  "71ca956444bc9a6a": "Dadurch wird dieser Server von seinem aktuellen Tailnet abgemeldet und seine gespeicherten Knotenschlüssel werden gelöscht. Für eine erneute Verbindung musst du dich wieder anmelden oder einen neuen Auth-Key angeben.",
+  "5e871f50826899d4": "Wird zurückgesetzt…",
   "36e52cafc2686202": "Verbinde dich mit dieser Umgebung, um ihr Symbol zu ändern.",
   "3668294eefc55e68": "Deine Sitzung in dieser Umgebung kann ihre Einstellungen nicht ändern.",
   "9296fad97c2a6585": "erkannt",
@@ -20560,6 +20697,8 @@
   "58a065da212cdd50": "Netzwerkzugriff",
   "9664d6196205ab00": "backend freigeben remote kopplung lokaler rechner schnittstellen host neustart",
   "e40a92cba662a890": "serve magicdns endpunkt remote sicher netzwerk",
+  "50551f3fb177e730": "Integriertes Tailscale",
+  "655c26109c7a9324": "tailscale tsnet headscale tailnet vpn remote tag:sunbringer integriert fernzugriff",
   "da569a02e37e8e7a": "windows subsystem linux distro zweiter server projekte stoppen windows backend neustart nur wsl",
   "cbd886a9eb4918dc": "MCP-URL",
   "7d0153532b939385": "externe Agenten chatgpt claude codex gehostet Bot oauth Server Adresse kopieren",

@@ -103,6 +103,8 @@ on:
 # directory name.
 env:
   UNPACKED_DIR: ${{ inputs.platform }}-${{ inputs.arch != 'x64' && format('{0}-', inputs.arch) || '' }}unpacked
+  # scripts/build-tailnet-node.mjs targets use Go's "windows" where resource_key has Node's "win32".
+  TAILNET_TARGET: ${{ inputs.platform == 'win' && format('windows-{0}', inputs.arch) || inputs.resource_key }}
 
 permissions:
   # Windows builds read this run's artifact list to wait for the Linux CLI archive.
@@ -191,6 +193,15 @@ jobs:
           path: native/resource-monitor/target/${{ inputs.rust_target }}/release/t3-resource-monitor${{ inputs.platform == 'win' && '.exe' || '' }}
           key: resource-monitor-${{ inputs.rust_target }}-${{ hashFiles('.cargo/config.toml', 'native/resource-monitor/Cargo.lock', 'native/resource-monitor/Cargo.toml', 'native/resource-monitor/build.rs', 'native/resource-monitor/src/**') }}
 
+      # Older release refs predate the tailnet node.
+      - name: Cache tailnet node
+        id: tailnet_node_cache
+        if: hashFiles('scripts/build-tailnet-node.mjs') != ''
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: native/tailnet-node/dist/${{ env.TAILNET_TARGET }}/sunbringer-tailnet${{ inputs.platform == 'win' && '.exe' || '' }}
+          key: tailnet-node-${{ env.TAILNET_TARGET }}-${{ hashFiles('scripts/build-tailnet-node.mjs', 'native/tailnet-node/go.mod', 'native/tailnet-node/go.sum', 'native/tailnet-node/*.go') }}
+
       - name: Cache Linux capture helpers
         if: inputs.platform == 'linux'
         id: capture_helper_cache
@@ -269,6 +280,18 @@ jobs:
         if: steps.resource_monitor_cache.outputs.cache-hit != 'true'
         shell: bash
         run: cargo ${{ inputs.platform == 'win' && 'xwin build' || 'build' }} --locked --release --manifest-path native/resource-monitor/Cargo.toml --target "${{ inputs.rust_target }}"
+
+      # Built here for the same reason: the CLI archive bundles it too.
+      - name: Build tailnet node
+        if: hashFiles('scripts/build-tailnet-node.mjs') != '' && steps.tailnet_node_cache.outputs.cache-hit != 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Go ships a zip for Windows. Git Bash's GNU tar cannot extract it; Windows' own bsdtar can.
+          if [[ "${{ inputs.platform }}" == "win" ]]; then
+            export PATH="/c/Windows/System32:$PATH"
+          fi
+          node scripts/build-tailnet-node.mjs --target "$TAILNET_TARGET"
 
       # Off Windows, scripts/lib/windows-jsign.ts signs through jsign instead of
       # the TrustedSigning PowerShell module.
@@ -398,6 +421,16 @@ jobs:
           mkdir -p "$target_dir"
           cp "native/resource-monitor/target/${{ inputs.rust_target }}/release/${binary_name}" "$target_dir/$binary_name"
 
+      - name: Stage tailnet node for the CLI archive
+        if: inputs.cli_archive && hashFiles('scripts/build-tailnet-node.mjs') != ''
+        shell: bash
+        run: |
+          set -euo pipefail
+          binary_name="sunbringer-tailnet${{ inputs.platform == 'win' && '.exe' || '' }}"
+          target_dir="$RUNNER_TEMP/cli-tailnet-node/${{ inputs.resource_key }}"
+          mkdir -p "$target_dir"
+          cp "native/tailnet-node/dist/$TAILNET_TARGET/$binary_name" "$target_dir/$binary_name"
+
       - uses: ./.github/actions/setup-apt-mirrors
         if: inputs.platform == 'linux'
 
@@ -427,6 +460,11 @@ jobs:
         run: |
           set -euo pipefail
           extra_args=()
+          cli_help="$(node scripts/build-cli-archive.ts --help)"
+          # Older release refs predate the tailnet node.
+          if [[ "$cli_help" == *--tailnet-node-dir* ]]; then
+            extra_args+=(--tailnet-node-dir "$RUNNER_TEMP/cli-tailnet-node")
+          fi
           if [[ "${{ inputs.platform }}" == "mac" ]]; then
             if [[ -n "${APPLE_API_KEY:-}" ]]; then
               key_dir="$(mktemp -d "$RUNNER_TEMP/t3-cli-notary.XXXXXXXX")"
@@ -436,9 +474,8 @@ jobs:
               export APPLE_API_KEY="$key_path"
             fi
             # Older release refs lack deferred notarization and still wait here.
-            cli_help="$(node scripts/build-cli-archive.ts --help)"
             if [[ "$cli_help" == *--notary-submission-file* ]]; then
-              extra_args=(--notary-submission-file "$RUNNER_TEMP/t3-cli-notary-submission")
+              extra_args+=(--notary-submission-file "$RUNNER_TEMP/t3-cli-notary-submission")
               echo "deferred_notarization=true" >> "$GITHUB_OUTPUT"
             fi
           fi
@@ -555,6 +592,7 @@ jobs:
           pnpm_config_store_dir: ${{ steps.stage_pnpm.outputs.dir }}/store
           pnpm_config_prefer_offline: "true"
           SUNBRINGER_DESKTOP_REUSE_RESOURCE_MONITOR: true
+          SUNBRINGER_DESKTOP_REUSE_TAILNET_NODE: true
           SUNBRINGER_DESKTOP_REUSE_LINUX_CAPTURE_HELPERS: ${{ steps.capture_helper_cache.outputs.cache-hit == 'true' }}
           SUNBRINGER_DESKTOP_UNTRUSTED_BUNDLE: ${{ inputs.untrusted_bundle }}
           CSC_LINK: ${{ secrets.CSC_LINK }}

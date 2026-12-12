@@ -49,6 +49,7 @@ import {
 import { authScopesFlag } from "./authScopes.ts";
 import { baseDirFlag, DurationFromString } from "./config.ts";
 import { hostShellWord, resolveHostCliCommand } from "./invocation.ts";
+import { embeddedTailnetConfigured } from "./tailnet.ts";
 
 const WELL_KNOWN_ENVIRONMENT_PATH = "/.well-known/t3/environment";
 const PAIR_PROBE_TIMEOUT = Duration.millis(2_500);
@@ -597,6 +598,15 @@ export const pairCommand = Command.make("pair", {
       }
 
       const config = yield* makePairServerConfig({ target, logLevel });
+      const tailnetOn = yield* embeddedTailnetConfigured().pipe(
+        Effect.provide(ServerConfig.layer(config)),
+        Effect.orElseSucceed(() => false),
+      );
+      if (tailnetOn) {
+        notes.push(
+          "Built-in Tailscale is on. On your phone, choose Add environment → Tailscale and paste the token.",
+        );
+      }
       const issued = yield* mintPairingLink({
         config,
         scopes: flags.scopes,

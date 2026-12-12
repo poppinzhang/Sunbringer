@@ -671,6 +671,7 @@ const checkChanged = Effect.fn("checkChanged")(function* (input: {
           ]),
         ]
       : []),
+    ...(outputs.go ? [command("tailnet-node (go test)", ["run", "test:tailnet-node"])] : []),
     ...(compilerApps.length > 0
       ? [
           {

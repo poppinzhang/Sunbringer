@@ -1974,6 +1974,21 @@ export function createServerEnvironmentAtoms<R, E>(
       tag: WS_METHODS.serverGetStorageCleanupReport,
       idleTtlMs: 0,
     }),
+    embeddedTailnetStatus: createEnvironmentRpcSubscriptionAtomFamily(runtime, {
+      label: "environment-data:server:embedded-tailnet:status",
+      tag: WS_METHODS.serverSubscribeEmbeddedTailnet,
+      idleTtlMs: 0,
+    }),
+    configureEmbeddedTailnet: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:embedded-tailnet:configure",
+      tag: WS_METHODS.serverConfigureEmbeddedTailnet,
+      concurrency: { mode: "singleFlight", key: ({ environmentId }) => environmentId },
+    }),
+    resetEmbeddedTailnet: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:embedded-tailnet:reset",
+      tag: WS_METHODS.serverResetEmbeddedTailnet,
+      concurrency: { mode: "singleFlight", key: ({ environmentId }) => environmentId },
+    }),
     updateStateAtom,
     settingsValueAtom,
     hiddenThreadTagsAtom,

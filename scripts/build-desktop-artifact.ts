@@ -146,6 +146,27 @@ export function resourceMonitorExecutableName(platform: typeof BuildPlatform.Typ
   return platform === "win" ? "t3-resource-monitor.exe" : "t3-resource-monitor";
 }
 
+/** Targets of scripts/build-tailnet-node.mjs, which also names its dist/ directories. */
+export function resolveTailnetNodeTargets(
+  platform: typeof BuildPlatform.Type,
+  arch: typeof BuildArch.Type,
+): ReadonlyArray<string> {
+  if (platform === "mac") {
+    if (arch === "universal") {
+      return ["darwin-arm64", "darwin-x64"];
+    }
+    return [arch === "arm64" ? "darwin-arm64" : "darwin-x64"];
+  }
+  if (platform === "linux") {
+    return [arch === "arm64" ? "linux-arm64" : "linux-x64"];
+  }
+  return [arch === "arm64" ? "windows-arm64" : "windows-x64"];
+}
+
+export function tailnetNodeExecutableName(platform: typeof BuildPlatform.Type): string {
+  return platform === "win" ? "sunbringer-tailnet.exe" : "sunbringer-tailnet";
+}
+
 const PLATFORM_CONFIG: Record<typeof BuildPlatform.Type, PlatformConfig> = {
   mac: {
     cliFlag: "--mac",
@@ -448,6 +469,18 @@ export class ResourceMonitorBuildOutputMissingError extends Schema.TaggedError<R
   }
 }
 
+export class TailnetNodeBuildOutputMissingError extends Schema.TaggedError<TailnetNodeBuildOutputMissingError>()(
+  "TailnetNodeBuildOutputMissingError",
+  {
+    binaryPath: Schema.String,
+    target: Schema.String,
+  },
+) {
+  override get message(): string {
+    return `Tailnet node build for ${this.target} did not produce ${this.binaryPath}.`;
+  }
+}
+
 const desktopIconPlatformNames = {
   mac: "macOS",
   linux: "Linux",
@@ -722,6 +755,7 @@ const WindowsPackagedPayloadValidationReason = Schema.Literals([
   "sidecar-invalid",
   "unpacked-native-missing",
   "resource-monitor-missing",
+  "tailnet-node-missing",
   "wsl-runtime-missing",
   "wsl-runtime-invalid",
   "file-limit-exceeded",
@@ -747,6 +781,9 @@ export class WindowsPackagedPayloadValidationError extends Schema.TaggedError<Wi
     }
     if (this.reason === "resource-monitor-missing") {
       return "Windows packaged payload is missing the resource monitor executable.";
+    }
+    if (this.reason === "tailnet-node-missing") {
+      return "Windows packaged payload is missing the tailnet node executable.";
     }
     if (this.reason === "wsl-runtime-missing") {
       return "Windows packaged payload is missing the WSL runtime archive or SHA-256 sidecar.";
@@ -975,6 +1012,8 @@ export const DESKTOP_FILE_EXCLUSIONS = [
   "!apps/desktop/prod-resources/browser-secret/**/*",
   "!apps/desktop/prod-resources/apple-speech",
   "!apps/desktop/prod-resources/apple-speech/**/*",
+  "!apps/desktop/prod-resources/tailnet-node",
+  "!apps/desktop/prod-resources/tailnet-node/**/*",
   "!apps/desktop/prod-resources/windows-server",
   "!apps/desktop/prod-resources/windows-server/**/*",
   "!apps/desktop/prod-resources/wsl-runtime.tar.gz",
@@ -1078,6 +1117,10 @@ export const DESKTOP_EXTRA_RESOURCES = [
     from: "apps/desktop/prod-resources/resource-monitor",
     to: "resource-monitor",
   },
+  {
+    from: "apps/desktop/prod-resources/tailnet-node",
+    to: "tailnet-node",
+  },
 ] as const;
 export const LINUX_CAPTURE_EXTRA_RESOURCES = [
   {
@@ -1099,6 +1142,7 @@ export const LINUX_BROWSER_SECRET_EXTRA_RESOURCES = [
 ] as const;
 export const LINUX_REQUIRED_RESOURCE_EXECUTABLES = [
   `resource-monitor/${resourceMonitorExecutableName("linux")}`,
+  `tailnet-node/${tailnetNodeExecutableName("linux")}`,
   "kde-capture/t3-kde-snap-shot",
   "hyprland-capture/t3-hyprland-snap-shot",
   "browser-secret/t3-browser-secret",
@@ -2218,18 +2262,92 @@ export const stageResourceMonitor = Effect.fn("stageResourceMonitor")(function* 
     builtBinaries.push(binaryPath);
   }
 
-  const destinationDirectory = path.join(input.stageResourcesDir, "resource-monitor");
-  const destinationPath = path.join(destinationDirectory, executableName);
-  yield* fs.remove(destinationDirectory, { recursive: true, force: true }).pipe(Effect.ignore);
-  yield* fs.makeDirectory(destinationDirectory, { recursive: true });
+  yield* installStagedExecutable({
+    binaries: builtBinaries,
+    destinationDirectory: path.join(input.stageResourcesDir, "resource-monitor"),
+    executableName,
+    platform: input.platform,
+    label: "resource monitor",
+    verbose: input.verbose,
+  });
+});
 
-  if (builtBinaries.length === 1) {
-    yield* fs.copyFile(builtBinaries[0]!, destinationPath);
+export const stageTailnetNode = Effect.fn("stageTailnetNode")(function* (input: {
+  readonly repoRoot: string;
+  readonly stageResourcesDir: string;
+  readonly platform: typeof BuildPlatform.Type;
+  readonly arch: typeof BuildArch.Type;
+  readonly verbose: boolean;
+}) {
+  const fs = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  const executableName = tailnetNodeExecutableName(input.platform);
+  // CI builds the sidecar earlier because the CLI archive bundles the same binary.
+  const reuseTailnetNode = yield* Config.Boolean("SUNBRINGER_DESKTOP_REUSE_TAILNET_NODE").pipe(
+    Config.withDefault(false),
+  );
+  const builtBinaries: string[] = [];
+
+  for (const target of resolveTailnetNodeTargets(input.platform, input.arch)) {
+    if (!reuseTailnetNode) {
+      yield* runCommand(
+        ChildProcess.make(
+          "node",
+          [path.join(input.repoRoot, "scripts/build-tailnet-node.mjs"), "--target", target],
+          { cwd: input.repoRoot },
+        ),
+        { label: `build tailnet node (${target})`, verbose: input.verbose },
+      );
+    }
+
+    const binaryPath = path.join(
+      input.repoRoot,
+      "native/tailnet-node/dist",
+      target,
+      executableName,
+    );
+    if (!(yield* fs.exists(binaryPath))) {
+      return yield* new TailnetNodeBuildOutputMissingError({ binaryPath, target });
+    }
+    if (reuseTailnetNode) {
+      yield* Effect.log(`[desktop-artifact] Reusing cached tailnet node (${target}).`);
+    }
+    builtBinaries.push(binaryPath);
+  }
+
+  yield* installStagedExecutable({
+    binaries: builtBinaries,
+    destinationDirectory: path.join(input.stageResourcesDir, "tailnet-node"),
+    executableName,
+    platform: input.platform,
+    label: "tailnet node",
+    verbose: input.verbose,
+  });
+});
+
+const installStagedExecutable = Effect.fn("installStagedExecutable")(function* (input: {
+  readonly binaries: ReadonlyArray<string>;
+  readonly destinationDirectory: string;
+  readonly executableName: string;
+  readonly platform: typeof BuildPlatform.Type;
+  readonly label: string;
+  readonly verbose: boolean;
+}) {
+  const fs = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  const destinationPath = path.join(input.destinationDirectory, input.executableName);
+  yield* fs
+    .remove(input.destinationDirectory, { recursive: true, force: true })
+    .pipe(Effect.ignore);
+  yield* fs.makeDirectory(input.destinationDirectory, { recursive: true });
+
+  if (input.binaries.length === 1) {
+    yield* fs.copyFile(input.binaries[0]!, destinationPath);
   } else {
     yield* runCommand(
-      ChildProcess.make("lipo", ["-create", ...builtBinaries, "-output", destinationPath]),
+      ChildProcess.make("lipo", ["-create", ...input.binaries, "-output", destinationPath]),
       {
-        label: "lipo resource monitor universal binary",
+        label: `lipo ${input.label} universal binary`,
         verbose: input.verbose,
       },
     );
@@ -3271,6 +3389,15 @@ export const validateWindowsPackagedPayload = Effect.fn(
     });
   }
 
+  const tailnetNodePath = path.join(resourcesDir, "tailnet-node", tailnetNodeExecutableName("win"));
+  if (!(yield* isFile(tailnetNodePath))) {
+    return yield* new WindowsPackagedPayloadValidationError({
+      reason: "tailnet-node-missing",
+      packagedAppDir,
+      missingFiles: ["tailnet-node/sunbringer-tailnet.exe"],
+    });
+  }
+
   const wslArchivePath = path.join(resourcesDir, WSL_RUNTIME_ARCHIVE_NAME);
   const wslArchiveHashPath = path.join(resourcesDir, WSL_RUNTIME_ARCHIVE_HASH_NAME);
   const [hasWslArchive, hasWslArchiveHash] = yield* Effect.all([
@@ -3761,6 +3888,13 @@ const buildDesktopArtifactUnlocked = Effect.fn("buildDesktopArtifactUnlocked")(f
     yield* fs.copy(distDirs.serverDist, path.join(stageAppDir, "apps/server/dist"));
   }
   yield* stageResourceMonitor({
+    repoRoot,
+    stageResourcesDir,
+    platform: options.platform,
+    arch: options.arch,
+    verbose: options.verbose,
+  });
+  yield* stageTailnetNode({
     repoRoot,
     stageResourcesDir,
     platform: options.platform,

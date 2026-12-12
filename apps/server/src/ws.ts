@@ -45,6 +45,9 @@ import {
   authScopeResponse,
   AuthAccessStreamError,
   type AuthAccessStreamEvent,
+  AuthAccessWriteScope,
+  EmbeddedTailnetOperationError,
+  type EmbeddedTailnetStatus,
   AuthOrchestrationOperateScope,
   AuthTerminalOperateScope,
   AuthProvidersManageScope,
@@ -275,6 +278,7 @@ import * as RepositoryIdentityResolver from "./project/RepositoryIdentityResolve
 import * as WorktreeSetupTracker from "./project/WorktreeSetupTracker.ts";
 import * as ServerEnvironment from "./environment/ServerEnvironment.ts";
 import * as DirectEndpoints from "./environment/DirectEndpoints.ts";
+import * as EmbeddedTailnet from "./tailnet/EmbeddedTailnet.ts";
 import * as RemoteOpenTargets from "./environment/RemoteOpenTargets.ts";
 import * as DefectReporter from "./observability/DefectReporter.ts";
 import * as EventLoopMonitor from "./observability/EventLoopMonitor.ts";
@@ -380,7 +384,9 @@ export const withLateConfigDiscovery = <E, R>(
   liveUpdates: Stream.Stream<ServerConfigStreamEvent, E, R>,
   launcher: EditorDiscovery,
   remoteOpenTargets: Pick<RemoteOpenTargets.RemoteOpenTargets["Service"], "resolveTargets">,
-  directEndpoints: Pick<DirectEndpoints.DirectEndpoints["Service"], "resolve">,
+  directEndpoints: Pick<DirectEndpoints.DirectEndpoints["Service"], "resolve"> & {
+    readonly updates?: Stream.Stream<ReadonlyArray<ServerDirectEndpoint>>;
+  },
   environmentLabel: Effect.Effect<string>,
   options?: { readonly discoveryDeltas?: boolean },
 ) => {
@@ -433,7 +439,10 @@ export const withLateConfigDiscovery = <E, R>(
     Stream.map((targets) => ({ type: "remoteOpenTargetsResolved" as const, targets })),
   );
 
-  const lateDirectEndpoints = Stream.fromEffect(directEndpoints.resolve()).pipe(
+  const lateDirectEndpoints = Stream.merge(
+    Stream.fromEffect(directEndpoints.resolve()),
+    directEndpoints.updates ?? Stream.empty,
+  ).pipe(
     Stream.catchCause(() => Stream.empty),
     Stream.map((endpoints) => ({ type: "directEndpointsResolved" as const, endpoints })),
   );
@@ -1981,6 +1990,14 @@ export const layerWsRpc = (
       const externalLauncher = yield* ExternalLauncher.ExternalLauncher;
       const remoteOpenTargets = yield* RemoteOpenTargets.RemoteOpenTargets;
       const directEndpoints = yield* DirectEndpoints.DirectEndpoints;
+      const embeddedTailnet = yield* EmbeddedTailnet.EmbeddedTailnet;
+      // A login URL enrolls this server in whichever tailnet opens it first.
+      const visibleTailnetStatus = currentSession.scopes.includes(AuthAccessWriteScope)
+        ? (status: EmbeddedTailnetStatus) => status
+        : EmbeddedTailnet.withoutEmbeddedTailnetLoginUrl;
+      // The service's messages are built from its own attributes, so they are safe to send.
+      const toTailnetOperationError = (error: EmbeddedTailnet.EmbeddedTailnetServiceError) =>
+        new EmbeddedTailnetOperationError({ reason: error.message });
       const gitWorkflow = yield* GitWorkflowService.GitWorkflowService;
       const review = yield* ReviewService.ReviewService;
       const vcsProvisioning = yield* VcsProvisioningService.VcsProvisioningService;
@@ -3430,6 +3447,14 @@ export const layerWsRpc = (
         [WS_METHODS.serverGetStorageCleanupReport]: () => storageCleanup.reports,
         [WS_METHODS.serverGetDatabaseStorage]: () => databaseStorage.status,
         [WS_METHODS.serverReclaimDatabaseSpace]: () => databaseStorage.requestReclaim,
+        [WS_METHODS.serverGetEmbeddedTailnetStatus]: () =>
+          embeddedTailnet.getStatus.pipe(Effect.map(visibleTailnetStatus)),
+        [WS_METHODS.serverSubscribeEmbeddedTailnet]: () =>
+          embeddedTailnet.subscribeStatus.pipe(Stream.map(visibleTailnetStatus)),
+        [WS_METHODS.serverConfigureEmbeddedTailnet]: (input) =>
+          embeddedTailnet.configure(input).pipe(Effect.mapError(toTailnetOperationError)),
+        [WS_METHODS.serverResetEmbeddedTailnet]: () =>
+          embeddedTailnet.reset.pipe(Effect.mapError(toTailnetOperationError)),
         [WS_METHODS.peerLinksList]: (_input) =>
           peerLinks.list.pipe(Effect.map((links) => ({ links }))),
         [WS_METHODS.peerLinksNames]: (_input) =>
@@ -4283,6 +4308,9 @@ export const layerWsRpc = (
               const remoteTargets = yield* Effect.forkScoped(remoteOpenTargets.resolveTargets(), {
                 startImmediately: true,
               });
+              const initialEmbeddedTailnetEndpoints = DirectEndpoints.embeddedTailnetEndpoints(
+                yield* embeddedTailnet.getStatus,
+              );
               const directDiscovery = yield* DirectEndpoints.startDiscovery(directEndpoints);
               const editorResult = yield* externalLauncher.resolveAvailableEditors().pipe(
                 Effect.flatMap((editors) =>
@@ -4413,6 +4441,16 @@ export const layerWsRpc = (
                   ? { remoteOpenTargets: remoteResult.value }
                   : {}),
               };
+              const directEndpointUpdates = Stream.concat(
+                Stream.make(initialEmbeddedTailnetEndpoints),
+                embeddedTailnet.subscribeStatus.pipe(
+                  Stream.map(DirectEndpoints.embeddedTailnetEndpoints),
+                ),
+              ).pipe(
+                Stream.changesWith((previous, next) => sameJsonValue(previous, next)),
+                Stream.drop(1),
+                Stream.mapEffect(() => directEndpoints.resolveAvailable()),
+              );
               const updates = withLateConfigDiscovery(
                 initialConfig,
                 liveUpdates,
@@ -4423,7 +4461,7 @@ export const layerWsRpc = (
                     externalLauncher.resolveSettledFileManagerRevealKind(),
                 },
                 { resolveTargets: () => remoteOpenTargets.resolveSettledTargets() },
-                { resolve: () => directDiscovery.settled },
+                { resolve: () => directDiscovery.settled, updates: directEndpointUpdates },
                 serverEnvironment.getDescriptor.pipe(Effect.map((descriptor) => descriptor.label)),
                 { discoveryDeltas: input.discoveryDeltas === true },
               );

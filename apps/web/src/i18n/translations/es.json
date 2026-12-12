@@ -2672,6 +2672,8 @@
   "7ce5c72d71db3d27": "Error",
   "66185fb44d236449": "ID de traza",
   "1a0b465bc6ae14a6": [["host"], " no respondió en ninguna de las rutas guardadas."],
+  "3cfa4620b84de811": "Cliente no compatible",
+  "9e0bfb0117e752dd": "La URL del entorno no es válida.",
   "f5ab5f07f6647836": ["El perfil de conexión ", ["connectionId"], " no está disponible."],
   "1b71a62f4551088c": ["La credencial de conexión ", ["connectionId"], " no está disponible."],
   "6d3039c32c18e400": [
@@ -2708,7 +2710,6 @@
     ["host"],
     ", otra máquina. Añádela como un entorno propio."
   ],
-  "9e0bfb0117e752dd": "La URL del entorno no es válida.",
   "78b74c9039fcde9a": "Solo se pueden editar los entornos bearer guardados.",
   "3aebd53b885b54da": "La credencial bearer guardada no está disponible.",
   "fe2193d229c29a16": [
@@ -2723,7 +2724,6 @@
   "ad23f0f364e5ddc1": ["No se pudo conectar. Reconectando... Motivo: ", ["error"]],
   "41fc7348cf720a15": "Reconectando...",
   "3f7a4f552eb9ee75": "Conectado",
-  "3cfa4620b84de811": "Cliente no compatible",
   "783fe8721ae775b4": ["Falló la conexión. Motivo: ", ["error"]],
   "9dbe8b76006179c9": "Falló la conexión",
   "1519e7e4a83d00bb": "No se pudo conectar. Reconectando...",
@@ -16084,6 +16084,143 @@
   "a0115a6c72e4a254": "Las sesiones se facturan a la cuenta de Expo del proyecto. \"Del proyecto del hilo\" lee extra.eas.projectId de la configuración de la app del proyecto.",
   "0e195fc3051aab63": "Los simuladores de Expo necesitan una cuenta de Expo de pago. Una sesión dura hasta 115 minutos y se detiene antes si está inactiva durante los minutos de inactividad, así que estos deben ser menos que los minutos de sesión.",
   "51871067d54921fa": "Al guardar se reinicia este host y se detienen sus sesiones en curso.",
+  "45a96453a67fd289": [["host"], " · puerto ", ["port"]],
+  "3f0c9c0321318203": [["hostname"], " · ", ["ip"], " · puerto ", ["port"]],
+  "731f088dcf0f7a48": [["ip"], " · puerto ", ["port"]],
+  "4ad1c79543afb3fc": [["hostname"], " · puerto ", ["port"]],
+  "4698bddf161cbb30": ["Conectado en el puerto ", ["port"], "."],
+  "20ba0493ee352560": "Cargando el estado de Tailscale integrado…",
+  "16cb26aa832b6f5a": "Únete a una tailnet de Tailscale o Headscale directamente desde este servidor sin una aplicación VPN aparte.",
+  "2820fa6e00b4c21e": "Iniciando el nodo integrado de Tailscale…",
+  "4a25f73f200eb12c": "Inicia sesión en el navegador para registrar este servidor en tu tailnet.",
+  "400632700a0f0b6b": "Esperando a que un administrador de la tailnet apruebe este servidor.",
+  "bcccded4dbaff86f": "El binario integrado de Tailscale no está instalado en este servidor.",
+  "4ffed09efe980670": "El nodo integrado de Tailscale encontró un error.",
+  "e16971b0f3d7bca4": "El nodo integrado de Tailscale está detenido.",
+  "46fd71e0086fa165": "La API del portapapeles no está disponible al copiar el enlace de inicio de sesión.",
+  "13373c4a0ba528a5": "No se pudo copiar el enlace de inicio de sesión al portapapeles.",
+  "36fadabe8ebd6bc4": "No se pudo copiar el enlace de inicio de sesión",
+  "34e2b34c092f9b1e": "No se pudo actualizar Tailscale integrado.",
+  "5f454123023a5dff": "No se pudo actualizar Tailscale integrado",
+  "ebfa6bd588c406fe": "Identidad del nodo de Tailscale restablecida",
+  "bf8dba74db33fcf6": "No se pudo restablecer la identidad del nodo de Tailscale.",
+  "97622b7c49d83695": "No se pudo restablecer la identidad del nodo de Tailscale",
+  "59059dae43499bf4": "No se pudo abrir el enlace de inicio de sesión",
+  "688cadd1ffefb5d2": "Activar Tailscale integrado",
+  "e0ff8e4e57e9baef": "Copiar enlace",
+  "212450e8985cde8b": "Usar un servidor Headscale",
+  "9054f2807c272f50": "Predeterminado del servidor",
+  "1fc4aef5e36a3884": "Aplicar",
+  "0811c01752b820b4": "Guardar y conectar",
+  "575ad3e709cb55a4": "Guardar",
+  "25d81ca861758838": "Restablecer identidad",
+  "4d304f79d41e2b0c": [
+    "Controlado por opciones de inicio o la variable de entorno ",
+    {
+      "t": "code",
+      "i": 1,
+      "c": "SUNBRINGER_TAILNET"
+    },
+    "."
+  ],
+  "fd5a3ee5c60ceb0a": [
+    "Visible como ",
+    {
+      "t": "code",
+      "i": 1,
+      "c": {
+        "i": 2,
+        "v": "v"
+      }
+    },
+    " en el puerto ",
+    {
+      "i": 3,
+      "v": "v"
+    },
+    "."
+  ],
+  "180fc7c08d78a8e9": "Iniciar sesión en la tailnet",
+  "32cf555031621669": "Preparando enlace de inicio de sesión…",
+  "d11c822905e078c1": "Aprueba esta máquina en tu consola de administración de Tailscale o Headscale para terminar la conexión.",
+  "9f3c5af41f033718": [
+    "Los clientes detectan automáticamente los servidores con la etiqueta ",
+    {
+      "t": "code",
+      "i": 1,
+      "c": {
+        "i": 2,
+        "v": "v"
+      }
+    },
+    " en el puerto TCP ",
+    {
+      "i": 3,
+      "v": "v"
+    },
+    ", pero este servidor no tiene esa etiqueta. Define ",
+    {
+      "t": "code",
+      "i": 4,
+      "c": {
+        "i": 5,
+        "v": "v"
+      }
+    },
+    " en tu política de Tailscale o Headscale, o restablece y vuelve a registrar el nodo con una clave de autenticación etiquetada."
+  ],
+  "cedff1caaf65f7bb": "Iniciar nodo",
+  "c86cbdf8889a91b9": "Configurar",
+  "e712d6153300cf7f": "Usar un servidor Headscale",
+  "27ef99b6de3c1b28": "Conéctate a un servidor de control Headscale autoalojado en lugar de Tailscale.",
+  "648b311386587637": "URL del servidor Headscale",
+  "168ebed735df95fd": [
+    "Introduce la dirección HTTPS de tu servidor Headscale, por ejemplo ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    "."
+  ],
+  "4e1da2ba3955e590": [
+    "Introduce un origen HTTPS sin ruta ni credenciales, por ejemplo ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    "."
+  ],
+  "1daf184e8762efe0": "Nombre de host del nodo (opcional)",
+  "2c7973da2783b771": [
+    "Se registrará como ",
+    {
+      "t": "code",
+      "i": 1,
+      "c": {
+        "i": 2,
+        "v": "v"
+      }
+    },
+    "."
+  ],
+  "4cf7e00de5bbd487": "Déjalo en blanco para usar el nombre predeterminado de este servidor.",
+  "a6efd0fc0674dfd9": "Clave de autenticación (opcional, de un solo uso)",
+  "9f51985abd6db8c6": [
+    "Para registro sin interfaz o preetiquetado (",
+    {
+      "t": "code",
+      "i": 1,
+      "c": {
+        "i": 2,
+        "v": "v"
+      }
+    },
+    "). Se usa una sola vez y nunca se guarda."
+  ],
+  "7543453c8d29424c": "Restablecer identidad del nodo",
+  "a07a0a7c18106119": "¿Restablecer la identidad del nodo de Tailscale?",
+  "71ca956444bc9a6a": "Esto cierra la sesión de este servidor en su tailnet actual y elimina sus claves de nodo guardadas. Tendrás que volver a iniciar sesión o proporcionar una nueva clave de autenticación para reconectar.",
+  "5e871f50826899d4": "Restableciendo…",
   "36e52cafc2686202": "Conéctate a este entorno para cambiar su icono.",
   "3668294eefc55e68": "Tu sesión en este entorno no puede cambiar sus ajustes.",
   "9296fad97c2a6585": "detectado",
@@ -20500,6 +20637,8 @@
   "58a065da212cdd50": "Acceso a la red",
   "9664d6196205ab00": "exponer backend remoto emparejamiento máquina local interfaces host reiniciar",
   "e40a92cba662a890": "serve magicdns endpoint remoto seguro red",
+  "50551f3fb177e730": "Tailscale integrado",
+  "655c26109c7a9324": "tailscale tsnet headscale tailnet vpn remote tag:sunbringer integrado remoto",
   "da569a02e37e8e7a": "windows subsistema linux distro segundo servidor proyectos detener backend de windows reiniciar solo wsl",
   "cbd886a9eb4918dc": "URL de MCP",
   "7d0153532b939385": "agentes externos chatgpt claude codex alojado bot oauth servidor dirección copiar",

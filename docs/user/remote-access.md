@@ -22,23 +22,20 @@ Join both devices to a tailnet with [MagicDNS and HTTPS certificates](https://ta
 - **Desktop**: Enable **Settings → Sharing & access → Tailscale HTTPS**. In WSL-only mode, sign in to Tailscale on Windows and keep WSL localhost forwarding enabled.
 - **CLI**: Run `sunbringer serve --tailscale-serve` or `sunbringer pair --tailscale` (use `--tailscale-serve-port` if 443 is taken; remove with `tailscale serve --https=443 --set-path=/ off`).
 
-### Embedded Tailscale on mobile
+### Built-in Tailscale
 
-The iOS and Android apps can join your tailnet as their own node. Only Sunbringer traffic uses this connection.
+Sunbringer includes a built-in Tailscale node on both the server and the iOS/Android app. Only Sunbringer traffic uses this connection, so neither the host nor your phone needs a separate Tailscale app or system VPN installed, and the host does not need to open a LAN port.
 
-1. Assign `tag:sunbringer` to the host running Sunbringer. Define the tag owner in your tailnet policy and allow the mobile user's identity to reach that tag on TCP port `3773`. See the guides for [Tailscale tags](https://tailscale.com/docs/features/tags) or [Headscale tags](https://headscale.net/stable/ref/tags/).
-2. Make Sunbringer reachable on the host's tailnet address at port `3773`. For example, this starts a server listening only on its Tailscale IPv4 address.
+1. Define `tag:sunbringer` in `tagOwners` in your tailnet policy and allow your user identity to reach `tag:sunbringer` on TCP port `3773`. See the guides for [Tailscale tags](https://tailscale.com/docs/features/tags) or [Headscale tags](https://headscale.net/stable/ref/tags/).
+2. Turn on built-in Tailscale on the host. The built-in node automatically advertises `tag:sunbringer` and listens on tailnet TCP port `3773` regardless of the local server's loopback port:
+   - **Desktop or web**: Enable **Settings → Sharing & access → Built-in Tailscale** and follow the sign-in link. Expand **Configure** to connect to a self-hosted Headscale HTTPS control server, set a custom hostname, or provide a one-time auth key for headless or pre-tagged enrollment.
+   - **Background service**: Run `sunbringer up --tailnet` (or `sunbringer up --tailnet-control-url https://headscale.example.com` for Headscale), then run `sunbringer tailnet status` for the sign-in link and tailnet addresses.
+   - **CLI / headless**: Manage the node with `sunbringer tailnet up`, `status`, `down`, and `reset`, or run `sunbringer serve --tailnet` in the foreground (`--tailnet-control-url`, `--tailnet-hostname`). On a headless host—or when interactive login does not grant `tag:sunbringer`—enroll with a pre-tagged one-time auth key via `sunbringer tailnet up --auth-key-stdin` (against a running server) or `SUNBRINGER_TAILNET_AUTH_KEY` at startup.
+   - **System `tailscaled` alternative**: If you prefer running your own host Tailscale daemon instead of the built-in node, assign `tag:sunbringer` to that host and serve Sunbringer on port `3773` (for example `sunbringer serve --host "$(tailscale ip -4)" --port 3773`, `SUNBRINGER_HOST` with `SUNBRINGER_PORT=3773` in [`service.env`](./background-service.md#configure-the-service-environment), or `--lan` / **Network access** on port `3773`).
+3. On the phone, open **Add environment**. For Headscale, first enable **Use a Headscale server** and enter your control server's HTTPS origin. Turn on **Connect over Tailscale**, follow the sign-in link, and return to Sunbringer. If your tailnet requires device approval, approve the phone in your admin console. Discovery starts automatically once the phone joins.
+4. Select the host under **On your tailnet** and enter a one-time Sunbringer pairing code from **Settings → Sharing & access**, `sunbringer pair`, or `sunbringer auth pairing create`. If you have already saved this environment, pairing adds the Tailscale route to it.
 
-   ```sh
-   sunbringer serve --host "$(tailscale ip -4)" --port 3773
-   ```
-
-   For a background service, set `SUNBRINGER_HOST` to the tailnet IP and `SUNBRINGER_PORT=3773` in its [service environment](./background-service.md#configure-the-service-environment). Desktop **Network access** and CLI `--lan` also work when the server uses port `3773`.
-
-3. On the phone, open **Add environment**. For Headscale, first enable **Use a Headscale server** and enter your control server's HTTPS address. Turn on **Connect over Tailscale**, follow the sign-in link, and return to Sunbringer. If your tailnet requires device approval, ask its administrator to approve the phone. Discovery starts automatically once the phone joins.
-4. Select the host under **On your tailnet** and enter its one-time Sunbringer pairing code. Run `sunbringer auth pairing create` on the host to print the token, or copy the code from **Settings → Sharing & access** on desktop. If you have already saved this environment, pairing adds the Tailscale route to it.
-
-Discovery checks that each tagged host serves a Sunbringer environment descriptor. If a host is missing, check its tag, port and access policy, then tap **Refresh**. To disconnect or change control servers, turn off **Connect over Tailscale**. Each control server keeps a separate node identity on the phone.
+Discovery checks that each `tag:sunbringer` host serves a Sunbringer environment descriptor on port `3773`. If a host is missing, check its tag, port, and access policy, then tap **Refresh**. To disconnect or change control servers on mobile, turn off **Connect over Tailscale**. Each control server keeps a separate node identity on both the host and the phone (`sunbringer tailnet reset` or **Reset node identity** forgets the host's current identity).
 
 ### Balance new threads across machines
 

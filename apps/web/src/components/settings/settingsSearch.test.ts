@@ -187,6 +187,18 @@ describe("searchSettings", () => {
     },
   );
 
+  it.each(["tailscale", "tsnet", "headscale", "tag:sunbringer"])(
+    "finds built-in Tailscale by %s",
+    (query) => {
+      expect(searchSettings(query)).toContainEqual(
+        expect.objectContaining({
+          id: "embedded-tailnet",
+          to: "/settings/access",
+        }),
+      );
+    },
+  );
+
   it("finds the Scheduled tasks page", () => {
     expect(searchSettings("scheduled tasks")[0]).toMatchObject({
       id: "scheduled-tasks",
@@ -253,6 +265,7 @@ describe("searchSettings", () => {
       "review-guide-instructions",
       "source-control-writing-style",
       "tailscale-https",
+      "embedded-tailnet",
       "wsl-backend",
       "auto-settle-inactive-threads",
       "auto-settle-merged-threads",

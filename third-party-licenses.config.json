@@ -188,6 +188,14 @@
       "sourceUrl": "https://github.com/tailscale/tailscale/tree/v1.106.4/tsnet"
     },
     {
+      "bundles": ["server", "desktop"],
+      "name": "Tailscale tsnet (Go server sidecar)",
+      "version": "1.106.4",
+      "license": "Multiple licenses",
+      "noticeFile": "third-party-licenses/server-tailnet.txt",
+      "sourceUrl": "https://github.com/tailscale/tailscale/tree/v1.106.4/tsnet"
+    },
+    {
       "bundles": ["ios", "android", "mobile"],
       "license": "Apache-2.0",
       "name": "wasm2c runtime (WABT)",

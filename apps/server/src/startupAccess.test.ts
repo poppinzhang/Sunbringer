@@ -131,6 +131,7 @@ describe("acceptsPrivateNetworkConnection", () => {
 
   it("serves loopback, LAN, and tailnet clients", () => {
     expect(accepts("127.0.0.1", "127.0.0.1")).toBe(true);
+    expect(accepts("::1", "::1")).toBe(true);
     expect(accepts("::ffff:192.168.1.20", "::ffff:192.168.1.31")).toBe(true);
     expect(accepts("100.101.102.103", "100.90.1.2")).toBe(true);
   });

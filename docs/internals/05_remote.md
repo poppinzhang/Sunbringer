@@ -70,6 +70,20 @@ through `/api/preview/tunnel` on the environment's own origin:
 ## Access and process ownership are separate
 
 - Tailscale supplies an endpoint for normal pairing; auth remains the environment's responsibility.
+- **Built-in Tailscale proxies tailnet `:3773` strictly to loopback.**
+  [`EmbeddedTailnet`](../../apps/server/src/tailnet/EmbeddedTailnet.ts) supervises an isolated Go
+  `tsnet` sidecar ([`native/tailnet-node/`](../../native/tailnet-node/proxy.go)) that listens on
+  tailnet TCP `:3773` and reverse-proxies only to a validated `127.0.0.1` / `[::1]` HTTP target, so
+  the local server needs neither a non-loopback bind nor a fixed host port and off-loopback SSRF
+  targets are rejected. The proxy preserves `Host` (so mobile DPoP proofs signed against its local
+  loopback proxy origin verify), strips client-supplied `X-Forwarded-*`, `X-Real-IP`, and
+  `Forwarded` headers, and sets `X-Forwarded-For` to the real tailnet peer IP so
+  [loopback proxy attribution](../../apps/server/src/auth/utils.ts) records the peer's Tailscale IP
+  without allowing `X-Forwarded-Proto` spoofing.
+- **Tailnet enrollment credentials stay gated.** Opening `loginUrl` claims the node into whichever
+  tailnet completes login first, so `server.getEmbeddedTailnetStatus` and
+  `server.subscribeEmbeddedTailnet` redact `loginUrl` unless the caller holds `access:write`.
+  One-time `authKey` values travel only over sidecar `stdin` and are never persisted or logged.
 - [SSH cleanup](../../packages/ssh/src/tunnel.ts) stops a remote server only if the launcher started
   it; a server discovered already running must survive client disconnect.
 - Remote servers outlive client releases. Clients negotiate features via advertised capabilities

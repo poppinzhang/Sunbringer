@@ -1,0 +1,803 @@
+import { useAtomValue } from "@effect/atom-react";
+import { errorDisplayMessage, thrownErrorMessage } from "@t3tools/client-runtime/errors";
+import {
+  isAtomCommandInterrupted,
+  settlePromise,
+  squashAtomCommandFailure,
+} from "@t3tools/client-runtime/state/runtime";
+import {
+  EMBEDDED_TAILNET_SERVICE_TAG,
+  type EmbeddedTailnetConfigureInput,
+  type EmbeddedTailnetSettings as EmbeddedTailnetSettingsConfig,
+  type EnvironmentId,
+  type ManagedPolicySummary,
+  isManagedSettingPath,
+} from "@t3tools/contracts";
+import * as Cause from "effect/Cause";
+import { T, Var, msg, useGT, useMessages } from "gt-react";
+import {
+  AlertTriangleIcon,
+  CheckIcon,
+  ChevronRightIcon,
+  CopyIcon,
+  ExternalLinkIcon,
+} from "lucide-react";
+import { useId, useState } from "react";
+
+import { useCopyToClipboard } from "../../hooks/useCopyToClipboard";
+import { m as resolveMessage } from "../../i18n/messages";
+import { cn } from "../../lib/utils";
+import { ensureLocalApi } from "../../localApi";
+import { useEnvironmentQuery } from "../../state/query";
+import { serverEnvironment } from "../../state/server";
+import { useAtomCommand } from "../../state/use-atom-command";
+import {
+  AlertDialog,
+  AlertDialogClose,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogPopup,
+  AlertDialogTitle,
+} from "../ui/alert-dialog";
+import { Button } from "../ui/button";
+import { Input } from "../ui/input";
+import { Spinner } from "../ui/spinner";
+import { Switch } from "../ui/switch";
+import { stackedThreadToast, toastManager } from "../ui/toast";
+import {
+  HEADSCALE_CONTROL_URL_EXAMPLE,
+  buildEmbeddedTailnetConfigureInput,
+  embeddedTailnetStatusDescription,
+  embeddedTailnetStatusTone,
+  hasEmbeddedTailnetEnrollment,
+  isEmbeddedTailnetFormDirty,
+  isSafeTailnetLoginUrl,
+  sanitizeTailnetHostnamePreview,
+} from "./EmbeddedTailnetSettings.logic";
+import { SettingsRow } from "./settingsLayout";
+import { useSearchableSetting } from "./settingsSearch";
+
+interface EmbeddedTailnetDraft {
+  readonly useCustomControl: boolean;
+  readonly controlUrl: string;
+  readonly hostname: string;
+}
+
+const AUTH_KEY_PLACEHOLDER = "tskey-auth-…";
+
+export function EmbeddedTailnetSettings({
+  environmentId,
+  savedSettings,
+  managedPolicy,
+  remoteClientsDenial,
+}: {
+  readonly environmentId: EnvironmentId;
+  readonly savedSettings: EmbeddedTailnetSettingsConfig | undefined;
+  readonly managedPolicy: ManagedPolicySummary | undefined;
+  readonly remoteClientsDenial: string | undefined;
+}) {
+  const searchableSetting = useSearchableSetting();
+  const gt = useGT();
+  const m = useMessages();
+  const controlUrlInputId = useId();
+  const hostnameInputId = useId();
+  const authKeyInputId = useId();
+  const configPanelId = useId();
+
+  const tailnetQuery = useEnvironmentQuery(
+    serverEnvironment.embeddedTailnetStatus({ environmentId, input: {} }),
+    m,
+  );
+  const status = tailnetQuery.data;
+  const hasConfigurePermission = useAtomValue(
+    serverEnvironment.configureEmbeddedTailnet.permissionAtom(environmentId),
+  );
+  const hasResetPermission = useAtomValue(
+    serverEnvironment.resetEmbeddedTailnet.permissionAtom(environmentId),
+  );
+  const configureTailnet = useAtomCommand(serverEnvironment.configureEmbeddedTailnet, {
+    // The payload may carry a transient authKey; keep it out of console logs.
+    reportFailure: false,
+    reportDefect: false,
+  });
+  const resetTailnet = useAtomCommand(serverEnvironment.resetEmbeddedTailnet, {
+    reportFailure: false,
+  });
+
+  const [configOpen, setConfigOpen] = useState(false);
+  const [draft, setDraft] = useState<EmbeddedTailnetDraft | null>(null);
+  const [authKey, setAuthKey] = useState("");
+  const [validationError, setValidationError] = useState<
+    "missingControlUrl" | "invalidControlUrl" | null
+  >(null);
+  const [mutationError, setMutationError] = useState<string | null>(null);
+  const [isConfiguring, setIsConfiguring] = useState(false);
+  const [isResetting, setIsResetting] = useState(false);
+  const [resetDialogOpen, setResetDialogOpen] = useState(false);
+
+  const { copyToClipboard: copyLoginUrl, isCopied: isLoginUrlCopied } = useCopyToClipboard<void>({
+    target: {
+      target: "Tailscale sign-in URL",
+      unavailableMessage: msg("Clipboard API is unavailable while copying sign-in link."),
+      failureMessage: msg("Failed to copy sign-in link to the clipboard."),
+    },
+    onError: (error) => {
+      toastManager.add(
+        stackedThreadToast({
+          type: "error",
+          title: gt`Could not copy sign-in link`,
+          description: error.message,
+        }),
+      );
+    },
+  });
+
+  const isMutating = isConfiguring || isResetting;
+  const isEnabled = status?.enabled ?? savedSettings?.enabled ?? false;
+  const managedByEnv = status?.managedByEnv === true;
+  const binaryUnavailable = status !== null && !status.binaryAvailable;
+  const blockedByRemoteClientsPolicy = remoteClientsDenial !== undefined;
+  const enabledLocked = isManagedSettingPath(managedPolicy, "embeddedTailnet.enabled");
+  const controlUrlLocked = isManagedSettingPath(managedPolicy, "embeddedTailnet.controlUrl");
+  const hostnameLocked = isManagedSettingPath(managedPolicy, "embeddedTailnet.hostname");
+  const managedSettingDenial =
+    managedPolicy !== undefined && isManagedSettingPath(managedPolicy, "embeddedTailnet")
+      ? gt`Managed by ${{ organization: managedPolicy.organization }}.`
+      : undefined;
+  const managedNotice = remoteClientsDenial ?? managedSettingDenial;
+  const canToggleEnabled =
+    status !== null &&
+    hasConfigurePermission &&
+    !isMutating &&
+    !managedByEnv &&
+    !binaryUnavailable &&
+    !enabledLocked &&
+    !(blockedByRemoteClientsPolicy && !isEnabled);
+  const canStartNode = canToggleEnabled && !blockedByRemoteClientsPolicy;
+  const canEditForm =
+    status !== null &&
+    hasConfigurePermission &&
+    !managedByEnv &&
+    !binaryUnavailable &&
+    !(blockedByRemoteClientsPolicy && !isEnabled);
+  const canReset =
+    status !== null &&
+    hasResetPermission &&
+    !isMutating &&
+    !managedByEnv &&
+    !binaryUnavailable &&
+    hasEmbeddedTailnetEnrollment(status);
+
+  const baseControlUrl = (status?.controlUrl ?? savedSettings?.controlUrl ?? "").trim();
+  const baseHostname = (savedSettings?.hostname ?? "").trim();
+  const form = {
+    useCustomControl: draft?.useCustomControl ?? baseControlUrl.length > 0,
+    controlUrl: draft?.controlUrl ?? baseControlUrl,
+    hostname: draft?.hostname ?? baseHostname,
+    authKey,
+  };
+  const isDirty = isEmbeddedTailnetFormDirty({
+    baseControlUrl,
+    baseHostname,
+    form,
+  });
+  const trimmedAuthKey = authKey.trim();
+  const willEnableOnSave = isEnabled || trimmedAuthKey.length > 0;
+  const canSubmitConfig =
+    canEditForm &&
+    !isMutating &&
+    isDirty &&
+    !(willEnableOnSave && blockedByRemoteClientsPolicy) &&
+    !(willEnableOnSave !== isEnabled && enabledLocked);
+
+  const hostnamePreview = sanitizeTailnetHostnamePreview(form.hostname);
+  const showHostnamePreview = hostnamePreview !== null && hostnamePreview !== form.hostname.trim();
+  const safeLoginUrl =
+    status?.phase === "needsLogin" && isSafeTailnetLoginUrl(status.loginUrl)
+      ? status.loginUrl
+      : null;
+  const tone = embeddedTailnetStatusTone(status);
+  const displayError =
+    mutationError ??
+    tailnetQuery.error ??
+    (status?.phase === "needsLogin" ? (status.error ?? null) : null);
+
+  const updateDraft = (patch: Partial<EmbeddedTailnetDraft>) => {
+    setValidationError(null);
+    setDraft({
+      useCustomControl: patch.useCustomControl ?? form.useCustomControl,
+      controlUrl: patch.controlUrl ?? form.controlUrl,
+      hostname: patch.hostname ?? form.hostname,
+    });
+  };
+
+  const submitConfigure = async (
+    input: EmbeddedTailnetConfigureInput,
+    options: { readonly clearDraftOnSuccess: boolean; readonly clearAuthKeyOnSuccess: boolean },
+  ) => {
+    setIsConfiguring(true);
+    setMutationError(null);
+    const result = await configureTailnet({ environmentId, input });
+    setIsConfiguring(false);
+    if (result._tag === "Success") {
+      if (options.clearDraftOnSuccess) {
+        setDraft(null);
+      }
+      if (options.clearAuthKeyOnSuccess) {
+        setAuthKey("");
+      }
+      return;
+    }
+    if (isAtomCommandInterrupted(result)) return;
+    const error = squashAtomCommandFailure(result);
+    const message =
+      error instanceof Error
+        ? (errorDisplayMessage(error, resolveMessage) ?? error.message)
+        : gt`Failed to update built-in Tailscale.`;
+    setMutationError(message);
+    toastManager.add(
+      stackedThreadToast({
+        type: "error",
+        title: gt`Could not update built-in Tailscale`,
+        description: message,
+      }),
+    );
+  };
+
+  const handleToggleEnabled = async (checked: boolean) => {
+    if (!canToggleEnabled) return;
+    if (!checked) {
+      setValidationError(null);
+      await submitConfigure(
+        { enabled: false },
+        { clearDraftOnSuccess: false, clearAuthKeyOnSuccess: false },
+      );
+      return;
+    }
+    if (blockedByRemoteClientsPolicy) return;
+    if (!isDirty) {
+      setValidationError(null);
+      await submitConfigure(
+        { enabled: true },
+        { clearDraftOnSuccess: false, clearAuthKeyOnSuccess: false },
+      );
+      return;
+    }
+    const validated = buildEmbeddedTailnetConfigureInput({
+      enabled: true,
+      form,
+      omitControlUrl: controlUrlLocked,
+      omitHostname: hostnameLocked,
+    });
+    if (!validated.ok) {
+      setValidationError(validated.reason);
+      setConfigOpen(true);
+      return;
+    }
+    setValidationError(null);
+    await submitConfigure(validated.input, {
+      clearDraftOnSuccess: true,
+      clearAuthKeyOnSuccess: true,
+    });
+  };
+
+  const handleSubmitConfig = async () => {
+    if (!canSubmitConfig) return;
+    const validated = buildEmbeddedTailnetConfigureInput({
+      enabled: willEnableOnSave,
+      form,
+      omitControlUrl: controlUrlLocked,
+      omitHostname: hostnameLocked,
+    });
+    if (!validated.ok) {
+      setValidationError(validated.reason);
+      return;
+    }
+    setValidationError(null);
+    await submitConfigure(validated.input, {
+      clearDraftOnSuccess: true,
+      clearAuthKeyOnSuccess: true,
+    });
+  };
+
+  const handleRestartStopped = async () => {
+    if (!canStartNode) return;
+    setValidationError(null);
+    await submitConfigure(
+      { enabled: true },
+      { clearDraftOnSuccess: false, clearAuthKeyOnSuccess: false },
+    );
+  };
+
+  const handleDiscardDraft = () => {
+    setDraft(null);
+    setAuthKey("");
+    setValidationError(null);
+  };
+
+  const handleConfirmReset = async () => {
+    if (!canReset) return;
+    setIsResetting(true);
+    setMutationError(null);
+    const result = await resetTailnet({ environmentId, input: {} });
+    setIsResetting(false);
+    if (result._tag === "Success") {
+      setResetDialogOpen(false);
+      setDraft(null);
+      setAuthKey("");
+      setValidationError(null);
+      toastManager.add({
+        type: "success",
+        title: gt`Tailscale node identity reset`,
+      });
+      return;
+    }
+    if (isAtomCommandInterrupted(result)) return;
+    const error = squashAtomCommandFailure(result);
+    const message =
+      error instanceof Error
+        ? (errorDisplayMessage(error, resolveMessage) ?? error.message)
+        : gt`Failed to reset Tailscale node identity.`;
+    setMutationError(message);
+    toastManager.add(
+      stackedThreadToast({
+        type: "error",
+        title: gt`Could not reset Tailscale node identity`,
+        description: message,
+      }),
+    );
+  };
+
+  const handleOpenLoginUrl = async (url: string) => {
+    if (!isSafeTailnetLoginUrl(url)) return;
+    const settled = await settlePromise(() => ensureLocalApi().shell.openExternal(url));
+    if (settled._tag === "Failure") {
+      const error = Cause.squash(settled.cause);
+      const message =
+        error instanceof Error
+          ? (thrownErrorMessage(error, resolveMessage) ?? error.message)
+          : gt`Unable to open link.`;
+      toastManager.add(
+        stackedThreadToast({
+          type: "error",
+          title: gt`Could not open sign-in link`,
+          description: message,
+        }),
+      );
+    }
+  };
+
+  const collapsedSummary = [baseControlUrl || null, status?.hostname ?? (baseHostname || null)]
+    .filter((item): item is string => item !== null)
+    .join(" · ");
+
+  const statusLine = managedByEnv ? (
+    <span className="block">
+      <T>
+        Controlled by startup flags or the{" "}
+        <code className="font-mono text-foreground">SUNBRINGER_TAILNET</code> environment variable.
+      </T>
+    </span>
+  ) : displayError ? (
+    <span className="block text-destructive" role="alert">
+      {displayError}
+    </span>
+  ) : status?.phase === "running" && status.tagged ? (
+    <span className="inline-flex items-center gap-1.5 text-foreground">
+      <span
+        aria-hidden
+        className={cn("size-1.5 shrink-0 rounded-full", tone === "success" && "bg-success")}
+      />
+      <span>
+        <T>
+          Discoverable as{" "}
+          <code className="font-mono">
+            <Var>{EMBEDDED_TAILNET_SERVICE_TAG}</Var>
+          </code>{" "}
+          on port <Var>{status.port}</Var>.
+        </T>
+      </span>
+    </span>
+  ) : null;
+
+  const showNeedsLoginBox =
+    status?.phase === "needsLogin" &&
+    hasConfigurePermission &&
+    (safeLoginUrl !== null || status.error === undefined || canStartNode);
+  const showStartNodeButton = status?.phase === "stopped" && status.enabled && canStartNode;
+  const hasInlineContent =
+    (status === null && tailnetQuery.error !== null) ||
+    showNeedsLoginBox ||
+    status?.phase === "needsApproval" ||
+    (status?.phase === "running" && !status.tagged) ||
+    showStartNodeButton ||
+    (!managedByEnv && !binaryUnavailable && hasConfigurePermission);
+
+  return (
+    <SettingsRow
+      {...searchableSetting("embedded-tailnet")}
+      description={embeddedTailnetStatusDescription(status, m)}
+      status={statusLine}
+      managed={managedNotice}
+      control={
+        <div className="flex items-center gap-2">
+          {isMutating || status?.phase === "starting" ? <Spinner size="sm" /> : null}
+          <Switch
+            checked={isEnabled}
+            disabled={!canToggleEnabled}
+            onCheckedChange={(checked) => void handleToggleEnabled(checked)}
+            aria-label={gt`Enable built-in Tailscale`}
+          />
+        </div>
+      }
+    >
+      {hasInlineContent ? (
+        <div className="mt-2.5 space-y-2.5 pb-2">
+          {status === null && tailnetQuery.error !== null ? (
+            <div>
+              <Button
+                size="xs"
+                variant="outline"
+                disabled={tailnetQuery.isPending}
+                onClick={tailnetQuery.refresh}
+              >
+                {tailnetQuery.isPending ? gt`Retrying…` : gt`Retry`}
+              </Button>
+            </div>
+          ) : null}
+
+          {showNeedsLoginBox ? (
+            <div className="space-y-2 rounded-lg border border-border/60 bg-muted/20 p-3">
+              {safeLoginUrl ? (
+                <>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Button
+                      size="sm"
+                      variant="default"
+                      onClick={() => void handleOpenLoginUrl(safeLoginUrl)}
+                    >
+                      <ExternalLinkIcon aria-hidden />
+                      <T>Sign in to tailnet</T>
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => copyLoginUrl(safeLoginUrl, undefined)}
+                    >
+                      {isLoginUrlCopied ? <CheckIcon aria-hidden /> : <CopyIcon aria-hidden />}
+                      {isLoginUrlCopied
+                        ? gt`Copied`
+                        : gt({ context: "verb, copies a Tailscale sign-in link" })`Copy link`}
+                    </Button>
+                  </div>
+                  <p className="truncate font-mono text-xs text-muted-foreground">{safeLoginUrl}</p>
+                </>
+              ) : status?.error !== undefined ? (
+                <div>
+                  <Button
+                    size="xs"
+                    variant="outline"
+                    disabled={isMutating}
+                    onClick={() => void handleRestartStopped()}
+                  >
+                    <T>Retry</T>
+                  </Button>
+                </div>
+              ) : (
+                <div
+                  className="flex items-center gap-2 text-xs text-muted-foreground"
+                  role="status"
+                >
+                  <Spinner size="sm" />
+                  <span>
+                    <T>Preparing sign-in link…</T>
+                  </span>
+                </div>
+              )}
+            </div>
+          ) : null}
+
+          {status?.phase === "needsApproval" ? (
+            <div
+              className="flex items-start gap-2 rounded-lg border border-warning/30 bg-warning/10 px-3 py-2.5 text-xs leading-relaxed text-warning-foreground"
+              role="status"
+            >
+              <AlertTriangleIcon aria-hidden className="mt-0.5 size-3.5 shrink-0" />
+              <p>
+                <T>
+                  Approve this machine in your Tailscale or Headscale admin console to finish
+                  connecting.
+                </T>
+              </p>
+            </div>
+          ) : null}
+
+          {status?.phase === "running" && !status.tagged ? (
+            <div
+              className="flex items-start gap-2 rounded-lg border border-warning/30 bg-warning/10 px-3 py-2.5 text-xs leading-relaxed text-warning-foreground"
+              role="status"
+            >
+              <AlertTriangleIcon aria-hidden className="mt-0.5 size-3.5 shrink-0" />
+              <p>
+                <T>
+                  Clients auto-discover servers tagged{" "}
+                  <code className="font-mono">
+                    <Var>{EMBEDDED_TAILNET_SERVICE_TAG}</Var>
+                  </code>{" "}
+                  on TCP port <Var>{status.port}</Var>, but this server does not hold that tag.
+                  Define{" "}
+                  <code className="font-mono">
+                    <Var>{EMBEDDED_TAILNET_SERVICE_TAG}</Var>
+                  </code>{" "}
+                  in your Tailscale or Headscale policy, or reset and re-enroll with a tagged auth
+                  key.
+                </T>
+              </p>
+            </div>
+          ) : null}
+
+          {showStartNodeButton ? (
+            <div>
+              <Button
+                size="xs"
+                variant="outline"
+                disabled={isMutating}
+                onClick={() => void handleRestartStopped()}
+              >
+                <T>Start node</T>
+              </Button>
+            </div>
+          ) : null}
+
+          {!managedByEnv && !binaryUnavailable && hasConfigurePermission ? (
+            <div className="space-y-2.5">
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                <button
+                  type="button"
+                  aria-expanded={configOpen}
+                  aria-controls={configPanelId}
+                  onClick={() => setConfigOpen((open) => !open)}
+                  className="inline-flex items-center gap-1 rounded-sm text-xs font-medium text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+                >
+                  <ChevronRightIcon
+                    aria-hidden
+                    className={cn(
+                      "size-3 shrink-0 transition-transform duration-150 motion-reduce:transition-none",
+                      configOpen && "rotate-90",
+                    )}
+                  />
+                  <T>Configure</T>
+                </button>
+                {!configOpen && collapsedSummary ? (
+                  <span className="truncate font-mono text-xs text-muted-foreground/80">
+                    {collapsedSummary}
+                  </span>
+                ) : null}
+              </div>
+
+              {configOpen ? (
+                <form
+                  id={configPanelId}
+                  className="space-y-3 rounded-lg border border-border/60 bg-muted/20 p-3"
+                  autoComplete="off"
+                  onSubmit={(event) => {
+                    event.preventDefault();
+                    void handleSubmitConfig();
+                  }}
+                >
+                  <div className="flex items-start justify-between gap-4">
+                    <div className="min-w-0 space-y-0.5">
+                      <p className="text-xs font-medium text-foreground">
+                        <T>Use a Headscale server</T>
+                      </p>
+                      <p className="text-xs text-muted-foreground">
+                        <T>
+                          Connect to a self-hosted Headscale control server instead of Tailscale.
+                        </T>
+                      </p>
+                    </div>
+                    <Switch
+                      size="sm"
+                      checked={form.useCustomControl}
+                      disabled={!canEditForm || isMutating || controlUrlLocked}
+                      onCheckedChange={(checked) => updateDraft({ useCustomControl: checked })}
+                      aria-label={gt`Use a Headscale server`}
+                    />
+                  </div>
+
+                  {form.useCustomControl ? (
+                    <div className="space-y-1">
+                      <label
+                        htmlFor={controlUrlInputId}
+                        className="block text-xs font-medium text-foreground"
+                      >
+                        <T>Headscale server URL</T>
+                      </label>
+                      <Input
+                        id={controlUrlInputId}
+                        type="url"
+                        size="sm"
+                        font="mono"
+                        value={form.controlUrl}
+                        placeholder={HEADSCALE_CONTROL_URL_EXAMPLE}
+                        disabled={!canEditForm || isMutating || controlUrlLocked}
+                        aria-invalid={validationError !== null || undefined}
+                        autoComplete="off"
+                        spellCheck={false}
+                        onChange={(event) => updateDraft({ controlUrl: event.target.value })}
+                      />
+                      {validationError === "missingControlUrl" ? (
+                        <p className="text-xs text-destructive" role="alert">
+                          <T>
+                            Enter your Headscale server's HTTPS address, such as{" "}
+                            <Var>{HEADSCALE_CONTROL_URL_EXAMPLE}</Var>.
+                          </T>
+                        </p>
+                      ) : validationError === "invalidControlUrl" ? (
+                        <p className="text-xs text-destructive" role="alert">
+                          <T>
+                            Enter an HTTPS origin without a path or credentials, such as{" "}
+                            <Var>{HEADSCALE_CONTROL_URL_EXAMPLE}</Var>.
+                          </T>
+                        </p>
+                      ) : null}
+                    </div>
+                  ) : null}
+
+                  <div className="space-y-1">
+                    <label
+                      htmlFor={hostnameInputId}
+                      className="block text-xs font-medium text-foreground"
+                    >
+                      <T>Node hostname (optional)</T>
+                    </label>
+                    <Input
+                      id={hostnameInputId}
+                      size="sm"
+                      font="mono"
+                      value={form.hostname}
+                      placeholder={status?.hostname ?? gt`Server default`}
+                      disabled={!canEditForm || isMutating || hostnameLocked}
+                      autoComplete="off"
+                      spellCheck={false}
+                      onChange={(event) => updateDraft({ hostname: event.target.value })}
+                    />
+                    <p className="text-xs text-muted-foreground">
+                      {showHostnamePreview ? (
+                        <T>
+                          Will register as{" "}
+                          <code className="font-mono text-foreground">
+                            <Var>{hostnamePreview}</Var>
+                          </code>
+                          .
+                        </T>
+                      ) : (
+                        <T>Leave blank to use this server's default name.</T>
+                      )}
+                    </p>
+                  </div>
+
+                  <div className="space-y-1">
+                    <label
+                      htmlFor={authKeyInputId}
+                      className="block text-xs font-medium text-foreground"
+                    >
+                      <T>Auth key (optional, one-time)</T>
+                    </label>
+                    <Input
+                      id={authKeyInputId}
+                      type="password"
+                      size="sm"
+                      font="mono"
+                      value={authKey}
+                      placeholder={AUTH_KEY_PLACEHOLDER}
+                      disabled={!canEditForm || isMutating || blockedByRemoteClientsPolicy}
+                      autoComplete="off"
+                      spellCheck={false}
+                      onChange={(event) => setAuthKey(event.target.value)}
+                    />
+                    <p className="text-xs text-muted-foreground">
+                      <T>
+                        For headless or pre-tagged (
+                        <code className="font-mono">
+                          <Var>{EMBEDDED_TAILNET_SERVICE_TAG}</Var>
+                        </code>
+                        ) enrollment. Used once and never stored.
+                      </T>
+                    </p>
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                    <div>
+                      {canReset ? (
+                        <Button
+                          size="sm"
+                          variant="destructive-outline"
+                          disabled={isMutating}
+                          onClick={() => setResetDialogOpen(true)}
+                        >
+                          <T>Reset node identity</T>
+                        </Button>
+                      ) : null}
+                    </div>
+                    <div className="flex items-center gap-2">
+                      {isDirty ? (
+                        <Button
+                          size="sm"
+                          variant="ghost-muted"
+                          disabled={isMutating}
+                          onClick={handleDiscardDraft}
+                        >
+                          <T>Cancel</T>
+                        </Button>
+                      ) : null}
+                      <Button type="submit" size="sm" variant="default" disabled={!canSubmitConfig}>
+                        {isConfiguring ? (
+                          <>
+                            <Spinner size="sm" />
+                            <T>Saving…</T>
+                          </>
+                        ) : isEnabled ? (
+                          gt({ context: "verb, applies built-in Tailscale configuration" })`Apply`
+                        ) : trimmedAuthKey.length > 0 ? (
+                          gt`Save and connect`
+                        ) : (
+                          gt({ context: "verb, saves built-in Tailscale configuration" })`Save`
+                        )}
+                      </Button>
+                    </div>
+                  </div>
+                </form>
+              ) : null}
+            </div>
+          ) : null}
+        </div>
+      ) : null}
+
+      <AlertDialog
+        open={resetDialogOpen}
+        onOpenChange={(open) => {
+          if (isResetting) return;
+          setResetDialogOpen(open);
+        }}
+      >
+        <AlertDialogPopup>
+          <AlertDialogHeader>
+            <AlertDialogTitle>
+              <T>Reset Tailscale node identity?</T>
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              <T>
+                This signs this server out of its current tailnet and deletes its saved node keys.
+                You will need to sign in again or provide a new auth key to reconnect.
+              </T>
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogClose
+              disabled={isResetting}
+              render={<Button variant="outline" disabled={isResetting} />}
+            >
+              <T>Cancel</T>
+            </AlertDialogClose>
+            <Button
+              variant="destructive"
+              disabled={isResetting || !canReset}
+              onClick={() => void handleConfirmReset()}
+            >
+              {isResetting ? (
+                <>
+                  <Spinner size="sm" />
+                  <T>Resetting…</T>
+                </>
+              ) : (
+                gt`Reset identity`
+              )}
+            </Button>
+          </AlertDialogFooter>
+        </AlertDialogPopup>
+      </AlertDialog>
+    </SettingsRow>
+  );
+}

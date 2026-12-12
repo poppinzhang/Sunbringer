@@ -646,8 +646,8 @@ const runRepoScript = Effect.fn("dev-runner.runRepoScript")(function* (
 
 /**
  * The first start in a worktree seeds its empty database from a small live database,
- * builds the native resource monitor, and warms the web dependency cache. Each step
- * checks for its own output, so later starts skip it.
+ * builds the native resource monitor and tailnet node, and warms the web dependency
+ * cache. Each step checks for its own output, so later starts skip it.
  */
 const prepareFirstStart = Effect.fn("dev-runner.prepareFirstStart")(function* (input: {
   readonly mode: DevMode;
@@ -734,6 +734,68 @@ const prepareFirstStart = Effect.fn("dev-runner.prepareFirstStart")(function* (i
       if (exitCode !== 0) {
         yield* Effect.logWarning(
           "[dev-runner] could not build the resource monitor; starting without process telemetry. Install Rust and run `vp run build:resource-monitor`.",
+        );
+      }
+    }
+  }
+
+  // Dev backends load the tailnet sidecar from its Go output, which goes stale
+  // whenever its sources change.
+  if (input.mode !== "dev:web") {
+    const platform = yield* HostProcess.Platform;
+    const moduleDir = path.join(repoRoot, "native/tailnet-node");
+    const binary = path.join(
+      moduleDir,
+      "dist",
+      `${platform === "win32" ? "windows" : platform}-${yield* HostProcess.Architecture}`,
+      platform === "win32" ? "sunbringer-tailnet.exe" : "sunbringer-tailnet",
+    );
+    const modifiedAt = (file: string) =>
+      fs.stat(file).pipe(
+        Effect.map((info) =>
+          Option.getOrElse(
+            Option.map(info.mtime, (date) => date.getTime()),
+            () => 0,
+          ),
+        ),
+        Effect.option,
+      );
+    const sources = (yield* fs
+      .readDirectory(moduleDir)
+      .pipe(Effect.orElseSucceed((): ReadonlyArray<string> => []))).filter(
+      (name) =>
+        name === "go.mod" ||
+        name === "go.sum" ||
+        (name.endsWith(".go") && !name.endsWith("_test.go")),
+    );
+    const builtAt = yield* modifiedAt(binary);
+    const sourceTimes = yield* Effect.forEach(sources, (name) =>
+      modifiedAt(path.join(moduleDir, name)),
+    );
+    const stale =
+      Option.isNone(builtAt) ||
+      sourceTimes.some((time) => Option.isSome(time) && time.value > builtAt.value);
+    if (sources.length > 0 && stale) {
+      yield* Effect.logInfo("[dev-runner] building the tailnet node.");
+      const exitCode = yield* ChildProcess.make(
+        yield* HostProcess.ExecutablePath,
+        [path.join(repoRoot, "scripts/build-tailnet-node.mjs")],
+        {
+          cwd: repoRoot,
+          stdin: "ignore",
+          stdout: "inherit",
+          stderr: "inherit",
+          env: input.env,
+          extendEnv: false,
+        },
+      ).pipe(
+        Effect.flatMap((child) => child.exitCode),
+        Effect.scoped,
+        Effect.orElseSucceed(() => -1),
+      );
+      if (exitCode !== 0) {
+        yield* Effect.logWarning(
+          "[dev-runner] could not build the tailnet node; starting without embedded Tailscale. Run `vp run build:tailnet-node`.",
         );
       }
     }

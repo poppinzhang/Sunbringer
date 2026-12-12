@@ -9,7 +9,13 @@ import * as Sink from "effect/Sink";
 import * as Stream from "effect/Stream";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 
-import { awaitCliNotarization, signMacArchiveContents } from "./build-cli-archive.ts";
+import * as HostProcess from "@t3tools/shared/HostProcess";
+
+import {
+  awaitCliNotarization,
+  signMacArchiveContents,
+  signWindowsArchiveContents,
+} from "./build-cli-archive.ts";
 
 const signedEnv = {
   SUNBRINGER_CLI_MAC_SIGN_IDENTITY: "Developer ID Application: Test (TEAM)",
@@ -103,6 +109,8 @@ it.layer(NodeServices.layer)("build-cli-archive notarization", (it) => {
           stub,
         );
         assert.equal(yield* fs.readFileString(content.submissionFile), "new-id");
+        const ditto = stub.calls.find((argv) => argv[0] === "ditto");
+        assert.equal(ditto?.[4], content.contentDir);
         const [submit] = notarySubcommands(stub.calls);
         assert.equal(submit?.[0], "submit");
         assert.isFalse(submit?.includes("--wait"));
@@ -215,6 +223,41 @@ it.layer(NodeServices.layer)("build-cli-archive notarization", (it) => {
       ).pipe(Effect.flip);
       assert.equal(error._tag, "CliArchiveNotarizationRejectedError");
       assert.isTrue(notarySubcommands(stub.calls)[0]?.includes("--wait"));
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("signs sunbringer-tailnet.exe alongside sunbringer.exe on Windows", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const root = yield* fs.makeTempDirectoryScoped({ prefix: "t3-cli-win-sign-" });
+      const contentDir = path.join(root, "content");
+      const tailnetDir = path.join(contentDir, "tailnet-node/win32-x64");
+      yield* fs.makeDirectory(tailnetDir, { recursive: true });
+      const executablePath = path.join(contentDir, "sunbringer.exe");
+      const tailnetPath = path.join(tailnetDir, "sunbringer-tailnet.exe");
+      // Minimal valid PE32+ header with zeroed security data directory entry.
+      const pe = new Uint8Array(0x200);
+      const view = new DataView(pe.buffer);
+      view.setUint32(0x3c, 0x80, true);
+      view.setUint32(0x80, 0x00004550, true);
+      view.setUint16(0x80 + 24, 0x20b, true);
+      yield* fs.writeFile(executablePath, pe);
+      yield* fs.writeFile(tailnetPath, pe);
+
+      const stub = stubSpawner(() => ({ exitCode: 0 }));
+      yield* withStubs(signWindowsArchiveContents({ contentDir, executablePath }), stub, {
+        AZURE_TRUSTED_SIGNING_ENDPOINT: "https://eus.codesigning.azure.net/",
+        AZURE_TRUSTED_SIGNING_ACCOUNT_NAME: "acct",
+        AZURE_TRUSTED_SIGNING_CERTIFICATE_PROFILE_NAME: "prof",
+      }).pipe(Effect.provideService(HostProcess.Platform, "win32"));
+
+      const signed = stub.calls
+        .filter((argv) => argv[0] === "pwsh")
+        .map((argv) => argv.at(-1) ?? "");
+      assert.equal(signed.length, 2);
+      assert.isTrue(signed.some((script) => script.includes(tailnetPath)));
+      assert.isTrue(signed.some((script) => script.includes(executablePath)));
     }).pipe(Effect.scoped),
   );
 });

@@ -150,6 +150,7 @@ import {
   SavedBackendListRow,
 } from "./SavedEnvironmentRows";
 import { AddEnvironmentDialog } from "./AddEnvironmentDialog";
+import { EmbeddedTailnetSettings } from "./EmbeddedTailnetSettings";
 
 const DEFAULT_TAILSCALE_SERVE_PORT = 443;
 const EMPTY_ADVERTISED_ENDPOINTS: ReadonlyArray<AdvertisedEndpoint> = [];
@@ -1240,6 +1241,7 @@ This forgets its pairing, credentials, and cached threads here. Switch it off in
     />
   ) : null;
   const accessPolicy = accessServerConfig?.managedPolicy;
+  const accessRemoteClientsDenial = managedCapabilityDenial(accessPolicy, "remoteClients", m);
   const previewTunnelDenial =
     managedCapabilityDenial(accessPolicy, "previewTunnel", m) ??
     (accessPolicy !== undefined && isManagedSettingPath(accessPolicy, "enablePreviewTunnel")
@@ -1365,11 +1367,21 @@ This forgets its pairing, credentials, and cached threads here. Switch it off in
                 {renderNetworkAccessRow()}
                 {renderEndpointRows()}
                 {renderTailscaleRow()}
-                {renderWslRow()}
               </>
             ) : canManageLocalBackend ? (
               renderDisabledNetworkAccessRow()
             ) : null}
+            {accessServerConfig?.environment.capabilities.embeddedTailnet === true &&
+            (canReadAccess || canWriteAccess) ? (
+              <EmbeddedTailnetSettings
+                key={accessEnvironmentId}
+                environmentId={accessEnvironmentId}
+                savedSettings={accessServerConfig.settings.embeddedTailnet}
+                managedPolicy={accessPolicy}
+                remoteClientsDenial={accessRemoteClientsDenial}
+              />
+            ) : null}
+            {canManageLocalBackend && desktopBridge ? renderWslRow() : null}
             {isPrimaryAccess && accessEnvironment ? (
               <LocalEnvironmentMcpUrlRow entry={accessEnvironment.entry} />
             ) : null}

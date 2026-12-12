@@ -31,6 +31,7 @@ const EXTRA_OWNERS = [
   [/^docs\/user\/t3-connect-troubleshooting\.md$/, ["t3"]],
 ];
 const RUST = /^native\/(resource-monitor|kde-snap-shot|hyprland-snap-shot)\//;
+const GO = /^native\/tailnet-node\/|^scripts\/build-tailnet-node\.mjs$/;
 
 // These tests read other packages without declaring dependencies.
 const TEST_ONLY_DEPS = {
@@ -116,6 +117,8 @@ function ownersOf(file, packages) {
   if (RUNS_EVERYTHING.some((pattern) => pattern.test(file))) return null;
   // scripts/build-desktop-artifact.test.ts reads the crates' sources.
   if (RUST.test(file)) return ["@t3tools/scripts", ...extra];
+  // The Go job covers the tailnet node; no workspace package reads its sources.
+  if (/^native\/tailnet-node\//.test(file)) return extra;
 
   const owner = packages
     .filter((pkg) => file.startsWith(`${pkg.dir}/`))
@@ -129,9 +132,11 @@ function decide(files, packages, full) {
   let affected = new Set();
   let everything = full || files === null;
   let rust = false;
+  let go = false;
 
   for (const file of files ?? []) {
     if (RUST.test(file)) rust = true;
+    if (GO.test(file)) go = true;
     const owners = ownersOf(file, packages);
     if (owners === null) {
       everything = true;
@@ -184,6 +189,7 @@ function decide(files, packages, full) {
       test_web: has("@t3tools/web"),
       test_server: has("t3"),
       rust: everything || rust,
+      go: everything || go,
       release_smoke: scriptsChanged,
       mobile_native: files === null || files.some((file) => MOBILE_NATIVE.test(file)),
     },

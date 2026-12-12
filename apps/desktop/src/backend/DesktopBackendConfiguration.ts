@@ -207,6 +207,43 @@ const resolveResourceMonitorPath = Effect.fn(
   return Option.none<string>();
 });
 
+function tailnetNodeBinaryName(platform: NodeJS.Platform): string {
+  return platform === "win32" ? "sunbringer-tailnet.exe" : "sunbringer-tailnet";
+}
+
+const resolveTailnetNodePath = Effect.fn("desktop.backendConfiguration.resolveTailnetNodePath")(
+  function* () {
+    const environment = yield* DesktopEnvironment.DesktopEnvironment;
+    const fileSystem = yield* FileSystem.FileSystem;
+    const binaryName = tailnetNodeBinaryName(environment.platform);
+    // scripts/build-tailnet-node.mjs names host outputs with Go's "windows", not Node's "win32".
+    const buildTarget = `${environment.platform === "win32" ? "windows" : environment.platform}-${environment.processArch}`;
+    const candidates = environment.isDevelopment
+      ? [
+          environment.path.join(
+            environment.rootDir,
+            "native/tailnet-node/dist",
+            buildTarget,
+            binaryName,
+          ),
+          environment.path.join(environment.rootDir, "native/tailnet-node/dist", binaryName),
+        ]
+      : environment.isPackaged
+        ? [environment.path.join(environment.resourcesPath, "tailnet-node", binaryName)]
+        : environment.resolveResourcePathCandidates(
+            environment.path.join("tailnet-node", binaryName),
+          );
+
+    for (const candidate of candidates) {
+      if (yield* fileSystem.exists(candidate).pipe(Effect.orElseSucceed(() => false))) {
+        return Option.some(candidate);
+      }
+    }
+
+    return Option.none<string>();
+  },
+);
+
 const readPersistedBackendObservabilitySettings = Effect.gen(function* () {
   const fileSystem = yield* FileSystem.FileSystem;
   const environment = yield* DesktopEnvironment.DesktopEnvironment;
@@ -526,6 +563,7 @@ const resolvePrimaryStartConfig = Effect.fn("desktop.backendConfiguration.resolv
   function* (
     input: SharedBootstrapInput & {
       readonly resourceMonitorPath: Option.Option<string>;
+      readonly tailnetNodePath: Option.Option<string>;
       readonly cliPath: Option.Option<string>;
       readonly shellEnvironmentPrepared: boolean;
       readonly desktopAppUpdate: boolean;
@@ -558,6 +596,10 @@ const resolvePrimaryStartConfig = Effect.fn("desktop.backendConfiguration.resolv
       ...Option.match(input.resourceMonitorPath, {
         onNone: () => ({}),
         onSome: (resourceMonitorPath) => ({ resourceMonitorPath }),
+      }),
+      ...Option.match(input.tailnetNodePath, {
+        onNone: () => ({}),
+        onSome: (tailnetNodePath) => ({ tailnetNodePath }),
       }),
       ...buildObservabilityFragment(input.observabilitySettings),
     };
@@ -875,6 +917,10 @@ export const make = Effect.gen(function* () {
       Effect.provideService(FileSystem.FileSystem, fileSystem),
       Effect.provideService(DesktopEnvironment.DesktopEnvironment, environment),
     );
+    const tailnetNodePath = yield* resolveTailnetNodePath().pipe(
+      Effect.provideService(FileSystem.FileSystem, fileSystem),
+      Effect.provideService(DesktopEnvironment.DesktopEnvironment, environment),
+    );
     const cliPath = yield* DesktopCliShim.install.pipe(
       Effect.provideService(FileSystem.FileSystem, fileSystem),
       Effect.provideService(DesktopEnvironment.DesktopEnvironment, environment),
@@ -883,6 +929,7 @@ export const make = Effect.gen(function* () {
     return yield* resolvePrimaryStartConfig({
       ...shared,
       resourceMonitorPath,
+      tailnetNodePath,
       cliPath,
       shellEnvironmentPrepared,
       desktopAppUpdate: yield* Ref.get(desktopState.canInstallUpdates),

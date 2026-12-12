@@ -12,6 +12,7 @@ import * as NetService from "@t3tools/shared/Net";
 
 import * as EnvironmentAuthPolicy from "../auth/EnvironmentAuthPolicy.ts";
 import * as ManagedLimits from "./managedLimits.ts";
+import * as ManagedSettings from "./managedSettings.ts";
 
 const policy = (limits?: ManagedPolicyDocument["limits"]) => ({
   document: {
@@ -81,6 +82,67 @@ it.effect("refuses Tailscale Serve when remote clients are not allowed", () =>
       tailscaleServeEnabled: true,
     }).pipe(Effect.flip);
     assert.include(error.message, "Tailscale Serve");
+  }),
+);
+
+it.effect("refuses built-in Tailscale when remote clients are not allowed", () =>
+  Effect.gen(function* () {
+    const error = yield* ManagedLimits.checkServerReachability(desktopAndLocal, {
+      authPolicy: "loopback-browser",
+      host: undefined,
+      tailscaleServeEnabled: false,
+      embeddedTailnetEnabled: true,
+    }).pipe(Effect.flip);
+    assert.equal(
+      error.message,
+      "Example Corp's policy does not allow remote clients, so built-in Tailscale cannot be turned on.",
+    );
+    yield* ManagedLimits.checkServerReachability(policy({ clients: ["local-browser", "remote"] }), {
+      authPolicy: "loopback-browser",
+      host: undefined,
+      tailscaleServeEnabled: false,
+      embeddedTailnetEnabled: true,
+    });
+  }),
+);
+
+it.effect("refuses built-in Tailscale overrides that conflict with locked managed settings", () =>
+  Effect.gen(function* () {
+    const built = ManagedSettings.makeManagedSettings({
+      "embeddedTailnet.enabled": { value: false, locked: true },
+      "embeddedTailnet.controlUrl": { value: "https://HS.Corp.Example/", locked: true },
+    });
+    assert.equal(built._tag, "Valid");
+    if (built._tag !== "Valid") return;
+    const lockedPolicy = {
+      ...policy({ clients: ["local-browser", "remote"] }),
+      settings: built.settings,
+    };
+
+    const enabledError = yield* ManagedLimits.checkServerReachability(lockedPolicy, {
+      authPolicy: "loopback-browser",
+      host: undefined,
+      tailscaleServeEnabled: false,
+      embeddedTailnetEnabled: true,
+    }).pipe(Effect.flip);
+    assert.include(enabledError.message, '"embeddedTailnet.enabled" is locked by policy');
+
+    const controlError = yield* ManagedLimits.checkServerReachability(lockedPolicy, {
+      authPolicy: "loopback-browser",
+      host: undefined,
+      tailscaleServeEnabled: false,
+      embeddedTailnetControlUrl: "https://other.example",
+    }).pipe(Effect.flip);
+    assert.include(controlError.message, '"embeddedTailnet.controlUrl" is locked by policy');
+
+    // Canonical equivalent matches the locked value.
+    yield* ManagedLimits.checkServerReachability(lockedPolicy, {
+      authPolicy: "loopback-browser",
+      host: undefined,
+      tailscaleServeEnabled: false,
+      embeddedTailnetEnabled: false,
+      embeddedTailnetControlUrl: "https://hs.corp.example:443",
+    });
   }),
 );
 
