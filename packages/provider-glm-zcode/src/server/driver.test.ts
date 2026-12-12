@@ -13,7 +13,7 @@ import { GLM_ZCODE_DRIVER_KIND, GlmZcodeDriver } from "../server.ts";
 
 const services = TestProviderHost.layer({ runBackgroundWork: false }).pipe(
   Layer.provideMerge(Layer.merge(NodeServices.layer, NodeCrypto.layer)),
-  Layer.provideMerge(IdAllocator.layer),
+  Layer.provideMerge(IdAllocator.layer.pipe(Layer.provide(NodeCrypto.layerSecureRandom))),
 );
 it.effect(
   "stamps instance and home identities, exposes auth and reset, and reports the disabled state",

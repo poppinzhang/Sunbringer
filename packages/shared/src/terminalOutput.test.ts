@@ -103,6 +103,11 @@ describe("appendTerminalOutput", () => {
     expect(state.pending).toBe("");
   });
 
+  it("moves to the next line on vertical tab and form feed, also inside a CSI", () => {
+    expect(feed(["one\u000btwo\u000cthree"]).text).toBe("one\ntwo\nthree");
+    expect(feed(["a\u001b[3\u000c1mb"]).text).toBe("a\n\u001b[0;31mb\u001b[0m");
+  });
+
   it("holds an escape sequence split across chunks until it finishes", () => {
     const first = appendTerminalOutput(EMPTY_TERMINAL_OUTPUT, "red: \u001b[3");
     expect(first.text).toBe("red: ");
@@ -167,7 +172,7 @@ describe("appendTerminalOutput", () => {
     });
 
     // Cut landing right between a settled part ending in "\n", an empty settledTail, and the window.
-    const seeded = feed([`${"old\n".repeat(70)}`], 20);
+    const seeded = feed(["old\n".repeat(70)], 20);
     const nextWindow =
       seeded.screen.lines.map((line) => line.map((run) => run.text).join("")).join("\n") + "z";
     const exactWindow = appendTerminalOutput(seeded, "z", nextWindow.length);

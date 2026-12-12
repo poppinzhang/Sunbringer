@@ -49,7 +49,7 @@ vi.mock("../../connection/runtime", async () => {
         connection: DirectDpopConnection,
       ) => Effect.Effect<Extract<PreparedConnection["httpAuthorization"], { _tag: "Dpop" }>>;
     }
-    // @effect-diagnostics-next-line deterministicKeys:off
+    // oxlint-disable-next-line effecttsgo/deterministic-keys -- the key must equal client-runtime's unexported service key so this fake resolves in its place
   >()("@t3tools/client-runtime/authorization/service/RemoteEnvironmentAuthorization") {}
   return {
     connectionAtomRuntime: Atom.runtime(

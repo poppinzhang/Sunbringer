@@ -109,6 +109,8 @@ import { isForegroundHandoffActive } from "./foreground-handoff";
 import { retainComposerAttachmentFile } from "./composerAttachmentFiles";
 
 const STORED = "file:///documents/t3-composer-attachments/attachment-id";
+const ONE_PIXEL_PNG =
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a+XQAAAAASUVORK5CYII=";
 
 function sizeOtherFilesAs(bytes: number): void {
   mocks.size.mockImplementation((uri: string) => {
@@ -228,9 +230,17 @@ describe("composer file attachments", () => {
     );
 
     it.each([
-      { extension: "png", mimeType: "image/png", base64: "iVBORw0KGgo=" },
-      { extension: "gif", mimeType: "image/gif", base64: "R0lGODlh" },
-      { extension: "webp", mimeType: "image/webp", base64: "UklGRgQAAABXRUJQ" },
+      { extension: "png", mimeType: "image/png", base64: ONE_PIXEL_PNG },
+      {
+        extension: "gif",
+        mimeType: "image/gif",
+        base64: "R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7",
+      },
+      {
+        extension: "webp",
+        mimeType: "image/webp",
+        base64: "UklGRhoAAABXRUJQVlA4TA0AAAAvAAAAEAcQERGIiP4HAA==",
+      },
     ])("keeps original $extension bytes from the picker file", async (original) => {
       const name = `photo.${original.extension}`;
       mocks.pickMedia.mockResolvedValue({
@@ -243,8 +253,7 @@ describe("composer file attachments", () => {
       const result = await pickComposerImages({ existingCount: 0 });
 
       expect(mocks.manipulate).not.toHaveBeenCalled();
-      if (original.extension === "png") expect(mocks.open).toHaveBeenCalledWith(photo.uri, "r");
-      else expect(mocks.open).not.toHaveBeenCalled();
+      expect(mocks.open).toHaveBeenCalledWith(photo.uri, "r");
       expect(mocks.readBase64).not.toHaveBeenCalled();
       expect(result.error).toBeNull();
       expect(result.images).toEqual([
@@ -390,7 +399,7 @@ describe("composer file attachments", () => {
     };
 
     beforeEach(() => {
-      mocks.readBase64.mockResolvedValue("YWJj");
+      mocks.readBase64.mockResolvedValue(ONE_PIXEL_PNG);
     });
     const video: ImagePickerAsset = {
       uri: "file:///picker/clip.mov",
@@ -554,7 +563,7 @@ describe("composer file attachments", () => {
         assets: [{ uri: `file:///picker/${name}`, name, mimeType, size: 3 }],
       });
       sizeOtherFilesAs(3);
-      mocks.readBase64.mockResolvedValue("YWJj");
+      mocks.readBase64.mockResolvedValue(ONE_PIXEL_PNG);
 
       const result = await pickComposerFiles({ existingCount: 0 });
 
@@ -574,6 +583,27 @@ describe("composer file attachments", () => {
       });
       expect(mocks.manipulate).not.toHaveBeenCalled();
       expect(mocks.delete).not.toHaveBeenCalled();
+    });
+
+    it("rejects a file named like an image whose bytes do not decode", async () => {
+      mocks.pickFile.mockResolvedValue({
+        canceled: false,
+        assets: [{ uri: "file:///picker/shot.png", name: "shot.png", mimeType: "image/png" }],
+      });
+      sizeOtherFilesAs(33);
+      mocks.readBase64.mockResolvedValue(
+        Buffer.from("<!doctype html><title>404</title>").toString("base64"),
+      );
+      mocks.manipulate.mockReturnValue({
+        renderAsync: async () => {
+          throw new Error("Could not decode image");
+        },
+      });
+
+      const result = await pickComposerFiles({ existingCount: 0 });
+
+      expect(result).toEqual({ files: [], error: "'shot.png' is empty or could not be read." });
+      expect(mocks.delete).toHaveBeenCalledWith(`${STORED}-shot.png`);
     });
 
     it.each([
@@ -607,7 +637,7 @@ describe("composer file attachments", () => {
           ],
         });
         mocks.size.mockReturnValue(size);
-        imageFiles.set("file:///picker/photo.png", "iVBORw0KGgo=");
+        imageFiles.set("file:///picker/photo.png", ONE_PIXEL_PNG);
         mocks.readBase64.mockResolvedValue("YWJj");
 
         const result = await pickComposerFiles({

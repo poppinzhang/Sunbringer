@@ -146,6 +146,7 @@ export class GlmZcodeHttpError extends Schema.TaggedError<
   { readonly brand: unique symbol }
 >()("GlmZcodeHttpError", {
   reason: Schema.Literals(["network", "timeout"]),
+  cause: Schema.optional(Schema.Defect()),
 }) {}
 const decodeJson = Schema.decodeOption(Schema.fromJsonString(Schema.Unknown));
 export const GlmZcodeRequestTimeoutMs = Context.Reference<number>("glmZcode/RequestTimeoutMs", {
@@ -171,7 +172,7 @@ export const requestJson = Effect.fn("GlmZcode.requestJson")(
         : undefined;
     return { status: res.status, body: object(parsed), retryAfter: res.headers["retry-after"] };
   },
-  Effect.mapError(() => new GlmZcodeHttpError({ reason: "network" })),
+  Effect.mapError((cause) => new GlmZcodeHttpError({ reason: "network", cause })),
   (request) =>
     Effect.flatMap(GlmZcodeRequestTimeoutMs, (duration) =>
       Effect.timeoutOrElse(request, {

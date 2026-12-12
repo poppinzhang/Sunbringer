@@ -1,4 +1,3 @@
-// @effect-diagnostics nodeBuiltinImport:off - expectations mirror the host path joins the script under test performs.
 import { assert, it } from "@effect/vitest";
 import { PNG } from "pngjs";
 

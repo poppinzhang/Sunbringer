@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - CLI integration exercises Node HTTP and filesystem boundaries.
+// oxlint-disable effecttsgo/node-builtin-import -- CLI integration exercises Node HTTP and filesystem boundaries.
 import * as NodeCrypto from "node:crypto";
 import * as NodeHttp from "node:http";
 
@@ -22,6 +22,7 @@ import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
+import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Stdio from "effect/Stdio";
@@ -90,12 +91,10 @@ const runCli = (
       }),
     ),
     Effect.exit,
-    Effect.flatMap((exit) =>
-      Effect.map(TestConsole.logLines, (lines) => ({
-        exit,
-        output: lines.map(String).join("\n"),
-      })),
-    ),
+    Effect.zipWith(TestConsole.logLines, (exit, lines) => ({
+      exit,
+      output: lines.map(String).join("\n"),
+    })),
     Effect.provide(
       Layer.mergeAll(
         ConfigProvider.layer(ConfigProvider.fromEnv({ env: options?.env ?? {} })),
@@ -213,153 +212,157 @@ const withTailnetServer = Effect.fn(function* (
   return { configured, authorizations };
 });
 
-it.layer(Layer.mergeAll(NodeServices.layer, NodeCryptoLayer.layer, NetService.layer))(
-  "sunbringer tailnet",
-  (it) => {
-    it.effect("saves the setting when no server runs, keeping the rest of settings.json", () =>
-      Effect.gen(function* () {
-        const fs = yield* FileSystem.FileSystem;
-        const home = yield* makeHome;
-        yield* fs.writeFileString(
-          home.settingsPath,
-          JSON.stringify({ defaultTheme: "dusk", embeddedTailnet: { hostname: "old" } }),
-        );
+it.layer(
+  Layer.mergeAll(
+    NodeServices.layer,
+    NodeCryptoLayer.layer,
+    NetService.layer,
+    FetchHttpClient.layer,
+  ),
+)("sunbringer tailnet", (it) => {
+  it.effect("saves the setting when no server runs, keeping the rest of settings.json", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const home = yield* makeHome;
+      yield* fs.writeFileString(
+        home.settingsPath,
+        JSON.stringify({ defaultTheme: "dusk", embeddedTailnet: { hostname: "old" } }),
+      );
 
-        const up = yield* runCli([
-          "tailnet",
-          "up",
-          "--base-dir",
-          home.baseDir,
-          "--control-url",
-          "https://HS.example.com:443/",
-          "--hostname",
-          "build-box",
-        ]);
-        assert.isTrue(
-          Exit.isSuccess(up.exit),
-          Exit.isFailure(up.exit) ? String(up.exit.cause) : up.output,
-        );
-        assert.include(up.output, "Saved. Sunbringer joins the tailnet when it starts.");
-        assert.deepEqual(yield* home.readSettings, {
-          defaultTheme: "dusk",
-          embeddedTailnet: {
-            hostname: "build-box",
-            enabled: true,
-            controlUrl: "https://hs.example.com",
-          },
-        });
+      const up = yield* runCli([
+        "tailnet",
+        "up",
+        "--base-dir",
+        home.baseDir,
+        "--control-url",
+        "https://HS.example.com:443/",
+        "--hostname",
+        "build-box",
+      ]);
+      assert.isTrue(
+        Exit.isSuccess(up.exit),
+        Exit.isFailure(up.exit) ? String(up.exit.cause) : up.output,
+      );
+      assert.include(up.output, "Saved. Sunbringer joins the tailnet when it starts.");
+      assert.deepEqual(yield* home.readSettings, {
+        defaultTheme: "dusk",
+        embeddedTailnet: {
+          hostname: "build-box",
+          enabled: true,
+          controlUrl: "https://hs.example.com",
+        },
+      });
 
-        const status = yield* runCli(["tailnet", "status", "--base-dir", home.baseDir, "--json"]);
-        assert.deepEqual(JSON.parse(status.output), {
-          running: false,
-          saved: { enabled: true, controlUrl: "https://hs.example.com", hostname: "build-box" },
-        });
+      const status = yield* runCli(["tailnet", "status", "--base-dir", home.baseDir, "--json"]);
+      assert.deepEqual(JSON.parse(status.output), {
+        running: false,
+        saved: { enabled: true, controlUrl: "https://hs.example.com", hostname: "build-box" },
+      });
 
-        const down = yield* runCli(["tailnet", "down", "--base-dir", home.baseDir]);
-        assert.isTrue(Exit.isSuccess(down.exit), down.output);
-        assert.deepEqual(yield* home.readSettings, {
-          defaultTheme: "dusk",
-          embeddedTailnet: {
-            hostname: "build-box",
-            enabled: false,
-            controlUrl: "https://hs.example.com",
-          },
-        });
-      }).pipe(Effect.scoped),
-    );
+      const down = yield* runCli(["tailnet", "down", "--base-dir", home.baseDir]);
+      assert.isTrue(Exit.isSuccess(down.exit), down.output);
+      assert.deepEqual(yield* home.readSettings, {
+        defaultTheme: "dusk",
+        embeddedTailnet: {
+          hostname: "build-box",
+          enabled: false,
+          controlUrl: "https://hs.example.com",
+        },
+      });
+    }).pipe(Effect.scoped),
+  );
 
-    it.effect("refuses an invalid control server and an auth key with no server to take it", () =>
-      Effect.gen(function* () {
-        const fs = yield* FileSystem.FileSystem;
-        const home = yield* makeHome;
-        const invalid = yield* runCli([
-          "tailnet",
-          "up",
-          "--base-dir",
-          home.baseDir,
-          "--control-url",
-          "http://hs.example.com",
-        ]);
-        assert.isTrue(Exit.isFailure(invalid.exit));
+  it.effect("refuses an invalid control server and an auth key with no server to take it", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const home = yield* makeHome;
+      const invalid = yield* runCli([
+        "tailnet",
+        "up",
+        "--base-dir",
+        home.baseDir,
+        "--control-url",
+        "http://hs.example.com",
+      ]);
+      assert.isTrue(Exit.isFailure(invalid.exit));
 
-        const secret = "tskey-auth-never-saved";
-        const keyed = yield* runCli(
-          ["tailnet", "up", "--base-dir", home.baseDir, "--auth-key-stdin"],
-          { stdin: `${secret}\n` },
-        );
-        assert.isTrue(Exit.isFailure(keyed.exit));
-        assert.include(
-          String(Exit.isFailure(keyed.exit) ? keyed.exit.cause : ""),
-          "Start Sunbringer first",
-        );
-        assert.notInclude(keyed.output, secret);
-        assert.notProperty(yield* home.readSettings, "embeddedTailnet");
-        assert.notInclude(
-          yield* fs
-            .exists(home.settingsPath)
-            .pipe(
-              Effect.flatMap((exists) =>
-                exists ? fs.readFileString(home.settingsPath) : Effect.succeed(""),
-              ),
+      const secret = "tskey-auth-never-saved";
+      const keyed = yield* runCli(
+        ["tailnet", "up", "--base-dir", home.baseDir, "--auth-key-stdin"],
+        { stdin: `${secret}\n` },
+      );
+      assert.isTrue(Exit.isFailure(keyed.exit));
+      assert.include(
+        String(Exit.isFailure(keyed.exit) ? keyed.exit.cause : ""),
+        "Start Sunbringer first",
+      );
+      assert.notInclude(keyed.output, secret);
+      assert.notProperty(yield* home.readSettings, "embeddedTailnet");
+      assert.notInclude(
+        yield* fs
+          .exists(home.settingsPath)
+          .pipe(
+            Effect.flatMap((exists) =>
+              exists ? fs.readFileString(home.settingsPath) : Effect.succeed(""),
             ),
-          secret,
-        );
-      }).pipe(Effect.scoped),
-    );
+          ),
+        secret,
+      );
+    }).pipe(Effect.scoped),
+  );
 
-    it.effect("reset forgets only the saved control server's identity when no server runs", () =>
-      Effect.gen(function* () {
-        const fs = yield* FileSystem.FileSystem;
-        const path = yield* Path.Path;
-        const home = yield* makeHome;
-        yield* fs.writeFileString(
-          home.settingsPath,
-          JSON.stringify({ embeddedTailnet: { controlUrl: "https://hs.example.com" } }),
-        );
-        const tailnetDir = path.join(home.userdata, "tailnet");
-        const headscale = path.join(tailnetDir, sha256("https://hs.example.com"));
-        const tailscale = path.join(tailnetDir, sha256("https://controlplane.tailscale.com"));
-        yield* fs.makeDirectory(headscale, { recursive: true });
-        yield* fs.makeDirectory(tailscale, { recursive: true });
+  it.effect("reset forgets only the saved control server's identity when no server runs", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const home = yield* makeHome;
+      yield* fs.writeFileString(
+        home.settingsPath,
+        JSON.stringify({ embeddedTailnet: { controlUrl: "https://hs.example.com" } }),
+      );
+      const tailnetDir = path.join(home.userdata, "tailnet");
+      const headscale = path.join(tailnetDir, sha256("https://hs.example.com"));
+      const tailscale = path.join(tailnetDir, sha256("https://controlplane.tailscale.com"));
+      yield* fs.makeDirectory(headscale, { recursive: true });
+      yield* fs.makeDirectory(tailscale, { recursive: true });
 
-        const reset = yield* runCli(["tailnet", "reset", "--base-dir", home.baseDir]);
-        assert.isTrue(Exit.isSuccess(reset.exit), reset.output);
-        assert.include(reset.output, "https://hs.example.com");
-        assert.isFalse(yield* fs.exists(headscale));
-        assert.isTrue(yield* fs.exists(tailscale));
-      }).pipe(Effect.scoped),
-    );
+      const reset = yield* runCli(["tailnet", "reset", "--base-dir", home.baseDir]);
+      assert.isTrue(Exit.isSuccess(reset.exit), reset.output);
+      assert.include(reset.output, "https://hs.example.com");
+      assert.isFalse(yield* fs.exists(headscale));
+      assert.isTrue(yield* fs.exists(tailscale));
+    }).pipe(Effect.scoped),
+  );
 
-    it.effect("refuses offline writes that conflict with locked managed policy settings", () =>
-      Effect.gen(function* () {
-        const fs = yield* FileSystem.FileSystem;
-        const path = yield* Path.Path;
-        const home = yield* makeHome;
-        const policyPath = path.join(home.baseDir, "managed-policy.json");
-        yield* fs.writeFileString(
-          policyPath,
-          JSON.stringify({
-            schemaVersion: 1,
-            organization: "Acme",
-            settings: {
-              "embeddedTailnet.enabled": { value: false, locked: true },
-            },
-          }),
-        );
+  it.effect("refuses offline writes that conflict with locked managed policy settings", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const home = yield* makeHome;
+      const policyPath = path.join(home.baseDir, "managed-policy.json");
+      yield* fs.writeFileString(
+        policyPath,
+        JSON.stringify({
+          schemaVersion: 1,
+          organization: "Acme",
+          settings: {
+            "embeddedTailnet.enabled": { value: false, locked: true },
+          },
+        }),
+      );
 
-        const up = yield* runCli(["tailnet", "up", "--base-dir", home.baseDir], {
-          env: { SUNBRINGER_DEV_MANAGED_POLICY_PATH: policyPath },
-        });
-        assert.isTrue(Exit.isFailure(up.exit));
-        assert.include(
-          String(Exit.isFailure(up.exit) ? up.exit.cause : ""),
-          '"embeddedTailnet.enabled" is locked by policy',
-        );
-        assert.notProperty(yield* home.readSettings, "embeddedTailnet");
-      }).pipe(Effect.scoped),
-    );
-  },
-);
+      const up = yield* runCli(["tailnet", "up", "--base-dir", home.baseDir], {
+        env: { SUNBRINGER_DEV_MANAGED_POLICY_PATH: policyPath },
+      });
+      assert.isTrue(Exit.isFailure(up.exit));
+      assert.include(
+        String(Exit.isFailure(up.exit) ? up.exit.cause : ""),
+        '"embeddedTailnet.enabled" is locked by policy',
+      );
+      assert.notProperty(yield* home.readSettings, "embeddedTailnet");
+    }).pipe(Effect.scoped),
+  );
+});
 
 // Real sockets, so the CLI's timeouts run on the real clock.
 it.live(
@@ -404,7 +407,14 @@ it.live(
       assert.deepEqual(server.configured.at(-1), { enabled: false });
     }).pipe(
       Effect.scoped,
-      Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCryptoLayer.layer, NetService.layer)),
+      Effect.provide(
+        Layer.mergeAll(
+          NodeServices.layer,
+          NodeCryptoLayer.layer,
+          NetService.layer,
+          FetchHttpClient.layer,
+        ),
+      ),
     ),
 );
 
@@ -446,6 +456,13 @@ it.live(
       assert.deepEqual(mismatchServer.authorizations, []);
     }).pipe(
       Effect.scoped,
-      Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCryptoLayer.layer, NetService.layer)),
+      Effect.provide(
+        Layer.mergeAll(
+          NodeServices.layer,
+          NodeCryptoLayer.layer,
+          NetService.layer,
+          FetchHttpClient.layer,
+        ),
+      ),
     ),
 );

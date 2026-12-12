@@ -1,3 +1,4 @@
+import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import {
   ProviderInstanceId,
   RunId,
@@ -60,7 +61,7 @@ it("uses the thread provider for stale background work without provider threads"
             return Effect.succeed({ committed: true, cancelledEffectCount: 0 } as never);
           },
         }),
-        IdAllocator.layer,
+        IdAllocator.layer.pipe(Layer.provide(NodeCrypto.layerSecureRandom)),
         Layer.mock(EffectWorker.OrchestrationEffectWorkerV2)({
           runRecoveryOnce: Effect.succeed(false),
         }),

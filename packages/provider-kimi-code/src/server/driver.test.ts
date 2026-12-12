@@ -1,3 +1,4 @@
+import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import { assert, it } from "@effect/vitest";
 import {
   DEFAULT_SERVER_SETTINGS,
@@ -24,7 +25,7 @@ const services = TestProviderHost.layer({
 }).pipe(
   Layer.provideMerge(platform),
   Layer.provideMerge(ProviderLatestVersions.layer),
-  Layer.provideMerge(IdAllocator.layer),
+  Layer.provideMerge(IdAllocator.layer.pipe(Layer.provide(NodeCrypto.layerSecureRandom))),
   Layer.provideMerge(McpProviderSessions.layer),
   Layer.provideMerge(
     Layer.succeed(

@@ -1,3 +1,4 @@
+import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { expect, it } from "@effect/vitest";
 import {
@@ -66,7 +67,7 @@ type Policy = ProviderAdapter.ProviderAdapterV2RuntimePolicy;
 type Event = ProviderAdapter.ProviderAdapterV2Event;
 const platform = TestProviderHost.layer({ runBackgroundWork: false }).pipe(
   Layer.provideMerge(NodeServices.layer),
-  Layer.provideMerge(IdAllocator.layer),
+  Layer.provideMerge(IdAllocator.layer.pipe(Layer.provide(NodeCrypto.layerSecureRandom))),
   Layer.provideMerge(McpProviderSessions.layer),
 );
 const decode = Schema.decodeSync(

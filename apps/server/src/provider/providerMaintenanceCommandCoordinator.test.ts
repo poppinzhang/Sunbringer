@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - A separate Node process stands in for another server.
+// oxlint-disable effecttsgo/node-builtin-import -- A separate Node process stands in for another server.
 import * as NodeChildProcess from "node:child_process";
 import * as NodeCrypto from "node:crypto";
 import * as NodeModule from "node:module";

@@ -113,6 +113,7 @@ export const makeKimiCodeAuth = Effect.fn("KimiCode.makeAuth")(function* (input:
         userCode: device.user_code,
       });
       const expired = error("start", "The Kimi device code expired. Start sign-in again.");
+      // oxlint-disable-next-line effecttsgo/nested-effect-gen-yield -- `return` inside the poll loop ends polling, not sign-in.
       const token = yield* Effect.gen(function* () {
         while (true) {
           const remaining = deadline - (yield* Clock.currentTimeMillis);

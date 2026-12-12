@@ -7367,9 +7367,7 @@
   "01d4c303ea0528cd": "Losgelöster Thread",
   "c9d86f68f5e2e61f": "Rückgängig",
   "f046283284b14165": "Öffnet die Umgebungseinstellungen",
-  "c690eb4cecfe1ee0": "Threads aus allen Umgebungen anzeigen",
   "e5680bbaf9f83c44": "Projekt",
-  "95777969dc4e701b": "Threads aus allen Projekten anzeigen",
   "a71dbfe78544267d": [["title"], " löschen"],
   "3f60320bf9dc8087": "Löschen",
   "c9490daa2b447b64": "Entwurf verwerfen?",
@@ -11801,7 +11799,6 @@
   "31bba4f1e8eedc76": "Nachrichten werden synchronisiert…",
   "df4264a13829e7f0": "Nachrichten werden geladen…",
   "99176868269d7231": "Mehr",
-  "d45dc451f6f567a2": "Anordnen",
   "ed12ae36a17a12b7": [
     [
       "count",
@@ -12951,5 +12948,35 @@
   "729aee320c60dae6": "Alle ausblenden",
   "85e05be6a9ae3c23": "Zen",
   "9ef3a733ac26bb62": "Tool-Aufrufe im Chat",
-  "8d545d54c0a9e950": "Die Befehle, Bearbeitungen und Suchen ausblenden, die Agenten ausführen. „Erfolgreiche ausblenden“ behält Fehler. „Zen“ zeigt nur endgültige Antworten. Genehmigungen, Fragen und Fehler werden immer angezeigt."
+  "8d545d54c0a9e950": "Die Befehle, Bearbeitungen und Suchen ausblenden, die Agenten ausführen. „Erfolgreiche ausblenden“ behält Fehler. „Zen“ zeigt nur endgültige Antworten. Genehmigungen, Fragen und Fehler werden immer angezeigt.",
+  "bfe8496c33b2169d": "Komprimierung im Hintergrund",
+  "7f077a6f7a5a8548": [
+    "Kontext vorbereiten, während der Agent mit ",
+    ["providers"],
+    " arbeitet. In Codex-Tests sanken Pausen von 7–8 Sekunden auf etwa 20 ms. Codex benötigt Remote-Kompaktierung v2 und übernimmt Änderungen im nächsten Zug."
+  ],
+  "a5f87c8cf33a6fcb": "Kein Mikrofon gefunden.",
+  "356b52cd742988fa": "komprimierung im hintergrund",
+  "675ace56292fd9f2": "Nach Projekt filtern",
+  "41c31c6ea26aba37": "Organisieren",
+  "cdba86ce40c29852": "Übergeben",
+  "1957ad8996a70911": [
+    "In Warteschlange (#",
+    ["position"],
+    ", ",
+    [
+      "state",
+      "select",
+      {
+        "locked": "gesperrt",
+        "mergeable": "bereit zum Mergen",
+        "other": "wartet auf Prüfungen",
+        "queued": "wartet",
+        "unmergeable": "Merge nicht möglich"
+      }
+    ],
+    ")"
+  ],
+  "c868b348e6b2f4b0": "Aus Warteschlange entfernen",
+  "a8edc9a3b31cf829": "Aus Warteschlange entfernen?"
 }

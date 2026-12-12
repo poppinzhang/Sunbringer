@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off -- the fake CLI and its leftover child are real processes.
+// oxlint-disable effecttsgo/node-builtin-import -- the fake CLI and its leftover child are real processes.
 import * as ClaudeSdk from "@anthropic-ai/claude-agent-sdk";
 import * as NodeChildProcess from "node:child_process";
 import * as NodeEvents from "node:events";
@@ -1132,7 +1132,7 @@ describe.skipIf(HostProcess.Platform.defaultValue() === "win32")("Claude CLI pro
         args: [],
         cwd: dir,
         env: process.env,
-        // @effect-diagnostics-next-line abortControllerInEffect:off - This crash fixture closes pipes itself; aborting on test teardown raises an unrelated process error.
+        // oxlint-disable-next-line effecttsgo/abort-controller-in-effect -- This crash fixture closes pipes itself; aborting on test teardown raises an unrelated process error.
         signal: new AbortController().signal,
       }) as NodeChildProcess.ChildProcess;
       yield* Effect.addFinalizer(() =>
@@ -1208,7 +1208,7 @@ describe.skipIf(HostProcess.Platform.defaultValue() === "win32")("Claude CLI pro
           args: [],
           cwd: dir,
           env: process.env,
-          // @effect-diagnostics-next-line abortControllerInEffect:off - The CLI exits on its own.
+          // oxlint-disable-next-line effecttsgo/abort-controller-in-effect -- The CLI exits on its own.
           signal: new AbortController().signal,
         },
         undefined,
@@ -1248,7 +1248,7 @@ describe.skipIf(HostProcess.Platform.defaultValue() === "win32")("Claude CLI pro
             args: [],
             cwd: dir,
             env: process.env,
-            // @effect-diagnostics-next-line abortControllerInEffect:off - The finalizer kills the group.
+            // oxlint-disable-next-line effecttsgo/abort-controller-in-effect -- The finalizer kills the group.
             signal: new AbortController().signal,
           },
           undefined,
@@ -1282,7 +1282,7 @@ describe.skipIf(HostProcess.Platform.defaultValue() === "win32")("Claude CLI pro
 
         // A stall: the launcher answers, but only after the one-second deadline.
         process.kill(launcherPid!, "SIGSTOP");
-        // @effect-diagnostics-next-line globalTimersInEffect:off - Ends the stall while the spawn below waits.
+        // oxlint-disable-next-line effecttsgo/global-timers-in-effect -- Ends the stall while the spawn below waits.
         const resume = setTimeout(() => {
           try {
             process.kill(launcherPid!, "SIGCONT");

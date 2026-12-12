@@ -11,7 +11,8 @@ import * as ServerSettings from "../serverSettings.ts";
 import * as MessageSecrets from "./MessageSecrets.ts";
 
 /** A key shaped like a provider's, built here so no scanner reads this file as holding one. */
-export const fakeApiKey = (seed = "a") => `sk-${"proj"}-${`${seed}1B2c3D4e5F6g7H8`.repeat(3)}`;
+export const fakeApiKey = (seed = "a") =>
+  ["sk", "proj", `${seed}1B2c3D4e5F6g7H8`.repeat(3)].join("-");
 
 /** The real service over a real secret store in a temp directory; threads belong to `projects`. */
 export const layerMessageSecrets = (options: {

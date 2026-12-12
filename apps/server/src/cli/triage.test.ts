@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off -- Exercise the CLI with isolated executable fixtures.
+// oxlint-disable effecttsgo/node-builtin-import -- Exercise the CLI with isolated executable fixtures.
 import * as NodeChildProcess from "node:child_process";
 import * as NodeFS from "node:fs";
 import * as NodeFSP from "node:fs/promises";
@@ -16,6 +16,7 @@ import * as NetService from "@t3tools/shared/Net";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
+import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import { Command } from "effect/cli";
 import * as TestConsole from "effect/testing/TestConsole";
 import { expect, vi } from "vite-plus/test";
@@ -247,7 +248,13 @@ it.live("a failed agent launch points at the prompt it could not run", () =>
     assert.include(output, "set CODEX_HOME to a folder on another drive");
   }).pipe(
     Effect.provide(
-      Layer.mergeAll(NodeServices.layer, NodeCrypto.layer, NetService.layer, TestConsole.layer),
+      Layer.mergeAll(
+        NodeServices.layer,
+        NodeCrypto.layer,
+        NetService.layer,
+        TestConsole.layer,
+        FetchHttpClient.layer,
+      ),
     ),
   ),
 );
@@ -295,7 +302,13 @@ it.live.skipIf(HostProcess.Platform.defaultValue() === "win32")(
       assert.include((yield* TestConsole.logLines).join("\n"), "Codex exited with code 1.");
     }).pipe(
       Effect.provide(
-        Layer.mergeAll(NodeServices.layer, NodeCrypto.layer, NetService.layer, TestConsole.layer),
+        Layer.mergeAll(
+          NodeServices.layer,
+          NodeCrypto.layer,
+          NetService.layer,
+          TestConsole.layer,
+          FetchHttpClient.layer,
+        ),
       ),
     ),
 );

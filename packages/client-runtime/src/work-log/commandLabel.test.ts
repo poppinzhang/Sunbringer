@@ -169,6 +169,9 @@ describe("commandProgramName", () => {
   });
 
   it.each([
+    ["vp test && git status", "vp"],
+    ["cd packages/client-runtime && vp test run", "vp"],
+    ["# first comment\n  # second comment\ngit status", "git"],
     ["source ~/.nvm/nvm.sh && nvm use", "nvm"],
     ["unset DEBUG; node app.js", "node"],
     ["/bin/zsh -lc 'source ~/.nvm/nvm.sh && nvm use'", "nvm"],
@@ -423,6 +426,16 @@ describe("commandDisplayText with shell option terminators", () => {
     ["zsh --emulate sh -c 'printf ok'", "printf ok"],
   ])("shows %j as %j", (input, expected) => {
     expect(commandDisplayText(input)).toBe(expected);
+  });
+});
+
+describe("ANSI-C byte escapes", () => {
+  it.each([
+    ["bash -c $'caf\\xc3\\xa9 --version'", "café", "café --version"],
+    ["bash -c $'caf\\303\\251 --version'", "café", "café --version"],
+    ["bash -c $'echo \\xef\\xbb\\xbfhi'", "echo", "echo \uFEFFhi"],
+  ])("decodes %j as UTF-8", (input, program, display) => {
+    expect([commandProgramName(input), commandDisplayText(input)]).toEqual([program, display]);
   });
 });
 

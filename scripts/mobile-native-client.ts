@@ -39,7 +39,7 @@ export type NativeClientRecord = typeof NativeClientRecord.Type;
 export type NativeClientStatus = "compatible" | "missing" | "unknown" | "stale";
 export class NativeClientError extends Schema.TaggedError<NativeClientError>()(
   "NativeClientError",
-  { message: Schema.String },
+  { message: Schema.String, cause: Schema.optional(Schema.Defect()) },
 ) {}
 
 export function clientStatus(
@@ -461,10 +461,11 @@ const buildIosOnEas = Effect.fn("nativeClient.buildIosOnEas")(function* (staging
   // Fail before any work when neither builder is available.
   yield* command("npx", ["-y", easCli, "whoami"]).pipe(
     Effect.mapError(
-      () =>
+      (cause) =>
         new NativeClientError({
           message:
             "iOS builds need Xcode on macOS, or an EAS login (`npx eas-cli login`, or EXPO_TOKEN) to build in the cloud.",
+          cause,
         }),
     ),
   );

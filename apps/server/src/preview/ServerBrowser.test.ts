@@ -1,6 +1,6 @@
 import * as NodeEvents from "node:events";
 import * as NodeVM from "node:vm";
-// @effect-diagnostics-next-line nodeBuiltinImport:off - Playwright download mocks perform real file operations outside the Effect runtime.
+// oxlint-disable-next-line effecttsgo/node-builtin-import -- Playwright download mocks perform real file operations outside the Effect runtime.
 import * as NodeFSP from "node:fs/promises";
 
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
@@ -153,9 +153,9 @@ function makeSession(
           executionContextId: worldContexts[(input as { worldName: string }).worldName] ?? 7,
         };
       }
-      // A title watch settles only when the document's title changes.
+      // A title watch answers at once and reports a change through its binding.
       if (method === "Runtime.evaluate" && (input as { contextId?: number }).contextId === 11)
-        return new Promise(() => {});
+        return { result: { type: "undefined" } };
       if (method === "Runtime.evaluate" && (input as { contextId?: number }).contextId === 1) {
         return { result: { value: [] } };
       }
@@ -4149,7 +4149,7 @@ it.effect("a long title is cut without splitting an emoji or flag and watched as
       expect(title.isWellFormed()).toBe(true);
 
       const watch = yield* Effect.promise(() => watched.promise);
-      const prelude = /^new Promise\(\(resolve\) => \{\n([\s\S]*?)\n  if \(changed\(\)\)/.exec(
+      const prelude = /^void new Promise\(\(resolve\) => \{\n([\s\S]*?)\n  if \(changed\(\)\)/.exec(
         watch,
       )![1]!;
       const titleChanged = new Function("document", `${prelude}\nreturn changed();`) as (document: {
@@ -6346,15 +6346,16 @@ it.live("a page's title change without navigation reaches its session", () =>
       const send = cdp.send.bind(cdp);
       vi.spyOn(cdp, "send").mockImplementation((...args) => {
         const result = send(...args);
+        // The title watch answers once its observer is in place.
         if (
           args[0] === "Runtime.evaluate" &&
           args[1] &&
-          "awaitPromise" in args[1] &&
-          args[1].awaitPromise
+          "expression" in args[1] &&
+          args[1].expression.startsWith("void new Promise((resolve) => {")
         ) {
-          void send("Runtime.evaluate", { expression: "0" }).then(
+          void result.then(
             () => watched.resolve(),
-            // The browser can close while the last probe is pending.
+            // The browser can close while the last watch is pending.
             () => undefined,
           );
         }

@@ -47,10 +47,10 @@ import * as GitVcsDriver from "../vcs/GitVcsDriver.ts";
 import { ClaudeProviderCapabilitiesV2 } from "./Adapters/ClaudeAdapterV2.ts";
 import { CodexProviderCapabilitiesV2 } from "./Adapters/CodexAdapterV2.ts";
 import {
-  autoDispatchFailoverEffectId,
   continueAfterQuotaExhaustion,
   QUOTA_FAILOVER_CONTINUE_PROMPT,
 } from "./AutoDispatchFailover.ts";
+import { autoDispatchFailoverEffectId } from "./autoDispatchFailoverEffectId.ts";
 import * as CommandReceiptStore from "./CommandReceiptStore.ts";
 import * as EffectOutbox from "./EffectOutbox.ts";
 import * as EffectWorker from "./EffectWorker.ts";

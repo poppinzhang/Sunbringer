@@ -1,4 +1,4 @@
-// @effect-diagnostics globalTimers:off - Queues an abort as a separate task, as a UI event would be.
+// oxlint-disable effecttsgo/global-timers -- Queues an abort as a separate task, as a UI event would be.
 import * as NodeZlib from "node:zlib";
 import * as DateTime from "effect/DateTime";
 import JSZip from "jszip";

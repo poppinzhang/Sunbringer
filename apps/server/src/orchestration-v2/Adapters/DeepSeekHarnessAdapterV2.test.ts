@@ -63,7 +63,7 @@ import {
 const testLayer = Layer.mergeAll(
   NodeServices.layer,
   NodeCrypto.layer,
-  IdAllocator.layer,
+  IdAllocator.layer.pipe(Layer.provide(NodeCrypto.layerSecureRandom)),
   McpProviderSessions.layer,
   TestProviderHost.layer().pipe(
     Layer.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
@@ -497,7 +497,10 @@ describe("DeepSeekHarnessAdapterV2", () => {
                 type: "http",
                 name: "t3-code",
                 url: "http://127.0.0.1:1/mcp",
-                headers: [{ name: "Authorization", value: "Bearer test-token" }],
+                headers: [
+                  { name: "Authorization", value: "Bearer test-token" },
+                  { name: "t3-tool-exposure", value: "deferred-proxy" },
+                ],
               },
             ],
           }),
@@ -539,7 +542,10 @@ describe("DeepSeekHarnessAdapterV2", () => {
                   type: "http",
                   name: "t3-code",
                   url: "http://127.0.0.1:1/mcp",
-                  headers: [{ name: "Authorization", value: "Bearer test-token" }],
+                  headers: [
+                    { name: "Authorization", value: "Bearer test-token" },
+                    { name: "t3-tool-exposure", value: "deferred-proxy" },
+                  ],
                 },
                 {
                   type: "http",
@@ -643,7 +649,10 @@ describe("DeepSeekHarnessAdapterV2", () => {
                   type: "http",
                   name: "t3-code",
                   url: "http://127.0.0.1:1/mcp",
-                  headers: [{ name: "Authorization", value: "Bearer test-token" }],
+                  headers: [
+                    { name: "Authorization", value: "Bearer test-token" },
+                    { name: "t3-tool-exposure", value: "deferred-proxy" },
+                  ],
                 },
               ],
             }),

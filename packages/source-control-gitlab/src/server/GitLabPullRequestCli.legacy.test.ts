@@ -1,3 +1,4 @@
+import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import { afterEach, expect, it, vi } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -16,6 +17,7 @@ const layer = it.layer(
     Layer.provide(GitLabCli.layer),
     Layer.provide(TestSourceControlHost.layer({ process: { run } })),
     Layer.provide(FileSystem.layerNoop({})),
+    Layer.provide(NodeCrypto.layerDigest),
   ),
 );
 const input = { cwd: "/repo", repository: "acme/nested/web", number: 7 };

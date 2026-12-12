@@ -301,6 +301,8 @@ describe("pullRequestCommentPreview", () => {
     ["Approved :thumbsup: `:warning:`", "Approved 👍 :warning:"],
     ["Approved :thumbsup:", "Approved :thumbsup:", "gitlab"],
     ["Guard the null case[^1].\n\n[^1]: Seen in production logs.", "Guard the null case."],
+    ['Linux<img src="linux.svg">Windows', "Linux Windows"],
+    ['Fixed.<img alt="Screenshot" src="a.png">Done', "Fixed. Screenshot Done"],
   ])("extracts readable text from %s", (body, expected, provider = "github") => {
     expect(pullRequestCommentPreview(body, provider)).toBe(expected);
   });

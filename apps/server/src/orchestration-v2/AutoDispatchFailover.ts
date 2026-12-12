@@ -43,9 +43,6 @@ export const QUOTA_FAILOVER_CONTINUE_PROMPT =
 
 const PROBE_REFRESH_TIMEOUT = Duration.seconds(5);
 
-export const autoDispatchFailoverEffectId = (runId: RunId): string =>
-  `effect:auto-dispatch-failover:${runId}`;
-
 function failoverChainRuns(
   runs: ReadonlyArray<OrchestrationV2Run>,
   source: OrchestrationV2Run,

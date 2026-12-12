@@ -1,6 +1,7 @@
 import { assert, describe, it } from "@effect/vitest";
 import type { ProviderInstanceId } from "@t3tools/contracts";
 import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
+import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as Config from "effect/Config";
 import * as Effect from "effect/Effect";
@@ -147,7 +148,7 @@ const runRow = (row: Row) =>
       yield* fs.writeFileString(transcript, `${lines.join("\n")}\n`, { flag: "a" });
     }
     return failures;
-  }).pipe(Effect.provide(NodeServices.layer));
+  }).pipe(Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layerSecureRandom)));
 
 describe("OpenCode 2 pending-work snapshots (#19228 evidence)", () => {
   it.effect.each(ROWS.map((row) => [`${row.id} ${row.fixture}`, row] as const))("%s", ([, row]) =>

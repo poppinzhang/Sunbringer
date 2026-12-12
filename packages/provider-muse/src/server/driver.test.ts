@@ -47,6 +47,7 @@ const layerTest = TestProviderHost.layer({
       HttpClient.make(() => Effect.die("Unexpected HTTP request")),
     ),
   ),
+  Layer.provideMerge(NodeCrypto.layer),
 );
 
 function nativeHost() {

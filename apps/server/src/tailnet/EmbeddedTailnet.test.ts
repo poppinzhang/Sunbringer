@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - The live test checks the sidecar's on-disk layout.
+// oxlint-disable effecttsgo/node-builtin-import -- The live test checks the sidecar's on-disk layout.
 import * as NodeCrypto from "node:crypto";
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";

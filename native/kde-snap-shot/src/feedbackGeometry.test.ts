@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off -- Runs the actual QML geometry library without a desktop.
+// oxlint-disable effecttsgo/node-builtin-import -- Runs the actual QML geometry library without a desktop.
 import * as NodeFSP from "node:fs/promises";
 import * as NodeVM from "node:vm";
 import { expect, it } from "vite-plus/test";

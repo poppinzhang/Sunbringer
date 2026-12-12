@@ -151,6 +151,7 @@ class SidecarCommandTimeoutError extends Schema.TaggedError<SidecarCommandTimeou
 
 class SidecarExitedError extends Schema.TaggedError<SidecarExitedError>()("SidecarExitedError", {
   exitCode: Schema.optionalKey(Schema.Number),
+  cause: Schema.optional(Schema.Defect()),
 }) {
   override get message(): string {
     return this.exitCode === undefined
@@ -600,6 +601,7 @@ const make = Effect.gen(function* () {
           }).pipe(
             Effect.mapError(
               () =>
+                // oxlint-disable-next-line t3code/require-error-cause -- the encode error would echo the auth key
                 new SidecarCommandError({ command: command.type, reason: "unencodable command" }),
             ),
           );
@@ -607,7 +609,7 @@ const make = Effect.gen(function* () {
           return yield* writeMutex
             .withPermits(1)(Stream.run(Stream.encodeText(Stream.make(`${line}\n`)), handle.stdin))
             .pipe(
-              Effect.mapError(() => new SidecarExitedError({})),
+              Effect.mapError((cause) => new SidecarExitedError({ cause })),
               Effect.andThen(Deferred.await(deferred)),
               Effect.timeoutOrElse({
                 duration: timeout,

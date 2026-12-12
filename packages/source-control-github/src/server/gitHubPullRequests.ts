@@ -74,7 +74,7 @@ function normalizeGitHubPullRequestState(input: {
 }
 
 export function normalizeGitHubPullRequestRecord(
-  raw: Schema.Schema.Type<typeof GitHubPullRequestSchema>,
+  raw: typeof GitHubPullRequestSchema.Type,
 ): NormalizedGitHubPullRequestRecord {
   const explicitNameWithOwner = trimOptionalString(raw.headRepository?.nameWithOwner);
   const headRepositoryName = trimOptionalString(raw.headRepository?.name);

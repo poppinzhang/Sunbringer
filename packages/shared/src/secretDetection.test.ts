@@ -9,7 +9,7 @@ const found = (text: string) =>
 const random = "a1B2c3D4e5F6g7H8".repeat(4);
 const githubToken = `ghp_${random.slice(0, 36)}`;
 const anthropicKey = `sk-ant-${random.slice(0, 40)}`;
-const awsKey = `AKIA${"A1B2C3D4E5F6G7H8"}`;
+const awsKey = ["AKIA", "A1B2C3D4E5F6G7H8"].join("");
 const jwt = ["eyJhbGciOiJIUzI1NiJ9", "eyJzdWIiOiIxMjM0NTY3ODkwIn0", random.slice(0, 43)].join(".");
 
 describe("detectSecrets", () => {

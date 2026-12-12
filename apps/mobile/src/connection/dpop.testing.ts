@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off
+// oxlint-disable effecttsgo/node-builtin-import -- Test DPoP keys come from Node crypto in the test runner.
 /// <reference types="node" />
 
 import * as NodeCrypto from "node:crypto";

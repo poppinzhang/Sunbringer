@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - verifies isolated native worker processes and their exit events.
+// oxlint-disable effecttsgo/node-builtin-import -- verifies isolated native worker processes and their exit events.
 import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";

@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off -- The synchronous shell probe runs real commands with isolated config files.
+// oxlint-disable effecttsgo/node-builtin-import -- The synchronous shell probe runs real commands with isolated config files.
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { it as effectIt } from "@effect/vitest";
 import * as HostProcess from "@t3tools/shared/HostProcess";
@@ -740,7 +740,7 @@ effectIt.layer(NodeServices.layer)("resolveCommandPath", (it) => {
                   ? missing.stat(filePath)
                   : Effect.succeed({
                       type,
-                      // @effect-diagnostics-next-line globalDate:off
+                      // oxlint-disable-next-line effecttsgo/global-date -- a fixed epoch stands in for the stat time.
                       mtime: Option.some(new Date(0)),
                     } as FileSystem.File.Info);
               },

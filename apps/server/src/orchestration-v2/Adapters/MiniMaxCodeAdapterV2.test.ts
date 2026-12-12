@@ -23,7 +23,7 @@ const layer = TestProviderHost.layer({ runBackgroundWork: false }).pipe(
   Layer.provideMerge(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
   Layer.provideMerge(
     Layer.mergeAll(
-      IdAllocator.layer,
+      IdAllocator.layer.pipe(Layer.provide(NodeCrypto.layerSecureRandom)),
       McpProviderSessions.layer,
       Layer.succeed(
         ProviderEventLoggers.ProviderEventLoggers,

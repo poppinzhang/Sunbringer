@@ -17,19 +17,20 @@ See [Install Sunbringer](./install.md#command-line) for installation.
 
 ## Background service and updates
 
-| Command                                       | Description                                                                                                                                         |
-| --------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `sunbringer service`                          | Manage the background service (`install`, `status`, `restart`, `uninstall`, `protect [--undo]`). See [Background service](./background-service.md). |
-| `sunbringer update [version]`                 | Update `sunbringer` and the service (`--channel nightly`, `--allow-downgrade`, `--yes`).                                                            |
-| `sunbringer install` / `sunbringer uninstall` | Install or remove the `sunbringer` launcher and background service (keeps `~/.sunbringer/userdata`).                                                |
+| Command                       | Description                                                                                                                                         |
+| ----------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `sunbringer service`          | Manage the background service (`install`, `status`, `restart`, `uninstall`, `protect [--undo]`). See [Background service](./background-service.md). |
+| `sunbringer update [version]` | Update `sunbringer` and the service (`--channel nightly`, `--allow-downgrade`, `--yes`).                                                            |
+| `sunbringer install`          | Install this version as the `sunbringer` command. To install the background service, run `sunbringer service install`.                              |
+| `sunbringer uninstall`        | Remove the launcher, background service, and downloaded versions (keeps `~/.sunbringer/userdata` and `service.env`).                                |
 
 ## Threads, projects, and workflows
 
-| Command               | Description                                                                                                                                                                                                           |
-| --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `sunbringer thread`   | Script threads on the host (`start`, `send`, `show`, `list`; supports `--wait`, `--json`, `--worktree`, `--provider`, `--model`, `--option`). See [Host scripts](./outside-agents.md#host-scripts-sunbringer-thread). |
-| `sunbringer project`  | Manage projects on the host (e.g. `sunbringer project add <path> --track <folder>`).                                                                                                                                  |
-| `sunbringer workflow` | Start and steer durable workflows (`start`, `list`, `show`, `resume`, `cancel`, `questions`, `signal`, `withdraw`, `hooks`, `store`). See [Workflows](./workflows.md).                                                |
+| Command               | Description                                                                                                                                                                                                                        |
+| --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `sunbringer thread`   | Script threads on the host (`start`, `send`, `show`, `configure`, `list`; supports `--wait`, `--json`, `--worktree`, `--provider`, `--model`, `--option`). See [Host scripts](./outside-agents.md#host-scripts-sunbringer-thread). |
+| `sunbringer project`  | Manage projects on the host (e.g. `sunbringer project add <path> --track <folder>`).                                                                                                                                               |
+| `sunbringer workflow` | Start and steer durable workflows (`start`, `list`, `show`, `resume`, `cancel`, `questions`, `signal`, `withdraw`, `hooks`, `store`). See [Workflows](./workflows.md).                                                             |
 
 ## Environments, auth, themes, and policy
 

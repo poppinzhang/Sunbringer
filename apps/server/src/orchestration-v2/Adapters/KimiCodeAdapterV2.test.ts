@@ -47,7 +47,7 @@ const resetAt = "2030-06-03T16:00:00.000Z";
 const platform = Layer.merge(NodeServices.layer, NodeCrypto.layer);
 const services = Layer.mergeAll(
   platform,
-  IdAllocator.layer,
+  IdAllocator.layer.pipe(Layer.provide(NodeCrypto.layerSecureRandom)),
   McpProviderSessions.layer,
   ProviderLatestVersions.layer,
   Layer.succeed(

@@ -165,7 +165,10 @@ export const probeGlmZcodeResetCredits = Effect.fn("GlmZcode.probeResetCredits")
 export class GlmZcodeResetError extends Schema.TaggedError<
   GlmZcodeResetError,
   { readonly brand: unique symbol }
->()("GlmZcodeResetError", { reason: Schema.Literals(["invalid", "unconfirmed"]) }) {}
+>()("GlmZcodeResetError", {
+  reason: Schema.Literals(["invalid", "unconfirmed"]),
+  cause: Schema.optional(Schema.Defect()),
+}) {}
 export const consumeGlmZcodeResetCredit = Effect.fn("GlmZcode.consumeResetCredit")(function* (
   input: ResetTokens & { creditId: string; idempotencyKey: string },
 ) {
@@ -175,7 +178,7 @@ export const consumeGlmZcodeResetCredit = Effect.fn("GlmZcode.consumeResetCredit
   const result = yield* requestJson(resetUrl + "use", resetHeaders(input), {
     idempotency_key: key,
     reset_type: input.creditId === "five_hour" ? "FIVE_HOUR" : "WEEK",
-  }).pipe(Effect.mapError(() => new GlmZcodeResetError({ reason: "unconfirmed" })));
+  }).pipe(Effect.mapError((cause) => new GlmZcodeResetError({ reason: "unconfirmed", cause })));
   if (
     !successStatus(result.status) ||
     result.body.code !== 0 ||

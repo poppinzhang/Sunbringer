@@ -113,11 +113,12 @@ export const makeGlmZcodeProvider = Effect.fn("GlmZcode.makeProvider")(function*
           });
         yield* writePersonalProviderConfig(personalConfigPath, auth).pipe(
           Effect.mapError(
-            () =>
+            (cause) =>
               new ProviderSetupError({
                 instanceId,
                 operation: "session",
                 detail: "Could not prepare the private GLM ZCode configuration.",
+                cause,
               }),
           ),
         );
