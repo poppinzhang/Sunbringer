@@ -7,7 +7,12 @@ import type * as HttpServerRequest from "effect/http/HttpServerRequest";
 // @effect-diagnostics-next-line nodeBuiltinImport:off -- Effect's Digest is effectful; the cookie name stays a plain function.
 import * as NodeCrypto from "node:crypto";
 import * as NodeNet from "node:net";
-import { normalizeHostname } from "@t3tools/shared/hostClassification";
+import {
+  isLocalLoopbackHost,
+  isSharedAddressSpaceHost,
+  isTailnetHost,
+  normalizeHostname,
+} from "@t3tools/shared/hostClassification";
 import * as Mac from "effect/crypto/Mac";
 import * as Base64Url from "effect/encoding/Base64Url";
 import * as Result from "effect/Result";
@@ -177,6 +182,44 @@ function resolveClientIpAddress(request: HttpServerRequest.HttpServerRequest): s
   }
   const forwarded = normalizeIpAddress(request.headers["x-forwarded-for"]?.split(",").at(-1));
   return forwarded && NodeNet.isIP(forwarded) !== 0 ? forwarded : peer;
+}
+
+/**
+ * Whether the client is on this machine or reaches it over Tailscale, with no tunnel between.
+ * Cloudflare marks every request it carries; without that mark a tunnel looks like loopback.
+ */
+export function isDirectRouteRequest(request: HttpServerRequest.HttpServerRequest): boolean {
+  if (request.headers["cf-ray"] !== undefined) return false;
+  const address = resolveClientIpAddress(request);
+  return (
+    address !== undefined &&
+    (isLocalLoopbackHost(address) || isTailnetHost(address) || isSharedAddressSpaceHost(address))
+  );
+}
+
+const isTailscaleAddress = (address: string): boolean =>
+  isTailnetHost(address) || isSharedAddressSpaceHost(address);
+
+/**
+ * Whether the client itself has a Tailscale address, so it is on a direct Tailscale route whatever
+ * host name it dialed, such as a short MagicDNS or custom Headscale name. Either the peer is on
+ * Tailscale and nothing forwarded the request, or a loopback proxy that replaces the forwarding
+ * headers (the embedded tailnet node, Tailscale Serve) names exactly one Tailscale hop.
+ */
+export function isTailscalePeerRequest(request: HttpServerRequest.HttpServerRequest): boolean {
+  const peer = readRemoteAddressFromSource(request.source);
+  if (peer === undefined || request.headers["forwarded"] !== undefined) return false;
+  const forwardedFor = request.headers["x-forwarded-for"];
+  if (forwardedFor === undefined) return isTailscaleAddress(peer);
+  if (!isLoopbackIpAddress(peer) || request.headers["cf-ray"] !== undefined) return false;
+  const hops = forwardedFor.split(",");
+  const client = normalizeIpAddress(hops[0]);
+  return (
+    hops.length === 1 &&
+    client !== undefined &&
+    NodeNet.isIP(client) !== 0 &&
+    isTailscaleAddress(client)
+  );
 }
 
 export function deriveAuthClientMetadata(input: {

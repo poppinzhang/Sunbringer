@@ -143,13 +143,17 @@ describe("workspace file previews", () => {
     expect(isWorkspacePreviewEntryPath(path)).toBe(false);
   });
 
-  it.each(["picture.bmp", "photo.heic", "photo.heif", "scan.tif", "scan.TIFF"])(
+  it.each(["picture.bmp", "photo.heic", "photo.heif", "photo.jfif", "scan.tif", "scan.TIFF"])(
     "recognizes image preview path %s",
     (path) => {
       expect(isWorkspaceImagePreviewPath(path)).toBe(true);
       expect(isWorkspacePreviewEntryPath(path)).toBe(true);
     },
   );
+
+  it("serves a .jfif photo as JPEG", () => {
+    expect(hostPreviewMimeTypeFromExtension(".JFIF")).toBe("image/jpeg");
+  });
 
   it("serves audio in place from the host like video and browser documents", () => {
     expect(hostPreviewMimeTypeFromExtension(".m4a")).toBe("audio/mp4");
@@ -206,6 +210,9 @@ describe("attachment preview classification", () => {
     ["fields.awk", "application/x-awk", "text"],
     ["setup.csh", "application/x-csh", "text"],
     ["main.dart", "application/vnd.dart", "text"],
+    ["setup.ps1", "application/x-powershell", "text"],
+    ["build.bat", "application/x-bat", "text"],
+    ["install.cmd", "", "text"],
     ["App.tsx", "application/x-tiled-tsx", "text"],
     ["guide.mdx", "application/x-genesis-32x-rom", "markdown"],
     ["game.32x", "application/x-genesis-32x-rom", "unsupported"],

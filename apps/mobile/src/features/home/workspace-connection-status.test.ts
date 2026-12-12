@@ -76,6 +76,7 @@ describe("workspace connection status", () => {
     expect(workspaceConnectionStatusPresentation(state)).toEqual({
       label: "Syncing threads...",
       showsProgress: true,
+      syncing: false,
     });
   });
 });

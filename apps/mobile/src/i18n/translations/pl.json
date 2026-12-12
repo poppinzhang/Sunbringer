@@ -3225,7 +3225,12 @@
   "061db4286660c980": "To urządzenie jest offline",
   "040af2ba414255d4": [["host"], " uruchamia starszy Sunbringer"],
   "1264a8595d7f54c0": "Zegar tego urządzenia się rozjechał",
+  "4b3c32488aeb6888": ["Sesja tego urządzenia na ", ["host"], " wygasła"],
+  "4f999b756625e3c9": ["Dostęp tego urządzenia do ", ["host"], " został odwołany"],
+  "676dc98e7c224f15": ["Sunbringer na ", ["host"], " nie otrzymał logowania tego urządzenia"],
+  "28df9d9ec3a77351": ["Sunbringer na ", ["host"], " odrzucił dowód logowania tego urządzenia"],
   "0e7c41f9168ff3d4": "To urządzenie nie mogło przygotować połączenia",
+  "99764ff16fb386f2": ["To urządzenie nie ma uprawnień do dostępu do ", ["host"]],
   "231f8d54cb3544fa": ["Sunbringer na ", ["host"], " nie zaakceptował tego urządzenia"],
   "daa860d808a765f4": ["Sunbringer na ", ["host"], " nie odpowiedział"],
   "6f69953ff018960e": "Połącz to urządzenie z internetem. Sunbringer połączy się ponownie sam.",
@@ -3235,11 +3240,44 @@
     ["host"],
     ", a potem spróbuj ponownie."
   ],
+  "296de0abdaad2844": [
+    "Sesja tego urządzenia na ",
+    ["host"],
+    " wygasła. Sparuj je ponownie z nowym linkiem parowania z ",
+    ["host"],
+    "."
+  ],
+  "f74bda2f439dc17e": [
+    "Dostęp tego urządzenia do ",
+    ["host"],
+    " został odwołany. Sparuj je ponownie z nowym linkiem parowania z ",
+    ["host"],
+    "."
+  ],
+  "16c7db717f07a9cc": [
+    "Sprawdź, czy reverse proxy przed ",
+    ["host"],
+    " nie usuwa nagłówka Authorization, albo sparuj to urządzenie ponownie z nowym linkiem parowania z ",
+    ["host"],
+    "."
+  ],
+  "f6b8265f592c9ff9": [
+    "Spróbuj ponownie. Jeśli błąd nadal występuje, sprawdź ewentualne proxy między tym urządzeniem a ",
+    ["host"],
+    " albo sparuj to urządzenie ponownie."
+  ],
   "8b6ed9f8e95f4c09": "Zrestartuj Sunbringer na tym urządzeniu.",
   "a06bdd94d9a766d7": [
     "Jeśli problem się powtarza, usuń ",
     ["host"],
     " z tego urządzenia i dodaj ponownie."
+  ],
+  "be9c037310085460": [
+    "Logowanie tego urządzenia do ",
+    ["host"],
+    " nie przyznaje wymaganego dostępu. Sparuj je ponownie za pomocą linku parowania z ",
+    ["host"],
+    ", który przyznaje potrzebne uprawnienia."
   ],
   "a13e24621d73dee1": [
     "Logowanie tego urządzenia do ",
@@ -3272,6 +3310,9 @@
     ["expected"],
     "). Usuń to połączenie i dodaj je ponownie."
   ],
+  "57b997ea239b01eb": "Środowisko nie otrzymało poświadczeń dla tego żądania.",
+  "4e35f20768655e8d": "Sesja środowiska wygasła.",
+  "3db2fe8775c0c11c": "Sesja środowiska została odwołana.",
   "6a7eefcdebd51956": "Poświadczenie środowiska jest nieprawidłowe.",
   "0a923bdf389555ac": "Poświadczenie środowiska nie przyznaje wymaganego dostępu.",
   "b554ce38015db36b": "Środowisko odrzuciło żądanie uwierzytelnienia.",
@@ -3347,6 +3388,7 @@
   "52b4d993806cfd39": ["Ta przeglądarka nie potrafi dekodować ", ["codec"], "."],
   "76db937530aeb1a3": ["Dekoder wideo: ", ["message"]],
   "9689a1f05388dacc": "Ta przeglądarka nie potrafi odtwarzać strumienia WebRTC tego urządzenia.",
+  "fb333d76045b519b": "To urządzenie nie jest już dostępne. Otwórz je ponownie, aby kontynuować.",
   "a39d28427152ff07": "To Device Hub nie zapewnia stałych transmisji ekranu Duo.",
   "f87190afbed03e8a": "Strumień urządzenia przestał odbierać wideo. Łączenie ponownie…",
   "734a300760368b8c": [
@@ -3744,6 +3786,8 @@
   "bebcd316dae945d9": "To usuwa tylko wpisy projektów, a nie pliki na dysku.",
   "35dbd4fa0d95b57e": "Inne wpisy w tym zgrupowanym projekcie pozostają bez zmian.",
   "0e54bead1984a4c7": "Tej akcji nie można cofnąć.",
+  "dfed99393c514126": "Ta sesja środowiska wygasła. Odśwież stronę lub sparuj to urządzenie ponownie.",
+  "e86e515f1ecc08b7": "Ta sesja środowiska została odwołana. Sparuj to urządzenie ponownie, aby przywrócić dostęp.",
   "ca0663540a2fca88": "Ta sesja środowiska nie jest już ważna (invalid_credential). Odśwież stronę albo wyjdź i otwórz ponownie Sunbringer.",
   "f35ed412353e4761": "Środowisko nie odpowiedziało na żądanie PR.",
   "fbd8f6c6e68baa18": "Środowisko zostało usunięte.",
@@ -3942,6 +3986,7 @@
     ]
   ],
   "e9f7bbee69f6ff6b": [["items"], " i ", ["last"]],
+  "9cbfb8fc9be6b579": ["Obserwowanie pull requestów ", ["references"]],
   "6c9cb181dee397d3": ["Oczekiwanie · ", ["label"]],
   "d6e16bc660376879": ["Działa · ", ["label"]],
   "82aeb2358dc16045": ["Oczekiwanie na ", ["groups"]],
@@ -6695,7 +6740,6 @@
   "53f8c86c48b6c357": "Cytat asystenta",
   "6c2de1d96da46394": "Otwórz cytat",
   "08423c29da470aa7": "Wyślij wiadomość",
-  "0bb229440fb631b5": "Nowe zadanie",
   "876f4159bfb0513b": "Zamknij klawiaturę",
   "a0fc44bac27fef26": "Szukaj",
   "350ec8605ea56527": "Transkrypcja głosowa na urządzeniu nie jest dostępna dla języka tego urządzenia.",
@@ -8562,6 +8606,7 @@
   "c994fd04f92ed6ed": "Na tej maszynie",
   "abd95723403df0ca": ["Nowy wątek w ", ["project"]],
   "8253bf01dd74b3f5": "Przejdź do pliku",
+  "ee4d104c54e60bd3": "Agenci",
   "b0fa7077d63b1b71": "Otwórz terminal",
   "e5303c69b96c06dc": "Przejrzyj zmiany",
   "d06b4f34bb41ab30": "Skopiuj link PR lub wątek",
@@ -10449,6 +10494,8 @@
   "e0f68c2e11d6a0a1": "Ponowne uruchamianie…",
   "2db0c95613f59c24": "Aplikacja",
   "18040c4f55f3b533": "Wersja",
+  "c3a48b9bbe9004ae": "Pokaż wykorzystane limity",
+  "9fb5b0ab2b41bf4d": "Wypełniaj paski limitów od 0% do 100% wykorzystania zamiast zmniejszać pozostały limit.",
   "89607fc089432360": ["Wyczyścić pamięć podręczną ", ["environment"], "?"],
   "439396cf73bd66d6": "Usuwa to wątki offline, metadane serwera i zapisane w pamięci podręcznej gałęzie dla tego środowiska. Zachowane połączenie i dane uwierzytelniające pozostają nienaruszone.",
   "8c213eeb0e2cd68e": "Wyczyść pamięć podręczną",
@@ -10688,7 +10735,6 @@
   "b35682794f0edef1": "Połączenia",
   "a2e7c3bdcb180f43": ["Żadne ustawienia nie pasują do “", ["query"], "”."],
   "3a062e698b951ddc": "Niedostępny projekt",
-  "ee4d104c54e60bd3": "Agenci",
   "6eefc4a4a2fea182": "Kod",
   "3da73251e71a30f9": "Archiwum",
   "e0aa6fd386bfdbbc": "Nowy wątek przy każdym uruchomieniu",
@@ -10707,6 +10753,7 @@
   "10f5f1cd2604f6b7": "Test",
   "0b1a5063ffd91314": "Wartości, oddzielone przecinkami",
   "3bcdb4aa83c99ebf": "Wartość",
+  "0bb229440fb631b5": "Nowe zadanie",
   "ef53234e7822c472": "Połącz środowisko, aby wyświetlać i tworzyć zaplanowane zadania.",
   "88811154ed734369": "Żadne środowiska nie pasują do tych filtrów. Zmień filtr powyżej.",
   "a4a6198c6841fb28": "Zapisywanie zadania",
@@ -10937,6 +10984,8 @@
   "8fad9df87dfc16db": "Szukaj modeli lub języków",
   "840f960ceb691cbb": "Zamknij modele transkrypcji",
   "0a70d902051d79b2": "Wyczyść wyszukiwanie modeli",
+  "45ec8af7ad5160ba": "Nie udało się wczytać modeli transkrypcji",
+  "7ee572efc5170f66": [["environment"], " nie zwróciło listy modeli."],
   "e72fc91d7b66d8a9": "Żaden model nie pasuje",
   "855412abbed9880e": "Brak modeli transkrypcji",
   "bdd86981622f76e5": "Spróbuj innej nazwy lub języka.",
@@ -11006,6 +11055,8 @@
   "6274c9c302ffafc6": "Pasek boczny",
   "ccc1e5c173b087a2": "Nieciekawy panel boczny (grupowanie po projekcie)",
   "305873990baf4738": "Grupuj wątki panelu bocznego w foldery projektów. Przypięte wątki zostają na górze, a Uśpione i Dokończone pod folderami.",
+  "2f50aa20dc2b1bf0": "Grupy wątków",
+  "af6b4f3907152a1f": "Trzymaj powiązane wątki komputera razem na liście wątków, z wątkami z innych projektów i komputerów. Jego agenci mogą odczytywać i zmieniać grupy. Włącz to dla każdego komputera. Grupy twórz i edytuj w wersji internetowej lub na komputerze.",
   "1c1929d5704758d3": "Powiązane środowiska",
   "c7bf5f50c9f01bd4": "Pozwól agentom na maszynie pracować na Twoich innych maszynach, a ich agentom na niej. Włącz to dla każdej maszyny. Gdy wyłączone, nic nowego nie startuje przez łącze; działające zadania się kończą.",
   "eaa192350a5a77de": "Szybki checkout worktree",
@@ -11212,6 +11263,14 @@
   "9689e15f797be904": "paruj",
   "e1bd85c4f298dc02": "dodaj środowisko",
   "b7fb5519c4fee282": "zdalny",
+  "1eeeba74738311e6": "pokaż wykorzystane limity",
+  "c574c9ec59fa6145": "limity użycia",
+  "772245fdd12318ab": "paski użycia",
+  "71c594e13438765f": "kierunek paska",
+  "24c14f913d529100": "wykorzystano",
+  "5850f79d2878dffd": "pozostało",
+  "60c30249e2f08911": "limit",
+  "d3763974939986f2": "procent",
   "188778c40233720d": "motyw",
   "43d902dbe42420e5": "tryb ciemny",
   "5f26aef235acd5f7": "tryb jasny",
@@ -11266,6 +11325,9 @@
   "5e1c8b8b6c8dc95c": "preferowany mikrofon",
   "344f18b7e0c9de55": "kolejność mikrofonów",
   "854d61dc6458ad00": "bluetooth",
+  "4caa6ffee1092bb4": "czytanie na głos",
+  "546215171deda60b": "zamiana tekstu na mowę",
+  "2146c98fa97a90de": "dostawca mowy",
   "e3e59889b55da4b1": "automatyzacje",
   "d1b6ae22b856c2b1": "harmonogram",
   "2a2660f4ff5ab85f": "cykliczne",
@@ -11295,7 +11357,6 @@
   "9ee8326c8132871d": "automatyczne dokańczanie",
   "04999b7c7a17727c": "dokańczanie",
   "fdd539ba2fe4dd04": "uśpij",
-  "c574c9ec59fa6145": "limity użycia",
   "0fd8b9a4441ca901": "automatyczne wznawianie",
   "4fa5f8de74277060": "zachowanie wątków",
   "4089d455429d86eb": "kontynuacje",
@@ -11703,6 +11764,7 @@
   "247271111f0b1553": ["Zaloguj się do ", ["server"]],
   "22061afc7cad5f74": "Adres strony, którą otworzyła przeglądarka",
   "08ace06c89b1257e": "Dokończ logowanie",
+  "702686f194689cec": "Nie pytaj ponownie",
   "8aecbd38f1facf71": "Zatwierdź dostęp w przeglądarce. Następnie otworzy się strona, która może się nie wczytać: skopiuj adres tej strony i wklej go tutaj.",
   "84b2622c626d0b01": "Praca subagenta",
   "91d4bb5c268624f3": "Odśwież",
@@ -11944,7 +12006,7 @@
   "721cb639ea5ceb9c": "Agent zarządzany przez dostawcę. Jego praca pojawia się w transkrypcji.",
   "80c7d5ba3fa1bc47": "Otwiera wątek tego agenta",
   "1d6d80b2f96bbc4e": ["Otwiera widok tylko do odczytu wątku tego agenta na ", ["label"]],
-  "4c0433f2ec281a32": "Brak agentów w tej wymianie.",
+  "2a61b633ec5035a5": "Brak agentów",
   "f633934087f0e639": "Przypięte",
   "ea787f86d6102a07": "Aktywne",
   "0cf13c0cce4c25bc": "Uśpione",
@@ -12362,6 +12424,8 @@
       }
     ]
   ],
+  "de533f3b7a625f7b": "Model niedostępny",
+  "a7a253c5faa4cd0d": "Skonfiguruj tego dostawcę na webie lub desktopie albo wybierz inny model.",
   "3affeaee1763fbcb": "Ulubione",
   "9102cb0042528fe0": "Środowisko uruchomieniowe",
   "eb063890f20c2cbb": "Katalog",
@@ -12375,11 +12439,13 @@
   "c5d0d5f1f2266b17": "Znajdź model",
   "cd31d4062208981f": "Wszyscy dostawcy",
   "fd0e3dabf28f6c06": "Ustawienia wątku",
-  "172840d0f1bef435": "Zamknij ustawienia wątku",
+  "92482884b20a2264": "Anuluj ustawienia wątku",
   "686ff5c5493e3e5b": "Filtry modeli",
   "056a7d2d40da10d3": "Tylko ulubione",
   "c1899370994a56c8": "Dostawca",
   "3810eda57e4cf9bb": "Pokaż starsze modele",
+  "6981a79a41fb2188": "Zapisz",
+  "58ca2fa0558f5710": "Gotowe",
   "44e006e05711cd76": "Opcja",
   "7e1628e78b2e4870": "Opcje",
   "45c215da3febd92d": "Usuń czat boczny",
@@ -12426,7 +12492,6 @@
     ]
   ],
   "ad759f5617a56aad": "Jego wątek nie jest jeszcze dostępny",
-  "2a61b633ec5035a5": "Brak agentów",
   "16b4c53c12aac779": "Wybierz folder",
   "73ec94623d406aa9": "Kontynuuj bez projektu",
   "82bae19370780d87": "Sprawdź ponownie",
@@ -12902,6 +12967,18 @@
   "552e139c0166cffe": "W tempie",
   "e9a32d3bc6c4b17d": "Poniżej tempa",
   "b6ce3d3b43671157": "Konto",
+  "38d68ba0b865e92e": ["Segment ", ["index"], ", ", ["account"], ", wykorzystano ", ["used"], "%"],
+  "97ae0f5d60afd341": [
+    "Segment ",
+    ["index"],
+    ", ",
+    ["account"],
+    ", wykorzystano ",
+    ["used"],
+    "%, pozostało ",
+    ["timeLeft"],
+    "% okna"
+  ],
   "ab1e5c251a7e98be": [
     "Segment ",
     ["index"],
@@ -12923,6 +13000,56 @@
     "% okna"
   ],
   "94cdb67e3a37baf6": "Pokaż szczegóły konta",
+  "9bf9b364249a5911": [
+    "Segment ",
+    ["index"],
+    ", ",
+    ["account"],
+    ", wykorzystano ",
+    ["used"],
+    "%, ",
+    ["resetsIn"],
+    ", ",
+    [
+      "credits",
+      "plural",
+      {
+        "few": ["zgromadzono ", ["credits"], " kredyty resetu"],
+        "many": ["zgromadzono ", ["credits"], " kredytów resetu"],
+        "one": ["zgromadzono ", ["credits"], " kredyt resetu"],
+        "other": ["zgromadzono ", ["credits"], " kredytów resetu"]
+      }
+    ]
+  ],
+  "de9f2cc636afcbcc": [
+    "Segment ",
+    ["index"],
+    ", ",
+    ["account"],
+    ", wykorzystano ",
+    ["used"],
+    "%, ",
+    ["resetsIn"]
+  ],
+  "e5335fa1b7001d1d": [
+    "Segment ",
+    ["index"],
+    ", ",
+    ["account"],
+    ", wykorzystano ",
+    ["used"],
+    "%, ",
+    [
+      "credits",
+      "plural",
+      {
+        "few": ["zgromadzono ", ["credits"], " kredyty resetu"],
+        "many": ["zgromadzono ", ["credits"], " kredytów resetu"],
+        "one": ["zgromadzono ", ["credits"], " kredyt resetu"],
+        "other": ["zgromadzono ", ["credits"], " kredytów resetu"]
+      }
+    ]
+  ],
   "4dc2eff55b627972": [
     "Segment ",
     ["index"],
@@ -12975,11 +13102,27 @@
   ],
   "748868c96e771b99": "Wybierz środowisko, aby zobaczyć limity.",
   "51aa0219340d940c": "Żaden dostawca w wybranych środowiskach nie zgłasza limitów subskrypcji.",
+  "0f31682a17c49180": ["wykorzystano ", ["used"], "%"],
   "1d27750e85c2b8dc": "Konto",
   "d0fa717d49d42313": "Ukryj adres e-mail konta",
   "9028c87074e02483": "Odkryj adres e-mail konta",
   "fb2fe827fc0ce688": "Zalogowano",
   "689e6589f69aad05": "Źródło",
+  "5b846858b8f65524": [
+    {
+      "t": "Text",
+      "i": 1,
+      "c": [
+        {
+          "i": 2,
+          "v": "v"
+        },
+        "%"
+      ]
+    },
+    " ",
+    "wykorzystano"
+  ],
   "15e5138588b1ae1d": [
     {
       "t": "Text",
@@ -13003,6 +13146,13 @@
     " nie udało się odświeżyć limitów. Wyświetlam ostatnie znane wartości."
   ],
   "726ece0c7139ce8a": "To konto nie zgłasza już limitów w wybranych środowiskach.",
+  "e888395725d21116": [
+    {
+      "i": 1,
+      "v": "v"
+    },
+    "% wykorzystano"
+  ],
   "3ef5c308620f2dd2": [
     {
       "i": 1,
@@ -13017,6 +13167,14 @@
       "i": 1,
       "v": "v"
     }
+  ],
+  "e38451cf750023a4": [
+    "Równe tempo: ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    "% wykorzystano do tej pory"
   ],
   "d0c561575b60fb4c": [
     "Równe tempo: ",

@@ -8,13 +8,17 @@ afterEach(() => {
 
 function stubIndexedDb(outcomes: ReadonlyArray<"success" | "error" | "blocked">) {
   const puts: string[] = [];
-  const database = {
+  const database = Object.assign(new EventTarget(), {
     objectStoreNames: { contains: () => true, [Symbol.iterator]: [][Symbol.iterator] },
+    close: () => {},
     transaction: () => {
       const transaction = new EventTarget();
       return Object.assign(transaction, {
         objectStore: () => ({
-          getAll: () => ({ result: [] }),
+          getAll: () => {
+            queueMicrotask(() => transaction.dispatchEvent(new Event("complete")));
+            return { result: [] };
+          },
           put: (_entry: unknown, key: string) => {
             puts.push(key);
             queueMicrotask(() => transaction.dispatchEvent(new Event("complete")));
@@ -22,7 +26,7 @@ function stubIndexedDb(outcomes: ReadonlyArray<"success" | "error" | "blocked">)
         }),
       });
     },
-  };
+  });
   const requests: Array<EventTarget & { result: unknown; error: unknown }> = [];
   const open = vi.fn(() => {
     const request = Object.assign(new EventTarget(), { result: database, error: null });

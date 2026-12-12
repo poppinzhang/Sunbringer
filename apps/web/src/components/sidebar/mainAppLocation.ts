@@ -22,6 +22,10 @@ export function isSidebarUtilityPage(pathname: string) {
 // are still recorded; they are real app URLs, so returning to one is harmless.
 const SHELL_LESS_PATHS = new Set(["/pair", "/connect-agent"]);
 
+export function isShellLessPage(pathname: string) {
+  return SHELL_LESS_PATHS.has(pathname);
+}
+
 let mainAppHref: string | null = null;
 let appModalReturnHref: string | null = null;
 let appModalReturnHistoryIndex: number | null = null;
@@ -60,7 +64,7 @@ export function startMainAppLocationTracking(router: AnyRouter): () => void {
       if (key) appModalEntryKeys.push(key);
       return;
     }
-    if (SHELL_LESS_PATHS.has(pathname)) return;
+    if (isShellLessPage(pathname)) return;
     appModalEntryKeys = [];
     const href = withoutAssistantCitationHash(router.state.location.href);
     appModalReturnHref = href;

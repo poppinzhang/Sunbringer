@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { deriveAuthClientMetadata, resolveSessionCookieName } from "./utils.ts";
+import {
+  deriveAuthClientMetadata,
+  isDirectRouteRequest,
+  isTailscalePeerRequest,
+  resolveSessionCookieName,
+} from "./utils.ts";
 
 describe("deriveAuthClientMetadata", () => {
   it("labels Electron user agents as Electron instead of Chrome", () => {
@@ -102,6 +107,81 @@ describe("deriveAuthClientMetadata", () => {
       os: "iOS",
     });
     expect(metadata.userAgent).toContain("Electron/36.3.2");
+  });
+});
+
+describe("isDirectRouteRequest", () => {
+  it.each([
+    { route: "this machine", peer: "127.0.0.1", headers: {}, direct: true },
+    {
+      route: "a tailnet peer",
+      peer: "100.101.102.103",
+      headers: {},
+      direct: true,
+      tailscalePeer: true,
+    },
+    {
+      route: "a tailnet IPv6 peer",
+      peer: "fd7a:115c:a1e0::1",
+      headers: {},
+      direct: true,
+      tailscalePeer: true,
+    },
+    // The proxy's address is on the tailnet; the client behind it may not be.
+    {
+      route: "a proxy on another tailnet machine",
+      peer: "100.101.102.103",
+      headers: { "x-forwarded-for": "203.0.113.7" },
+      direct: true,
+    },
+    {
+      route: "Tailscale Serve",
+      peer: "127.0.0.1",
+      headers: { "x-forwarded-for": "100.101.102.103" },
+      direct: true,
+      tailscalePeer: true,
+    },
+    // The embedded tailnet node replaces every forwarding header with the tailnet peer's address.
+    {
+      route: "the embedded tailnet node",
+      peer: "127.0.0.1",
+      headers: { "x-forwarded-for": "fd7a:115c:a1e0::2" },
+      direct: true,
+      tailscalePeer: true,
+    },
+    // The last hop came over Tailscale, but the client is behind another proxy.
+    {
+      route: "a proxy chain ending on the tailnet",
+      peer: "127.0.0.1",
+      headers: { "x-forwarded-for": "203.0.113.7, 100.101.102.103" },
+      direct: true,
+    },
+    // cloudflared reaches the server on loopback, so only its headers show the tunnel.
+    {
+      route: "a Cloudflare tunnel",
+      peer: "127.0.0.1",
+      headers: { "x-forwarded-for": "203.0.113.7", "cf-ray": "8f1-SJC" },
+      direct: false,
+    },
+    {
+      route: "a tunnel that hides the client address",
+      peer: "127.0.0.1",
+      headers: { "cf-ray": "8f1-SJC" },
+      direct: false,
+    },
+    {
+      route: "a public reverse proxy",
+      peer: "127.0.0.1",
+      headers: { "x-forwarded-for": "203.0.113.7" },
+      direct: false,
+    },
+    { route: "a LAN peer", peer: "192.168.1.20", headers: {}, direct: false },
+    { route: "a public peer", peer: "203.0.113.7", headers: {}, direct: false },
+  ])("$route is direct: $direct", ({ peer, headers, direct, tailscalePeer = false }) => {
+    const request = { headers, source: { remoteAddress: peer } } as never;
+    expect(isDirectRouteRequest(request)).toBe(direct);
+    // Only a peer the server sees on Tailscale itself vouches for a name the client dialed.
+    expect(isTailscalePeerRequest(request)).toBe(tailscalePeer);
   });
 });
 

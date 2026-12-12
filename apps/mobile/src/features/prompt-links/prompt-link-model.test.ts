@@ -2,6 +2,7 @@ import { parseNewThreadLink } from "@t3tools/client-runtime/prompt-links";
 import { describe, expect, it } from "vite-plus/test";
 
 import {
+  linkedThreadDraftAction,
   promptLinkSearchFromParams,
   stepPendingPromptLink,
   withoutPromptLinkParams,
@@ -67,5 +68,14 @@ describe("withoutPromptLinkParams", () => {
     expect(withoutPromptLinkParams({ prompt: "hi", repo: "a/b", incomingShareId: "1" })).toEqual({
       incomingShareId: "1",
     });
+  });
+});
+
+describe("linkedThreadDraftAction", () => {
+  it("asks before replacing a draft that holds attachments, even with no or matching text", () => {
+    expect(linkedThreadDraftAction("   ", "Hello", false)).toBe("fill");
+    expect(linkedThreadDraftAction("Hello", "Hello", false)).toBe("keep");
+    expect(linkedThreadDraftAction("", "Hello", true)).toBe("ask");
+    expect(linkedThreadDraftAction("Hello", "Hello", true)).toBe("ask");
   });
 });

@@ -407,6 +407,7 @@ describe("pickProjectFavicon", () => {
                   "ico",
                   "heic",
                   "heif",
+                  "jfif",
                   "jpeg",
                   "jpg",
                   "png",

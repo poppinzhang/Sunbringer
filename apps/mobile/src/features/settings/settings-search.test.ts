@@ -51,6 +51,7 @@ describe("filterSettingsSections", () => {
     { query: "agent credits", expected: [["Server settings", ["Source control & issues"]]] },
     { query: "vibration", expected: [["Interface", ["Chat"]]] },
     { query: "haptics", expected: [["Interface", ["Chat"]]] },
+    { query: "read aloud", expected: [["Interface", ["Voice"]]] },
     {
       query: "server settings",
       expected: [["Server settings", ["Provider accounts", "Source control & issues"]]],
@@ -59,7 +60,13 @@ describe("filterSettingsSections", () => {
       query: "accounts",
       expected: [["Server settings", ["Provider accounts"]]],
     },
-    { query: "usage", expected: [[null, ["Usage"]]] },
+    {
+      query: "usage",
+      expected: [
+        [null, ["Usage"]],
+        ["Interface", ["Appearance"]],
+      ],
+    },
     { query: "GLM ZCode", expected: [["Server settings", ["Provider accounts"]]] },
     { query: "zcode", expected: [["Server settings", ["Provider accounts"]]] },
     { query: "glm", expected: [["Server settings", ["Provider accounts"]]] },

@@ -72,7 +72,13 @@ export const ConnectionHop = Schema.Literals(["device", "server"]);
 export type ConnectionHop = typeof ConnectionHop.Type;
 
 /** The causes the client can name beyond the failed hop. */
-export const ConnectionFailureCause = Schema.Literals(["clock_skew"]);
+export const ConnectionFailureCause = Schema.Literals([
+  "clock_skew",
+  "session_expired",
+  "session_revoked",
+  "missing_credential",
+  "dpop_proof_rejected",
+]);
 export type ConnectionFailureCause = typeof ConnectionFailureCause.Type;
 
 /**

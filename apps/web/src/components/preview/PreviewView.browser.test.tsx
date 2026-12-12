@@ -384,8 +384,12 @@ describe("PreviewView", () => {
     setup();
     savedCapture("recording", 2 * 1024 * 1024);
     const attachFilesToThread = vi.fn(async () => true);
+    // This chat's agent cannot read the capture where it was saved.
+    const attachLocalFilePathToThread = vi.fn(async () => false);
     await using _screen = await renderWithComposer({
       attachFilesToThread,
+      attachLocalFilePathToThread,
+      getAttachmentTargetKey: () => "draft",
       attachmentLimitFor: () => ({ maxBytes: 1024 * 1024 }),
     });
     await userEvent.click(page.getByRole("button", { name: "Stop recording" }));
@@ -397,6 +401,7 @@ describe("PreviewView", () => {
     // The label names the platform's file manager ("Reveal in Finder", "Reveal in Files", ...).
     await expect.element(page.getByRole("button", { name: /^Reveal in / })).toBeEnabled();
     expect(mocks.readArtifact).not.toHaveBeenCalled();
+    expect(attachLocalFilePathToThread).toHaveBeenCalledOnce();
     expect(attachFilesToThread).not.toHaveBeenCalled();
   });
 

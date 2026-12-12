@@ -1862,7 +1862,12 @@ describe("AcpRegistryAdapterV2", () => {
               ordinal === 1
                 ? t3AcpPromptWithInstructions({
                     prompt: "test prompt",
-                    state: { interactionMode: "default", hasT3Mcp: false, hasDeviceTools: false },
+                    state: {
+                      interactionMode: "default",
+                      hasT3Mcp: false,
+                      hasDeviceTools: false,
+                      hasBrowserTools: false,
+                    },
                   })
                 : "test prompt",
           },
@@ -2579,6 +2584,8 @@ describe("AcpRegistryAdapterV2", () => {
       };
       const pendingWork = session.runtime.hasPendingBackgroundWork ?? Effect.succeed(false);
       assert.isFalse(yield* pendingWork);
+      // A fresh session keeps a live agent process; one that is gone is replaced.
+      yield* session.terminate();
       const providerThread = yield* session.runtime.ensureThread(replaceThread);
       yield* session.runtime.startTurn({ ...session.turnInput(1), providerThread });
       assert.equal((yield* session.terminal).status, "completed");
