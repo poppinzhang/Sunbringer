@@ -10861,6 +10861,7 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
           );
         });
         const quarantineStoppedRun = Effect.fnUntraced(function* () {
+          pendingWirePrompts.clear();
           yield* continuationPermit.withPermit(
             Effect.gen(function* () {
               yield* Ref.update(continuationGeneration, (value) => value + 1);
