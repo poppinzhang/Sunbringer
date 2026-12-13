@@ -11,6 +11,8 @@ import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 import { Command, Flag } from "effect/cli";
 
+import { listGitTags } from "./resolve-previous-release-tag.ts";
+
 export interface NightlyReleaseMetadata {
   readonly baseVersion: string;
   readonly version: string;
@@ -53,6 +55,18 @@ export class NightlyReleaseDesktopPackageError extends Schema.TaggedError<Nightl
   }
 }
 
+export class NightlyReleaseGitCheckoutError extends Schema.TaggedError<NightlyReleaseGitCheckoutError>()(
+  "NightlyReleaseGitCheckoutError",
+  {
+    gitPath: Schema.String,
+    cause: Schema.Defect(),
+  },
+) {
+  override get message(): string {
+    return `Failed to check for a git checkout at ${this.gitPath}.`;
+  }
+}
+
 export class NightlyReleaseGitHubOutputConfigError extends Schema.TaggedError<NightlyReleaseGitHubOutputConfigError>()(
   "NightlyReleaseGitHubOutputConfigError",
   {
@@ -85,16 +99,49 @@ const decodeDesktopPackageJson = Schema.decodeUnknownEffect(
 
 export const resolveNightlyBaseVersion = (version: string) => version.replace(/[-+].*$/, "");
 
-export const resolveNightlyTargetVersion = (version: string) => {
-  const stableCore = resolveNightlyBaseVersion(version);
-  const match = /^(\d+)\.(\d+)\.(\d+)$/.exec(stableCore);
-  if (!match) {
-    return Effect.fail(new InvalidDesktopPackageVersionError({ version }));
+interface VersionCore {
+  readonly major: number;
+  readonly minor: number;
+  readonly patch: number;
+}
+
+const parseVersionCore = (pattern: RegExp, value: string): VersionCore | undefined => {
+  const match = pattern.exec(value);
+  if (!match) return undefined;
+  const [, major, minor, patch] = match;
+  return { major: Number(major), minor: Number(minor), patch: Number(patch) };
+};
+
+const compareVersionCores = (left: VersionCore, right: VersionCore) =>
+  left.major - right.major || left.minor - right.minor || left.patch - right.patch;
+
+/**
+ * A stable release is tagged before its manifest bump lands on main, if it ever does, so the next
+ * nightly continues from whichever is newer: the manifest or the highest exact `vX.Y.Z` tag.
+ * Prerelease tags never advance the base.
+ */
+export const resolveNightlyTargetVersionFromTags = (
+  manifestVersion: string,
+  tags: ReadonlyArray<string>,
+) => {
+  const manifestCore = parseVersionCore(
+    /^(\d+)\.(\d+)\.(\d+)$/,
+    resolveNightlyBaseVersion(manifestVersion),
+  );
+  if (!manifestCore) {
+    return Effect.fail(new InvalidDesktopPackageVersionError({ version: manifestVersion }));
   }
 
-  const [, major, minor, patch] = match;
-  return Effect.succeed(`${major}.${minor}.${Number(patch) + 1}`);
+  let base = manifestCore;
+  for (const tag of tags) {
+    const tagCore = parseVersionCore(/^v(\d+)\.(\d+)\.(\d+)$/, tag);
+    if (tagCore && compareVersionCores(tagCore, base) > 0) base = tagCore;
+  }
+  return Effect.succeed(`${base.major}.${base.minor}.${base.patch + 1}`);
 };
+
+export const resolveNightlyTargetVersion = (version: string) =>
+  resolveNightlyTargetVersionFromTags(version, []);
 
 export const PrereleaseChannel = Schema.Literals(["nightly", "preview"]);
 export type PrereleaseChannel = typeof PrereleaseChannel.Type;
@@ -149,7 +196,13 @@ export const readDesktopBaseVersion = Effect.fn("readDesktopBaseVersion")(functi
         }),
     ),
   );
-  return yield* resolveNightlyTargetVersion(packageJson.version);
+  // A root without its own .git (a fixture or a source export) must not read a parent repo's tags.
+  const gitPath = path.join(workspaceRoot, ".git");
+  const isGitCheckout = yield* fs
+    .exists(gitPath)
+    .pipe(Effect.mapError((cause) => new NightlyReleaseGitCheckoutError({ gitPath, cause })));
+  const tags = isGitCheckout ? yield* listGitTags(workspaceRoot) : [];
+  return yield* resolveNightlyTargetVersionFromTags(packageJson.version, tags);
 });
 
 export const writeNightlyReleaseOutput = Effect.fn("writeNightlyReleaseOutput")(function* (
@@ -216,7 +269,9 @@ const command = Command.make(
       Flag.withDefault(false),
     ),
     root: Flag.String("root").pipe(
-      Flag.withDescription("Workspace root used to resolve apps/desktop/package.json."),
+      Flag.withDescription(
+        "Workspace root used to resolve apps/desktop/package.json and, in a git checkout, its stable release tags.",
+      ),
       Flag.optional,
     ),
   },
@@ -231,6 +286,7 @@ const command = Command.make(
 
 if (import.meta.main) {
   Command.run(command, { version: "0.0.0" }).pipe(
+    Effect.scoped,
     Effect.provide(NodeServices.layer),
     NodeRuntime.runMain,
   );

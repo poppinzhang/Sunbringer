@@ -1,4 +1,6 @@
-const MINIMUM_RELEASE_GAP_MS = 6 * 60 * 60 * 1000;
+const { RELEASE_PACKAGE_FILES } = require("./set-release-version.cjs");
+
+const RELEASE_PREPARE_MESSAGE = /^chore\(release\): prepare v\d+\.\d+\.\d+(?:[.-][0-9A-Za-z.-]+)?$/;
 
 function repositoryDefaultBranch(context) {
   const branch = context.payload.repository?.default_branch;
@@ -29,9 +31,19 @@ async function assertReleaseSource({ github, context, releaseChannel }) {
   }
 
   const defaultBranch = repositoryDefaultBranch(context);
-  if (context.eventName === "workflow_dispatch" && context.ref !== `refs/heads/${defaultBranch}`) {
+  const defaultRef = `refs/heads/${defaultBranch}`;
+  if (context.eventName === "workflow_dispatch" && context.ref !== defaultRef) {
     throw new Error(
       `${releaseChannel} releases must be dispatched from ${defaultBranch}; selected ${context.ref}. Use the preview channel for branch builds.`,
+    );
+  }
+  if (
+    context.eventName === "push" &&
+    context.ref.startsWith("refs/heads/") &&
+    context.ref !== defaultRef
+  ) {
+    throw new Error(
+      `${releaseChannel} releases must be pushed to ${defaultBranch}; pushed ${context.ref}.`,
     );
   }
 
@@ -64,8 +76,7 @@ const RELEASES_QUERY = `
 `;
 
 // A retry can publish an older version last. Match updater version order across all pages.
-// Only the six-hour cooldown can be decided from a single publication timestamp.
-async function findLatestNightly({ github, context, isInGap }) {
+async function findLatestNightly({ github, context }) {
   let latest;
   let latestRun;
   let cursor = null;
@@ -76,7 +87,6 @@ async function findLatestNightly({ github, context, isInGap }) {
       if (release.isDraft || !release.publishedAt) continue;
       const version = nightlyVersion(release.tagName);
       if (!version) continue;
-      if (isInGap?.(release)) return { ...release, version };
       if (!latest || compareNightlies(version, latest.version) > 0) {
         latest = { ...release, version };
       }
@@ -108,21 +118,37 @@ async function assertNightlyOrder({ github, context, tag }) {
   }
 }
 
-async function shouldReleaseNightly({ github, context, core, now = Date.now() }) {
-  const isInGap = (release) => now - Date.parse(release.publishedAt) < MINIMUM_RELEASE_GAP_MS;
-  const lastNightly = await findLatestNightly({ github, context, isInGap });
+// A push that only bumps the release manifests ships no new code: `finalize`
+// pushes it after a stable release, or a maintainer pushes it just before the tag.
+function isReleasePreparePush(commits) {
+  if (commits?.length !== 1) return false;
+  const [commit] = commits;
+  const subject = commit.message?.split("\n", 1)[0] ?? "";
+  if (!RELEASE_PREPARE_MESSAGE.test(subject)) return false;
+  const files = [...(commit.added ?? []), ...(commit.modified ?? []), ...(commit.removed ?? [])];
+  return files.length > 0 && files.every((file) => RELEASE_PACKAGE_FILES.includes(file));
+}
 
+async function shouldReleaseNightly({ github, context, core }) {
+  const headMessage = context.payload?.head_commit?.message ?? "";
+  if (/\[skip nightly\]/i.test(headMessage)) {
+    core.info("The head commit asks to [skip nightly]. Skipping.");
+    return false;
+  }
+  if (isReleasePreparePush(context.payload?.commits)) {
+    core.info(
+      "This push only prepares a release version. Its tag publishes the release. Skipping.",
+    );
+    return false;
+  }
+
+  const lastNightly = await findLatestNightly({ github, context });
   if (!lastNightly) {
     core.info("No published nightly found. Proceeding with release.");
     return true;
   }
 
   const tag = lastNightly.tagName;
-  if (isInGap(lastNightly)) {
-    core.info(`Nightly ${tag} was published less than six hours ago. Skipping.`);
-    return false;
-  }
-
   const { data: comparison } = await github.rest.repos.compareCommitsWithBasehead({
     ...context.repo,
     basehead: `${tag}...${context.sha}`,
@@ -133,7 +159,7 @@ async function shouldReleaseNightly({ github, context, core, now = Date.now() })
     return false;
   }
 
-  core.info(`New commits since ${tag}, and the six-hour gap has passed.`);
+  core.info(`New commits since ${tag}. Proceeding with release.`);
   return true;
 }
 

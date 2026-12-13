@@ -6,6 +6,7 @@ const {
   assertNightlyOrder,
   shouldReleaseNightly,
 } = require("./check-nightly-release.cjs");
+const { RELEASE_PACKAGE_FILES } = require("./set-release-version.cjs");
 
 const now = Date.parse("2026-09-05T12:00:00Z");
 const hour = 60 * 60 * 1000;
@@ -64,6 +65,32 @@ for (const releaseChannel of ["stable", "nightly"]) {
   });
 }
 
+test("rejects a nightly pushed to a branch other than main", async () => {
+  const { options, calls } = releaseSourceFixture({
+    eventName: "push",
+    ref: "refs/heads/feature",
+  });
+  await assert.rejects(
+    assertReleaseSource({ ...options, releaseChannel: "nightly" }),
+    /nightly releases must be pushed to main; pushed refs\/heads\/feature/,
+  );
+  assert.equal(calls.length, 0);
+});
+
+for (const [releaseChannel, ref] of [
+  ["nightly", "refs/heads/main"],
+  ["stable", "refs/tags/v1.0.0"],
+]) {
+  test(`accepts a ${releaseChannel} push of ${ref} once its commit is on main`, async () => {
+    const { options, calls } = releaseSourceFixture({ eventName: "push", ref });
+    await assertReleaseSource({ ...options, releaseChannel });
+    assert.deepEqual(
+      calls.map((call) => call.basehead),
+      ["candidate...main"],
+    );
+  });
+}
+
 for (const comparisonStatus of ["behind", "diverged"]) {
   test(`rejects a release commit that is ${comparisonStatus} from main`, async () => {
     const { options } = releaseSourceFixture({ comparisonStatus, eventName: "push" });
@@ -75,15 +102,20 @@ for (const comparisonStatus of ["behind", "diverged"]) {
 }
 
 // `pages` holds the GraphQL release pages; `releases` is shorthand for one page.
-function fixture({ releases = [nightly(7)], pages = [releases], comparisonStatus = "ahead" } = {}) {
+// `payload` is the push event: its head commit and the commits it carried.
+function fixture({
+  releases = [nightly(7)],
+  pages = [releases],
+  comparisonStatus = "ahead",
+  payload = { head_commit: { message: "fix: a change" }, commits: [] },
+} = {}) {
   const calls = [];
   const cursors = [];
   return {
     calls,
     cursors,
     options: {
-      now,
-      context: { repo: { owner: "example", repo: "app" }, sha: "new" },
+      context: { payload, repo: { owner: "example", repo: "app" }, sha: "new" },
       core: { info() {} },
       github: {
         rest: {
@@ -113,50 +145,32 @@ function fixture({ releases = [nightly(7)], pages = [releases], comparisonStatus
   };
 }
 
-test("releases the first nightly when no nightly is published", async () => {
-  const { options } = fixture({
-    releases: [nightly(0, { tagName: "v1.0.0" }), nightly(0, { isDraft: true })],
+const pushOf = (...commits) => ({ head_commit: commits.at(-1), commits });
+const prepareCommit = (overrides = {}) => ({
+  message: "chore(release): prepare v0.1.10",
+  added: [],
+  modified: [...RELEASE_PACKAGE_FILES],
+  removed: [],
+  ...overrides,
+});
+
+for (const [name, releases] of [
+  ["no release is published", []],
+  [
+    "only stable releases and drafts are published",
+    [nightly(0, { tagName: "v1.0.0" }), nightly(0, { isDraft: true })],
+  ],
+]) {
+  test(`releases the first nightly when ${name}`, async () => {
+    const { options, calls } = fixture({ releases });
+    assert.equal(await shouldReleaseNightly(options), true);
+    assert.equal(calls.length, 0);
   });
-  assert.equal(await shouldReleaseNightly(options), true);
-});
+}
 
-test("a recent retry of an older nightly still starts the six-hour gap", async () => {
-  const { options } = fixture({
-    releases: [nightly(10), nightly(1, { tagName: "v1.0.1-nightly.20260905.99" })],
-  });
-  assert.equal(await shouldReleaseNightly(options), false);
-});
-
-test("the six-hour gap ends exactly six hours after publication", async () => {
-  const atBoundary = fixture({ releases: [nightly(6)] });
-  assert.equal(await shouldReleaseNightly(atBoundary.options), true);
-  const justInside = fixture({ releases: [nightly(6 - 1 / 3_600_000)] });
-  assert.equal(await shouldReleaseNightly(justInside.options), false);
-  assert.equal(justInside.calls.length, 0);
-});
-
-test("stops reading releases once a nightly inside the gap is seen", async () => {
-  const { options, cursors } = fixture({ pages: [[nightly(10), nightly(2)], [nightly(30)]] });
-  assert.equal(await shouldReleaseNightly(options), false);
-  assert.deepEqual(cursors, [null]);
-});
-
-test("reads every page when no nightly seen so far settles the gap", async () => {
-  const { options, cursors, calls } = fixture({
-    pages: [
-      [nightly(10), nightly(0, { tagName: "v1.0.0" })],
-      [nightly(1, { tagName: "v1.0.1-nightly.20260905.99" })],
-    ],
-  });
-  assert.equal(await shouldReleaseNightly(options), false);
-  assert.deepEqual(cursors, [null, "1"]);
-  assert.equal(calls.length, 0);
-});
-
-test("compares against the newest nightly across pages once the gap has passed", async () => {
-  const { options, calls } = fixture({
-    pages: [[nightly(8, { tagName: "v1.0.1-nightly.20260905.99" })], [nightly(10)]],
-  });
+test("releases a push minutes after the last nightly, with no cooldown", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now });
+  const { options, calls } = fixture({ releases: [nightly(0.05)] });
   assert.equal(await shouldReleaseNightly(options), true);
   assert.deepEqual(
     calls.map((call) => call.basehead),
@@ -164,11 +178,73 @@ test("compares against the newest nightly across pages once the gap has passed",
   );
 });
 
-test("ignores stable releases and drafts when checking the gap", async () => {
-  const { options } = fixture({
-    releases: [nightly(0, { tagName: "v1.0.0" }), nightly(0, { isDraft: true }), nightly(7)],
+for (const message of [
+  "docs: fix a typo\n\n[skip nightly]",
+  "[SKIP NIGHTLY] chore: tidy",
+  "ci: retry [Skip Nightly]",
+]) {
+  test(`skips without asking GitHub when the head commit says ${JSON.stringify(message)}`, async () => {
+    const { options, calls, cursors } = fixture({ payload: pushOf({ message }) });
+    assert.equal(await shouldReleaseNightly(options), false);
+    assert.deepEqual([calls, cursors], [[], []]);
+  });
+}
+
+for (const [name, commit] of [
+  ["the finalize version bump", prepareCommit()],
+  ["a prerelease version bump", prepareCommit({ message: "chore(release): prepare v0.1.10-rc.1" })],
+  [
+    "a bump of one manifest with a commit body",
+    prepareCommit({
+      message: "chore(release): prepare v0.1.10\n\nBy hand before tagging.",
+      modified: [RELEASE_PACKAGE_FILES[0]],
+    }),
+  ],
+]) {
+  test(`skips ${name} without asking GitHub`, async () => {
+    const { options, calls, cursors } = fixture({ payload: pushOf(commit) });
+    assert.equal(await shouldReleaseNightly(options), false);
+    assert.deepEqual([calls, cursors], [[], []]);
+  });
+}
+
+for (const [name, payload] of [
+  [
+    "a version bump that also changes another file",
+    pushOf(
+      prepareCommit({ modified: [...RELEASE_PACKAGE_FILES, ".github/workflows/release.yml"] }),
+    ),
+  ],
+  [
+    "a push whose last commit is a version bump",
+    pushOf({ message: "fix: a change", modified: ["apps/web/src/main.tsx"] }, prepareCommit()),
+  ],
+  ["a version bump that lists no changed files", pushOf(prepareCommit({ modified: [] }))],
+  [
+    "a release commit for a malformed version",
+    pushOf(prepareCommit({ message: "chore(release): prepare v0.1" })),
+  ],
+]) {
+  test(`releases ${name}`, async () => {
+    const { options, calls } = fixture({ payload });
+    assert.equal(await shouldReleaseNightly(options), true);
+    assert.equal(calls.length, 1);
+  });
+}
+
+test("compares against the newest nightly across every page", async () => {
+  const { options, calls, cursors } = fixture({
+    pages: [
+      [nightly(1, { tagName: "v1.0.1-nightly.20260905.99" }), nightly(0, { tagName: "v1.0.0" })],
+      [nightly(10), nightly(0, { isDraft: true, tagName: "v1.0.1-nightly.20260905.999" })],
+    ],
   });
   assert.equal(await shouldReleaseNightly(options), true);
+  assert.deepEqual(cursors, [null, "1"]);
+  assert.deepEqual(
+    calls.map((call) => call.basehead),
+    ["v1.0.1-nightly.20260905.123...new"],
+  );
 });
 
 test("fails instead of releasing when GitHub cannot supply release state", async () => {
@@ -179,7 +255,7 @@ test("fails instead of releasing when GitHub cannot supply release state", async
   await assert.rejects(shouldReleaseNightly(options), /GitHub unavailable/);
 });
 
-for (const status of ["behind", "diverged"]) {
+for (const status of ["identical", "behind", "diverged"]) {
   test(`skips a candidate commit that is ${status} relative to the last nightly`, async () => {
     const { options } = fixture({ comparisonStatus: status });
     assert.equal(await shouldReleaseNightly(options), false);

@@ -5,8 +5,10 @@ Unified release workflow: `.github/workflows/release.yml`. Beta is a product lab
 ## Channels and triggers
 
 - **Stable (`channel=stable` on `main`, or pushing a `vX.Y.Z` tag):** Manual dispatch promotes the commit from the **highest published nightly version** using its base version unless overridden. Pushing a `vX.Y.Z` tag ships that exact commit. Finalization commits version bumps to `main` using `RELEASE_APP_ID` / `RELEASE_APP_PRIVATE_KEY`.
-- **Nightly (scheduled every 30 min when new commits exist and >=6 h elapsed, or manual `channel=nightly` on `main`):** Publishes a GitHub prerelease and the `nightly` desktop updater channel, plus the `nightly` npm dist-tag when enabled. Does not bump versions on `main`.
-  - Pause/resume automatic nightlies: `gh variable set PAUSE_NIGHTLY -b true -R poppinzhang/Sunbringer` / `gh variable delete PAUSE_NIGHTLY -R poppinzhang/Sunbringer`.
+- **Nightly (`push` to `main`, or `channel=nightly` on `main`):** Triggered automatically on every push or pull request merge to `main`, or manually via `workflow_dispatch` with `channel=nightly` on `main`. Runs the full release verification and packaging pipeline (`quality`, `test`, `test_web`, `test_server`, multi-platform desktop builds, and smoke/launch checks) before publishing a GitHub prerelease (`make_latest=false`), the `nightly` desktop updater channel, and the `nightly` npm dist-tag when enabled. Does not bump versions on `main`.
+  - Version format: next patch version (`major.minor.(patch + 1)-nightly.YYYYMMDD.<run_number>`, tag `v...`), computed from the higher of `apps/desktop/package.json` and the latest stable `vX.Y.Z` tag.
+  - Automatic push-to-`main` nightlies skip pure single-commit `chore(release): prepare vX.Y.Z` manifest-only bumps and commits containing `[skip nightly]` in the head commit message.
+  - Pause/resume automatic push-to-`main` nightlies (does not block manual `channel=nightly` or stable releases): `gh variable set PAUSE_NIGHTLY -b true -R poppinzhang/Sunbringer` / `gh variable delete PAUSE_NIGHTLY -R poppinzhang/Sunbringer`.
 - **Preview (`channel=preview`, any branch—default dispatch channel):** Exercises build, signing, notarization, and smoke tests into a **draft** GitHub release and skips npm, AUR, and announcements. **Never publish a preview draft or push a test tag**—there is no dry-run tag path (any non-nightly `v*` tag publishes stable), and published preview tags hide nightlies from the update feed. Rebase onto `main` before dispatching `preview`.
 - **PR macOS previews:** Applying the `preview:mac` label triggers a two-workflow split (`desktop-macos-preview.yml` builds the untrusted JS bundle; `desktop-macos-preview-publish.yml` checks that the PR author is a bot or has repository write access, packages/signs using `main`, and publishes to rolling `desktop-preview`). One-shot per commit; label is removed automatically.
 
@@ -34,9 +36,9 @@ Desktop signing is separate: without the Apple or Azure secrets the macOS or Win
 The desktop updater takes the higher version from GitHub's `releases.atom` and the `update-feed` release's `nightly.json`. It can also scan the GitHub API if Atom has no nightly. **Never delete the `update-feed` release.**
 
 - **Retrying a release.** Once a higher nightly ships, start a fresh run on `main`. Retrying an older run can use an old workflow that predates the rollback check.
-- **Pointer failure.** Each nightly and unpaused scheduled run checks `nightly.json` against the highest published nightly version and verifies repairs at the public download URL. Check the download and the GitHub release assets if verification fails. The next scheduled run retries the repair.
+- **Pointer failure.** Each successful nightly run verifies and repairs `nightly.json` against the highest published nightly version and checks it at the public download URL. If verification fails, check the download and the GitHub release assets, then rerun `update_feed` or trigger the next nightly (next push to `main` or manual `channel=nightly`).
 - **Atom warning.** Older installs rely on the first nightly among GitHub's ten most recent tags. GitHub can lag just after publication. If the warning persists, inspect the tags in the job log. Only remove confirmed stray tags. Converting a release to a draft leaves its tag in place.
-- **To pull a bad nightly:** delete its release and tag, run `gh release delete-asset update-feed nightly.json` (so installs fall back until the next tick rewrites it), and move npm's `nightly` dist-tag back with `npm dist-tag add sunbringer@<last-good> nightly`.
+- **To pull a bad nightly:** delete its release and tag, run `gh release delete-asset update-feed nightly.json` (so installs fall back until `update_feed` is rerun or the next nightly—via a push to `main` or manual `channel=nightly`—rewrites it), and move npm's `nightly` dist-tag back with `npm dist-tag add sunbringer@<last-good> nightly`.
 
 ## Mobile releases
 

@@ -430,3 +430,284 @@ test("a release version bump rewrites only the version of each release manifest"
   );
   assert.throws(() => setReleaseVersion('{\n  "name": "x"\n}\n', "1.2.3"), /exactly one/);
 });
+
+const releaseWorkflow = read("workflows/release.yml");
+const releaseJobs = jobs("workflows/release.yml");
+const AsyncFunction = Object.getPrototypeOf(async () => {}).constructor;
+
+// Runs a workflow expression with GitHub's comparisons mapped onto JavaScript's.
+function evaluate(source, { event, refType, channel, vars = {}, needs = {} }) {
+  const body = source
+    .trim()
+    .replace(/^\$\{\{([\s\S]*)\}\}$/, "$1")
+    .replace(/([!=])=/g, "$1==");
+  const scope = {
+    github: { repository: "poppinzhang/Sunbringer", event_name: event, ref_type: refType },
+    inputs: { channel },
+    vars,
+    needs,
+    failure: () => false,
+    cancelled: () => false,
+  };
+  return new Function(...Object.keys(scope), `return (${body});`)(...Object.values(scope));
+}
+
+const jobIf = (block) => {
+  const match = /^ {4}if: (?:\|\n((?: {6}.*\n)+)|(.+)\n)/m.exec(block);
+  return (match[1] ?? match[2]).replace(/\s+/g, " ");
+};
+
+const branchPush = { event: "push", refType: "branch" };
+const tagPush = { event: "push", refType: "tag" };
+const dispatch = (channel) => ({ event: "workflow_dispatch", refType: "branch", channel });
+
+test("release runs on pushes to main and stable version tags, and on no schedule", () => {
+  const on = /^on:\n((?: .*\n|\n)+)/m.exec(releaseWorkflow)[1];
+  const push = /^ {2}push:\n((?: {4}.*\n)+)/m.exec(on)[1];
+  assert.equal(
+    push,
+    [
+      "    branches: [main]",
+      "    tags:",
+      '      - "v*.*.*"',
+      '      - "!v*-nightly.*"',
+      '      - "!v*-preview.*"',
+      "",
+    ].join("\n"),
+  );
+  assert.doesNotMatch(on, /schedule:|cron:/);
+  assert.match(on, /^ {2}workflow_dispatch:\n/m);
+  assert.match(on, /options:\n {10}- preview\n {10}- stable\n {10}- nightly\n/);
+});
+
+test("pushes to main queue with nightlies, and tag pushes and stable dispatches with stable", () => {
+  const concurrency = /^concurrency:\n((?: {2}.*\n)+)/m.exec(releaseWorkflow)[1];
+  assert.match(concurrency, /^ {2}cancel-in-progress: false$/m);
+  assert.match(concurrency, /^ {2}queue: max$/m);
+  const group = /^ {2}group: release-(\$\{\{.*\}\})$/m.exec(concurrency)[1];
+  for (const [run, expected] of [
+    [branchPush, "nightly"],
+    [dispatch("nightly"), "nightly"],
+    [dispatch("preview"), "nightly"],
+    [tagPush, "stable"],
+    [dispatch("stable"), "stable"],
+  ]) {
+    assert.equal(evaluate(group, run), expected, JSON.stringify(run));
+  }
+});
+
+test("PAUSE_NIGHTLY pauses pushes to main, never tag pushes or manual releases", () => {
+  const gate = jobIf(releaseJobs.resolve_commit);
+  const paused = { vars: { PAUSE_NIGHTLY: "true" } };
+  assert.equal(evaluate(gate, branchPush), true);
+  assert.equal(evaluate(gate, { ...branchPush, ...paused }), false);
+  for (const run of [tagPush, dispatch("nightly"), dispatch("stable"), dispatch("preview")]) {
+    assert.equal(evaluate(gate, { ...run, ...paused }), true, JSON.stringify(run));
+  }
+});
+
+test("a push to main publishes only when resolve_commit found a nightly due", () => {
+  const gate = jobIf(releaseJobs.preflight);
+  const needs = (has_changes) => ({
+    resolve_commit: { result: "success", outputs: { has_changes } },
+  });
+  assert.equal(evaluate(gate, { ...branchPush, needs: needs("true") }), true);
+  assert.equal(evaluate(gate, { ...branchPush, needs: needs("false") }), false);
+  for (const run of [tagPush, dispatch("nightly"), dispatch("stable")]) {
+    assert.equal(evaluate(gate, { ...run, needs: needs("") }), true, JSON.stringify(run));
+  }
+});
+
+const resolveCommitScript = new AsyncFunction(
+  "require",
+  "github",
+  "context",
+  "core",
+  "process",
+  steps(releaseJobs.resolve_commit)
+    .find((step) => step.startsWith("id: resolve\n"))
+    .split(/^ {10}script: \|\n/m)[1]
+    .split(/^ {0,11}\S/m)[0]
+    .replace(/^ {12}/gm, ""),
+);
+
+async function resolveCommit(context, { channel = "", hasChanges = true } = {}) {
+  const outputs = {};
+  const calls = [];
+  const nightlyRelease = {
+    async assertReleaseSource({ releaseChannel }) {
+      calls.push(`source:${releaseChannel}`);
+    },
+    async shouldReleaseNightly() {
+      calls.push("due");
+      return hasChanges;
+    },
+    async resolveLatestNightlyCommit() {
+      calls.push("latest");
+      return { tag: "v1.0.1-nightly.20261213.7", sha: "nightly", version: "1.0.1" };
+    },
+    async assertCommitOnDefaultBranch({ sha }) {
+      calls.push(`on-main:${sha}`);
+    },
+  };
+  await resolveCommitScript(
+    (path) => {
+      assert.equal(path, "./.github/scripts/check-nightly-release.cjs");
+      return nightlyRelease;
+    },
+    {},
+    { sha: "pushed", ...context },
+    { notice() {}, setOutput: (name, value) => (outputs[name] = value) },
+    { env: { DISPATCH_CHANNEL: channel } },
+  );
+  return { outputs, calls };
+}
+
+test("resolve_commit builds a push to main as a nightly when one is due", async () => {
+  const push = { eventName: "push", ref: "refs/heads/main" };
+  assert.deepEqual(await resolveCommit(push), {
+    outputs: { has_changes: true, ref: "pushed" },
+    calls: ["source:nightly", "due"],
+  });
+  assert.deepEqual((await resolveCommit(push, { hasChanges: false })).outputs, {
+    has_changes: false,
+    ref: "pushed",
+  });
+  assert.deepEqual(await resolveCommit({ eventName: "push", ref: "refs/tags/v1.2.3" }), {
+    outputs: { ref: "pushed" },
+    calls: ["source:stable"],
+  });
+  const manual = { eventName: "workflow_dispatch", ref: "refs/heads/main" };
+  assert.deepEqual(await resolveCommit(manual, { channel: "nightly" }), {
+    outputs: { ref: "pushed" },
+    calls: ["source:nightly"],
+  });
+  assert.deepEqual(await resolveCommit(manual, { channel: "stable" }), {
+    outputs: { ref: "nightly", nightly_version: "1.0.1" },
+    calls: ["source:stable", "latest", "on-main:nightly"],
+  });
+});
+
+const releaseMetaScript = steps(releaseJobs.preflight)
+  .find((step) => step.startsWith("id: release_meta\n"))
+  .split(/^ {8}run: \|\n/m)[1]
+  .replace(/^ {10}/gm, "");
+
+function resolveReleaseMeta(env) {
+  const directory = mkdtempSync(join(tmpdir(), "t3-release-meta-"));
+  try {
+    const bin = join(directory, "bin");
+    const output = join(directory, "output");
+    const nodeCalls = join(directory, "node-calls");
+    mkdirSync(bin);
+    // macOS date has no -d, and scripts/resolve-nightly-release.ts has its own tests.
+    writeFileSync(join(bin, "date"), "#!/bin/bash\necho 20261213\n");
+    writeFileSync(join(bin, "node"), '#!/bin/bash\necho "$*" >> "$NODE_CALLS"\n');
+    chmodSync(join(bin, "date"), 0o755);
+    chmodSync(join(bin, "node"), 0o755);
+    writeFileSync(output, "");
+    writeFileSync(nodeCalls, "");
+    const result = spawnSync("bash", ["-c", releaseMetaScript], {
+      encoding: "utf8",
+      env: {
+        PATH: `${bin}:${process.env.PATH}`,
+        GITHUB_OUTPUT: output,
+        NODE_CALLS: nodeCalls,
+        NIGHTLY_DATE: "2026-12-13T08:00:00Z",
+        NIGHTLY_SHA: "abc123",
+        NIGHTLY_RUN_NUMBER: "42",
+        ...env,
+      },
+    });
+    assert.equal(result.status, 0, result.stderr);
+    const lines = readFileSync(output, "utf8").split("\n").filter(Boolean);
+    return {
+      outputs: Object.fromEntries(lines.map((line) => line.split(/=(.*)/s).slice(0, 2))),
+      node: readFileSync(nodeCalls, "utf8").trim(),
+    };
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+}
+
+test("preflight versions a push to main exactly like a manual nightly", () => {
+  const pushed = resolveReleaseMeta({ GITHUB_EVENT_NAME: "push", REF_TYPE: "branch" });
+  assert.deepEqual(pushed, {
+    outputs: {
+      release_channel: "nightly",
+      cli_dist_tag: "nightly",
+      is_prerelease: "true",
+      make_latest: "false",
+    },
+    node: "scripts/resolve-nightly-release.ts --date 20261213 --run-number 42 --sha abc123 --github-output",
+  });
+  assert.deepEqual(
+    resolveReleaseMeta({
+      GITHUB_EVENT_NAME: "workflow_dispatch",
+      REF_TYPE: "branch",
+      DISPATCH_CHANNEL: "nightly",
+    }),
+    pushed,
+  );
+  assert.deepEqual(
+    resolveReleaseMeta({ GITHUB_EVENT_NAME: "push", REF_TYPE: "tag", GITHUB_REF_NAME: "v1.2.3" }),
+    {
+      outputs: {
+        release_channel: "stable",
+        version: "1.2.3",
+        tag: "v1.2.3",
+        name: "Sunbringer v1.2.3",
+        cli_dist_tag: "latest",
+        is_prerelease: "false",
+        make_latest: "true",
+      },
+      node: "",
+    },
+  );
+});
+
+test("a release publishes only after every check, test, and desktop build passes", () => {
+  const { release } = releaseJobs;
+  const gates = ["quality", "test", "test_web", "test_server"];
+  const desktop = Object.keys(releaseJobs).filter((name) => name.startsWith("desktop_"));
+  assert.equal(desktop.length, 6);
+  const needs = /^ {4}needs:\n {6}\[\n((?: {8}\w+,\n)+) {6}\]$/m.exec(release)[1].match(/\w+/g);
+  assert.deepEqual(needs, ["preflight", ...gates, ...desktop]);
+  const gate = jobIf(release);
+  for (const name of needs) assert.ok(gate.includes(`needs.${name}.result == 'success'`), name);
+});
+
+test("only a stable release is finalized, and only a published nightly moves the update feed", () => {
+  const published = (release_channel) => ({
+    vars: { RELEASE_FINALIZE: "true" },
+    needs: {
+      preflight: { result: "success", outputs: { release_channel } },
+      release: { result: "success" },
+    },
+  });
+  const finalize = jobIf(releaseJobs.finalize);
+  const updateFeed = jobIf(releaseJobs.update_feed);
+  for (const [channel, finalized] of [
+    ["stable", true],
+    ["nightly", false],
+    ["preview", false],
+  ]) {
+    assert.equal(evaluate(finalize, published(channel)), finalized, channel);
+    assert.equal(evaluate(updateFeed, published(channel)), channel === "nightly", channel);
+  }
+  const failed = published("nightly");
+  failed.needs.release.result = "failure";
+  assert.equal(evaluate(updateFeed, failed), false);
+});
+
+test("every sparse checkout of the nightly check carries the modules it requires", () => {
+  const modules = Array.from(
+    read("scripts/check-nightly-release.cjs").matchAll(/require\("\.\/([^"]+)"\)/g),
+    (match) => `            /.github/scripts/${match[1]}`,
+  );
+  for (const [name, block] of Object.entries(releaseJobs)) {
+    const lines = block.split("\n");
+    if (!lines.includes("            /.github/scripts/check-nightly-release.cjs")) continue;
+    for (const module of modules) assert.ok(lines.includes(module), `${name}: ${module.trim()}`);
+  }
+});
