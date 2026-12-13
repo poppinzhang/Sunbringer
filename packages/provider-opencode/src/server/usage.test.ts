@@ -8,6 +8,7 @@ import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as SqlClient from "effect/sql/SqlClient";
 import { vi } from "vite-plus/test";
@@ -288,10 +289,17 @@ describe("readOpenCodeUsage", () => {
       yield* write("replacement.db", 900);
       yield* fileSystem.rename(path.join(dir, "replacement.db"), path.join(dir, "opencode.db"));
       assert.strictEqual(yield* input, 900);
-      // A backup restored in place keeps the inode and birth time, like `cp -p`.
+      // A backup restored in place, like `cp -p`, keeps the inode and birth time. Its rows repeat
+      // the same id, time_updated and length, so only the rewritten main file tells them apart.
+      // The backup's mtime is later than the file's birth: an earlier one moves the birth time on macOS.
       yield* write("backup.db", 500);
+      const backup = yield* fileSystem.stat(path.join(dir, "backup.db"));
       yield* fileSystem.copyFile(path.join(dir, "backup.db"), path.join(dir, "opencode.db"));
-      yield* fileSystem.utimes(path.join(dir, "opencode.db"), 0, 0);
+      yield* fileSystem.utimes(
+        path.join(dir, "opencode.db"),
+        Option.getOrThrow(backup.atime),
+        Option.getOrThrow(backup.mtime),
+      );
       assert.strictEqual(yield* input, 500);
     }).pipe(Effect.provide(NodeServices.layer)),
   );

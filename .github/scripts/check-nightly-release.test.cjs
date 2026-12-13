@@ -179,14 +179,30 @@ test("releases a push minutes after the last nightly, with no cooldown", async (
 });
 
 for (const message of [
-  "docs: fix a typo\n\n[skip nightly]",
   "[SKIP NIGHTLY] chore: tidy",
   "ci: retry [Skip Nightly]",
+  "docs: fix a typo [skip nightly]\n\nA body that says nothing more.",
+  "docs: fix a typo\n\n[skip nightly]",
+  "docs: fix a typo\n\nA first paragraph.\n  [Skip Nightly]\t\nCo-authored-by: someone",
+  "docs: fix a typo\r\n\r\n[skip nightly]\r\n",
 ]) {
   test(`skips without asking GitHub when the head commit says ${JSON.stringify(message)}`, async () => {
     const { options, calls, cursors } = fixture({ payload: pushOf({ message }) });
     assert.equal(await shouldReleaseNightly(options), false);
     assert.deepEqual([calls, cursors], [[], []]);
+  });
+}
+
+// eba131d15a explained the marker in its body and must still have shipped a nightly.
+for (const message of [
+  "ci(release): automatically publish nightly on pushes to main\n\nSkip single-commit manifest-only release-prepare bumps and [skip nightly] commits.",
+  "docs: explain opt-outs\n\n[skip nightly] in the subject skips the release.",
+  "docs: explain opt-outs\n\nWrite `[skip nightly]` to skip one.",
+]) {
+  test(`releases when only body prose mentions the marker: ${JSON.stringify(message)}`, async () => {
+    const { options, calls } = fixture({ payload: pushOf({ message }) });
+    assert.equal(await shouldReleaseNightly(options), true);
+    assert.equal(calls.length, 1);
   });
 }
 

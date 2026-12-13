@@ -134,7 +134,15 @@ const decodeCacheFile = Schema.decodeUnknownEffect(
 );
 
 // Parsed rows by `${databasePath}\0${table}`, then rowid, so unchanged rows are not read again.
-const rowCache = new Map<string, { version: string; rows: Map<number, CachedRow> }>();
+const rowCache = new Map<
+  string,
+  {
+    readonly version: string;
+    readonly mainStamp: string;
+    readonly walFrames: boolean;
+    readonly rows: Map<number, CachedRow>;
+  }
+>();
 // Whole-DB snapshot cache keyed by database path; avoids spawning a worker when main+WAL are untouched.
 const dbSnapshotCache = new Map<string, CachedDatabaseSnapshot>();
 // Recent root scans keyed by canonical root dir, reused within `maxStaleMs` or `fromMemory`.
@@ -490,7 +498,9 @@ export const readOpenCodeUsage = Effect.fn("readOpenCodeUsage")(function* (
       onNone: () => "none",
       onSome: (stat) => `${stat.dev}:${stat.ino}:${stat.birthtimeNs}`,
     });
-    const fullStamp = `${identity}/${stamp(main!)}/${stamp(wal!)}`;
+    const mainStamp = stamp(main!);
+    const walFrames = Option.exists(wal!, (stat) => stat.size > 0n);
+    const fullStamp = `${identity}/${mainStamp}/${stamp(wal!)}`;
     const cachedSnapshot = dbSnapshotCache.get(file.path);
     if (
       cachedSnapshot !== undefined &&
@@ -611,7 +621,14 @@ export const readOpenCodeUsage = Effect.fn("readOpenCodeUsage")(function* (
         databaseRows += listed.length;
         const key = `${file.path}\0${table}`;
         const previous = rowCache.get(key);
-        const reusable = previous?.version === version ? previous.rows : undefined;
+        // A checkpoint rewrites the main file from WAL frames. One that changed with no frames at
+        // either read may be a backup restored in place: same inode and birth time, and rows that
+        // can repeat id, time_updated and length with other content. Our readers leave empty WALs.
+        const reusable =
+          previous?.version === version &&
+          (previous.mainStamp === mainStamp || previous.walFrames || walFrames)
+            ? previous.rows
+            : undefined;
         const cached = new Map<number, CachedRow>();
         const misses: typeof listed = [];
         for (const row of listed) {
@@ -686,7 +703,7 @@ export const readOpenCodeUsage = Effect.fn("readOpenCodeUsage")(function* (
           if (typeof created === "number" && created < sinceMs && created >= retentionCutoffMs)
             cached.set(rowId, entry);
         }
-        rowCache.set(key, { version, rows: cached });
+        rowCache.set(key, { version, mainStamp, walFrames, rows: cached });
       }
     }).pipe(
       (read) => Effect.flatMap(SqlClient.SqlClient, (sql) => sql.withTransaction(read)),

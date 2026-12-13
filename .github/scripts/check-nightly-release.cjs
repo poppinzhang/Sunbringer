@@ -1,6 +1,10 @@
 const { RELEASE_PACKAGE_FILES } = require("./set-release-version.cjs");
 
 const RELEASE_PREPARE_MESSAGE = /^chore\(release\): prepare v\d+\.\d+\.\d+(?:[.-][0-9A-Za-z.-]+)?$/;
+// Anywhere in the subject, or alone on a body line. Body prose that mentions the
+// marker, such as a commit describing this check, must still release.
+const SKIP_NIGHTLY = /\[skip nightly\]/i;
+const SKIP_NIGHTLY_LINE = /^[ \t]*\[skip nightly\][ \t]*$/im;
 
 function repositoryDefaultBranch(context) {
   const branch = context.payload.repository?.default_branch;
@@ -131,7 +135,8 @@ function isReleasePreparePush(commits) {
 
 async function shouldReleaseNightly({ github, context, core }) {
   const headMessage = context.payload?.head_commit?.message ?? "";
-  if (/\[skip nightly\]/i.test(headMessage)) {
+  const subject = headMessage.split("\n", 1)[0];
+  if (SKIP_NIGHTLY.test(subject) || SKIP_NIGHTLY_LINE.test(headMessage)) {
     core.info("The head commit asks to [skip nightly]. Skipping.");
     return false;
   }

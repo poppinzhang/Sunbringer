@@ -503,7 +503,7 @@ describe("V2 thread find", () => {
     Effect.gen(function* () {
       const projection = yield* setup;
       const sql = yield* SqlClient.SqlClient;
-      yield* putItems([item("paths", 1, "[local](src/main.ts) [other](/elsewhere/src/main.ts)")]);
+      yield* putItems([item("paths", 1, "[](src/main.ts) [](/elsewhere/src/main.ts)")]);
       assert.equal(
         (yield* projection.searchThread({ threadId, query: "project:find/src" })).totalMatches,
         1,

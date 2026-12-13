@@ -688,9 +688,9 @@ describe("composer rich text document model", () => {
     ["before\n> quoted\nafter", "before\n> quoted\na".length, "before\n> quoted\n\na".length],
     ["__x__\n---\nmore", "__x__\n---\nm".length, "__x__\n\n---\nm".length],
     [
-      "~~a~~~~b~~\n> q\nx\n> q\nabcde",
-      "~~a~~~~b~~\n> q\nx\n> q\na".length,
-      "~~a~~~~b~~\n> q\nx\n> q\na".length,
+      "**a****b**\n> q\nx\n> q\nabcde",
+      "**a****b**\n> q\nx\n> q\na".length,
+      "**a****b**\n> q\nx\n> q\na".length,
     ],
     ["a\n---\n", "a".length, "a".length],
   ])("restores a caret in the glued draft %j on the same character", (value, caret, settled) => {
