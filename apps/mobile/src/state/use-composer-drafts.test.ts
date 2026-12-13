@@ -247,6 +247,9 @@ const DRAFT: ComposerDraft = {
   attachments: [],
 };
 
+const ONE_PIXEL_PNG_BASE64 =
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a+XQAAAAASUVORK5CYII=";
+
 it.each(["picker open", "reading image"] as const)(
   "recovers only accepted screenshots when a question is cancelled while %s",
   async (stage) => {
@@ -294,7 +297,7 @@ it.each(["picker open", "reading image"] as const)(
     }
     resolveQuestionImagePreparations(questionKey, threadKey);
     selection.resolve(screenshot);
-    bytes.resolve("YWJj");
+    bytes.resolve(ONE_PIXEL_PNG_BASE64);
     await picking;
 
     expect(getComposerDraftSnapshot(questionKey).attachments).toEqual([]);

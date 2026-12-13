@@ -640,8 +640,13 @@ describe("threadSearchPullRequests", () => {
           foldSearchQuery(`${branchPullRequest.url}/files`),
           subject,
           0,
-        )?.explain?.()?.field,
-      ).toBe("reference");
+        )?.explain?.(),
+      ).toEqual({
+        field: "pull-request",
+        label: "PR",
+        text: "#42 Fix auth",
+        ranges: [{ start: 0, end: 3 }],
+      });
     },
   );
 });

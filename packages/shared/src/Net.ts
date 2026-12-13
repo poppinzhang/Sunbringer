@@ -1,4 +1,5 @@
 import * as NodeNet from "node:net";
+import * as NodeOS from "node:os";
 
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -166,6 +167,19 @@ export const make = () => {
     );
   });
 
+  // macOS accepts a wildcard bind while another socket holds the port on one interface
+  // address, and LAN clients of that address keep reaching the other socket. Probe with a
+  // bind, not a connect: TUN-mode proxies accept connections on every port.
+  const isHeldOnInterfaceAddress = (port: number): Effect.Effect<boolean> =>
+    Effect.forEach(
+      Object.values(NodeOS.networkInterfaces())
+        .flatMap((entries) => entries ?? [])
+        // Link-local IPv6 addresses need a zone id to bind.
+        .filter((entry) => !entry.internal && (entry.family === "IPv4" || entry.scopeid === 0)),
+      (entry) => probeListenOnHost(port, entry.address).pipe(Effect.orElseSucceed(() => true)),
+      { concurrency: "unbounded" },
+    ).pipe(Effect.map((available) => available.includes(false)));
+
   const isPortAvailableForHost = Effect.fn("Net.isPortAvailableForHost")(function* (
     port: number,
     host: string | undefined,
@@ -228,7 +242,9 @@ export const make = () => {
       if (
         preferred > 0 &&
         (yield* isPortAvailableForHost(preferred, host)) &&
-        (wildcardHost === undefined || (yield* canListenOnHost(preferred, wildcardHost)))
+        (wildcardHost === undefined ||
+          ((yield* canListenOnHost(preferred, wildcardHost)) &&
+            !(yield* isHeldOnInterfaceAddress(preferred))))
       ) {
         return preferred;
       }
@@ -239,7 +255,9 @@ export const make = () => {
       // A wildcard bind can succeed while another address family owns the localhost port.
       for (let attempt = 0; attempt < WILDCARD_PORT_ATTEMPTS; attempt += 1) {
         const port = yield* reserveLoopbackPort(wildcardHost);
-        if (yield* isPortAvailableOnLoopback(port)) return port;
+        if ((yield* isPortAvailableOnLoopback(port)) && !(yield* isHeldOnInterfaceAddress(port))) {
+          return port;
+        }
       }
       return yield* new NetError({ message: "Failed to find an available wildcard port" });
     }),
