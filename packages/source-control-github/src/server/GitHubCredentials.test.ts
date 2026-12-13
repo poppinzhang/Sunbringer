@@ -224,6 +224,7 @@ describe("GitHubCredentials", () => {
       for (let i = 0; i < 3; i++) {
         const error = yield* Effect.flip(credentials.get("github.com"));
         expect(error._tag).toBe("GitHubCliTimeoutError");
+        expect(error.message).not.toContain("gh auth status");
       }
       expect(tokenRuns()).toBe(1);
 

@@ -17,6 +17,7 @@ import {
   threadWithHistory,
   type FakeDriver,
 } from "../../test/fakeEnvironment";
+import { skipWithoutHoveringPointer } from "../../test/hoveringPointer";
 import { render } from "../../test/render";
 
 // The socket is the only fake layer.
@@ -36,12 +37,13 @@ vi.mock(import("~/rpc/requestLatencyState"), async (original) => ({
 
 // Narrow sidebars at the largest interface font: Woke, Snooze and Settle outgrow the row,
 // so the buttons sit wherever the Woke label pushes them.
-it.each([
+it.for([
   { row: "sidebar-row-card", boringSidebarEnabled: false, sidebarWidth: 208 },
   { row: "sidebar-row-folder", boringSidebarEnabled: true, sidebarWidth: 224 },
 ])(
   "keeps the snooze menu open on a crowded Woke $row",
-  async ({ row: rowTestId, boringSidebarEnabled, sidebarWidth }) => {
+  async ({ row: rowTestId, boringSidebarEnabled, sidebarWidth }, context) => {
+    skipWithoutHoveringPointer(context);
     await page.viewport(1400, 900);
     localStorage.setItem(THREAD_SIDEBAR_WIDTH_STORAGE_KEY, String(sidebarWidth));
     document.documentElement.style.fontSize = `${MAX_INTERFACE_FONT_SIZE}px`;

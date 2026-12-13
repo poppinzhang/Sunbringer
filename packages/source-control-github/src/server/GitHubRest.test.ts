@@ -646,40 +646,6 @@ describe("GitHubCredentials", () => {
       Layer.provide(Layer.succeed(HttpClient.HttpClient, unexpectedHttp)),
     );
 
-  it.effect("reports a gh timeout as a timeout and does not cache it", () => {
-    let calls = 0;
-    return Effect.gen(function* () {
-      const credentials = yield* GitHubCredentials.GitHubCredentials;
-      const first = yield* Effect.flip(credentials.get("github.com"));
-      expect(first._tag).toBe("GitHubCliTimeoutError");
-      expect(first.message).not.toContain("gh auth status");
-      expect((yield* credentials.get("github.com")).source).toBe("gh");
-      expect(calls).toBe(2);
-    }).pipe(
-      Effect.provide(
-        credentialsWith((input) =>
-          // Only `gh auth token` counts; the active-account read before it has no login here.
-          input.args[0] === "auth" && ++calls === 1
-            ? Effect.fail(
-                new VcsProcessTimeoutError({
-                  operation: "GitHubCredentials.get",
-                  command: "gh",
-                  cwd: "/",
-                  timeoutMs: 10_000,
-                }),
-              )
-            : Effect.succeed({
-                exitCode: ChildProcessSpawner.ExitCode(0),
-                stdout: input.args[0] === "auth" ? "token\n" : "",
-                stderr: "",
-                stdoutTruncated: false,
-                stderrTruncated: false,
-              }),
-        ),
-      ),
-    );
-  });
-
   it.effect("fails with GitHubNotSignedInError when gh prints no token", () =>
     Effect.gen(function* () {
       const credentials = yield* GitHubCredentials.GitHubCredentials;

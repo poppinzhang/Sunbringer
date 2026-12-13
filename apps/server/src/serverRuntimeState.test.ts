@@ -12,7 +12,9 @@ import * as Layer from "effect/Layer";
 import * as Logger from "effect/Logger";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
+import * as Queue from "effect/Queue";
 import * as Runtime from "effect/Runtime";
+import * as Supervisor from "effect/Supervisor";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import * as TestClock from "effect/testing/TestClock";
 import { vi } from "vite-plus/test";
@@ -205,15 +207,30 @@ describe("server ownership", () => {
       "first acquisition",
       // Root bypasses directory permissions, so chmod cannot force EACCES.
       ...(process.getuid?.() === 0 ? [] : (["stat error"] as const)),
-    ] as const)("monitors ownership after %s", (operation) => {
-      const messages: unknown[] = [];
-      const warnings: unknown[] = [];
-      const logger = Logger.make(({ message, logLevel }) =>
-        (logLevel === "Warn" ? warnings : messages).push(message),
-      );
-      return Effect.gen(function* () {
+    ] as const)("monitors ownership after %s", (operation) =>
+      Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
         const path = yield* Path.Path;
+        const testClock = yield* TestClock.testClockWith(Effect.succeed);
+        // The check stats off the event loop, so a clock tick can return before it ends. Each
+        // check instead ends in a log or in "sleeping", when the monitor waits for its next one.
+        const events = yield* Queue.unbounded<unknown>();
+        const logger = Logger.make(({ logLevel, message }) => {
+          Queue.offerUnsafe(events, [logLevel, message]);
+        });
+        const logToEvents = Effect.provideService(Logger.CurrentLoggers, new Set([logger]));
+        const sleeps: Supervisor.Supervisor = {
+          onStart: () => {},
+          onEnd: () => {},
+          onBlock: (_fiber, blockedOn) => {
+            if (testClock.stateUnsafe().sleeps.some(([, latch]) => latch === blockedOn)) {
+              // Supervisor hooks must not resume a fiber themselves.
+              queueMicrotask(() => Queue.offerUnsafe(events, "sleeping"));
+            }
+          },
+          onUnblock: () => {},
+        };
+        const tick = TestClock.adjust("5 seconds").pipe(Effect.andThen(Queue.take(events)));
         const root = yield* fs.makeTempDirectoryScoped({ prefix: "t3-owner-lost-" });
         const statePath = path.join(root, "server-runtime.json");
         const lockPath = path.join(root, "server-owner.sqlite");
@@ -235,48 +252,51 @@ describe("server ownership", () => {
             (spy) => Effect.sync(() => spy.mockRestore()),
           );
         }
-        yield* ServerOwnership.acquireServerOwnership(statePath);
-        if (operation === "unlink") {
-          yield* fs.remove(lockPath);
-        } else if (operation === "replace") {
-          yield* fs.writeFileString(replacement, "");
-          yield* fs.rename(replacement, lockPath);
+        const lost = [
+          "Error",
+          [
+            `Server ownership lock at ${lockPath} was deleted or replaced. Another server may now share this Sunbringer home. Stop any other server using this home, then restart this server. Do not delete server-owner.sqlite while a server is running.`,
+          ],
+        ];
+        yield* ServerOwnership.acquireServerOwnership(statePath).pipe(
+          Effect.withSupervisor(sleeps),
+          logToEvents,
+        );
+        if (operation === "during acquisition" || operation === "first acquisition") {
+          assert.deepEqual(yield* Queue.take(events), lost);
+        } else {
+          assert.equal(yield* Queue.take(events), "sleeping");
+          if (operation === "unchanged") {
+            assert.equal(yield* tick, "sleeping");
+            assert.equal(yield* tick, "sleeping");
+            return;
+          }
+          if (operation === "unlink") {
+            yield* fs.remove(lockPath);
+          } else if (operation === "replace") {
+            yield* fs.writeFileString(replacement, "");
+            yield* fs.rename(replacement, lockPath);
+          } else {
+            yield* fs.chmod(root, 0);
+            yield* Effect.gen(function* () {
+              assert.deepEqual(yield* tick, [
+                "Warn",
+                [`Cannot check server ownership lock at ${lockPath} (EACCES).`],
+              ]);
+              assert.equal(yield* Queue.take(events), "sleeping");
+              assert.equal(yield* tick, "sleeping");
+            }).pipe(Effect.ensuring(fs.chmod(root, 0o700).pipe(Effect.orDie)));
+            assert.equal(yield* tick, "sleeping");
+            yield* fs.remove(lockPath);
+          }
+          assert.deepEqual(yield* tick, lost);
         }
-        if (operation === "stat error") {
-          yield* fs.chmod(root, 0);
-          yield* TestClock.adjust("15 seconds").pipe(
-            Effect.ensuring(fs.chmod(root, 0o700).pipe(Effect.orDie)),
-          );
-          assert.deepEqual(warnings, [
-            [`Cannot check server ownership lock at ${lockPath} (EACCES).`],
-          ]);
-          yield* TestClock.adjust("5 seconds");
-          assert.deepEqual(messages, []);
-          yield* fs.remove(lockPath);
-        }
-        yield* TestClock.adjust("5 seconds");
-        const expected =
-          operation === "unchanged"
-            ? []
-            : [
-                [
-                  `Server ownership lock at ${lockPath} was deleted or replaced. Another server may now share this Sunbringer home. Stop any other server using this home, then restart this server. Do not delete server-owner.sqlite while a server is running.`,
-                ],
-              ];
-        assert.deepEqual(messages, expected);
-        if (operation !== "unchanged") {
-          yield* fs.remove(`${lockPath}-journal`, { force: true });
-          yield* Effect.scoped(ServerOwnership.acquireServerOwnership(statePath));
-        }
+        yield* fs.remove(`${lockPath}-journal`, { force: true });
+        yield* Effect.scoped(ServerOwnership.acquireServerOwnership(statePath)).pipe(logToEvents);
         yield* TestClock.adjust("15 seconds");
-        assert.deepEqual(messages, expected);
-        assert.lengthOf(warnings, operation === "stat error" ? 1 : 0);
-      }).pipe(
-        Effect.provide(
-          Layer.merge(layerOwnership, Logger.layer([logger], { mergeWithExisting: false })),
-        ),
-      );
-    });
+        assert.equal(yield* Queue.size(events), 0);
+      }).pipe(Effect.provide(layerOwnership)),
+    );
   });
 
   it.effect("refuses beside a live pre-lock server and ignores a stale record", () =>

@@ -16,6 +16,7 @@ import {
   threadWithHistory,
   type FakeDriver,
 } from "../../test/fakeEnvironment";
+import { skipWithoutHoveringPointer } from "../../test/hoveringPointer";
 import { render } from "../../test/render";
 
 // The socket is the only fake layer.
@@ -33,7 +34,8 @@ vi.mock(import("~/rpc/requestLatencyState"), async (original) => ({
   trackRpcRequestSent: () => {},
 }));
 
-it("offers snooze on an active thread row inside a boring sidebar folder", async () => {
+it("offers snooze on an active thread row inside a boring sidebar folder", async (context) => {
+  skipWithoutHoveringPointer(context);
   await page.viewport(1400, 900);
   const thread = threadWithHistory("snoozable", 1);
   using _environment = installFakeEnvironment([thread]);
