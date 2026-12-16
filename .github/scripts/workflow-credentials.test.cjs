@@ -666,15 +666,100 @@ test("preflight versions a push to main exactly like a manual nightly", () => {
   );
 });
 
-test("a release publishes only after every check, test, and desktop build passes", () => {
+test("a release publishes only after every check, test, desktop build and Android build passes", () => {
   const { release } = releaseJobs;
   const gates = ["quality", "test", "test_web", "test_server"];
   const desktop = Object.keys(releaseJobs).filter((name) => name.startsWith("desktop_"));
   assert.equal(desktop.length, 6);
   const needs = /^ {4}needs:\n {6}\[\n((?: {8}\w+,\n)+) {6}\]$/m.exec(release)[1].match(/\w+/g);
-  assert.deepEqual(needs, ["preflight", ...gates, ...desktop]);
+  assert.deepEqual(needs, ["preflight", ...gates, ...desktop, "mobile_android"]);
   const gate = jobIf(release);
-  for (const name of needs) assert.ok(gate.includes(`needs.${name}.result == 'success'`), name);
+  const results = Object.fromEntries(needs.map((name) => [name, { result: "success" }]));
+  assert.equal(evaluate(gate, { needs: results }), true);
+  for (const name of needs) {
+    for (const result of ["failure", "skipped", "cancelled"]) {
+      assert.equal(evaluate(gate, { needs: { ...results, [name]: { result } } }), false, name);
+    }
+  }
+});
+
+test("only the read-only Android job's final signing command receives keystore secrets", () => {
+  const android = releaseJobs.mobile_android;
+  assert.match(android, /^    permissions:\n      contents: read$/m);
+  assert.doesNotMatch(android, /: write\b|write-all/);
+  assert.match(android, /^    needs: \[preflight\]$/m);
+  assert.match(android, /ref: \$\{\{ needs\.preflight\.outputs\.ref \}\}/);
+  const build = steps(android);
+  const sign = build.find((step) => step.startsWith("id: sign_apk\n"));
+  assert.match(sign, /node \.github\/scripts\/android-release\.cjs sign /);
+  assert.ok(!runsProjectCode(sign));
+  assert.doesNotMatch(sign, /gradlew|gomobile|cmake|prebuild/i);
+  for (const key of [
+    "ANDROID_KEYSTORE_BASE64",
+    "ANDROID_KEYSTORE_PASSWORD",
+    "ANDROID_KEY_ALIAS",
+    "ANDROID_KEY_PASSWORD",
+  ]) {
+    assert.ok(sign.includes(`${key}: \${{ secrets.${key} }}`), key);
+  }
+  assert.doesNotMatch(releaseWorkflow.replace(sign, ""), /ANDROID_KEY|secrets: inherit/i);
+  assert.doesNotMatch(android.replace(sign, ""), /\bsecrets\b/);
+  assert.doesNotMatch(releaseWorkflow, /^\s+\w+:\s+[&*][A-Za-z_]/m);
+  let previous = -1;
+  for (const marker of [
+    "id: android_meta",
+    "setup-ci-deps",
+    "expo prebuild",
+    "gradlew :app:assembleRelease",
+    "android-release.cjs verify-abis",
+    "id: sign_apk",
+    "actions/upload-artifact@",
+  ]) {
+    const index = build.findIndex((step) => step.includes(marker));
+    assert.ok(index > previous, marker);
+    previous = index;
+  }
+  assert.match(android, /SUNBRINGER_ANDROID_UNSIGNED_RELEASE: "1"/);
+  assert.match(android, /-PreactNativeArchitectures=arm64-v8a,armeabi-v7a\s/);
+  assert.match(
+    android,
+    /name: mobile-android\n +path: release-assets\/\*\.apk\n +if-no-files-found: error/,
+  );
+});
+
+test("every release channel checksums and publishes the locally built Android APK", (t) => {
+  assert.doesNotMatch(releaseWorkflow, /mirror-play-apk\.cjs|com\.t3tools\.t3code|android-apk\//);
+  const publish = steps(releaseJobs.release);
+  const download = publish.find((step) => step.includes("name: mobile-android"));
+  assert.match(download, /uses: actions\/download-artifact@/);
+  assert.match(download, /path: release-assets/);
+  assert.doesNotMatch(download, /\bif:|continue-on-error:/);
+  const checksums = publish.find((step) => step.startsWith("name: Write release checksums\n"));
+  assert.ok(publish.indexOf(download) < publish.indexOf(checksums));
+  assert.match(checksums, /files=\([^\n]*\*\.apk\)/);
+  assert.match(checksums, /sha256sum "\$\{sorted\[@\]\}" > SHA256SUMS/);
+  const cwd = mkdtempSync(join(tmpdir(), "android-release-assets-"));
+  t.after(() => rmSync(cwd, { recursive: true, force: true }));
+  mkdirSync(join(cwd, "release-assets"));
+  writeFileSync(join(cwd, "release-assets/desktop.zip"), "");
+  const run = (step) => step.split(/^ {8}run: \|\n/m)[1].replace(/^ {10}/gm, "");
+  const env = {
+    PATH: process.env.PATH,
+    RELEASE_CLI_ARCHIVES: "false",
+    GITHUB_OUTPUT: join(cwd, "output"),
+  };
+  const missing = spawnSync("bash", ["-ec", run(checksums)], { cwd, env, encoding: "utf8" });
+  assert.equal(missing.status, 1);
+  assert.match(missing.stderr, /No Android APK/);
+  const files = run(publish.find((step) => step.startsWith("id: release_files\n")));
+  for (const channel of ["stable", "nightly", "preview"]) {
+    writeFileSync(env.GITHUB_OUTPUT, "");
+    const command = files.replaceAll("${{ needs.preflight.outputs.release_channel }}", channel);
+    execFileSync("bash", ["-ec", command], { cwd, env });
+    const entries = readFileSync(env.GITHUB_OUTPUT, "utf8").split("\n");
+    assert.ok(entries.includes("release-assets/*.apk"), channel);
+    assert.ok(entries.includes("release-assets/SHA256SUMS"), channel);
+  }
 });
 
 test("only a stable release is finalized, and only a published nightly moves the update feed", () => {

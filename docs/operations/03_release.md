@@ -5,31 +5,31 @@ Unified release workflow: `.github/workflows/release.yml`. Beta is a product lab
 ## Channels and triggers
 
 - **Stable (`channel=stable` on `main`, or pushing a `vX.Y.Z` tag):** Manual dispatch promotes the commit from the **highest published nightly version** using its base version unless overridden. Pushing a `vX.Y.Z` tag ships that exact commit. Finalization commits version bumps to `main` using `RELEASE_APP_ID` / `RELEASE_APP_PRIVATE_KEY`.
-- **Nightly (`push` to `main`, or `channel=nightly` on `main`):** Triggered automatically on every push or pull request merge to `main`, or manually via `workflow_dispatch` with `channel=nightly` on `main`. Runs the full release verification and packaging pipeline (`quality`, `test`, `test_web`, `test_server`, multi-platform desktop builds, and smoke/launch checks) before publishing a GitHub prerelease (`make_latest=false`), the `nightly` desktop updater channel, and the `nightly` npm dist-tag when enabled. Does not bump versions on `main`.
+- **Nightly (`push` to `main`, or `channel=nightly` on `main`):** Triggered automatically on every push or pull request merge to `main`, or manually via `workflow_dispatch` with `channel=nightly` on `main`. Runs the full release verification and packaging pipeline (`quality`, `test`, `test_web`, `test_server`, multi-platform desktop builds, `mobile_android` APK build, and smoke/launch checks) before publishing a GitHub prerelease (`make_latest=false`), the `nightly` desktop updater channel, and the `nightly` npm dist-tag when enabled. Does not bump versions on `main`.
   - Version format: next patch version (`major.minor.(patch + 1)-nightly.YYYYMMDD.<run_number>`, tag `v...`), computed from the higher of `apps/desktop/package.json` and the latest stable `vX.Y.Z` tag.
   - Automatic push-to-`main` nightlies skip pure single-commit `chore(release): prepare vX.Y.Z` manifest-only bumps and commits with `[skip nightly]` in the head commit subject or on its own body line.
   - Pause/resume automatic push-to-`main` nightlies (does not block manual `channel=nightly` or stable releases): `gh variable set PAUSE_NIGHTLY -b true -R poppinzhang/Sunbringer` / `gh variable delete PAUSE_NIGHTLY -R poppinzhang/Sunbringer`.
-- **Preview (`channel=preview`, any branch—default dispatch channel):** Exercises build, signing, notarization, and smoke tests into a **draft** GitHub release and skips npm, AUR, and announcements. **Never publish a preview draft or push a test tag**—there is no dry-run tag path (any non-nightly `v*` tag publishes stable), and published preview tags hide nightlies from the update feed. Rebase onto `main` before dispatching `preview`.
+- **Preview (`channel=preview`, any branch—default dispatch channel):** Exercises desktop and Android builds, signing, notarization, and smoke tests into a **draft** GitHub release and skips npm, AUR, and announcements. **Never publish a preview draft or push a test tag**—there is no dry-run tag path (any non-nightly `v*` tag publishes stable), and published preview tags hide nightlies from the update feed. Rebase onto `main` before dispatching `preview`.
 - **PR macOS previews:** Applying the `preview:mac` label triggers a two-workflow split (`desktop-macos-preview.yml` builds the untrusted JS bundle; `desktop-macos-preview-publish.yml` checks that the PR author is a bot or has repository write access, packages/signs using `main`, and publishes to rolling `desktop-preview`). One-shot per commit; label is removed automatically.
 
 ## Critical release invariants
 
-- **Server self-update ordering:** Connected servers update to the exact client version by downloading the GitHub Release CLI archive (or `npx sunbringer@<version>`). Keep the release graph order strictly: `release` (CLI archives + `SHA256SUMS` + desktop installers) → `publish_cli` (`sunbringer` npm launcher). Never publish clients before the archives exist.
+- **Server self-update ordering:** Connected servers update to the exact client version by downloading the GitHub Release CLI archive (or `npx sunbringer@<version>`). Keep the release graph order strictly: `release` (CLI archives + `SHA256SUMS` + desktop installers + Android APK) → `publish_cli` (`sunbringer` npm launcher). Never publish clients before the archives exist.
 - **Standalone CLI archives & Node pin:** `engines.node` in root `package.json` must stay exact (Node SEA builds reject mismatches). There is no macOS x64 CLI archive (SEA is unsupported there; x64 desktop uses Electron).
 - **Smoke fixture:** `scripts/fixtures/desktop-launch` is intentionally an old SQLite snapshot to verify forward migrations on packaged builds—never regenerate it on schema changes.
 
 ## Channel switches
 
-Only the GitHub release (desktop installers, checksums, and desktop update manifests) ships by default. Every other channel is off until its repository variable is `true`, so a release needs no secrets to start with. Set the variable once the channel's credentials exist:
+Only the GitHub release (desktop installers, `Sunbringer-<version>-android.apk`, checksums, and desktop update manifests) ships by default. Every other channel is off until its repository variable is `true`, so a release needs no secrets to start with. Set the variable once the channel's credentials exist:
 
 - `RELEASE_CLI_ARCHIVES`: attach standalone CLI archives (`sunbringer-*.tar.gz` / `sunbringer-*.zip`) to the GitHub release (Linux CLI archives are always built internally for the Windows WSL runtime).
 - `RELEASE_NPM`: the npm launcher (`publish_cli`). Requires `RELEASE_CLI_ARCHIVES=true` and npm Trusted Publishing.
 - `RELEASE_AUR`: the AUR package. Needs `AUR_SSH_PRIVATE_KEY`.
 - `RELEASE_FINALIZE`: commit stable version bumps back to `main` (`finalize`). Needs `RELEASE_APP_ID` and `RELEASE_APP_PRIVATE_KEY`.
 - `RELEASE_DISCORD`: the release announcement. Needs the Discord webhook secrets.
-- `MOBILE_RELEASE`: mobile build workflows (EAS preview and production, showcase screenshots). Those workflows still target Blacksmith runners and a Blacksmith sticky disk; move them to runners this repository has before turning the variable on.
+- `MOBILE_RELEASE`: optional legacy/store mobile workflows (EAS preview and production, Google Play APK mirror, showcase screenshots). Those workflows still target Blacksmith runners and a Blacksmith sticky disk; move them to runners this repository has before turning the variable on.
 
-Desktop signing is separate: without the Apple or Azure secrets the macOS or Windows build ships unsigned.
+Desktop and Android signing are separate: without the Apple or Azure secrets, the macOS or Windows build ships unsigned; without the Android keystore secrets, the APK falls back to debug signing (installing works, but switching to a release keystore later requires users to uninstall and reinstall). Partial Android secret configuration fails the build loudly so a misconfigured secret never silently ships debug-signed.
 
 ## Update feed
 
@@ -42,8 +42,8 @@ The desktop updater takes the higher version from GitHub's `releases.atom` and t
 
 ## Mobile releases
 
-- **iOS TestFlight / App Store:** Merges to `main` publish compatible OTAs and build TestFlight prereleases (`testflight` profile at `3.0.0`). To cut an App Store build, dispatch **Mobile EAS Production** (`mode=build`, `profile=production`, `platform=ios`, explicit version). Before shipping `3.0.0` to the App Store, advance `build.testflight.env.SUNBRINGER_MOBILE_VERSION` in `apps/mobile/eas.json` to the next unreleased major.
-- **Android APK mirror:** `.github/workflows/mobile-android-apk.yml` polls Google Play Alpha hourly and mirrors new Play-signed universal APKs to `android-beta-<build-number>` prereleases (`GOOGLE_PLAY_SERVICE_ACCOUNT_JSON`). Nightlies attach the latest internal-testing APK when available.
+- **Android GitHub Release APK (`release.yml`):** Alongside desktop builds, the `mobile_android` job in `.github/workflows/release.yml` builds the universal ARM production APK (`com.sunbringer.app`, no EAS or Google Play required) and publishes `Sunbringer-<version>-android.apk` (plus its `SHA256SUMS` entry) directly to GitHub Release Assets across `stable`, `nightly`, and `preview` draft releases. Android `versionCode` is computed monotonically from the release version and run number (`X.Y.Z-nightly.*` < `X.Y.Z` stable < `X.Y.(Z+1)-nightly.*`); `minor` and `patch` must stay at or below `99` (bump `minor` after `X.Y.99`).
+- **Legacy/store mobile workflows (`MOBILE_RELEASE`):** `.github/workflows/mobile-android-apk.yml` (Google Play Alpha mirror) and the EAS workflows (`mobile-eas-*.yml`) remain optional legacy/store workflows gated behind `MOBILE_RELEASE=true`; GitHub Release APKs come directly from `release.yml`, not Play mirroring. When `MOBILE_RELEASE` is enabled for iOS TestFlight / App Store, merges to `main` publish compatible OTAs and build TestFlight prereleases (`testflight` profile at `3.0.0`); to cut an App Store build, dispatch **Mobile EAS Production** (`mode=build`, `profile=production`, `platform=ios`, explicit version), advancing `build.testflight.env.SUNBRINGER_MOBILE_VERSION` in `apps/mobile/eas.json` to the next unreleased major before shipping `3.0.0`.
 
 ## Windows payload topology and update validation
 
@@ -65,9 +65,21 @@ Configure `sunbringer` on npm with GitHub Actions Trusted Publishing for `.githu
 
 Set secrets `AZURE_TENANT_ID`, `AZURE_CLIENT_ID`, `AZURE_CLIENT_SECRET`, `AZURE_TRUSTED_SIGNING_ENDPOINT`, `AZURE_TRUSTED_SIGNING_ACCOUNT_NAME`, `AZURE_TRUSTED_SIGNING_CERTIFICATE_PROFILE_NAME`, and `AZURE_TRUSTED_SIGNING_PUBLISHER_NAME` with an Entra service principal granted Trusted Signing permissions.
 
+### Android APK signing
+
+- **Secrets:** `ANDROID_KEYSTORE_BASE64` (base64-encoded PKCS12/JKS keystore), `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD` (for PKCS12 keystores created with the command below, `ANDROID_KEY_PASSWORD` must equal `ANDROID_KEYSTORE_PASSWORD`).
+- Generate a release keystore and encode it for `ANDROID_KEYSTORE_BASE64`:
+
+  ```bash
+  keytool -genkeypair -v -storetype PKCS12 -keystore sunbringer-release.keystore -alias sunbringer -keyalg RSA -keysize 2048 -validity 10000
+  base64 < sunbringer-release.keystore | tr -d '\n'
+  ```
+
+- Back up the keystore and passwords safely offline—Android requires matching signing certificates across updates, so changing or losing the keystore breaks in-place upgrades and forces users to uninstall and reinstall.
+
 ## Ongoing stable release checklist
 
-1. Verify the latest nightly (desktop launch, `npm view sunbringer@<version> version`, remote server update + DB migration smoke test).
+1. Verify the latest nightly (desktop launch, Android APK install, `npm view sunbringer@<version> version`, remote server update + DB migration smoke test).
 2. Dispatch **Release** on `main` with `channel=stable` (leave `version` blank unless overriding the nightly's base version).
 3. Confirm `Resolve release commit` matches the verified nightly, then verify `release` → `publish_cli` succeed.
 4. Smoke-test the published artifacts.

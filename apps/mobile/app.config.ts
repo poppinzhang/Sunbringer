@@ -11,6 +11,15 @@ Object.assign(process.env, repoEnv);
 process.env.EXPO_NO_TYPESCRIPT_SETUP = "1";
 
 const APP_VARIANT = resolveAppVariant(repoEnv.APP_VARIANT);
+const androidVersionCode = repoEnv.SUNBRINGER_ANDROID_VERSION_CODE;
+if (
+  androidVersionCode !== undefined &&
+  (!/^[1-9]\d*$/.test(androidVersionCode) || Number(androidVersionCode) > 2_100_000_000)
+) {
+  throw new Error(
+    "SUNBRINGER_ANDROID_VERSION_CODE must be a decimal integer from 1 to 2100000000.",
+  );
+}
 const isIosPersonalTeamBuild = repoEnv.SUNBRINGER_IOS_PERSONAL_TEAM === "1";
 const runtimeVersionPolicy =
   process.env.MOBILE_VERSION_POLICY ??
@@ -237,6 +246,7 @@ const config: ExpoConfig = {
   android: {
     icon: appIcon,
     package: variant.androidPackage,
+    ...(androidVersionCode !== undefined ? { versionCode: Number(androidVersionCode) } : {}),
     adaptiveIcon: {
       backgroundColor: "#000000",
       foregroundImage: androidAdaptiveForeground,
@@ -382,6 +392,9 @@ const config: ExpoConfig = {
     ...(!isIosPersonalTeamBuild ? ["./plugins/withWidgetLogoAsset.cjs", widgetsPlugin] : []),
     "./plugins/withAndroidNetworkSecurityConfig.cjs",
     "./plugins/withAndroidGradleHeap.cjs",
+    ...(repoEnv.SUNBRINGER_ANDROID_UNSIGNED_RELEASE === "1"
+      ? ["./plugins/withAndroidUnsignedRelease.cjs"]
+      : []),
     "./plugins/withAndroidInputBackground.cjs",
     "./plugins/withAndroidModernPopupMenu.cjs",
     "./plugins/withAndroidModernAlertDialog.cjs",
