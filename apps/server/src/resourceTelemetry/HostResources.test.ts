@@ -1,6 +1,6 @@
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, describe, expect, it } from "@effect/vitest";
-import type * as NodeOS from "node:os";
+import { hostPressureWarningKinds } from "@t3tools/contracts";
 import * as AgentScope from "@t3tools/shared/AgentScope";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Deferred from "effect/Deferred";
@@ -13,94 +13,105 @@ import * as PlatformError from "effect/PlatformError";
 import * as Stream from "effect/Stream";
 import { ChildProcessSpawner } from "effect/process";
 import * as TestClock from "effect/testing/TestClock";
-import { vi } from "vite-plus/test";
 
 import * as Config from "../config.ts";
 import * as HostResources from "./HostResources.ts";
 import * as NativeTelemetryClient from "./NativeTelemetryClient.ts";
+import * as WindowsFixedDrives from "./windowsFixedDrives.ts";
 
-// An 8-CPU host; every cpus() call advances each CPU by 100 ms at `host.busy` utilization.
-const host = vi.hoisted(() => ({
-  busy: 0,
-  reads: 0,
-  load: 0,
-  disk: { bavail: 512 * 1024 * 1024, blocks: 1024 * 1024 * 1024, bsize: 512 },
-  worktreesDisk: null as { bavail: number; blocks: number; bsize: number } | null,
-  disksByPath: {} as Record<string, { bavail: number; blocks: number; bsize: number }>,
-  hungStatfsPaths: new Set<string>(),
-  deferredStatfs: new Map<string, () => void>(),
-  onStatfsStart: null as ((path: string) => void) | null,
-  realPaths: {} as Record<string, string | null>,
-  hangRealPath: false,
-  realpathCalls: 0,
-  hangStatfs: false,
-  statfsCalls: 0,
-}));
-vi.mock("node:fs/promises", async (importOriginal) => ({
-  ...(await importOriginal<object>()),
-  realpath: (path: string) => {
-    host.realpathCalls++;
-    if (host.hangRealPath) return new Promise(() => {});
-    if (Object.hasOwn(host.realPaths, path)) {
-      const resolved = host.realPaths[path];
-      return resolved === null
-        ? Promise.reject(Object.assign(new Error("ENOENT"), { code: "ENOENT" }))
-        : Promise.resolve(resolved);
-    }
-    return Promise.resolve(path);
-  },
-  statfs: (path: string) => {
-    host.statfsCalls++;
-    host.onStatfsStart?.(path);
-    if (host.hangStatfs || host.hungStatfsPaths.has(path)) return new Promise(() => {});
-    const exact = host.disksByPath[path];
-    const resolved = exact
-      ? { ...exact }
-      : { ...(path.endsWith("/worktrees") && host.worktreesDisk ? host.worktreesDisk : host.disk) };
-    if (host.deferredStatfs.has(path)) {
-      return new Promise<typeof resolved>((resolve) => {
-        host.deferredStatfs.set(path, () => resolve(resolved));
-      });
-    }
-    return Promise.resolve(resolved);
-  },
-}));
-vi.mock("node:os", async (importOriginal) => {
-  const actual = await importOriginal<typeof NodeOS>();
-  return {
-    ...actual,
+interface DiskFixture {
+  readonly bavail: number;
+  readonly blocks: number;
+  readonly bsize: number;
+}
+
+interface HostProbeOptions {
+  readonly busy?: number;
+  readonly load?: number;
+  readonly disk?: DiskFixture;
+  readonly worktreesDisk?: DiskFixture | null;
+  readonly disksByPath?: Readonly<Record<string, DiskFixture>>;
+  readonly hungStatfsPaths?: ReadonlyArray<string>;
+  readonly deferredStatfsPaths?: ReadonlyArray<string>;
+  readonly onStatfsStart?: (path: string) => void;
+  readonly realPaths?: Readonly<Record<string, string | null>>;
+  readonly hangRealPath?: boolean;
+  readonly hangStatfs?: boolean;
+}
+
+const DEFAULT_DISK: DiskFixture = {
+  bavail: 512 * 1024 * 1024,
+  blocks: 1024 * 1024 * 1024,
+  bsize: 512,
+};
+
+// An 8-CPU host; every cpus() call advances each CPU by 100 ms at `busy` utilization.
+function makeHostProbes(options: HostProbeOptions = {}) {
+  let busy = options.busy ?? 0;
+  const disk = options.disk ?? DEFAULT_DISK;
+  const worktreesDisk = options.worktreesDisk ?? null;
+  const disksByPath = options.disksByPath ?? {};
+  const hungStatfsPaths = new Set(options.hungStatfsPaths ?? []);
+  const deferredStatfs = new Map<string, () => void>(
+    (options.deferredStatfsPaths ?? []).map((path) => [path, () => {}]),
+  );
+  const realPaths = options.realPaths ?? {};
+  const hangRealPath = options.hangRealPath ?? false;
+  const hangStatfs = options.hangStatfs ?? false;
+  let user = 0;
+  let idle = 0;
+  let realpathCalls = 0;
+  let statfsCalls = 0;
+
+  const layer = Layer.succeed(HostResources.HostSystemProbes, {
+    realpath: (path) => {
+      realpathCalls++;
+      if (hangRealPath) return new Promise(() => {});
+      if (Object.hasOwn(realPaths, path)) {
+        const resolved = realPaths[path];
+        return resolved === null
+          ? Promise.reject(Object.assign(new Error("ENOENT"), { code: "ENOENT" }))
+          : Promise.resolve(resolved!);
+      }
+      return Promise.resolve(path);
+    },
+    statfs: (path) => {
+      statfsCalls++;
+      options.onStatfsStart?.(path);
+      if (hangStatfs || hungStatfsPaths.has(path)) return new Promise(() => {});
+      const exact = disksByPath[path];
+      const resolved = exact
+        ? { ...exact }
+        : { ...(path.endsWith("/worktrees") && worktreesDisk ? worktreesDisk : disk) };
+      if (deferredStatfs.has(path)) {
+        return new Promise<DiskFixture>((resolve) => {
+          deferredStatfs.set(path, () => resolve(resolved));
+        });
+      }
+      return Promise.resolve(resolved);
+    },
     totalmem: () => 4 * 1024 ** 3,
-    loadavg: () => [host.load, host.load, host.load],
+    freemem: () => 2 * 1024 ** 3,
+    loadavg: () => [options.load ?? 0, 0, 0],
     availableParallelism: () => 8,
     cpus: () => {
-      const elapsed = 100 * host.reads++;
-      const times = {
-        user: elapsed * host.busy,
-        nice: 0,
-        sys: 0,
-        idle: elapsed * (1 - host.busy),
-        irq: 0,
-      };
-      return Array.from({ length: 8 }, () => ({ model: "test", speed: 1, times }));
+      const times = { user, nice: 0, sys: 0, idle, irq: 0 };
+      user += 100 * busy;
+      idle += 100 * (1 - busy);
+      return Array.from({ length: 8 }, () => ({ times }));
     },
+  });
+
+  return {
+    layer,
+    setBusy: (value: number) => {
+      busy = value;
+    },
+    realpathCalls: () => realpathCalls,
+    statfsCalls: () => statfsCalls,
+    resolveStatfs: (path: string) => deferredStatfs.get(path)?.(),
   };
-});
-const setup = (busy = 0) => {
-  host.busy = busy;
-  host.reads = 0;
-  host.load = 0;
-  host.disk = { bavail: 512 * 1024 * 1024, blocks: 1024 * 1024 * 1024, bsize: 512 };
-  host.worktreesDisk = null;
-  host.disksByPath = {};
-  host.hungStatfsPaths = new Set();
-  host.deferredStatfs = new Map();
-  host.onStatfsStart = null;
-  host.realPaths = {};
-  host.hangRealPath = false;
-  host.realpathCalls = 0;
-  host.hangStatfs = false;
-  host.statfsCalls = 0;
-};
+}
 
 const layerConfig = Config.layerTest(process.cwd(), { prefix: "host-resources-" }).pipe(
   Layer.provide(NodeServices.layer),
@@ -108,9 +119,9 @@ const layerConfig = Config.layerTest(process.cwd(), { prefix: "host-resources-" 
 
 const GiB = 1024 ** 3;
 const MiB = 1024 ** 2;
-const cgroup = "/sys/fs/cgroup/t3.slice/server.scope";
+const cgroup = "/sys/fs/cgroup/sunbringer.slice/server.scope";
 const unlimitedCgroup = {
-  "/proc/self/cgroup": ["0::/t3.slice/server.scope\n"],
+  "/proc/self/cgroup": ["0::/sunbringer.slice/server.scope\n"],
   "/proc/meminfo": [`MemTotal: ${4 * 1024 * 1024} kB\nMemAvailable: ${2 * 1024 * 1024} kB\n`],
   [`${cgroup}/cpu.max`]: ["max 100000\n"],
   [`${cgroup}/cpu.stat`]: ["usage_usec 5000000\n"],
@@ -120,7 +131,10 @@ const unlimitedCgroup = {
 };
 
 // Each path serves its values in order and repeats the last one.
-const linuxHost = (files: Record<string, ReadonlyArray<string>>) => {
+const linuxHost = (
+  files: Record<string, ReadonlyArray<string>>,
+  probes: ReturnType<typeof makeHostProbes> = makeHostProbes(),
+) => {
   const reads = new Map<string, number>();
   return HostResources.layer.pipe(
     Layer.provide(
@@ -144,6 +158,7 @@ const linuxHost = (files: Record<string, ReadonlyArray<string>>) => {
           },
         }),
         Layer.succeed(HostProcess.Platform, "linux"),
+        probes.layer,
         NativeTelemetryClient.layerTest(),
         layerConfig,
         Layer.succeed(
@@ -165,7 +180,6 @@ const read = Effect.gen(function* () {
 describe("HostResources.layer", () => {
   it.effect("reports the CPU quota and usage of the server's cgroup", () =>
     Effect.gen(function* () {
-      setup();
       const snapshot = yield* read;
 
       // One CPU of quota, 150 ms of it used during the 200 ms sample.
@@ -187,7 +201,6 @@ describe("HostResources.layer", () => {
 
   it.effect("reports memory against the server cgroup's memory.max", () =>
     Effect.gen(function* () {
-      setup();
       const snapshot = yield* read;
 
       assert.strictEqual(snapshot.totalMemoryBytes, GiB);
@@ -206,7 +219,6 @@ describe("HostResources.layer", () => {
   it.effect("counts a busy host against an idle, quota-limited server cgroup", () =>
     Effect.gen(function* () {
       // Agents in sibling cgroups keep the host 90% busy; the server's own cgroup is idle.
-      setup(0.9);
       const snapshot = yield* read;
 
       assert.strictEqual(snapshot.cpuCount, 2);
@@ -214,17 +226,19 @@ describe("HostResources.layer", () => {
       assert.closeTo(snapshot.cpuUtilization ?? Number.NaN, 0.6, 1e-9);
     }).pipe(
       Effect.provide(
-        linuxHost({
-          ...unlimitedCgroup,
-          [`${cgroup}/cpu.max`]: ["200000 100000\n"],
-        }),
+        linuxHost(
+          {
+            ...unlimitedCgroup,
+            [`${cgroup}/cpu.max`]: ["200000 100000\n"],
+          },
+          makeHostProbes({ busy: 0.9 }),
+        ),
       ),
     ),
   );
 
   it.effect("samples the CPUs the server is pinned to by id, not by os.cpus() index", () =>
     Effect.gen(function* () {
-      setup();
       const snapshot = yield* read;
 
       assert.strictEqual(snapshot.cpuCount, 1);
@@ -251,7 +265,6 @@ describe("HostResources.layer", () => {
 
   it.effect("keeps host memory when the cgroup's memory.current is unreadable", () =>
     Effect.gen(function* () {
-      setup();
       const snapshot = yield* read;
 
       assert.strictEqual(snapshot.totalMemoryBytes, 4 * GiB);
@@ -269,7 +282,6 @@ describe("HostResources.layer", () => {
 
   it.effect("keeps host memory when agents run in a slice outside the server's capped cgroup", () =>
     Effect.gen(function* () {
-      setup();
       const snapshot = yield* read;
 
       // memory.max caps only the server; agents use the host's memory beside it.
@@ -284,7 +296,7 @@ describe("HostResources.layer", () => {
           Layer.provide(
             Layer.succeed(AgentScope.AgentScope, {
               ...AgentScope.AgentScope.defaultValue(),
-              controlGroups: Effect.succeed({ slice: "/t3-agents.slice", scopes: [] }),
+              controlGroups: Effect.succeed({ slice: "/sunbringer-agents.slice", scopes: [] }),
             }),
           ),
         ),
@@ -294,29 +306,30 @@ describe("HostResources.layer", () => {
 
   it.effect("keeps host values when the cgroup has no limits", () =>
     Effect.gen(function* () {
-      setup(0.25);
       const snapshot = yield* read;
 
       assert.strictEqual(snapshot.cpuCount, 8);
       assert.closeTo(snapshot.cpuUtilization ?? Number.NaN, 0.25, 1e-9);
       assert.strictEqual(snapshot.availableMemoryBytes, 2 * GiB);
-    }).pipe(Effect.provide(linuxHost(unlimitedCgroup))),
+    }).pipe(Effect.provide(linuxHost(unlimitedCgroup, makeHostProbes({ busy: 0.25 })))),
   );
 
   it.effect("falls back to host load when the cgroup's cpu.stat is unreadable", () =>
     Effect.gen(function* () {
-      setup(0.9);
       const snapshot = yield* read;
 
       assert.strictEqual(snapshot.cpuCount, 2);
       assert.closeTo(snapshot.cpuUtilization ?? Number.NaN, 0.6, 1e-9);
     }).pipe(
       Effect.provide(
-        linuxHost({
-          ...unlimitedCgroup,
-          [`${cgroup}/cpu.max`]: ["200000 100000\n"],
-          [`${cgroup}/cpu.stat`]: [""],
-        }),
+        linuxHost(
+          {
+            ...unlimitedCgroup,
+            [`${cgroup}/cpu.max`]: ["200000 100000\n"],
+            [`${cgroup}/cpu.stat`]: [""],
+          },
+          makeHostProbes({ busy: 0.9 }),
+        ),
       ),
     ),
   );
@@ -325,23 +338,24 @@ describe("HostResources.layer", () => {
     "reports deduplicated local storage disks sorted with symlinked Sunbringer storage first",
     () =>
       Effect.gen(function* () {
-        setup();
         const config = yield* Config.ServerConfig;
         const workDisk = { bavail: 750 * 1024 * 1024, blocks: 1500 * 1024 * 1024, bsize: 1024 };
-        host.disksByPath = {
-          "/": { bavail: 20 * 1024 * 1024, blocks: 100 * 1024 * 1024, bsize: 1024 },
-          "/work": workDisk,
-          [config.baseDir]: workDisk,
-          "/run/media/theo/Backup": {
-            bavail: 1000 * 1024 * 1024,
-            blocks: 2000 * 1024 * 1024,
-            bsize: 1024,
+        const probes = makeHostProbes({
+          disksByPath: {
+            "/": { bavail: 20 * 1024 * 1024, blocks: 100 * 1024 * 1024, bsize: 1024 },
+            "/work": workDisk,
+            [config.baseDir]: workDisk,
+            "/run/media/theo/Backup": {
+              bavail: 1000 * 1024 * 1024,
+              blocks: 2000 * 1024 * 1024,
+              bsize: 1024,
+            },
           },
-        };
-        host.realPaths = {
-          [config.baseDir]: "/work/.t3",
-          [config.worktreesDir]: "/work/.t3/worktrees",
-        };
+          realPaths: {
+            [config.baseDir]: "/work/.sunbringer",
+            [config.worktreesDir]: "/work/.sunbringer/worktrees",
+          },
+        });
         const mountInfo = [
           "34 48 0:30 / /run rw,nosuid,nodev - tmpfs tmpfs rw",
           "48 1 252:0 / / rw,relatime - ext4 /dev/mapper/vg-root rw",
@@ -351,7 +365,9 @@ describe("HostResources.layer", () => {
         ].join("\n");
 
         const snapshot = yield* read.pipe(
-          Effect.provide(linuxHost({ ...unlimitedCgroup, "/proc/self/mountinfo": [mountInfo] })),
+          Effect.provide(
+            linuxHost({ ...unlimitedCgroup, "/proc/self/mountinfo": [mountInfo] }, probes),
+          ),
         );
 
         expect(snapshot.disks).toEqual([
@@ -362,147 +378,239 @@ describe("HostResources.layer", () => {
       }).pipe(Effect.provide(layerConfig)),
   );
 
-  it.effect("bounds total in-flight native FS probes when realpath and statfs stall", () =>
-    Effect.gen(function* () {
-      setup();
-      host.hangRealPath = true;
-      host.hangStatfs = true;
+  it.effect("bounds total in-flight native FS probes when realpath and statfs stall", () => {
+    const probes = makeHostProbes({ hangRealPath: true, hangStatfs: true });
+    return Effect.gen(function* () {
       const hostResources = yield* HostResources.HostResources;
       const first = yield* Effect.forkChild(hostResources.read);
       yield* TestClock.adjust("200 millis");
       yield* TestClock.adjust("3 seconds");
       const snapshot = yield* Fiber.join(first);
       expect(snapshot.cpuCount).toBe(8);
-      // Primary T3 paths (2) + optional discovery (1) stay strictly below libuv's 4-worker default.
-      expect(host.statfsCalls).toBe(3);
-      expect(host.realpathCalls + host.statfsCalls).toBeLessThanOrEqual(3);
+      // Primary Sunbringer paths (2) + optional discovery (1) stay strictly below libuv's 4-worker default.
+      expect(probes.statfsCalls()).toBe(3);
+      expect(probes.realpathCalls() + probes.statfsCalls()).toBeLessThanOrEqual(3);
       yield* TestClock.adjust("6 seconds");
       const second = yield* Effect.forkChild(hostResources.read);
       yield* TestClock.adjust("200 millis");
       yield* Fiber.join(second);
-      expect(host.statfsCalls).toBe(3);
-      expect(host.realpathCalls + host.statfsCalls).toBeLessThanOrEqual(3);
+      expect(probes.statfsCalls()).toBe(3);
+      expect(probes.realpathCalls() + probes.statfsCalls()).toBeLessThanOrEqual(3);
     }).pipe(
-      Effect.ensuring(Effect.sync(setup)),
       Effect.provide(
-        linuxHost({
-          ...unlimitedCgroup,
-          "/proc/self/mountinfo": ["48 1 252:0 / / rw,relatime - ext4 /dev/mapper/vg-root rw"],
-        }),
+        linuxHost(
+          {
+            ...unlimitedCgroup,
+            "/proc/self/mountinfo": ["48 1 252:0 / / rw,relatime - ext4 /dev/mapper/vg-root rw"],
+          },
+          probes,
+        ),
       ),
-    ),
-  );
+    );
+  });
 
   it.effect(
     "keeps Sunbringer pressure readable while discovery mounts are pending or stalled",
     () =>
       Effect.gen(function* () {
-        setup();
-        host.worktreesDisk = { bavail: 4 * 1024 * 1024, blocks: 2048 * 1024 * 1024, bsize: 512 };
-        host.deferredStatfs.set("/", () => {});
-        host.hungStatfsPaths = new Set(["/mnt/stalled-1", "/mnt/stalled-2"]);
         const rootStarted = yield* Deferred.make<void>();
         const stalledStarted = yield* Deferred.make<void>();
-        host.onStatfsStart = (path) => {
-          if (path === "/") Deferred.doneUnsafe(rootStarted, Exit.void);
-          if (path === "/mnt/stalled-1") Deferred.doneUnsafe(stalledStarted, Exit.void);
-        };
-        const hostResources = yield* HostResources.HostResources;
-        const sampleFiber = yield* Effect.forkChild(hostResources.read);
-        yield* TestClock.adjust("200 millis");
-        yield* Deferred.await(rootStarted);
-        // Even while discovery is actively probing `/`, primary slots stay reserved for `readPressure`.
-        const overlappingPressure = yield* hostResources.readPressure;
-        expect(overlappingPressure).toMatchObject({ disk: "severe", diskFreeBytes: 2 * GiB });
-        host.deferredStatfs.get("/")?.();
-        yield* Deferred.await(stalledStarted);
-        yield* TestClock.adjust("2 seconds");
-        const snapshot = yield* Fiber.join(sampleFiber);
-        expect(snapshot.diskFreeBytes).toBe(2 * GiB);
-        expect(snapshot.disks).toEqual([
-          { mount: "/", freeBytes: 256 * GiB, totalBytes: 512 * GiB, isT3Storage: true },
-        ]);
-        const pressure = yield* hostResources.readPressure;
-        expect(pressure).toMatchObject({ disk: "severe", diskFreeBytes: 2 * GiB });
-      }).pipe(
-        Effect.provide(
-          linuxHost({
-            ...unlimitedCgroup,
-            "/proc/self/mountinfo": [
-              [
-                "48 1 252:0 / / rw,relatime - ext4 /dev/mapper/vg-root rw",
-                "50 48 259:1 / /mnt/stalled-1 rw,relatime - ext4 /dev/nvme1n1p1 rw",
-                "51 48 259:2 / /mnt/stalled-2 rw,relatime - ext4 /dev/nvme2n1p1 rw",
-              ].join("\n"),
-            ],
-          }),
-        ),
-      ),
+        const probes = makeHostProbes({
+          worktreesDisk: { bavail: 4 * 1024 * 1024, blocks: 2048 * 1024 * 1024, bsize: 512 },
+          deferredStatfsPaths: ["/"],
+          hungStatfsPaths: ["/mnt/stalled-1", "/mnt/stalled-2"],
+          onStatfsStart: (path) => {
+            if (path === "/") Deferred.doneUnsafe(rootStarted, Exit.void);
+            if (path === "/mnt/stalled-1") Deferred.doneUnsafe(stalledStarted, Exit.void);
+          },
+        });
+        yield* Effect.gen(function* () {
+          const hostResources = yield* HostResources.HostResources;
+          const sampleFiber = yield* Effect.forkChild(hostResources.read);
+          yield* TestClock.adjust("200 millis");
+          yield* Deferred.await(rootStarted);
+          // Even while discovery is actively probing `/`, primary slots stay reserved for `readPressure`.
+          const overlappingPressure = yield* hostResources.readPressure;
+          expect(overlappingPressure).toMatchObject({ disk: "severe", diskFreeBytes: 2 * GiB });
+          probes.resolveStatfs("/");
+          yield* Deferred.await(stalledStarted);
+          yield* TestClock.adjust("2 seconds");
+          const snapshot = yield* Fiber.join(sampleFiber);
+          expect(snapshot.diskFreeBytes).toBe(2 * GiB);
+          expect(snapshot.disks).toEqual([
+            { mount: "/", freeBytes: 256 * GiB, totalBytes: 512 * GiB, isT3Storage: true },
+          ]);
+          const pressure = yield* hostResources.readPressure;
+          expect(pressure).toMatchObject({ disk: "severe", diskFreeBytes: 2 * GiB });
+        }).pipe(
+          Effect.provide(
+            linuxHost(
+              {
+                ...unlimitedCgroup,
+                "/proc/self/mountinfo": [
+                  [
+                    "48 1 252:0 / / rw,relatime - ext4 /dev/mapper/vg-root rw",
+                    "50 48 259:1 / /mnt/stalled-1 rw,relatime - ext4 /dev/nvme1n1p1 rw",
+                    "51 48 259:2 / /mnt/stalled-2 rw,relatime - ext4 /dev/nvme2n1p1 rw",
+                  ].join("\n"),
+                ],
+              },
+              probes,
+            ),
+          ),
+        );
+      }),
   );
 
   it.effect("bounds total optional disk probing to one shared deadline across slow mounts", () =>
     Effect.gen(function* () {
-      setup();
       const slowMounts = Array.from({ length: 8 }, (_, index) => `/mnt/slow-${index + 1}`);
-      for (const mount of slowMounts) host.deferredStatfs.set(mount, () => {});
       const started1 = yield* Deferred.make<void>();
       const started2 = yield* Deferred.make<void>();
       const started3 = yield* Deferred.make<void>();
-      host.onStatfsStart = (path) => {
-        if (path === "/mnt/slow-1") Deferred.doneUnsafe(started1, Exit.void);
-        if (path === "/mnt/slow-2") Deferred.doneUnsafe(started2, Exit.void);
-        if (path === "/mnt/slow-3") Deferred.doneUnsafe(started3, Exit.void);
-      };
-      const hostResources = yield* HostResources.HostResources;
-      const fiber = yield* Effect.forkChild(hostResources.read);
-      yield* TestClock.adjust("200 millis");
-      yield* Deferred.await(started1);
-      yield* TestClock.adjust("700 millis");
-      host.deferredStatfs.get("/mnt/slow-1")?.();
-      yield* Deferred.await(started2);
-      yield* TestClock.adjust("700 millis");
-      host.deferredStatfs.get("/mnt/slow-2")?.();
-      yield* Deferred.await(started3);
-      yield* TestClock.adjust("100 millis");
-      const snapshot = yield* Fiber.join(fiber);
-      host.deferredStatfs.get("/mnt/slow-3")?.();
-      expect(snapshot.cpuCount).toBe(8);
-      expect(snapshot.disks?.map((disk) => disk.mount)).toEqual([
-        "/",
-        "/mnt/slow-1",
-        "/mnt/slow-2",
-      ]);
-    }).pipe(
-      Effect.provide(
-        linuxHost({
-          ...unlimitedCgroup,
-          "/proc/self/mountinfo": [
-            [
-              "48 1 252:0 / / rw,relatime - ext4 /dev/mapper/vg-root rw",
-              ...Array.from(
-                { length: 8 },
-                (_, index) =>
-                  `${50 + index} 48 259:${index + 1} / /mnt/slow-${index + 1} rw,relatime - ext4 /dev/nvme${index + 1}n1p1 rw`,
-              ),
-            ].join("\n"),
-          ],
-        }),
-      ),
-    ),
+      const probes = makeHostProbes({
+        deferredStatfsPaths: slowMounts,
+        onStatfsStart: (path) => {
+          if (path === "/mnt/slow-1") Deferred.doneUnsafe(started1, Exit.void);
+          if (path === "/mnt/slow-2") Deferred.doneUnsafe(started2, Exit.void);
+          if (path === "/mnt/slow-3") Deferred.doneUnsafe(started3, Exit.void);
+        },
+      });
+      yield* Effect.gen(function* () {
+        const hostResources = yield* HostResources.HostResources;
+        const fiber = yield* Effect.forkChild(hostResources.read);
+        yield* TestClock.adjust("200 millis");
+        yield* Deferred.await(started1);
+        yield* TestClock.adjust("700 millis");
+        probes.resolveStatfs("/mnt/slow-1");
+        yield* Deferred.await(started2);
+        yield* TestClock.adjust("700 millis");
+        probes.resolveStatfs("/mnt/slow-2");
+        yield* Deferred.await(started3);
+        yield* TestClock.adjust("100 millis");
+        const snapshot = yield* Fiber.join(fiber);
+        probes.resolveStatfs("/mnt/slow-3");
+        expect(snapshot.cpuCount).toBe(8);
+        expect(snapshot.disks?.map((disk) => disk.mount)).toEqual([
+          "/",
+          "/mnt/slow-1",
+          "/mnt/slow-2",
+        ]);
+      }).pipe(
+        Effect.provide(
+          linuxHost(
+            {
+              ...unlimitedCgroup,
+              "/proc/self/mountinfo": [
+                [
+                  "48 1 252:0 / / rw,relatime - ext4 /dev/mapper/vg-root rw",
+                  ...Array.from(
+                    { length: 8 },
+                    (_, index) =>
+                      `${50 + index} 48 259:${index + 1} / /mnt/slow-${index + 1} rw,relatime - ext4 /dev/nvme${index + 1}n1p1 rw`,
+                  ),
+                ].join("\n"),
+              ],
+            },
+            probes,
+          ),
+        ),
+      );
+    }),
   );
 
-  it.effect("runs Windows PowerShell by absolute system path when discovering fixed drives", () =>
+  it.effect(
+    "runs Windows PowerShell by absolute system path when native drive discovery is unavailable",
+    () =>
+      Effect.gen(function* () {
+        const commands: Array<string> = [];
+        const winLayer = HostResources.layer.pipe(
+          Layer.provide(
+            Layer.mergeAll(
+              FileSystem.layerNoop({}),
+              Layer.succeed(HostProcess.Platform, "win32"),
+              Layer.succeed(HostProcess.Environment, { SystemRoot: "D:\\WinSys" }),
+              Layer.succeed(WindowsFixedDrives.NativeModulePath, null),
+              makeHostProbes().layer,
+              NativeTelemetryClient.layerTest(),
+              layerConfig,
+              Layer.succeed(
+                ChildProcessSpawner.ChildProcessSpawner,
+                ChildProcessSpawner.make((command) => {
+                  if (command._tag === "StandardCommand") commands.push(command.command);
+                  return Effect.fail(
+                    PlatformError.systemError({
+                      _tag: "NotFound",
+                      module: "ChildProcess",
+                      method: "spawn",
+                    }),
+                  );
+                }),
+              ),
+            ),
+          ),
+        );
+        yield* read.pipe(Effect.provide(winLayer));
+        expect(commands).toEqual([
+          String.raw`D:\WinSys\System32\WindowsPowerShell\v1.0\powershell.exe`,
+        ]);
+      }),
+  );
+
+  it.effect("discovers Windows fixed drives via native worker without spawning PowerShell", () =>
     Effect.gen(function* () {
-      setup();
+      const config = yield* Config.ServerConfig;
+      const fs = yield* FileSystem.FileSystem;
+      const dir = yield* fs.makeTempDirectoryScoped({ prefix: "win-fixed-drives-" });
+      const fakeKoffiPath = `${dir}/fake-koffi.cjs`;
+      yield* fs.writeFileString(
+        fakeKoffiPath,
+        `
+module.exports = {
+  out: (type) => type,
+  pointer: (type) => type,
+  load() {
+    return {
+      func(_cc, name) {
+        if (name === "GetLogicalDrives") return () => (1 << 2) | (1 << 3) | (1 << 4) | (1 << 5);
+        if (name === "GetDriveTypeW") return (root) => (root === "E:\\\\" ? 2 : 3);
+        if (name === "GetVolumeInformationW") {
+          return (root, buf) => {
+            if (root === "F:\\\\") return 0;
+            const label = root === "C:\\\\" ? "System" : "";
+            buf.write(label + "\\0", 0, "utf16le");
+            return 1;
+          };
+        }
+        throw new Error("Unexpected Win32 call: " + name);
+      },
+    };
+  },
+};
+`,
+      );
+      const probes = makeHostProbes({
+        realPaths: {
+          [config.baseDir]: "C:\\sunbringer-state",
+          [config.worktreesDir]: "C:\\sunbringer-state\\worktrees",
+        },
+        disksByPath: {
+          "C:\\": { bavail: 100, blocks: 500, bsize: 1024 },
+          "D:\\": { bavail: 200, blocks: 1000, bsize: 1024 },
+        },
+      });
       const commands: Array<string> = [];
       const winLayer = HostResources.layer.pipe(
         Layer.provide(
           Layer.mergeAll(
             FileSystem.layerNoop({}),
             Layer.succeed(HostProcess.Platform, "win32"),
-            Layer.succeed(HostProcess.Environment, { SystemRoot: "D:\\WinSys" }),
+            Layer.succeed(HostProcess.Environment, { SystemRoot: "C:\\Windows" }),
+            Layer.succeed(WindowsFixedDrives.NativeModulePath, fakeKoffiPath),
+            Layer.succeed(WindowsFixedDrives.NativeWorkerGate, { inFlight: false }),
+            probes.layer,
             NativeTelemetryClient.layerTest(),
-            layerConfig,
+            Layer.succeed(Config.ServerConfig, config),
             Layer.succeed(
               ChildProcessSpawner.ChildProcessSpawner,
               ChildProcessSpawner.make((command) => {
@@ -519,11 +627,19 @@ describe("HostResources.layer", () => {
           ),
         ),
       );
-      yield* read.pipe(Effect.provide(winLayer));
-      expect(commands).toEqual([
-        String.raw`D:\WinSys\System32\WindowsPowerShell\v1.0\powershell.exe`,
+      const snapshot = yield* read.pipe(Effect.provide(winLayer));
+      expect(commands).toEqual([]);
+      expect(snapshot.disks).toEqual([
+        {
+          mount: "C:\\",
+          label: "System",
+          freeBytes: 100 * 1024,
+          totalBytes: 500 * 1024,
+          isT3Storage: true,
+        },
+        { mount: "D:\\", freeBytes: 200 * 1024, totalBytes: 1000 * 1024 },
       ]);
-    }),
+    }).pipe(Effect.scoped, Effect.provide(Layer.mergeAll(layerConfig, NodeServices.layer))),
   );
 });
 
@@ -536,7 +652,7 @@ describe("host mount parsers", () => {
       "60 48 7:0 / /snap/core/1 ro,nodev - squashfs /dev/loop0 ro",
       "62 48 8:16 / /mnt/readonly ro,relatime - ext4 /dev/sdb1 ro",
       "67 48 252:4 / /work rw,noatime - xfs /dev/mapper/ubuntu--vg-work rw",
-      "395 48 252:4 /.t3 /home/theo/.t3 rw,noatime - xfs /dev/mapper/ubuntu--vg-work rw",
+      "395 48 252:4 /.sunbringer /home/theo/.sunbringer rw,noatime - xfs /dev/mapper/ubuntu--vg-work rw",
       "410 48 0:45 / /run/media/theo/My\\040Drive rw,relatime - exfat /dev/sdc1 rw",
       "420 48 0:51 /@ /mnt/btrfs rw,relatime - btrfs /dev/nvme1n1p1 rw",
       "421 48 0:52 /@home /mnt/btrfs/home rw,relatime - btrfs /dev/nvme1n1p1 rw",
@@ -546,7 +662,10 @@ describe("host mount parsers", () => {
     ].join("\n");
 
     expect(
-      HostResources.parseLinuxMounts(mountInfo, ["/home/theo/.t3", "/home/theo/.t3/worktrees"]),
+      HostResources.parseLinuxMounts(mountInfo, [
+        "/home/theo/.sunbringer",
+        "/home/theo/.sunbringer/worktrees",
+      ]),
     ).toEqual([
       { mount: "/", isT3Storage: false },
       { mount: "/work", isT3Storage: true },
@@ -569,7 +688,7 @@ describe("host mount parsers", () => {
 
     expect(
       HostResources.parseDarwinMounts(mountOutput, [
-        "/System/Volumes/Data/Users/theo/.t3",
+        "/System/Volumes/Data/Users/theo/.sunbringer",
         "/Volumes/Samsung T7/worktrees",
       ]),
     ).toEqual([
@@ -625,13 +744,17 @@ describe("pressure levels", () => {
     expect(HostResources.roundCoarsely(0)).toBe(0);
   });
 
-  it("keeps a listed agent's small CPU use above zero cores", () => {
+  it("excludes idle agents from CPU rankings and rounds a quarter core up", () => {
     const agents = [
       { threadId: null, agent: "codex", memoryBytes: 900 * MiB, cpuCores: 3.2 },
       { threadId: null, agent: "preview-browser", memoryBytes: 400 * MiB, cpuCores: 0.2 },
+      { threadId: null, agent: "claude", memoryBytes: 300 * MiB, cpuCores: 0.25 },
     ];
     expect(HostResources.heaviestAgents(agents, "cpu").map((agent) => agent.cpuCores)).toEqual([
       3, 0.5,
+    ]);
+    expect(HostResources.heaviestAgents(agents, "memory").map((agent) => agent.cpuCores)).toEqual([
+      3, 0, 0.5,
     ]);
   });
 
@@ -775,20 +898,20 @@ describe("pressure levels", () => {
     expect(HostResources.nextPressureLevels(levels(previous), sample)).toEqual(levels(expected));
   });
 
-  it("does not say memory is slowing agents while only a job outside T3 stalls at its own limit", () => {
+  it("does not say memory is slowing agents while only a job outside Sunbringer stalls at its own limit", () => {
     // Host-wide `full` tracks one cgroup throttled at its own limit while the agents never wait.
     const sample = { ...quiet, memorySome: 35, memoryFull: 33, agentsMemoryFull: 0 };
     expect(HostResources.nextPressureLevels(levels({}), sample).memory).not.toBe("severe");
   });
 
-  it("does not call the CPU overloaded while only a job outside T3 waits on its own cpu.max", () => {
+  it("does not call the CPU overloaded while only a job outside Sunbringer waits on its own cpu.max", () => {
     // Host CPU PSI counts tasks held back by one cgroup's quota while most cores sit idle.
     const capped = { ...quiet, cpuSome: 59.5, cpuIdle: 0.78 };
     expect(HostResources.nextPressureLevels(levels({}), capped).cpu).toBe("none");
     expect(HostResources.nextPressureLevels(levels({ cpu: "severe" }), capped).cpu).toBe("none");
   });
 
-  it("stops blaming memory once the agents recover while a job outside T3 keeps stalling", () => {
+  it("stops blaming memory once the agents recover while a job outside Sunbringer keeps stalling", () => {
     const outside = { ...quiet, memorySome: 35, memoryFull: 33, memoryAvailableShare: 0.18 };
     let current = HostResources.nextPressureLevels(levels({}), {
       ...outside,
@@ -803,17 +926,23 @@ describe("pressure levels", () => {
 });
 
 describe("HostResources pressure on Linux", () => {
-  const scope = "/agents/owned/t3code-claude-0123abcd.scope";
-  const pressured = (overrides: Record<string, ReadonlyArray<string>>) =>
-    linuxHost({
-      "/proc/pressure/memory": ["some avg10=0.00 avg60=0.00\nfull avg10=0.00 avg60=0.00\n"],
-      "/proc/pressure/cpu": ["some avg10=90.00 avg60=75.00\nfull avg10=0.00 avg60=0.00\n"],
-      "/proc/pressure/io": ["some avg10=0.00 avg60=0.00\nfull avg10=0.00 avg60=0.00\n"],
-      "/sys/fs/cgroup/agents/memory.pressure": ["some avg10=0.00\nfull avg10=0.00\n"],
-      [`/sys/fs/cgroup${scope}/memory.current`]: [`${900 * MiB}\n`],
-      [`/sys/fs/cgroup${scope}/cpu.stat`]: ["usage_usec 0\n", "usage_usec 15000000\n"],
-      ...overrides,
-    }).pipe(
+  const scope = "/agents/owned/sunbringer-claude-0123abcd.scope";
+  const pressured = (
+    overrides: Record<string, ReadonlyArray<string>>,
+    probes: ReturnType<typeof makeHostProbes> = makeHostProbes(),
+  ) =>
+    linuxHost(
+      {
+        "/proc/pressure/memory": ["some avg10=0.00 avg60=0.00\nfull avg10=0.00 avg60=0.00\n"],
+        "/proc/pressure/cpu": ["some avg10=90.00 avg60=75.00\nfull avg10=0.00 avg60=0.00\n"],
+        "/proc/pressure/io": ["some avg10=0.00 avg60=0.00\nfull avg10=0.00 avg60=0.00\n"],
+        "/sys/fs/cgroup/agents/memory.pressure": ["some avg10=0.00\nfull avg10=0.00\n"],
+        [`/sys/fs/cgroup${scope}/memory.current`]: [`${900 * MiB}\n`],
+        [`/sys/fs/cgroup${scope}/cpu.stat`]: ["usage_usec 0\n", "usage_usec 15000000\n"],
+        ...overrides,
+      },
+      probes,
+    ).pipe(
       Layer.provide(
         Layer.succeed(AgentScope.AgentScope, {
           ...AgentScope.AgentScope.defaultValue(),
@@ -834,7 +963,6 @@ describe("HostResources pressure on Linux", () => {
 
   it.effect("names the agents using the most CPU while work waits for one", () =>
     Effect.gen(function* () {
-      setup(0.98);
       const hostResources = yield* HostResources.HostResources;
       const samples = yield* Stream.take(hostResources.pressure, 2).pipe(
         Stream.runCollect,
@@ -848,12 +976,11 @@ describe("HostResources pressure on Linux", () => {
       expect(second?.heaviestAgents).toEqual([
         { threadId: "thread-1", agent: "claude", memoryBytes: 960 * MiB, cpuCores: 3 },
       ]);
-    }).pipe(Effect.provide(pressured({}))),
+    }).pipe(Effect.provide(pressured({}, makeHostProbes({ busy: 0.98 })))),
   );
 
   it.effect("stamps when each severe episode began, so a new one is told apart", () =>
     Effect.gen(function* () {
-      setup(0.98);
       const starts: Array<number | undefined> = [];
       for (let sample = 0; sample < 4; sample++) {
         yield* TestClock.adjust("5 seconds");
@@ -862,55 +989,81 @@ describe("HostResources pressure on Linux", () => {
       expect(starts).toEqual([5_200, 5_200, undefined, 20_800]);
     }).pipe(
       Effect.provide(
-        pressured({
-          "/proc/pressure/cpu": [
-            "some avg10=90.00 avg60=75.00\nfull avg10=0.00 avg60=0.00\n",
-            "some avg10=90.00 avg60=75.00\nfull avg10=0.00 avg60=0.00\n",
-            "some avg10=0.00 avg60=0.00\nfull avg10=0.00 avg60=0.00\n",
-            "some avg10=90.00 avg60=75.00\nfull avg10=0.00 avg60=0.00\n",
-          ],
-        }),
+        pressured(
+          {
+            "/proc/pressure/cpu": [
+              "some avg10=90.00 avg60=75.00\nfull avg10=0.00 avg60=0.00\n",
+              "some avg10=90.00 avg60=75.00\nfull avg10=0.00 avg60=0.00\n",
+              "some avg10=0.00 avg60=0.00\nfull avg10=0.00 avg60=0.00\n",
+              "some avg10=90.00 avg60=75.00\nfull avg10=0.00 avg60=0.00\n",
+            ],
+          },
+          makeHostProbes({ busy: 0.98 }),
+        ),
       ),
     ),
   );
 
   it.effect("starts a new episode after a gap nobody sampled", () =>
     Effect.gen(function* () {
-      setup(0.98);
       yield* TestClock.adjust("5 seconds");
       const first = (yield* readPressure).severeSince?.cpu;
       yield* TestClock.adjust("1 minute");
       const afterGap = (yield* readPressure).severeSince?.cpu;
       expect([first, afterGap]).toEqual([5_200, 65_400]);
-    }).pipe(Effect.provide(pressured({}))),
+    }).pipe(Effect.provide(pressured({}, makeHostProbes({ busy: 0.98 })))),
   );
 
-  it.effect("ignores CPU pressure from a cgroup outside T3 while the CPUs sit mostly idle", () =>
-    Effect.gen(function* () {
-      setup(0.25);
-      expect((yield* readPressure).cpu).toBe("none");
-      yield* TestClock.adjust("5 seconds");
-      expect((yield* readPressure).cpu).toBe("none");
-    }).pipe(Effect.provide(pressured(unlimitedCgroup))),
+  it.effect(
+    "ignores CPU pressure from a cgroup outside Sunbringer while the CPUs sit mostly idle",
+    () =>
+      Effect.gen(function* () {
+        expect((yield* readPressure).cpu).toBe("none");
+        yield* TestClock.adjust("5 seconds");
+        expect((yield* readPressure).cpu).toBe("none");
+      }).pipe(Effect.provide(pressured(unlimitedCgroup, makeHostProbes({ busy: 0.25 })))),
   );
 
   // A 2-CPU limit on an 8-CPU host: /proc/stat is the host's and stays mostly idle.
   it.effect.each([
     { capped: "the server's own cgroup", at: cgroup },
-    { capped: "a cgroup above the server's unlimited one", at: "/sys/fs/cgroup/t3.slice" },
+    { capped: "a cgroup above the server's unlimited one", at: "/sys/fs/cgroup/sunbringer.slice" },
   ])("keeps the CPU warning while $capped is the one at its cpu.max", ({ at }) =>
     Effect.gen(function* () {
-      setup(0.25);
       expect((yield* readPressure).cpu).toBe("severe");
       yield* TestClock.adjust("5 seconds");
       expect((yield* readPressure).cpu).toBe("severe");
     }).pipe(
       Effect.provide(
+        pressured(
+          {
+            ...unlimitedCgroup,
+            [`${at}/cpu.max`]: ["200000 100000\n"],
+            // Both CPUs of quota used: 0.4 s in the first 200 ms, 10 s in the next 5 s.
+            [`${at}/cpu.stat`]: ["usage_usec 0\n", "usage_usec 400000\n", "usage_usec 10400000\n"],
+          },
+          makeHostProbes({ busy: 0.25 }),
+        ),
+      ),
+    ),
+  );
+
+  it.effect("distinguishes reclaimable file cache from agents close to their memory limit", () =>
+    Effect.gen(function* () {
+      expect((yield* readPressure).memory).toBe("none");
+      expect((yield* readPressure).memory).toBe("elevated");
+    }).pipe(
+      Effect.provide(
         pressured({
-          ...unlimitedCgroup,
-          [`${at}/cpu.max`]: ["200000 100000\n"],
-          // Both CPUs of quota used: 0.4 s in the first 200 ms, 10 s in the next 5 s.
-          [`${at}/cpu.stat`]: ["usage_usec 0\n", "usage_usec 400000\n", "usage_usec 10400000\n"],
+          "/proc/meminfo": ["MemTotal: 120000000 kB\nMemAvailable: 88000000 kB\n"],
+          "/sys/fs/cgroup/agents/memory.pressure": ["full avg10=6.20\n"],
+          "/sys/fs/cgroup/agents/memory.high": [`${100 * GiB}\n`],
+          "/sys/fs/cgroup/agents/memory.max": [`${110 * GiB}\n`],
+          "/sys/fs/cgroup/agents/memory.current": [`${99 * GiB}\n`],
+          "/sys/fs/cgroup/agents/memory.stat": [
+            `inactive_file ${75 * GiB}\n`,
+            `inactive_file ${GiB}\n`,
+          ],
         }),
       ),
     ),
@@ -919,7 +1072,6 @@ describe("HostResources pressure on Linux", () => {
   // Host I/O PSI counts threads parked on io_uring as stalled while the disk is idle.
   it.effect("grades the agents' I/O pressure, not the host's", () =>
     Effect.gen(function* () {
-      setup();
       expect((yield* readPressure).io).toBe("none");
     }).pipe(
       Effect.provide(
@@ -935,7 +1087,6 @@ describe("HostResources pressure on Linux", () => {
   // Docker without systemd: no agents slice, and /proc/pressure is the whole host's.
   it.effect("grades a container's own memory and I/O pressure, not the host's", () =>
     Effect.gen(function* () {
-      setup();
       const pressure = yield* (yield* HostResources.HostResources).readPressure;
       expect(pressure).toMatchObject({ memory: "none", io: "none" });
     }).pipe(
@@ -958,42 +1109,76 @@ describe("HostResources pressure on Linux", () => {
     ),
   );
 
+  // systemd's hybrid layout mounts cgroup v2, and so the slice's PSI, beside the v1 controllers.
+  it.effect("grades the agents' memory pressure, not the host's, on a hybrid cgroup host", () =>
+    Effect.gen(function* () {
+      expect((yield* readPressure).memory).toBe("none");
+    }).pipe(
+      Effect.provide(
+        linuxHost({
+          "/proc/self/mountinfo": [
+            [
+              "30 29 0:26 / /sys/fs/cgroup/memory rw,relatime - cgroup cgroup rw,memory",
+              "31 29 0:27 / /sys/fs/cgroup/unified rw,relatime - cgroup2 cgroup2 rw,nsdelegate",
+            ].join("\n"),
+          ],
+          "/proc/meminfo": ["MemTotal: 130000000 kB\nMemAvailable: 88000000 kB\n"],
+          "/proc/pressure/memory": ["some avg10=42.13 avg60=30.03\nfull avg10=5.69 avg60=5.97\n"],
+          "/proc/pressure/cpu": ["some avg10=0.00 avg60=0.00\nfull avg10=0.00 avg60=0.00\n"],
+          "/sys/fs/cgroup/unified/agents/memory.pressure": ["some avg10=0.00\nfull avg10=0.00\n"],
+        }).pipe(
+          Layer.provide(
+            Layer.succeed(AgentScope.AgentScope, {
+              ...AgentScope.AgentScope.defaultValue(),
+              controlGroups: Effect.succeed({ slice: "/agents", scopes: [] }),
+            }),
+          ),
+        ),
+      ),
+    ),
+  );
+
   it.effect("reports a nearly full disk with its free space", () =>
     Effect.gen(function* () {
-      setup();
-      host.disk = { bavail: 3 * 1024 * 1024 * 2, blocks: 1024 * 1024 * 1024, bsize: 512 };
       const pressure = yield* (yield* HostResources.HostResources).readPressure;
       expect(pressure).toMatchObject({ disk: "severe", diskFreeBytes: 3 * GiB });
     }).pipe(
       Effect.provide(
-        pressured({
-          "/proc/pressure/cpu": ["some avg10=0.00 avg60=0.00\nfull avg10=0.00 avg60=0.00\n"],
-        }),
+        pressured(
+          {
+            "/proc/pressure/cpu": ["some avg10=0.00 avg60=0.00\nfull avg10=0.00 avg60=0.00\n"],
+          },
+          makeHostProbes({
+            disk: { bavail: 3 * 1024 * 1024 * 2, blocks: 1024 * 1024 * 1024, bsize: 512 },
+          }),
+        ),
       ),
     ),
   );
 
-  it.effect("warns about a small volume that is nearly full beside a large roomy one", () =>
+  it.effect("reports the volume with the highest pressure even when it has more free bytes", () =>
     Effect.gen(function* () {
-      setup();
-      // 1 GiB of 10 GiB is only elevated; 2 GiB of 1 TiB is severe.
-      host.disk = { bavail: 2 * 1024 * 1024, blocks: 20 * 1024 * 1024, bsize: 512 };
-      host.worktreesDisk = { bavail: 4 * 1024 * 1024, blocks: 2048 * 1024 * 1024, bsize: 512 };
       const pressure = yield* (yield* HostResources.HostResources).readPressure;
       expect(pressure).toMatchObject({ disk: "severe", diskFreeBytes: 2 * GiB });
     }).pipe(
       Effect.provide(
-        pressured({
-          "/proc/pressure/cpu": ["some avg10=0.00 avg60=0.00\nfull avg10=0.00 avg60=0.00\n"],
-        }),
+        pressured(
+          {
+            "/proc/pressure/cpu": ["some avg10=0.00 avg60=0.00\nfull avg10=0.00 avg60=0.00\n"],
+          },
+          makeHostProbes({
+            // 1 GiB of 10 GiB is only elevated while 2 GiB of 1 TiB is severe.
+            disk: { bavail: 2 * 1024 * 1024, blocks: 20 * 1024 * 1024, bsize: 512 },
+            worktreesDisk: { bavail: 4 * 1024 * 1024, blocks: 2048 * 1024 * 1024, bsize: 512 },
+          }),
+        ),
       ),
     ),
   );
 
-  it.effect("keeps one statfs in flight per directory while a mount hangs", () =>
-    Effect.gen(function* () {
-      setup();
-      host.hangStatfs = true;
+  it.effect("keeps one statfs in flight per directory while a mount hangs", () => {
+    const probes = makeHostProbes({ hangStatfs: true });
+    return Effect.gen(function* () {
       const hostResources = yield* HostResources.HostResources;
       for (let sample = 0; sample < 3; sample++) {
         const fiber = yield* Effect.forkChild(hostResources.readPressure);
@@ -1001,20 +1186,21 @@ describe("HostResources pressure on Linux", () => {
         yield* Fiber.join(fiber);
       }
       // The data and worktree directories, once each.
-      expect(host.statfsCalls).toBe(2);
+      expect(probes.statfsCalls()).toBe(2);
     }).pipe(
-      Effect.ensuring(Effect.sync(setup)),
       Effect.provide(
-        pressured({
-          "/proc/pressure/cpu": ["some avg10=0.00 avg60=0.00\nfull avg10=0.00 avg60=0.00\n"],
-        }),
+        pressured(
+          {
+            "/proc/pressure/cpu": ["some avg10=0.00 avg60=0.00\nfull avg10=0.00 avg60=0.00\n"],
+          },
+          probes,
+        ),
       ),
-    ),
-  );
+    );
+  });
 
   it.effect("keeps agent-slice memory pressure while host memory PSI is unreadable", () =>
     Effect.gen(function* () {
-      setup();
       const hostResources = yield* HostResources.HostResources;
       let pressure = yield* hostResources.readPressure;
       for (let sample = 0; sample < 7; sample++) pressure = yield* hostResources.readPressure;
@@ -1030,9 +1216,8 @@ describe("HostResources pressure on Linux", () => {
     ),
   );
 
-  it.effect("reads I/O pressure from the container's own cgroup, not the host's", () =>
+  it.effect("falls back from a missing agents io.pressure to the root cgroup, not the host's", () =>
     Effect.gen(function* () {
-      setup();
       const pressure = yield* (yield* HostResources.HostResources).readPressure;
       expect(pressure.io).toBe("none");
     }).pipe(
@@ -1058,12 +1243,16 @@ const answersOnce = (level: number) => {
   });
 };
 
-const layerDarwin = (memoryPressureLevel: Effect.Effect<number | null>) =>
+const layerDarwin = (
+  monitor: Partial<NativeTelemetryClient.NativeTelemetryClient["Service"]>,
+  probes: ReturnType<typeof makeHostProbes> = makeHostProbes(),
+) =>
   HostResources.layer.pipe(
     Layer.provide(
       Layer.mergeAll(
-        NativeTelemetryClient.layerTest({ memoryPressureLevel }),
+        NativeTelemetryClient.layerTest(monitor),
         Layer.succeed(HostProcess.Platform, "darwin"),
+        probes.layer,
         FileSystem.layerNoop({}),
         layerConfig,
         // Under pressure a new process may never start, so sampling must not spawn one.
@@ -1076,9 +1265,33 @@ const layerDarwin = (memoryPressureLevel: Effect.Effect<number | null>) =>
   );
 
 describe("HostResources pressure on macOS", () => {
+  it.effect("keeps critical pressure visible but only warns above 8 GiB across the app", () => {
+    let bytes = 2 * GiB;
+    return Effect.gen(function* () {
+      const hostResources = yield* HostResources.HostResources;
+      const samples = yield* Stream.take(hostResources.pressure, 2).pipe(
+        Stream.runCollect,
+        Effect.forkScoped,
+      );
+      yield* TestClock.adjust("5 seconds");
+      const pressures = yield* Fiber.join(samples);
+      expect(pressures.map((p) => p.memory)).toEqual(["severe", "severe"]);
+      expect(pressures.map(hostPressureWarningKinds)).toEqual([[], ["memory"]]);
+    }).pipe(
+      Effect.provide(
+        layerDarwin({
+          memoryPressureLevel: Effect.succeed(4),
+          processFootprints: Effect.sync(() => [
+            { pid: 1, ppid: 0, name: "desktop", footprintBytes: bytes++ },
+            { pid: 2, ppid: 1, name: "agent", footprintBytes: 6 * GiB },
+          ]),
+        }),
+      ),
+    );
+  });
+
   it.effect("reads the level from the running sidecar instead of spawning sysctl", () =>
     Effect.gen(function* () {
-      setup();
       const hostResources = yield* HostResources.HostResources;
       const [first] = yield* Stream.take(hostResources.pressure, 1).pipe(Stream.runCollect);
       expect(first?.memory).toBe("severe");
@@ -1092,19 +1305,18 @@ describe("HostResources pressure on macOS", () => {
         "severe",
         "none",
       ]);
-    }).pipe(Effect.provide(layerDarwin(answersOnce(4)))),
+    }).pipe(Effect.provide(layerDarwin({ memoryPressureLevel: answersOnce(4) }))),
   );
 
-  it.effect("reads a high load average as overload only while the CPUs are busy", () =>
-    Effect.gen(function* () {
-      setup(0.15);
-      host.load = 32;
+  it.effect("reads a high load average as overload only while the CPUs are busy", () => {
+    const probes = makeHostProbes({ busy: 0.15, load: 32 });
+    return Effect.gen(function* () {
       const hostResources = yield* HostResources.HostResources;
       yield* hostResources.readPressure;
       expect((yield* hostResources.readPressure).cpu).toBe("none");
-      host.busy = 0.98;
+      probes.setBusy(0.98);
       yield* hostResources.readPressure;
       expect((yield* hostResources.readPressure).cpu).toBe("severe");
-    }).pipe(Effect.provide(layerDarwin(Effect.succeed(1)))),
-  );
+    }).pipe(Effect.provide(layerDarwin({ memoryPressureLevel: Effect.succeed(1) }, probes)));
+  });
 });

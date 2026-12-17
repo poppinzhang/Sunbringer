@@ -1,7 +1,7 @@
 export { GLM_ZCODE_DRIVER_KIND, GlmZcodeSettings } from "./settings.ts";
 export { GlmZcodeDriver } from "./server/driver.ts";
 export {
-  makeGlmZcodeAdapterV2,
+  makeGlmZcodeAdapter,
   type GlmZcodeAdapterHooks,
   type GlmZcodeAdapterTestHooks,
 } from "./server/adapter.ts";

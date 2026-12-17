@@ -1,23 +1,17 @@
+import { layerPendingConnectionDriver, makeFakePlatform } from "../../testkit/FakePlatform.ts";
 import { assert, describe, it } from "@effect/vitest";
 import { EnvironmentId } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
 
-import * as ClientCapabilities from "../platform/capabilities.ts";
 import * as Persistence from "../platform/persistence.ts";
 import { BearerConnectionProfile } from "./catalog.ts";
-import * as Connectivity from "./connectivity.ts";
-import * as ConnectionCredentialStore from "./credentialStore.ts";
-import * as ConnectionDriver from "./driver.ts";
 import { BearerConnectionTarget } from "./model.ts";
 import * as Onboarding from "./onboarding.ts";
-import * as ConnectionProfileStore from "./profileStore.ts";
 import * as EnvironmentRegistry from "./registry.ts";
 import { connectionRoutes } from "./routes.ts";
-import * as ConnectionWakeups from "./wakeups.ts";
 
 const environmentId = EnvironmentId.make("saved-environment");
 const saved = new BearerConnectionTarget({
@@ -46,49 +40,37 @@ describe("SSH route onboarding", () => {
   ] as const)("releases the unsaved route after $failure", ({ failure, provisionedId }) =>
     Effect.gen(function* () {
       const settlements: boolean[] = [];
-      const dependencies = Layer.mergeAll(
-        Layer.succeed(ClientCapabilities.ClientPresentation, { metadata: {} }),
-        FetchHttpClient.layer,
-        Layer.mock(Persistence.ConnectionTargetStore)({
-          list: Effect.succeed([saved]),
-          listDisabled: Effect.succeed([]),
-          listPinned: Effect.succeed([]),
-        }),
-        Layer.mock(Persistence.ConnectionRegistrationStore)({
-          register: () =>
-            Effect.fail(
-              new Persistence.ConnectionPersistenceError({
-                operation: "register-connection",
-                message: "Storage unavailable",
-              }),
-            ),
-        }),
-        Layer.mock(Persistence.EnvironmentCacheStore)({}),
-        Layer.mock(ConnectionProfileStore.ConnectionProfileStore)({
-          get: () => Effect.succeedSome(profile),
-        }),
-        Layer.mock(ConnectionCredentialStore.ConnectionCredentialStore)({}),
-        Layer.mock(ClientCapabilities.SshEnvironmentGateway)({
-          provision: () =>
-            Effect.succeed({
-              environmentId: provisionedId,
-              label: "Devbox",
-              bootstrap: {
-                target,
-                httpBaseUrl: "http://127.0.0.1:3201",
-                wsBaseUrl: "ws://127.0.0.1:3201",
-                pairingToken: "pairing-token",
-              },
-              bearerToken: "bearer-token",
-              finishTunnelClaim: (retain) =>
-                Effect.sync(() => {
-                  settlements.push(retain);
-                }),
+      const platform = yield* makeFakePlatform();
+      platform.storage.targetsByEnv.set(environmentId, [saved]);
+      platform.storage.profiles.set(saved.connectionId, profile);
+      platform.storage.beforeRegister = () =>
+        Effect.fail(
+          new Persistence.ConnectionPersistenceError({
+            operation: "register-connection",
+            message: "Storage unavailable",
+          }),
+        );
+      platform.ssh.setProvisionHandler(() =>
+        Effect.succeed({
+          environmentId: provisionedId,
+          label: "Devbox",
+          bootstrap: {
+            target,
+            httpBaseUrl: "http://127.0.0.1:3201",
+            wsBaseUrl: "ws://127.0.0.1:3201",
+            pairingToken: "pairing-token",
+          },
+          bearerToken: "bearer-token",
+          finishTunnelClaim: (retain) =>
+            Effect.sync(() => {
+              settlements.push(retain);
             }),
         }),
-        Layer.mock(Connectivity.Connectivity)({ status: Effect.succeed("online") }),
-        Layer.mock(ConnectionDriver.ConnectionDriver)({ connect: () => Effect.never }),
-        Layer.mock(ConnectionWakeups.ConnectionWakeups)({ changes: Stream.never }),
+      );
+      const dependencies = Layer.mergeAll(
+        platform.makeLayer(),
+        FetchHttpClient.layer,
+        layerPendingConnectionDriver,
       );
       const layer = Onboarding.layer.pipe(
         Layer.provideMerge(EnvironmentRegistry.layer.pipe(Layer.provideMerge(dependencies))),

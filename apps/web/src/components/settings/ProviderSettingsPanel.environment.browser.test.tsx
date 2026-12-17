@@ -350,10 +350,10 @@ describe("EnvironmentProviderSettings routing", () => {
       await using screen = await render(panel({ targetInstanceId: customId }));
       const rename = async (slug: string, name: string) => {
         await userEvent.click(screen.getByRole("button", { name: `Edit ${slug}`, exact: true }));
-        await userEvent.fill(
-          screen.getByRole("textbox", { name: "Display name", exact: true }),
-          name,
-        );
+        const displayName = screen
+          .getByRole("textbox", { name: "Display name", exact: true })
+          .and(screen.getByPlaceholder(slug, { exact: true }));
+        await userEvent.fill(displayName, name);
         await userEvent.click(screen.getByRole("button", { name: "Save", exact: true }));
       };
 
@@ -405,7 +405,9 @@ describe("EnvironmentProviderSettings routing", () => {
       .mockResolvedValueOnce(AsyncResult.failure(Cause.fail(new Error("Still offline"))));
     await using screen = await render(panel({ targetInstanceId: customId }));
     await screen.getByRole("button", { name: "Edit model-a", exact: true }).click();
-    const displayName = screen.getByRole("textbox", { name: "Display name", exact: true });
+    const displayName = screen
+      .getByRole("textbox", { name: "Display name", exact: true })
+      .and(screen.getByPlaceholder(/^model-[ab]$/));
     await userEvent.fill(displayName, "Entered A");
     const save = screen.getByRole("button", { name: "Save", exact: true });
     await save.click();
@@ -804,6 +806,15 @@ describe("ProviderSettingsForm", () => {
     await expect.element(input).not.toHaveAttribute("aria-invalid");
     await expect.element(error).not.toBeInTheDocument();
   });
+  it("lets a provider manager without settings access turn on automatic CLI updates", async () => {
+    await setup();
+    state.canWriteSettings = false;
+    await using _screen = await render(panel());
+    await userEvent.click(page.getByRole("switch", { name: "Automatically update provider CLIs" }));
+
+    expect(state.updateSettings).toHaveBeenCalledWith({ autoUpdateProviders: true });
+  });
+
   it("records the latest server checkedAt on refresh completion after a concurrent provider push", async () => {
     await setup();
     const initial = provider();

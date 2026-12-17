@@ -1,6 +1,5 @@
+import packageJson from "../../package.json" with { type: "json" };
 import * as NodeServices from "@effect/platform-node/NodeServices";
-import { expect, it } from "@effect/vitest";
-import type { ManagedPolicyDocument } from "@t3tools/contracts";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Deferred from "effect/Deferred";
 import * as Duration from "effect/Duration";
@@ -11,17 +10,17 @@ import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
 import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
-import { HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
-
-import packageJson from "../../package.json" with { type: "json" };
 import * as ServerConfig from "../config.ts";
 import * as DesktopAppUpdate from "../desktopUpdate/DesktopAppUpdate.ts";
 import * as ManagedPolicy from "../policy/ManagedPolicy.ts";
 import * as ProcessRunner from "../processRunner.ts";
 import * as ServiceLauncherClient from "./serviceLauncherClient.ts";
-import { SERVICE_LAUNCHER_PROTOCOL } from "./serviceProtocol.ts";
 import * as ServerSelfUpdate from "./selfUpdate.ts";
+import { expect, it } from "@effect/vitest";
+import type { ManagedPolicyDocument } from "@t3tools/contracts";
+import { HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http";
+import { SERVICE_LAUNCHER_PROTOCOL } from "./serviceProtocol.ts";
 
 interface HarnessOptions {
   readonly mode?: "web" | "desktop";
@@ -63,7 +62,7 @@ const makeHarness = Effect.fn("test.make_self_update_harness")(function* (
 ) {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
-  const baseDir = yield* fs.makeTempDirectoryScoped({ prefix: "t3-self-update-test-" });
+  const baseDir = yield* fs.makeTempDirectoryScoped({ prefix: "sunbringer-self-update-test-" });
   const order: string[] = [];
   const urls: string[] = [];
   const preflightProtocols: Array<string | undefined> = [];
@@ -243,6 +242,7 @@ it.layer(NodeServices.layer)("server self update", (it) => {
   );
 
   // regression: #5181 make remote updates rollback-safe
+
   it.effect("rejects invalid versions and desktop-managed servers before staging", () =>
     Effect.gen(function* () {
       const web = yield* makeHarness();
@@ -279,6 +279,8 @@ it.layer(NodeServices.layer)("server self update", (it) => {
           (yield* harness.selfUpdate.update({ targetVersion: "1.1.0" }).pipe(Effect.flip)).reason,
         ).toBe("Example Corp manages Sunbringer updates.");
       }
+      yield* TestClock.adjust("1 hour");
+      expect([...service.urls, ...desktop.urls]).toEqual([]);
       expect([...service.order, ...desktop.order]).toEqual([]);
     }),
   );
@@ -322,11 +324,13 @@ it.layer(NodeServices.layer)("server self update", (it) => {
         mode: "desktop",
         desktopAppUpdate: {
           available: true,
-          run: (reportProgress) =>
-            reportProgress("downloading").pipe(
+          run: (reportProgress, target) => {
+            expect(target).toEqual({ targetVersion: "1.1.0" });
+            return reportProgress("downloading").pipe(
               Effect.andThen(reportProgress("installing")),
               Effect.as({ targetVersion: "1.2.0", method: "desktop-app" as const }),
-            ),
+            );
+          },
           commit: () => Effect.never,
         },
       });
@@ -373,6 +377,47 @@ it.layer(NodeServices.layer)("server self update", (it) => {
   );
 
   // regression: #28198 a slow staged preflight on a loaded host no longer fails the update
+
+  it.effect(
+    "an update during a background mirror download shares the archive and restarts once",
+    () =>
+      Effect.gen(function* () {
+        const downloading = yield* Deferred.make<void>();
+        const release = yield* Deferred.make<void>();
+        const transfers: string[] = [];
+        const { selfUpdate, order } = yield* makeHarness({
+          policy: {
+            schemaVersion: 1,
+            organization: "Example Corp",
+            limits: { updates: { mode: "auto", feedUrl: "https://updates.example.com/" } },
+          },
+          httpClient: releaseHttpClient(
+            transfers,
+            [],
+            Deferred.succeed(downloading, undefined).pipe(Effect.andThen(Deferred.await(release))),
+          ).pipe(
+            HttpClient.transform((response, request) =>
+              request.url.startsWith("https://updates.example.com/latest")
+                ? Effect.succeed(
+                    HttpClientResponse.fromWeb(request, new Response("version: 1.1.0")),
+                  )
+                : response,
+            ),
+          ),
+        });
+        yield* TestClock.adjust("1 minute");
+        yield* Deferred.await(downloading);
+        expect(order).toEqual([]);
+        const install = yield* Effect.forkChild(selfUpdate.update({ targetVersion: "1.1.0" }), {
+          startImmediately: true,
+        });
+        yield* Deferred.succeed(release, undefined);
+        expect((yield* Fiber.join(install)).updateId).toBe("launcher-id");
+        expect(transfers).toEqual(["download"]);
+        expect(order).toEqual(["extract", "preflight", "preflight", "accept"]);
+      }),
+  );
+
   it.effect("waits for a staged preflight that takes a minute on a loaded host", () =>
     Effect.gen(function* () {
       const preflightStarted = yield* Deferred.make<void>();
@@ -459,12 +504,16 @@ it.layer(NodeServices.layer)("pruning runtimes on start", (it) => {
   }) {
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
-    const tempDir = yield* fs.makeTempDirectoryScoped({ prefix: "t3-prune-on-start-" });
+    const tempDir = yield* fs.makeTempDirectoryScoped({ prefix: "sunbringer-prune-on-start-" });
     const realHome = path.join(tempDir, "home");
     const baseDir = input.symlinkedHome ? path.join(tempDir, "linked-home") : realHome;
     const versionsDir = path.join(baseDir, "runtime", "versions");
     yield* TestClock.setTime(24 * 60 * 60 * 1000);
-    for (const version of [staleVersion, packageJson.version]) {
+    for (const version of [
+      staleVersion,
+      packageJson.version,
+      ...(input.managed ? ["1.0.0", "1.1.0"] : []),
+    ]) {
       const directory = path.join(realHome, "runtime", "versions", version);
       yield* fs.makeDirectory(directory, { recursive: true });
       yield* fs.writeFileString(path.join(directory, "sunbringer"), "");
@@ -498,7 +547,7 @@ it.layer(NodeServices.layer)("pruning runtimes on start", (it) => {
       input.executable === "own runtime"
         ? yield* fs.realPath(path.join(versionsDir, packageJson.version, "sunbringer"))
         : "/usr/local/bin/node";
-    const removed = yield* ServerSelfUpdate.pruneRuntimesOnStart({
+    const removed = yield* ServerSelfUpdate.pruneRuntimes({
       baseDir,
       managed: input.managed ?? false,
     }).pipe(
@@ -511,7 +560,7 @@ it.layer(NodeServices.layer)("pruning runtimes on start", (it) => {
     return { removed, remaining: (yield* fs.readDirectory(versionsDir)).toSorted() };
   });
 
-  // The SSH launcher runs `t3 serve` straight from the pinned runtime, with no boot service.
+  // The SSH launcher runs `sunbringer serve` straight from the pinned runtime, with no boot service.
   it.effect("prunes for a server started from its home's pinned runtime", () =>
     Effect.gen(function* () {
       const { removed, remaining } = yield* pruneOnStart({ executable: "own runtime" });
@@ -520,7 +569,7 @@ it.layer(NodeServices.layer)("pruning runtimes on start", (it) => {
     }),
   );
 
-  it.effect("recognizes its runtime through a symlinked T3 home", () =>
+  it.effect("recognizes its runtime through a symlinked Sunbringer home", () =>
     Effect.gen(function* () {
       const { removed } = yield* pruneOnStart({ executable: "own runtime", symlinkedHome: true });
       expect(removed).toEqual([staleVersion]);
@@ -529,15 +578,15 @@ it.layer(NodeServices.layer)("pruning runtimes on start", (it) => {
 
   it.effect("prunes for a boot-service server wherever it runs from", () =>
     Effect.gen(function* () {
-      const { removed } = yield* pruneOnStart({ executable: "elsewhere", managed: true });
-      expect(removed).toEqual([staleVersion]);
+      const { remaining } = yield* pruneOnStart({ executable: "elsewhere", managed: true });
+      expect(remaining).toEqual([packageJson.version, "1.1.0"].toSorted());
     }),
   );
 
   // In-place updates move the active version but leave the launch agent on the launcher's runtime.
   it.effect.each([
     { name: "", throughLink: false },
-    { name: " through a symlinked T3 home", throughLink: true },
+    { name: " through a symlinked Sunbringer home", throughLink: true },
   ])("keeps the runtime a stopped service's launch agent starts$name", ({ throughLink }) =>
     Effect.gen(function* () {
       const { removed, remaining } = yield* pruneOnStart({

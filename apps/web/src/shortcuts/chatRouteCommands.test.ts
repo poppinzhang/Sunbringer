@@ -132,7 +132,7 @@ describe("preview commands", () => {
     stack.defer(installChatRouteCommands(router));
     const readContext = register.mock.calls[0]![1]!.context!;
 
-    panels.toggle(threadRef, "diff");
+    panels.open(threadRef, "diff");
     expect(readContext()).toMatchObject({ rightPanelOpen: true, previewOpen: false });
 
     panels.close(threadRef);

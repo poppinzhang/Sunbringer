@@ -5,26 +5,22 @@ import {
   type ProviderApprovalOption,
   type ProviderInstanceId,
 } from "@t3tools/contracts";
-import * as AcpSessionRuntime from "@t3tools/provider-acp/server/AcpSessionRuntime";
+import type * as AcpSessionRuntime from "@t3tools/provider-acp/server/AcpSessionRuntime";
 import {
   acpPermissionDisposition,
   type AcpPermissionDisposition,
 } from "@t3tools/provider-acp/server/clientPolicy";
-import { findModelConfigOption } from "@t3tools/provider-acp/server/runtimeModel";
+import { findModelConfigOption } from "@t3tools/provider-acp/server/sessionConfig";
 import { makeProviderFailure } from "@t3tools/provider-core/server/failure";
 import { expandHomePath } from "@t3tools/provider-core/server/pathExpansion";
-import type { ProviderAdapterV2RuntimePolicy } from "@t3tools/provider-core/server/ProviderAdapter";
+import type { ProviderAdapterRuntimePolicy } from "@t3tools/provider-core/server/ProviderAdapter";
 import type * as EffectAcpSchema from "effect-acp/compat";
 import * as EffectAcpErrors from "effect-acp/errors";
 import type * as EffectAcpSchemaV1 from "effect-acp/schema-v1";
 import * as Effect from "effect/Effect";
-import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
-import type * as Scope from "effect/Scope";
-import type * as SecureRandom from "effect/crypto/SecureRandom";
-import type * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
 import type { DeepSeekHarnessSettings } from "../settings.ts";
 
@@ -126,7 +122,7 @@ export function parseDeepSeekHarnessCliVersion(output: string): string | null {
 }
 
 export function deepSeekHarnessPermissionMode(
-  policy: ProviderAdapterV2RuntimePolicy,
+  policy: ProviderAdapterRuntimePolicy,
 ): DeepSeekHarnessPermissionMode {
   const sandboxType =
     Predicate.isObject(policy.sandboxPolicy) && typeof policy.sandboxPolicy.type === "string"
@@ -160,7 +156,7 @@ export function deepSeekHarnessPermissionMode(
 }
 
 export function deepSeekHarnessPermissionDisposition(
-  policy: ProviderAdapterV2RuntimePolicy,
+  policy: ProviderAdapterRuntimePolicy,
   request: EffectAcpSchema.RequestPermissionRequest,
 ): AcpPermissionDisposition {
   // Under confined modes, dsh only asks when a tool escalates past its standing sandbox.
@@ -210,7 +206,7 @@ export function buildDeepSeekHarnessEnvironment(input: {
   readonly settings: Pick<DeepSeekHarnessSettings, "homePath">;
   readonly environment: NodeJS.ProcessEnv;
   readonly homeDirectory: string;
-  readonly runtimePolicy?: ProviderAdapterV2RuntimePolicy;
+  readonly runtimePolicy?: ProviderAdapterRuntimePolicy;
 }): NodeJS.ProcessEnv {
   const dshHome = resolveDeepSeekHarnessHomePath(
     input.settings,
@@ -259,7 +255,7 @@ export function buildDeepSeekHarnessAcpSpawnInput(input: {
   readonly cwd: string;
   readonly environment: NodeJS.ProcessEnv;
   readonly homeDirectory: string;
-  readonly runtimePolicy: ProviderAdapterV2RuntimePolicy;
+  readonly runtimePolicy: ProviderAdapterRuntimePolicy;
   readonly permissionPatchPath?: string;
 }): AcpSessionRuntime.AcpSpawnInput {
   const command = input.settings.binaryPath.trim() || "dsh";
@@ -957,62 +953,3 @@ export function withDeepSeekHarnessMcpFallback(
     }),
   };
 }
-
-export interface DeepSeekHarnessAcpRuntimeInput extends Omit<
-  AcpSessionRuntime.AcpSessionRuntimeOptions,
-  "spawn"
-> {
-  readonly instanceId: ProviderInstanceId;
-  readonly settings: Pick<DeepSeekHarnessSettings, "binaryPath" | "homePath">;
-  readonly environment: NodeJS.ProcessEnv;
-  readonly homeDirectory: string;
-  readonly runtimePolicy: ProviderAdapterV2RuntimePolicy;
-  readonly permissionPatchPath?: string;
-}
-
-export const makeDeepSeekHarnessAcpRuntime = Effect.fn("makeDeepSeekHarnessAcpRuntime")(function* (
-  input: DeepSeekHarnessAcpRuntimeInput,
-): Effect.fn.Return<
-  AcpSessionRuntime.AcpSessionRuntime["Service"],
-  EffectAcpErrors.AcpError,
-  ChildProcessSpawner.ChildProcessSpawner | SecureRandom.SecureRandom | Scope.Scope
-> {
-  const {
-    instanceId,
-    settings,
-    environment,
-    homeDirectory,
-    runtimePolicy,
-    permissionPatchPath,
-    ...runtimeOptions
-  } = input;
-  const context = yield* Layer.build(
-    AcpSessionRuntime.layer({
-      ...runtimeOptions,
-      spawn: buildDeepSeekHarnessAcpSpawnInput({
-        settings,
-        cwd: input.cwd,
-        environment,
-        homeDirectory,
-        runtimePolicy,
-        ...(permissionPatchPath === undefined ? {} : { permissionPatchPath }),
-      }),
-    }),
-  );
-  const runtime = yield* Effect.service(AcpSessionRuntime.AcpSessionRuntime).pipe(
-    Effect.provide(context),
-  );
-  return withDeepSeekHarnessMcpFallback(
-    runtime,
-    {
-      ...(runtimeOptions.mcpServers === undefined ? {} : { mcpServers: runtimeOptions.mcpServers }),
-      ...(runtimeOptions.acpMcpServers === undefined
-        ? {}
-        : { acpMcpServers: runtimeOptions.acpMcpServers }),
-      ...(runtimeOptions.httpMcpServers === undefined
-        ? {}
-        : { httpMcpServers: runtimeOptions.httpMcpServers }),
-    },
-    instanceId,
-  );
-});

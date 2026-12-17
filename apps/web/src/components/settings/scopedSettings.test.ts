@@ -390,6 +390,23 @@ describe("scoped settings writes", () => {
       ).toEqual({ saved: [laptop.label], failed: unsupported });
     });
 
+    it("does not tell the user to update an environment newer than this app", async () => {
+      // A newer server drops a key retired after this client shipped.
+      const newerServer = {
+        ...server,
+        serverConfig: {
+          ...server.serverConfig!,
+          environment: { serverVersion: "999.0.0" },
+        },
+      };
+      const result = await outcome(
+        planScopedSettingsPatch(all, [laptop, newerServer], { reviewGuidesEnabled: true }),
+        upgradedLaptop({ reviewGuidesEnabled: true }),
+      );
+      expect(result.failed).toHaveLength(1);
+      expect(result.failed[0]!.message).not.toContain("Update Sunbringer on it");
+    });
+
     it("accepts a write that matches what the environment already had", async () => {
       expect(
         await outcome(
@@ -1140,7 +1157,7 @@ describe("project overrides at environment scope", () => {
     connection: { phase: "connected" as const },
     serverConfig: {
       settings: { ...DEFAULT_SERVER_SETTINGS, projectSettingsOverrides: overrides },
-      environment: { capabilities: { projectSettingsOverrides: true } },
+      environment: { serverVersion: "0.1.10", capabilities: { projectSettingsOverrides: true } },
     },
   });
 
@@ -1162,6 +1179,7 @@ describe("project overrides at environment scope", () => {
       {
         environmentId: laptop,
         label: laptop,
+        serverVersion: "0.1.10",
         previous: expect.anything(),
         patch: {
           projectSettingsOverrides: { [fleet]: { defaultThreadEnvMode: "local" }, [t3]: null },
@@ -1195,7 +1213,10 @@ describe("null patches at project scope", () => {
               [projectId]: { defaultThreadEnvMode: "worktree" as const, defaultAutoPull: true },
             },
           },
-          environment: { capabilities: { projectSettingsOverrides: true } },
+          environment: {
+            serverVersion: "0.1.10",
+            capabilities: { projectSettingsOverrides: true },
+          },
         },
       },
     ];

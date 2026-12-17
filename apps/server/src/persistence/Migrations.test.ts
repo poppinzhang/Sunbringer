@@ -1,4 +1,3 @@
-import { assert, describe, it } from "@effect/vitest";
 import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as Effect from "effect/Effect";
@@ -10,17 +9,17 @@ import * as Ref from "effect/Ref";
 import * as Logger from "effect/Logger";
 import * as Console from "effect/Console";
 import * as NodeUtil from "node:util";
+import * as DatabaseMigrationProgress from "./DatabaseMigrationProgress.ts";
+import { assert, describe, it } from "@effect/vitest";
 import type { DatabaseMigrationProgress as Progress } from "@t3tools/contracts";
 import {
   databaseMigrationProgress,
   DATABASE_MIGRATION_PROGRESS_MESSAGE,
 } from "@t3tools/shared/databaseMigrationLog";
-import * as DatabaseMigrationProgress from "./DatabaseMigrationProgress.ts";
-
-import { migrationManifest, runMigrations } from "./Migrations.ts";
+import { BUILD_MIGRATION_HEAD, migrationManifest, runMigrations } from "./Migrations.ts";
 
 const v2Migrations = migrationManifest.filter(([id]) => id >= 55);
-const newerMigrationId = Math.max(...migrationManifest.map(([id]) => id)) + 1;
+const newerMigrationId = BUILD_MIGRATION_HEAD + 1;
 
 const history = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
@@ -71,9 +70,7 @@ describe("runMigrations", () => {
       const exit = yield* Effect.exit(runMigrations());
 
       assert.isTrue(Exit.isFailure(exit));
-      for (const [id, name] of v2Migrations) {
-        assert.include(String(exit), `${id}_${name} (recorded: nothing)`);
-      }
+      assert.include(String(exit), `${newerMigrationId}_FutureMainMigration`);
       assert.deepStrictEqual(yield* history, before);
       assert.strictEqual(yield* v2TableCount, 0);
     }).pipe(Effect.provide(NodeSqliteClient.layer({ filename: ":memory:" }))),
@@ -109,9 +106,10 @@ describe("runMigrations", () => {
         v2Migrations,
       );
       assert.deepStrictEqual(
-        steps,
+        steps.map((step) => step && { current: step.current, total: step.total }),
         v2Migrations.map((_, index) => ({ current: index + 1, total: v2Migrations.length })),
       );
+      assert.isTrue(steps.some((step) => step?.long));
       assert.deepStrictEqual(loggedSteps, steps);
       assert.isNull(yield* Ref.get(current));
       assert.deepStrictEqual(
@@ -188,7 +186,7 @@ describe("runMigrations", () => {
       yield* runMigrations({ toMigrationInclusive: 55 });
       yield* sql`
         INSERT INTO effect_sql_migrations (migration_id, name)
-        VALUES (56, 'SiteLocalMigration'), (${newerMigrationId}, 'NewerV2Migration')
+        VALUES (56, 'SiteLocalMigration')
       `;
       const before = yield* history;
 
@@ -240,23 +238,75 @@ describe("runMigrations", () => {
     }).pipe(Effect.provide(NodeSqliteClient.layer({ filename: ":memory:" }))),
   );
 
-  it.effect("still starts after a newer build recorded a later V2 migration", () =>
+  it.effect("upgrades a Sunbringer database with project notes and scheduled task gates", () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      yield* runMigrations({ toMigrationInclusive: 136 });
+      yield* sql`INSERT INTO projection_projects (project_id, title, workspace_root, scripts_json, created_at, updated_at)
+        VALUES ('project', 'Example', '/example', '[]', '2026-01-01', '2026-01-01')`;
+      yield* sql`INSERT INTO project_notes VALUES ('project', 'keep this', 2)`;
+      const before = yield* history;
+      assert.deepStrictEqual(before.at(-1), [136, "ScheduledTaskGateScript"]);
+
+      yield* runMigrations();
+
+      assert.deepStrictEqual((yield* history).slice(0, before.length), before);
+      assert.deepStrictEqual(yield* sql`SELECT content, revision FROM project_notes`, [
+        { content: "keep this", revision: 2 },
+      ]);
+      const columns = yield* sql<{ readonly name: string }>`PRAGMA table_info(scheduled_tasks)`;
+      assert.includeMembers(
+        columns.map(({ name }) => name),
+        ["gate_script", "send_mode", "last_run_queued"],
+      );
+      assert.deepStrictEqual(yield* runMigrations(), []);
+    }).pipe(Effect.provide(NodeSqliteClient.layer({ filename: ":memory:" }))),
+  );
+
+  it.effect("rejects unknown migrations but permits a lower partial target", () =>
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
       yield* runMigrations();
+      assert.deepStrictEqual(yield* runMigrations({ toMigrationInclusive: 55 }), []);
       yield* sql`
         INSERT INTO effect_sql_migrations (migration_id, name)
         VALUES (${newerMigrationId}, 'NewerV2Migration')
       `;
 
-      assert.deepStrictEqual(yield* runMigrations(), []);
+      const failure = yield* Effect.flip(runMigrations());
+      assert.equal(failure._tag, "MigrationError");
+      assert.include(failure.message, `${newerMigrationId}_NewerV2Migration`);
+    }).pipe(Effect.provide(NodeSqliteClient.layer({ filename: ":memory:" }))),
+  );
+  it.effect("seeks one webhook task's claimed deliveries in delivery order", () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      yield* runMigrations();
+      const rows = yield* sql<{ readonly detail: string }>`
+        EXPLAIN QUERY PLAN
+        SELECT delivery_id, task_json, request_json, state FROM scheduled_task_webhook_pending
+        WHERE task_id = 'task' AND state IN ('dispatching', 'running', 'completed', 'failed')
+        ORDER BY due_at, rowid LIMIT 1
+      `;
+      const details = rows.map((row) => row.detail);
+      assert.isTrue(
+        details.some(
+          (detail) =>
+            detail.includes("idx_webhook_pending_task_due") && detail.includes("task_id=?"),
+        ),
+        details.join("\n"),
+      );
+      assert.isFalse(
+        details.some((detail) => detail.includes("TEMP B-TREE")),
+        details.join("\n"),
+      );
     }).pipe(Effect.provide(NodeSqliteClient.layer({ filename: ":memory:" }))),
   );
 
   it.effect("strips image bytes stored before #49136 from tool rows with a viewedImagePath", () =>
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
-      yield* runMigrations({ toMigrationInclusive: 131 });
+      yield* runMigrations({ toMigrationInclusive: 132 });
       const data = "iVBORw0KGgo".padEnd(4096, "A");
       const payload = {
         id: "item-read",

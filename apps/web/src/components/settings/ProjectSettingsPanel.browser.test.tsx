@@ -79,7 +79,7 @@ vi.mock(import("~/state/environments"), async (original) => ({
 vi.mock(import("~/state/entities"), async (original) => ({
   ...(await original()),
   useProjects: (() => state.projects) as never,
-  useThreadShells: () => [],
+  readThreadShells: () => [],
   useServerConfigs: (() =>
     new Map(
       environments.map((environment) => [environment.environmentId, environment.serverConfig]),
@@ -137,7 +137,7 @@ vi.mock(import("../files/projectFilesQueryState"), async (original) => ({
 import { scopeProjectRef } from "@t3tools/client-runtime/environment";
 import { DraftId, useComposerDraftStore } from "../../composerDraftStore";
 import { appAtomRegistry } from "../../rpc/atomRegistry";
-import { assetEnvironment } from "../../state/assets";
+import { projectFaviconUrlAtom } from "../../state/assets";
 import { filesystemEnvironment } from "../../state/filesystem";
 import { buildSidebarProjectSnapshots } from "../../sidebarProjectGrouping";
 import { ProjectSettingsPanel } from "./ProjectSettingsPanel";
@@ -588,30 +588,34 @@ describe("project identity reset", () => {
     state.projects = state.projects.map((project) => ({ ...project, faviconPath: "logo.png" }));
     let iconExists = false;
     const iconUrl = Atom.make(() =>
-      AsyncResult.success({
-        expiresAt: 4_000_000_000_000,
-        relativeUrl: iconExists ? "/restored-icon.svg" : "/project-favicon-missing",
-      }),
+      iconExists ? "/restored-icon.svg" : "/project-favicon-missing",
     );
     using _mount = { [Symbol.dispose]: appAtomRegistry.mount(iconUrl) };
-    const createUrl = assetEnvironment.createUrl;
-    using _createUrl = vi
-      .spyOn(assetEnvironment, "createUrl")
-      .mockImplementation((target) =>
-        target.environmentId === primaryId ? iconUrl : createUrl(target),
+    using _refresh = vi
+      .spyOn(projectFaviconUrlAtom.refresh, "run")
+      .mockImplementation((registry, target) =>
+        Effect.sync(() => {
+          if (
+            target.environmentId === primaryId &&
+            target.cwd === "/work/primary" &&
+            target.faviconPath === null
+          ) {
+            registry.refresh(iconUrl);
+          }
+        }),
       );
     state.update
-      .mockResolvedValueOnce(AsyncResult.success(undefined))
+      .mockImplementationOnce(async () => {
+        iconExists = true;
+        return AsyncResult.success(undefined);
+      })
       .mockResolvedValueOnce(AsyncResult.failure(Cause.fail(new Error("Save failed"))));
     await using screen = await mountPanel();
-    expect(appAtomRegistry.get(iconUrl).value.relativeUrl).toBe("/project-favicon-missing");
+    expect(appAtomRegistry.get(iconUrl)).toBe("/project-favicon-missing");
 
-    iconExists = true;
     await userEvent.click(resetButton(screen, "project icon")!);
 
-    await vi.waitFor(() =>
-      expect(appAtomRegistry.get(iconUrl).value.relativeUrl).toBe("/restored-icon.svg"),
-    );
+    await vi.waitFor(() => expect(appAtomRegistry.get(iconUrl)).toBe("/restored-icon.svg"));
     expect(state.toast).toHaveBeenCalledWith(
       expect.objectContaining({ title: "Failed to update project icon on remote" }),
     );

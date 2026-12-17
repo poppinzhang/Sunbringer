@@ -1,10 +1,11 @@
+import { INDEFINITE_SNOOZE_UNTIL } from "@t3tools/contracts";
 // oxlint-disable effecttsgo/global-date -- Tests exercise local calendar snooze boundaries.
 import * as DateTime from "effect/DateTime";
 import { RunId, RuntimeRequestId } from "@t3tools/contracts";
 import { ThreadId } from "@t3tools/contracts";
 import { TurnId } from "@t3tools/contracts";
 import type { SnoozePresetSetting } from "@t3tools/contracts/settings";
-import { describe, expect, it } from "vite-plus/test";
+import { describe, expect, it, vi } from "vite-plus/test";
 
 import {
   canSnooze,
@@ -12,7 +13,6 @@ import {
   hasQueuedTurnStart,
   hasUnseenRunFailure,
   pickSnoozePreset,
-  INDEFINITE_SNOOZE_UNTIL,
   resolveSnoozePresets,
   snoozeWakeLabel,
   threadRaisedHandWhileSnoozed,
@@ -540,6 +540,18 @@ describe("snoozeWakeLabel", () => {
     expect(snoozeWakeLabel(wake, { now: "2026-04-10T12:01:00.000Z" })).toBe("59m");
     expect(snoozeWakeLabel(wake, { now: "2026-04-10T13:00:10.000Z" })).toBe("1m");
     expect(snoozeWakeLabel(wake, { now: "2026-04-10T13:00:30.000Z" })).toBe("now");
+  });
+
+  it("keeps Tomorrow on the next calendar day across Nuuk's spring DST gap", () => {
+    vi.stubEnv("TZ", "America/Nuuk");
+    try {
+      const presets = resolveSnoozePresets(localDate(2026, 3, 27, 23, 30), {});
+      expect(presets.find((preset) => preset.id === "at:tomorrow:09:00")?.snoozedUntil).toBe(
+        localDate(2026, 3, 28, 9).toISOString(),
+      );
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 });
 

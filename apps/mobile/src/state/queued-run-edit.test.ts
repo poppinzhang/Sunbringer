@@ -1,3 +1,4 @@
+import { mSource } from "gt-react-native";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { Atom } from "effect/reactivity";
 import {
@@ -399,9 +400,9 @@ it("blocks model and option picks while a queued edit save is in flight", () => 
     model: "changed",
     options: [{ id: "effort", value: "high" }],
   };
-  selectThreadModel({ ...ref, draftKey }, changed);
+  selectThreadModel({ ...ref, draftKey }, changed, mSource);
   expect(getComposerDraftSnapshot(draftKey).modelSelection).toEqual(originalSelection);
   finishSave(false);
-  selectThreadModel({ ...ref, draftKey }, changed);
+  selectThreadModel({ ...ref, draftKey }, changed, mSource);
   expect(getComposerDraftSnapshot(draftKey).modelSelection).toEqual(changed);
 });

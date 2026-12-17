@@ -1,5 +1,4 @@
 import { assert, it, describe } from "@effect/vitest";
-import { searchableMessageSegments } from "@t3tools/shared/threadFindText";
 import {
   EventId,
   MessageId,
@@ -20,11 +19,13 @@ import * as Effect from "effect/Effect";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as Layer from "effect/Layer";
 import * as SqlClient from "effect/sql/SqlClient";
+import * as PlatformError from "effect/PlatformError";
+import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
+import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Statement from "effect/sql/Statement";
 import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
 import * as Tracer from "effect/Tracer";
-import { vi } from "vite-plus/test";
 
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
@@ -37,8 +38,6 @@ import {
   THREAD_HISTORY_PAGE_POLICY,
 } from "./threadHistoryPaging.ts";
 import { projectTurnItemForWire } from "./WireProjection.ts";
-
-vi.mock("@t3tools/shared/threadFindText", { spy: true });
 
 const layerTest = Layer.mergeAll(
   EventStore.layer,
@@ -450,8 +449,8 @@ describe("V2 thread find", () => {
       yield* putItems([item("skill", 1, "Use $test-t3-app now")]);
       const input = {
         threadId,
-        query: "T3 App Testing",
-        skills: [{ name: "test-t3-app", displayName: "T3 App Testing" }],
+        query: "Sunbringer App Testing",
+        skills: [{ name: "test-t3-app", displayName: "Sunbringer App Testing" }],
       };
       assert.equal((yield* projection.searchThread(input)).totalMatches, 1);
       assert.equal((yield* projection.searchThread({ ...input, skills: [] })).totalMatches, 0);
@@ -643,33 +642,32 @@ describe("V2 thread find", () => {
     Effect.gen(function* () {
       const projection = yield* setup;
       yield* putItems([item("one", 1, "idle needle one"), item("two", 2, "idle needle two")]);
-      const parses = () =>
-        vi
-          .mocked(searchableMessageSegments)
-          .mock.calls.filter(([message]) => message.text.startsWith("idle needle")).length;
-      const search = (query: string) => projection.searchThread({ threadId, query });
+      const loads = tracePayloadLoads();
+      const search = (query: string) =>
+        projection.searchThread({ threadId, query }).pipe(Effect.withTracer(loads.tracer));
       // One idle minute passes inside this search. The later counts fail if it let the caches go.
       yield* projection.searchThreadStream({ threadId, query: "needle" }).pipe(
         Stream.tap((frame) =>
           frame.complete === false ? TestClock.adjust("1 minute") : Effect.void,
         ),
         Stream.runDrain,
+        Effect.withTracer(loads.tracer),
       );
-      assert.equal(parses(), 2);
+      assert.equal(loads.batches(), 1);
       yield* TestClock.adjust("40 seconds");
       yield* search("idle");
       yield* TestClock.adjust("40 seconds");
       // A repeated query is answered from the completed scan and still counts as use.
       const repeated = yield* projection
         .searchThreadStream({ threadId, query: "needle" })
-        .pipe(Stream.runCollect);
+        .pipe(Stream.runCollect, Effect.withTracer(loads.tracer));
       assert.equal(repeated.length, 1);
       yield* TestClock.adjust("40 seconds");
       yield* search("one");
-      assert.equal(parses(), 2);
+      assert.equal(loads.batches(), 1);
       yield* TestClock.adjust("1 minute");
       yield* search("needle");
-      assert.equal(parses(), 4);
+      assert.equal(loads.batches(), 2);
     }).pipe(Effect.provide(layerTest)),
   );
 
@@ -852,6 +850,37 @@ describe("V2 thread find", () => {
           1,
         );
       }).pipe(Effect.provide(layerTest)),
+  );
+
+  it.effect("matches inline drive paths as code on a host that cannot open them", () =>
+    Effect.gen(function* () {
+      const projection = yield* setup;
+      yield* putItems([item("drive", 1, "Open `C:\\work\\app.ts:42`.")]);
+      const count = (query: string) =>
+        Effect.map(projection.searchThread({ threadId, query }), (result) => result.totalMatches);
+      assert.equal(yield* count("C:\\work\\app.ts:42"), 1);
+      assert.equal(yield* count("app.ts · L42"), 0);
+    }).pipe(
+      Effect.provide(
+        layerTest.pipe(
+          Layer.provide(
+            Layer.succeed(
+              ChildProcessSpawner.ChildProcessSpawner,
+              ChildProcessSpawner.make(() =>
+                Effect.fail(
+                  PlatformError.systemError({
+                    _tag: "NotFound",
+                    module: "ChildProcess",
+                    method: "spawn",
+                  }),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+      Effect.provideService(HostProcess.Platform, "linux"),
+    ),
   );
 
   it.effect("rejects deleted threads and keeps results scoped to their thread", () =>

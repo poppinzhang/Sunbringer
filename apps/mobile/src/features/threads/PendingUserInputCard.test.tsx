@@ -37,6 +37,15 @@ vi.mock("../../components/ui/AppText", () => ({
   AppText: ({ children }: Children) => <span>{children}</span>,
 }));
 vi.mock("../../components/ui/ControlPill", () => ({ ControlPill: () => null }));
+vi.mock("../../components/ui/Chip", () => ({ Chip: () => null }));
+vi.mock("../../components/ui/useControlTheme", () => ({
+  useControlTheme: () => ({ colorScheme: "light" }),
+}));
+vi.mock("../../components/ui/ListSection", () => ({
+  ListSection: ({ children }: Children) => <div>{children}</div>,
+}));
+vi.mock("../../state/atom-registry", () => ({ appAtomRegistry: { get: () => null } }));
+vi.mock("../../state/server", () => ({ serverEnvironment: { configValueAtom: () => null } }));
 vi.mock("../../components/ui/Button", () => ({ Button: () => null }));
 vi.mock("./QuestionAttachments", () => ({ QuestionAttachments: () => null }));
 vi.mock("../files/FileMarkdownPreview", () => ({

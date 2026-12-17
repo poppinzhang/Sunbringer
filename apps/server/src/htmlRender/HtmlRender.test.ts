@@ -453,7 +453,6 @@ describe("HtmlRender", () => {
       for (const file of [
         "page.html",
         "//attacker/share/page.html",
-        path.join(directory, "missing.html"),
         secret,
         hardLinked,
         renamed,
@@ -472,6 +471,30 @@ describe("HtmlRender", () => {
         .publish({ localImages: true, threadId, path: huge, title: "X", height: 200 })
         .pipe(Effect.flip);
       expect(tooLarge).toBeInstanceOf(HtmlRender.HtmlRenderFileTooLargeError);
+      expect(tooLarge.message).toBe(`${huge} is 25.1 MiB; a page must be at most 25.0 MiB.`);
+    }).pipe(Effect.provide(layerTest)),
+  );
+
+  it.effect("tells a missing page apart from a page that is not a full document", () =>
+    Effect.gen(function* () {
+      const fileSystem = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const htmlRender = yield* HtmlRender.HtmlRender;
+      const threadId = ThreadId.make("thread-html-path-missing");
+      const directory = yield* fileSystem.makeTempDirectoryScoped({ prefix: "t3-html-page-" });
+      const missing = path.join(directory, "missing.html");
+      const fragment = path.join(directory, "fragment.html");
+      yield* fileSystem.writeFileString(fragment, "<p>hi</p>");
+
+      const publish = (file: string) =>
+        htmlRender
+          .publish({ localImages: true, threadId, path: file, title: "X", height: 200 })
+          .pipe(Effect.flip);
+      const missingError = yield* publish(missing);
+      const fragmentError = yield* publish(fragment);
+
+      expect(missingError.message).toMatch(/does not exist|not found/i);
+      expect(fragmentError.message).not.toMatch(/does not exist|not found/i);
     }).pipe(Effect.provide(layerTest)),
   );
 
@@ -541,7 +564,9 @@ describe("HtmlRender", () => {
         Effect.gen(function* () {
           const fileSystem = yield* FileSystem.FileSystem;
           const path = yield* Path.Path;
-          const file = yield* fileSystem.makeTempFileScoped({ prefix: "t3-browser-spawn-" });
+          const file = yield* fileSystem.makeTempFileScoped({
+            prefix: "sunbringer-browser-spawn-",
+          });
           const outcome = yield* HtmlRender.HtmlRender.use((htmlRender) =>
             htmlRender.preview({ localImages: true, html: "<p>x</p>" }).pipe(Effect.flip),
           ).pipe(
@@ -564,7 +589,7 @@ describe("HtmlRender", () => {
   describe.skipIf(HostProcess.Platform.defaultValue() === "win32")(
     "when the browser cannot be signalled",
     () => {
-      // A browser T3 cannot signal, as under AppArmor in an LXC container, must still exit.
+      // A browser Sunbringer cannot signal, as under AppArmor in an LXC container, must still exit.
       it.live("asks the browser to close when the preview finishes instead of signalling it", () =>
         Effect.gen(function* () {
           const fileSystem = yield* FileSystem.FileSystem;

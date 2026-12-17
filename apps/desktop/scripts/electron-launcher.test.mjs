@@ -6,6 +6,7 @@ import * as NodePath from "node:path";
 import * as NodeVM from "node:vm";
 
 import { assert, describe, it } from "vite-plus/test";
+import { devAppPattern } from "./dev-app-cleanup.ts";
 
 import {
   makeDevelopmentEnvironmentScript,
@@ -134,6 +135,7 @@ async function runDevElectronStartup({
         spawnSync: spawnSync ?? (() => undefined),
         spawn: spawn ?? (() => new NodeEvents.EventEmitter()),
       },
+      DevAppCleanup: { runDevAppCleanup: async () => [], findDevApps: () => [] },
       NodeFS: { watch: () => ({ close: () => undefined }) },
       NodeOS: { platform: () => "linux" },
       NodePath,
@@ -152,18 +154,6 @@ async function runDevElectronStartup({
       ...context,
     },
   );
-}
-
-async function startupCleanupPattern(desktopDir) {
-  let pattern;
-  await runDevElectronStartup({
-    desktopDir,
-    spawnSync: (command, args) => {
-      if (command === "pkill" && args.includes("-f")) pattern = args.at(-1);
-    },
-  });
-  assert.isString(pattern);
-  return pattern;
 }
 
 function makeFakeClock() {
@@ -204,6 +194,43 @@ function makeFakeClock() {
     },
   };
 }
+
+it("backs off rapid Electron exits and waits for a rebuild after the third exit", async () => {
+  const clock = makeFakeClock();
+  const launches = [];
+  let onBuild;
+  await runDevElectronStartup({
+    ...clock,
+    NodeFS: {
+      watch: (_directory, _options, change) => {
+        onBuild ??= change;
+        return { close: () => undefined };
+      },
+    },
+    spawn: (_file, args) => {
+      assert.include(args, "--sunbringer-dev-supervised");
+      const app = new NodeEvents.EventEmitter();
+      launches.push(app);
+      return app;
+    },
+  });
+
+  launches[0].emit("exit", 1, null);
+  await clock.advance(999);
+  assert.lengthOf(launches, 1);
+  await clock.advance(1);
+  launches[1].emit("exit", 1, null);
+  await clock.advance(1_999);
+  assert.lengthOf(launches, 2);
+  await clock.advance(1);
+  launches[2].emit("exit", 1, null);
+  await clock.advance(30_000);
+  assert.lengthOf(launches, 3);
+
+  onBuild("change", "main.cjs");
+  await clock.advance(120);
+  assert.lengthOf(launches, 4);
+});
 
 it("dev supervisor stops Electron and exits once its parent process goes away", async () => {
   const clock = makeFakeClock();
@@ -256,8 +283,8 @@ it
   .each([
     "/tmp/t3-feature.one/apps/desktop",
     "/tmp/t3-feature.one [two](three)+?^${four}|back\\slash*/apps/desktop",
-  ])("dev cleanup matches only the literal root argument: %s", async (desktopDir) => {
-  const pattern = await startupCleanupPattern(desktopDir);
+  ])("dev instance detection matches only the literal root argument: %s", async (desktopDir) => {
+  const pattern = devAppPattern(desktopDir);
   const flag = `--sunbringer-dev-root=${desktopDir}`;
   const argvCases = [
     [flag],
@@ -283,7 +310,7 @@ it
         }),
       ]);
     }
-    // Use the native ERE engine, but never execute the launcher's signal-producing command.
+    // Use the native ERE engine and limit the scan to this test’s own children.
     const result = NodeChildProcess.spawnSync(
       "pgrep",
       ["-P", String(process.pid), "-f", "--", pattern],

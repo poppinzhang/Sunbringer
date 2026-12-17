@@ -1,11 +1,15 @@
-import { useState } from "react";
+import { lazy, Suspense, useState } from "react";
 import type { SnapShotSource } from "@t3tools/contracts";
 import { compileResolvedKeybindingsConfig } from "@t3tools/shared/keybindings";
+import { createPortal } from "react-dom";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { cdp, page, userEvent } from "vite-plus/test/browser";
 
 import "~/index.css";
-import { render } from "../../../test/render";
+import { act, render } from "../../../test/render";
+import { OwnerWindowContext } from "../../lib/ownerWindow";
+import { isMacPlatform } from "~/lib/utils";
+import { PortalContainerContext } from "../ui/portal-container";
 import { ExpandedImageDialog } from "./ExpandedImageDialog";
 import { useChatShortcuts } from "./useChatShortcuts";
 
@@ -62,6 +66,8 @@ function ImagePreviewOpener({ onStop }: { onStop?: () => void }) {
     </>
   );
 }
+
+import { ZoomableImage } from "./ZoomableImage";
 
 describe("ExpandedImageDialog", () => {
   it("closes the preview before Escape can stop the thread", async () => {
@@ -232,10 +238,6 @@ describe("ExpandedImageDialog", () => {
       await userEvent.keyboard("{/Control}");
     };
 
-    await userEvent.wheel(viewportLocator, { delta: { y: 120 } });
-    expect(wheels.at(-1)).toEqual({ ctrlKey: false, canceled: false });
-    expect(image.getBoundingClientRect().width).toBe(fitWidth);
-
     await ctrlWheel(-100);
     expect(wheels.at(-1)).toEqual({ ctrlKey: true, canceled: true });
     const zoomedWidth = image.getBoundingClientRect().width;
@@ -260,6 +262,13 @@ describe("ExpandedImageDialog", () => {
     expect(image.getBoundingClientRect().width).toBeGreaterThan(zoomedWidth);
     expect(pointerFraction().x).toBeCloseTo(anchor.x, 2);
     expect(pointerFraction().y).toBeCloseTo(anchor.y, 2);
+
+    // Chromium can carry wheel momentum from fit into a newly zoomed viewport.
+    await ctrlWheel(200);
+    expect(image.getBoundingClientRect().width).toBe(fitWidth);
+    await userEvent.wheel(viewportLocator, { delta: { y: 120 } });
+    expect(wheels.at(-1)).toEqual({ ctrlKey: false, canceled: false });
+    expect(image.getBoundingClientRect().width).toBe(fitWidth);
   });
 
   it("draws in place: the image, its caption and the controls stay put", async () => {
@@ -292,20 +301,86 @@ describe("ExpandedImageDialog", () => {
       [image, caption].map((locator) => locator.element().getBoundingClientRect().toJSON());
     const before = rects();
 
-    await userEvent.click(screen.getByRole("button", { name: "Draw on image" }));
+    const draw = screen.getByRole("button", { name: "Draw on image" });
+    await userEvent.click(draw);
     await expect.element(screen.getByRole("button", { name: "Done" })).toHaveFocus();
     expect(rects()).toEqual(before);
-    await expect
-      .element(screen.getByRole("button", { name: "Draw on image" }))
-      .toHaveAttribute("aria-pressed", "true");
+    await expect.element(draw).toHaveAttribute("aria-pressed", "true");
     await expect.element(screen.getByRole("button", { name: "Next media" })).toBeEnabled();
 
     // The close button cancels the drawing and keeps the preview open.
     await userEvent.click(screen.getByRole("button", { name: "Cancel drawing" }));
     await expect.element(screen.getByRole("button", { name: "Done" })).not.toBeInTheDocument();
     expect(rects()).toEqual(before);
+    await expect.element(draw).toHaveAttribute("aria-pressed", "false");
+
+    await userEvent.click(draw);
+    await expect.element(draw).toHaveAttribute("aria-pressed", "true");
+    await userEvent.click(draw);
+    await expect.element(draw).toHaveFocus();
+    await expect.element(draw).toHaveAttribute("aria-pressed", "false");
+    await expect.element(screen.getByRole("button", { name: "Done" })).not.toBeInTheDocument();
+    expect(rects()).toEqual(before);
     expect(onClose).not.toHaveBeenCalled();
     expect(save).not.toHaveBeenCalled();
+  });
+
+  it("cancels unfinished images when advancing and closing the gallery", async () => {
+    const session = cdp();
+    // Await the CDP events themselves: on a busy runner they arrive later than waitFor's 1s.
+    const pausedRequests = [
+      Promise.withResolvers<string | undefined>(),
+      Promise.withResolvers<string | undefined>(),
+    ];
+    let pausedCount = 0;
+    const paused = (event: { networkId?: string }) => {
+      pausedRequests[pausedCount++]?.resolve(event.networkId);
+    };
+    const cancellations = new Map<string, PromiseWithResolvers<void>>();
+    const cancellation = (requestId: string) => {
+      const pending = cancellations.get(requestId) ?? Promise.withResolvers<void>();
+      cancellations.set(requestId, pending);
+      return pending;
+    };
+    const failed = (event: { requestId: string; canceled?: boolean }) => {
+      if (event.canceled) cancellation(event.requestId).resolve();
+    };
+    session.on("Fetch.requestPaused", paused);
+    session.on("Network.loadingFailed", failed);
+    await session.send("Network.enable");
+    try {
+      await session.send("Fetch.enable", { patterns: [{ urlPattern: "*/gallery-pending-*.png" }] });
+      const first = { src: "/gallery-pending-one.png", name: "one.png" };
+      const images = [first, { src: "/gallery-pending-two.png", name: "two.png" }];
+      // A discarded render must not keep the first slide's request alive.
+      const Pending = lazy(() => Promise.withResolvers<never>().promise);
+      await using screen = await render(
+        <Suspense fallback={null}>
+          <ZoomableImage {...first} onError={vi.fn()} />
+          <Pending />
+        </Suspense>,
+        // The gallery handles slide navigation without reading or changing the route.
+        { router: false },
+      );
+      await screen.rerender(
+        <ExpandedImageDialog preview={{ images, index: 0 }} onClose={vi.fn()} />,
+      );
+      const firstRequest = await pausedRequests[0]!.promise;
+      expect(firstRequest).toBeDefined();
+      expect(pausedCount).toBe(1);
+      await userEvent.click(page.getByRole("button", { name: "Next media" }));
+      await cancellation(firstRequest!).promise;
+      const secondRequest = await pausedRequests[1]!.promise;
+      expect(secondRequest).toBeDefined();
+      await screen.unmount();
+      await cancellation(secondRequest!).promise;
+      expect(pausedCount).toBe(2);
+    } finally {
+      session.off("Fetch.requestPaused", paused);
+      session.off("Network.loadingFailed", failed);
+      await session.send("Fetch.disable");
+      await session.send("Network.disable");
+    }
   });
 
   it("disables Draw on image when the image fails to load", async () => {
@@ -611,5 +686,134 @@ describe("ExpandedImageDialog", () => {
     }
     expect(redPixels).toBeGreaterThan(0);
     expect(bluePixels).toBe(0);
+  });
+
+  it("handles image annotation keyboard shortcuts in a thread pop-out", async () => {
+    const popoutWindow = window.open("about:blank", "", "popup,width=640,height=480");
+    if (popoutWindow === null) throw new Error("expected pop-out window to open");
+    using _popout = { [Symbol.dispose]: () => popoutWindow.close() };
+    const canvas = document.createElement("canvas");
+    canvas.width = 160;
+    canvas.height = 120;
+    const src = canvas.toDataURL("image/png");
+    const file = new File([await (await fetch(src)).blob()], "shot.png", { type: "image/png" });
+    const save = vi.fn(async (saved: File) => ({ src, file: saved }));
+    const edit = { file, name: "shot.png", mimeType: "image/png", save };
+
+    await using _screen = await render(
+      createPortal(
+        <OwnerWindowContext value={popoutWindow}>
+          <PortalContainerContext value={popoutWindow.document.body}>
+            <ExpandedImageDialog
+              preview={{
+                images: [{ src, name: "shot.png", mimeType: "image/png", edit }],
+                index: 0,
+              }}
+              onClose={vi.fn()}
+            />
+          </PortalContainerContext>
+        </OwnerWindowContext>,
+        popoutWindow.document.body,
+      ),
+      // The dialog renders no links and reads no route.
+      { router: false },
+    );
+
+    const drawButton = await vi.waitFor(() => {
+      const button = popoutWindow.document.querySelector<HTMLButtonElement>(
+        'button[aria-label="Draw on image"]:not(:disabled)',
+      );
+      if (button === null) throw new Error("waiting for enabled Draw on image button");
+      return button;
+    });
+    await act(async () => {
+      drawButton.click();
+    });
+
+    const overlay = await vi.waitFor(() => {
+      const svg = popoutWindow.document.querySelector<SVGSVGElement>(
+        'svg[aria-label="Draw on shot.png"]',
+      );
+      if (svg === null) throw new Error("waiting for annotation overlay");
+      return svg;
+    });
+
+    const PopoutKeyboardEvent = (popoutWindow as typeof window).KeyboardEvent;
+    const PopoutPointerEvent = (popoutWindow as typeof window).PointerEvent;
+    const press = (key: string, init: KeyboardEventInit = {}) =>
+      act(async () => {
+        (popoutWindow.document.activeElement ?? popoutWindow.document.body).dispatchEvent(
+          new PopoutKeyboardEvent("keydown", { key, bubbles: true, cancelable: true, ...init }),
+        );
+      });
+
+    // Tool shortcut `t` switches to Text tool in the pop-out.
+    const textTool = popoutWindow.document.querySelector<HTMLButtonElement>(
+      'button[aria-label="Add a text label (T)"]',
+    );
+    if (textTool === null) throw new Error("expected Text tool button");
+    expect(textTool.getAttribute("aria-pressed")).toBe("false");
+    await press("t");
+    expect(textTool.getAttribute("aria-pressed")).toBe("true");
+
+    // Clicking the canvas opens the text label input; Escape cancels only the label.
+    const box = overlay.getBoundingClientRect();
+    await act(async () => {
+      overlay.dispatchEvent(
+        new PopoutPointerEvent("pointerdown", {
+          button: 0,
+          buttons: 1,
+          pointerId: 1,
+          clientX: box.left + 40,
+          clientY: box.top + 40,
+          bubbles: true,
+          cancelable: true,
+        }),
+      );
+    });
+    const labelInput = popoutWindow.document.querySelector<HTMLInputElement>(
+      'input[aria-label="Text label"]',
+    );
+    if (labelInput === null) throw new Error("expected text label input");
+    await press("Escape");
+    expect(popoutWindow.document.querySelector('input[aria-label="Text label"]')).toBeNull();
+    expect(
+      popoutWindow.document.querySelector('svg[aria-label="Draw on shot.png"]'),
+    ).not.toBeNull();
+
+    // Committing a text label and pressing Mod+Z undoes it in the pop-out.
+    const setInputValue = Object.getOwnPropertyDescriptor(
+      (popoutWindow as typeof window).HTMLInputElement.prototype,
+      "value",
+    )?.set;
+    if (!setInputValue) throw new Error("expected pop-out HTMLInputElement value setter");
+    const PopoutEvent = (popoutWindow as typeof window).Event;
+    await act(async () => {
+      overlay.dispatchEvent(
+        new PopoutPointerEvent("pointerdown", {
+          button: 0,
+          buttons: 1,
+          pointerId: 2,
+          clientX: box.left + 40,
+          clientY: box.top + 40,
+          bubbles: true,
+          cancelable: true,
+        }),
+      );
+    });
+    const secondInput = popoutWindow.document.querySelector<HTMLInputElement>(
+      'input[aria-label="Text label"]',
+    );
+    if (secondInput === null) throw new Error("expected second text label input");
+    await act(async () => {
+      setInputValue.call(secondInput, "Note");
+      secondInput.dispatchEvent(new PopoutEvent("input", { bubbles: true }));
+    });
+    await press("Enter");
+    expect(overlay.querySelector("text")?.textContent).toBe("Note");
+
+    const modKey = isMacPlatform(navigator.platform) ? { metaKey: true } : { ctrlKey: true };
+    await press("z", modKey);
+    expect(overlay.querySelector("text")).toBeNull();
   });
 });

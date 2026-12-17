@@ -95,6 +95,8 @@ describe("project thread title", () => {
       baseBranch: "HEAD",
       repositories: [{ path: "/workspace/api" }],
     });
+    // The server names an unnamed worktree's branch with the project's naming settings.
+    expect(input.bootstrap.prepareWorktree).not.toHaveProperty("branch");
   });
 
   it("shortens a long prompt without splitting an emoji", () => {

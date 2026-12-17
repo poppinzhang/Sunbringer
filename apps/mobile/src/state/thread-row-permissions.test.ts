@@ -26,6 +26,7 @@ function sessionState(scopes: ReadonlyArray<string>): AuthSessionState {
 
 function serverConfig(): ServerConfig {
   return {
+    settings: { threadGroupsEnabled: true },
     environment: {
       capabilities: {
         peerLinks: true,
@@ -75,6 +76,7 @@ describe("createThreadRowPermissionsAtom", () => {
       canOperateThread: true,
       triageOnly: false,
       canMoveThreads: true,
+      canGroupThreads: true,
     });
     expect(granted.get(ENV_B)).toBe(previousB);
 
@@ -85,6 +87,7 @@ describe("createThreadRowPermissionsAtom", () => {
       canOperateThread: false,
       triageOnly: false,
       canMoveThreads: false,
+      canGroupThreads: false,
     });
     expect(deniedB.get(ENV_A)).toBe(granted.get(ENV_A));
   });

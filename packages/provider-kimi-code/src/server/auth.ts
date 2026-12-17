@@ -3,7 +3,7 @@ import {
   type ProviderAuthMethod,
   type ProviderInstanceId,
 } from "@t3tools/contracts";
-import * as AcpSessionRuntime from "@t3tools/provider-acp/server/AcpSessionRuntime";
+import { loadProviderModule } from "@t3tools/provider-core/server/lazyAdapter";
 import * as ProviderAuthFlow from "@t3tools/provider-core/server/providerAuthFlow";
 import { resolveSpawnCommand } from "@t3tools/shared/shell";
 import * as Clock from "effect/Clock";
@@ -204,11 +204,16 @@ export const makeKimiCodeAuth = Effect.fn("KimiCode.makeAuth")(function* (input:
       const { slot } = yield* readConfig;
       // Capture the slot before native logout removes it from config.toml.
       yield* Effect.scoped(
-        AcpSessionRuntime.make({
-          spawn: { command: input.binaryPath, args: ["acp"], env, cwd: input.cwd },
-          cwd: input.cwd,
-          clientInfo: { name: "sunbringer", version: "1" },
-        }).pipe(Effect.flatMap((runtime) => runtime.logout)),
+        loadProviderModule(() => import("@t3tools/provider-acp/server/AcpSessionRuntime")).pipe(
+          Effect.flatMap(({ make }) =>
+            make({
+              spawn: { command: input.binaryPath, args: ["acp"], env, cwd: input.cwd },
+              cwd: input.cwd,
+              clientInfo: { name: "sunbringer", version: "1" },
+            }),
+          ),
+          Effect.flatMap((runtime) => runtime.logout),
+        ),
       ).pipe(Effect.timeout("30 seconds"), Effect.ignore);
       yield* removeManagedCredentials(home, slot);
       yield* input.onChanged;

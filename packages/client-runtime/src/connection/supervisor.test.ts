@@ -2627,7 +2627,7 @@ describe("EnvironmentSupervisor routes", () => {
       }),
   );
 
-  it.effect("keeps checking a LAN route every minute when it answers but cannot be prepared", () =>
+  it.effect("backs off a LAN route that answers but cannot be prepared", () =>
     Effect.gen(function* () {
       const lanPreflights = yield* Ref.make(0);
       const harness = yield* makeHarness({
@@ -2646,10 +2646,10 @@ describe("EnvironmentSupervisor routes", () => {
         supervisor.state,
         (state) => state.phase === "connected" && state.generation === 1,
       );
-      for (let minute = 0; minute < 10; minute += 1) {
+      for (const count of [1, 1, 2, 2, 2, 2, 3, 3, 3, 3]) {
         yield* TestClock.adjust("60 seconds");
+        expect(yield* Ref.get(lanPreflights)).toBe(count);
       }
-      expect(yield* Ref.get(lanPreflights)).toBe(10);
     }),
   );
 

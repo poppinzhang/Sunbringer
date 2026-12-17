@@ -37,7 +37,7 @@ describe("T3 device instructions", () => {
   it("open the app before the returned command's snapshots, screenshots and input", () => {
     assert.include(
       T3_CODE_DEVICE_TOOL_INSTRUCTIONS,
-      "its snapshots, screenshots and input need `open <app>` first,",
+      "snapshots, screenshots and input need `open <app>` first",
     );
   });
 
@@ -45,7 +45,7 @@ describe("T3 device instructions", () => {
     // agent-device's DEVICE_IN_USE advice is to rerun with the owner's --session or close it first.
     assert.include(
       T3_CODE_DEVICE_TOOL_INSTRUCTIONS,
-      "follow its advice once, but never reuse or close another session unless the user explicitly asked; if it still fails,",
+      "never reusing or closing another session unless the user explicitly asked",
     );
   });
 

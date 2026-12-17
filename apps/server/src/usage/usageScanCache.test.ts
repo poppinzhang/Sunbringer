@@ -1,5 +1,4 @@
 import { describe, expect, it } from "@effect/vitest";
-
 import {
   decodeScanCache,
   makeScanCacheWriter,
@@ -7,7 +6,6 @@ import {
   type ScanCache,
 } from "./usageScanCache.ts";
 import type { UsageRecord } from "@t3tools/provider-core/server/usage";
-
 import { TEST_FORMAT_MAP } from "./usageTestFormats.ts";
 import { initialCodexScanState, parseCodexLine } from "../provider/Drivers/codexUsage.ts";
 
@@ -240,15 +238,11 @@ describe("scan cache round trip", () => {
       };
 
       const restored = decodeScanCache(JSON.parse(JSON.stringify(legacy)), TEST_FORMAT_MAP);
-      expect(restored.get("/gone.jsonl")).toEqual(
-        version >= 13
-          ? original.get("/gone.jsonl")
-          : {
-              ...original.get("/gone.jsonl"),
-              size: -1,
-              position: { resumeOffset: 0, guardLength: 0, guardHash: 0, state: null },
-            },
-      );
+      expect(restored.get("/gone.jsonl")).toEqual({
+        ...original.get("/gone.jsonl"),
+        size: -1,
+        position: { resumeOffset: 0, guardLength: 0, guardHash: 0, state: null },
+      });
       expect(restored.get("/gone-codex.jsonl")).toEqual({
         ...original.get("/gone-codex.jsonl"),
         size: -1,
@@ -376,6 +370,30 @@ describe("scan cache round trip", () => {
       });
     },
   );
+
+  it("re-parses v20 Grok transcripts and keeps their saved usage", () => {
+    const original = cacheWith([
+      ["/grok/updates.jsonl", 100, [record({ provider: "grok", model: "grok-4.5" })]],
+    ]);
+    original.set("/grok/updates.jsonl", {
+      ...original.get("/grok/updates.jsonl")!,
+      provider: "grok",
+    });
+    const encoded = parse(makeScanCacheWriter()(original, {}));
+    expect(decodeScanCache({ ...encoded, version: 20 }, TEST_FORMAT_MAP)).toEqual(
+      new Map([
+        [
+          "/grok/updates.jsonl",
+          {
+            ...original.get("/grok/updates.jsonl"),
+            size: -1,
+            position: { resumeOffset: 0, guardLength: 0, guardHash: 0, state: null },
+          },
+        ],
+      ]),
+    );
+    expect(decodeScanCache(encoded, TEST_FORMAT_MAP)).toEqual(original);
+  });
 
   it("rewrites only changed entries and still restores the whole cache", () => {
     const write = makeScanCacheWriter();

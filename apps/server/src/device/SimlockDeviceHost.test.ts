@@ -57,7 +57,7 @@ const CATALOG = {
   ],
 };
 
-/** The gateway's HTTP API and T3's agent-device CLI, recording what was asked of them. */
+/** The gateway's HTTP API and Sunbringer's agent-device CLI, recording what was asked of them. */
 const fakePool = (
   options: {
     /** What the agent-device CLI prints before exiting 1 from `open`. */
@@ -120,6 +120,13 @@ const fakePool = (
           const stateDir = (
             JSON.parse(yield* fs.readFileString(configFile)) as { stateDir: string }
           ).stateDir;
+          if ((yield* HostProcess.Platform) !== "win32") {
+            let parent = stateDir;
+            for (let i = 0; i < 4; i++) {
+              expect((yield* fs.stat(parent)).mode & 0o777).toBe(0o700);
+              parent = path.dirname(parent);
+            }
+          }
           if (command === "open") {
             if (options.failOpen) {
               return {
@@ -218,6 +225,11 @@ describe("Simlock device host", () => {
     Effect.gen(function* () {
       const pool = yield* fakePool();
       const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const server = yield* ServerConfig.ServerConfig;
+      const legacy = path.join(server.stateDir, "device", "simlock", "pool");
+      yield* fs.makeDirectory(legacy, { recursive: true });
+      if ((yield* HostProcess.Platform) !== "win32") yield* fs.chmod(legacy, 0o775);
       const workspace = yield* fs.makeTempDirectoryScoped();
       const scope = yield* Scope.make();
       const host = yield* makeHost(pool, config(), scope);

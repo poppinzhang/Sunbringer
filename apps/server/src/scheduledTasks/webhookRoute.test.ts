@@ -1,3 +1,4 @@
+import { makeScheduledTaskServiceLayer } from "../../testkit/ScheduledTaskHarness.ts";
 import * as PlatformNodeCrypto from "@effect/platform-node/NodeCrypto";
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
@@ -28,18 +29,22 @@ import * as Workflows from "../workflows/Workflows.ts";
 class WebhookTestApi extends HttpApi.make("environment").add(EnvironmentHttpApi.groups.webhooks) {}
 
 const workflowDeliveries: Array<Parameters<Workflows.Workflows["Service"]["deliver"]>[0]> = [];
-const hooks = Layer.mock(Workflows.Workflows)({
-  deliver: (delivery) =>
-    Effect.sync(() => {
-      workflowDeliveries.push(delivery);
-      return delivery.token === "tok" ? Option.some({ runId: "run-1" }) : Option.none();
-    }).pipe(
-      Effect.filterOrFail(
-        () => delivery.token !== "busy",
-        () => new Workflows.WorkflowHookBusyError({ hook: "push" }),
+const hooks = Layer.succeed(
+  Workflows.Workflows,
+  Workflows.Workflows.of({
+    ...Workflows.off,
+    deliver: (delivery) =>
+      Effect.sync(() => {
+        workflowDeliveries.push(delivery);
+        return delivery.token === "tok" ? Option.some({ runId: "run-1" }) : Option.none();
+      }).pipe(
+        Effect.filterOrFail(
+          () => delivery.token !== "busy",
+          () => new Workflows.WorkflowHookBusyError({ hook: "push" }),
+        ),
       ),
-    ),
-});
+  }),
+);
 
 const handlerFor = (
   trigger: (
@@ -49,7 +54,14 @@ const handlerFor = (
   HttpRouter.toWebHandler(
     HttpApiBuilder.layer(WebhookTestApi).pipe(
       Layer.provide(WebhookRoute.layer),
-      Layer.provide(Layer.mock(ScheduledTaskService)({ triggerWebhook: trigger })),
+      Layer.provide(
+        Layer.effect(
+          ScheduledTaskService,
+          Effect.map(Effect.service(ScheduledTaskService), (real) =>
+            ScheduledTaskService.of({ ...real, triggerWebhook: trigger }),
+          ),
+        ).pipe(Layer.provide(makeScheduledTaskServiceLayer())),
+      ),
       Layer.provide([hooks, ManagedPolicy.layerTest()]),
       Layer.provide(
         HttpPlatform.layer.pipe(
@@ -120,7 +132,7 @@ describe("webhook route", () => {
     }
   });
 
-  it("maps service outcomes to status codes and names each outcome for the relay", async () => {
+  it("maps service outcomes to status codes and includes each outcome in the response", async () => {
     const deliveryId = ScheduledTaskWebhookDeliveryId.make("delivery:1");
     const cases: ReadonlyArray<[WebhookTriggerResult, number, string]> = [
       [{ _tag: "accepted", deliveryId, outcome: "accepted" }, 202, "accepted"],

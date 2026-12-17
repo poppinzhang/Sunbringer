@@ -26,3 +26,11 @@ describe("mediaReferenceFileName", () => {
     expect(mediaReferenceFileName(reference)).toBe(name);
   });
 });
+
+describe("mediaReferenceFileName", () => {
+  it("names a URL by the part after its last encoded slash", () => {
+    const url =
+      "https://firebasestorage.googleapis.com/v0/b/my-app/o/uploads%2F2026%2Fdemo%20clip.png?alt=media";
+    expect(mediaReferenceFileName({ kind: "url", url })).toBe("demo clip.png");
+  });
+});

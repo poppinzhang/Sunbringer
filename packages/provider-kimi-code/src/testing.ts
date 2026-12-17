@@ -1,2 +1,2 @@
-export { makeKimiCodeAdapterV2 } from "./server/adapter.ts";
+export { makeKimiCodeAdapter } from "./server/adapter.ts";
 export { makeKimiCodeProvider } from "./server/status.ts";

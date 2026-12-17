@@ -1,10 +1,6 @@
 import type { ProviderInstanceId } from "@t3tools/contracts";
 import * as Runtime from "@t3tools/provider-acp/server/AcpSessionRuntime";
-import {
-  makeAcpAdapterV2,
-  AcpProviderCapabilitiesV2,
-  type AcpAdapterV2Flavor,
-} from "@t3tools/provider-acp/server/adapter";
+import { makeAcpAdapter, type AcpAdapterFlavor } from "@t3tools/provider-acp/server/adapter";
 import { acpPermissionDisposition } from "@t3tools/provider-acp/server/clientPolicy";
 import { makeAcpNativeLoggerFactory } from "@t3tools/provider-acp/server/nativeLogging";
 import * as ProviderEventLoggers from "@t3tools/provider-core/server/ProviderEventLoggers";
@@ -12,6 +8,7 @@ import { resolveSelfInvocation } from "@t3tools/shared/nodeRuntime";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as Errors from "effect-acp/errors";
+import { MiniMaxCodeProviderCapabilities } from "./capabilities.ts";
 import { driverKind, permissionMode } from "./acpSupport.ts";
 
 interface Options {
@@ -19,31 +16,19 @@ interface Options {
   readonly executable: string;
   readonly keyAuthentication: boolean;
   readonly environment: NodeJS.ProcessEnv;
-  readonly observeOptions: NonNullable<AcpAdapterV2Flavor["onSessionConfigurationUpdate"]>;
+  readonly observeOptions: NonNullable<AcpAdapterFlavor["onSessionConfigurationUpdate"]>;
   readonly observeAuth: (authenticated: boolean) => Effect.Effect<void>;
 }
 const isRequestError = Schema.is(Errors.AcpRequestError);
 const requiresSignIn = (error: unknown) => isRequestError(error) && error.code === -32000;
 
-export function miniMaxFlavor(options: Options): AcpAdapterV2Flavor {
-  const base = AcpProviderCapabilitiesV2;
+export function miniMaxFlavor(options: Options): AcpAdapterFlavor {
   const onError = (cause: Errors.AcpError) =>
     requiresSignIn(cause) ? options.observeAuth(false) : Effect.void;
   return {
     driver: driverKind,
     runtimeHarness: "MiniMax Code",
-    capabilities: {
-      ...base,
-      sessions: {
-        ...base.sessions,
-        supportsModelSwitchInSession: true,
-        supportsRuntimeModeSwitchInSession: true,
-      },
-      threads: { ...base.threads, canForkThread: true, canRollbackThread: false },
-      tools: { ...base.tools, supportsMcpTools: true },
-      planning: { ...base.planning, emitsProposedPlan: true },
-      runtimePolicy: { enforcement: "native" },
-    },
+    capabilities: MiniMaxCodeProviderCapabilities,
     mcpOverHttp: true,
     deferMcpTools: "proxy",
     preferResumeSession: true,
@@ -141,7 +126,7 @@ export const makeMiniMaxAdapter = Effect.fn("MiniMaxCode.makeAdapter")(function*
 ) {
   const loggers = yield* ProviderEventLoggers.ProviderEventLoggers;
   const makeNativeLogger = yield* makeAcpNativeLoggerFactory();
-  return yield* makeAcpAdapterV2({
+  return yield* makeAcpAdapter({
     instanceId: options.instanceId,
     flavor: miniMaxFlavor(options),
     selfInvocation: yield* resolveSelfInvocation(),

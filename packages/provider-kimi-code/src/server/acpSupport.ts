@@ -1,7 +1,7 @@
 import type { RuntimeMode, ServerProviderModel } from "@t3tools/contracts";
-import { findModelConfigOption } from "@t3tools/provider-acp/server/runtimeModel";
 import {
   acpProviderOptionDescriptors,
+  findModelConfigOption,
   flattenSelectChoices,
 } from "@t3tools/provider-acp/server/sessionConfig";
 import { makeProviderFailure } from "@t3tools/provider-core/server/failure";

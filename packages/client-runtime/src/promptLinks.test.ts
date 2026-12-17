@@ -214,13 +214,18 @@ const identity = (canonicalKey: string, origin?: string): RepositoryIdentity => 
 });
 
 describe("findPromptLinkProjects", () => {
-  it("keeps exact matches in order and never a fork of the repository", () => {
+  it("keeps exact matches in order, never a fork of the repository or an archived project", () => {
     const projects = [
       {
         id: "fork",
         repositoryIdentity: identity("github.com/poppinzhang/Sunbringer", "github.com/me/t3code"),
       },
       { id: "none", repositoryIdentity: null },
+      {
+        id: "archived",
+        archivedAt: "2026-12-01T00:00:00.000Z",
+        repositoryIdentity: identity("github.com/poppinzhang/Sunbringer"),
+      },
       { id: "recent", repositoryIdentity: identity("github.com/POPPINZHANG/SUNBRINGER") },
       { id: "older", repositoryIdentity: identity("github.com/poppinzhang/Sunbringer") },
     ];
@@ -229,6 +234,19 @@ describe("findPromptLinkProjects", () => {
     expect(ids("poppinzhang/Sunbringer")).toEqual(["recent", "older"]);
     expect(ids("me/t3code")).toEqual(["fork"]);
     expect(ids("gitlab/x")).toEqual([]);
+
+    expect(
+      findPromptLinkProjects(
+        [
+          {
+            id: "archived-only",
+            archivedAt: "2026-12-01T00:00:00.000Z",
+            repositoryIdentity: identity("github.com/poppinzhang/Sunbringer"),
+          },
+        ],
+        github("poppinzhang/Sunbringer"),
+      ),
+    ).toEqual([]);
   });
 
   it("matches a Bitbucket checkout cloned over its SSH host", () => {

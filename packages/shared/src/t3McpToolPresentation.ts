@@ -41,6 +41,7 @@ export type T3McpToolSummaryAction =
   | "question-read"
   | "question-respond"
   | "secret-request"
+  | "run-with-secrets"
   | "worktree-handoff"
   | "worktree-list"
   | "worktree-status"
@@ -92,7 +93,8 @@ export type T3McpToolSummaryAction =
   | "device"
   | "html-preview"
   | "html-render"
-  | "send-to-user";
+  | "send-to-user"
+  | "tool-search";
 
 export interface T3McpToolDefinition {
   readonly displayName: string;
@@ -134,7 +136,7 @@ const PULL_REQUEST_SEARCH = tool(
   "pull-request",
 );
 
-const T3_MCP_TOOLS: Readonly<Record<string, T3McpToolDefinition>> = {
+const T3_MCP_TOOL_DEFINITIONS = {
   link_pull_request: tool(
     ["Link", "Linking", "Linked", "a pull request"],
     "link-pr",
@@ -245,6 +247,7 @@ const T3_MCP_TOOLS: Readonly<Record<string, T3McpToolDefinition>> = {
     ["Delete", "Deleting", "Requested deletion of", "a scheduled task"],
     "schedule-delete",
   ),
+  run_with_secrets: tool(["Run", "Running", "Ran", "a command with secrets"], "run-with-secrets"),
   request_secret: tool(["Ask for", "Asking for", "Asked for", "a secret"], "secret-request"),
   create_threads: tool(["Create", "Creating", "Created", "Sunbringer threads"], "thread-create"),
   sunbringer_thread_start: tool(
@@ -270,6 +273,10 @@ const T3_MCP_TOOLS: Readonly<Record<string, T3McpToolDefinition>> = {
     "background-wait",
   ),
   sunbringer_thread_interrupt: tool(
+    ["Interrupt", "Interrupting", "Requested an interrupt of", "a Sunbringer thread"],
+    "thread-interrupt",
+  ),
+  sunbringer_thread_force_stop: tool(
     ["Interrupt", "Interrupting", "Requested an interrupt of", "a Sunbringer thread"],
     "thread-interrupt",
   ),
@@ -452,6 +459,10 @@ const T3_MCP_TOOLS: Readonly<Record<string, T3McpToolDefinition>> = {
     ["Organize", "Organizing", "Organized", "a thread"],
     "thread-organize",
   ),
+  sunbringer_thread_group: tool(
+    ["Organize", "Organizing", "Organized", "a thread"],
+    "thread-organize",
+  ),
   sunbringer_thread_update: tool(
     ["Update", "Updating", "Updated", "Sunbringer thread metadata"],
     "thread-update",
@@ -536,7 +547,13 @@ const T3_MCP_TOOLS: Readonly<Record<string, T3McpToolDefinition>> = {
   html_preview: tool(["Preview", "Previewing", "Previewed", "an HTML page"], "html-preview"),
   html_render: tool(["Render", "Rendering", "Rendered", "an HTML page"], "html-render"),
   send_to_user: tool(["Send", "Sending", "Sent", "a message"], "send-to-user"),
-};
+  tool_search: tool(["Search", "Searching", "Searched", "Sunbringer tools"], "tool-search"),
+} satisfies Record<string, T3McpToolDefinition>;
+
+/** Every Sunbringer MCP tool with row and summary copy; the server type-checks its toolkits against it. */
+export type T3McpToolId = keyof typeof T3_MCP_TOOL_DEFINITIONS;
+
+const T3_MCP_TOOLS: Readonly<Record<string, T3McpToolDefinition>> = T3_MCP_TOOL_DEFINITIONS;
 
 export const T3_MCP_TOOL_NAMES: ReadonlySet<string> = new Set(Object.keys(T3_MCP_TOOLS));
 
@@ -595,6 +612,10 @@ function parseT3McpToolName(value: string): string | null {
     if (label.endsWith(`_${tool}`) && tool.length > (longest?.length ?? 0)) longest = tool;
   }
   return longest;
+}
+
+export function isT3McpServerName(server: string): boolean {
+  return T3_MCP_SERVER_ALIASES.has(server.toLowerCase());
 }
 
 export function resolveT3McpToolId(toolName: string | null | undefined): string | null {

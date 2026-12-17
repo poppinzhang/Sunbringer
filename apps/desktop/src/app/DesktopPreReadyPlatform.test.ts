@@ -167,6 +167,7 @@ describe("DesktopPreReadyPlatform", () => {
               DesktopConfig.layerTest({
                 XDG_DATA_HOME: "/xdg",
                 APPIMAGE: "/Applications/current.AppImage",
+                SUNBRINGER_HOME: " /home/alice/.sunbringer-desktop ",
               }),
             ),
           ),
@@ -175,6 +176,7 @@ describe("DesktopPreReadyPlatform", () => {
         assert.equal(identity.desktopName, "com.sunbringer.app.desktop");
         assert.include(identity.desktopEntry ?? "", "Exec=/xdg/com.sunbringer.app/open-url %U");
         assert.include(identity.handler ?? "", "app='/Applications/current.AppImage'");
+        assert.include(identity.handler ?? "", "SUNBRINGER_HOME='/home/alice/.sunbringer-desktop'");
         assert.include(identity.desktopEntry ?? "", "Name=Sunbringer");
         assert.include(identity.desktopEntry ?? "", "MimeType=x-scheme-handler/sunbringer;");
         assert.include(

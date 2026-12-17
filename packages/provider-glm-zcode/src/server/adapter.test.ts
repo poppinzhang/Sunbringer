@@ -33,7 +33,7 @@ import * as Schema from "effect/Schema";
 import * as Sink from "effect/Sink";
 import * as Stream from "effect/Stream";
 import { GLM_ZCODE_DRIVER_KIND } from "../settings.ts";
-import { makeGlmZcodeAdapterV2, type GlmZcodeAdapterHooks } from "./adapter.ts";
+import { makeGlmZcodeAdapter, type GlmZcodeAdapterHooks } from "./adapter.ts";
 import {
   accountProviderIdForFamily,
   staticProviderIdForFamily,
@@ -63,8 +63,8 @@ const staticAuth = {
   generation: 2,
 } as const;
 const modelSelection = { instanceId, model: "default" };
-type Policy = ProviderAdapter.ProviderAdapterV2RuntimePolicy;
-type Event = ProviderAdapter.ProviderAdapterV2Event;
+type Policy = ProviderAdapter.ProviderAdapterRuntimePolicy;
+type Event = ProviderAdapter.ProviderAdapterEvent;
 const platform = TestProviderHost.layer({ runBackgroundWork: false }).pipe(
   Layer.provideMerge(NodeServices.layer),
   Layer.provideMerge(IdAllocator.layer.pipe(Layer.provide(NodeCrypto.layerSecureRandom))),
@@ -83,7 +83,7 @@ const decode = Schema.decodeSync(
 );
 const encode = Schema.encodeSync(Schema.fromJsonString(Schema.Unknown));
 const bytes = new TextEncoder();
-const isAdapterEvent = Schema.is(ProviderAdapter.ProviderAdapterV2Event);
+const isAdapterEvent = Schema.is(ProviderAdapter.ProviderAdapterEvent);
 
 const harness = Effect.fn("test.GlmZcode.harness")(function* (
   opts: {
@@ -346,7 +346,7 @@ const harness = Effect.fn("test.GlmZcode.harness")(function* (
         }),
     },
   };
-  const adapter = yield* makeGlmZcodeAdapterV2({
+  const adapter = yield* makeGlmZcodeAdapter({
     instanceId,
     hooks,
     connectionFactory: (spawn, handlers) => {
@@ -460,7 +460,7 @@ const harness = Effect.fn("test.GlmZcode.harness")(function* (
 function turnInput(
   thread: OrchestrationV2ProviderThread,
   policy: Policy,
-): ProviderAdapter.ProviderAdapterV2TurnInput {
+): ProviderAdapter.ProviderAdapterTurnInput {
   const at = DateTime.makeUnsafe(1);
   return {
     threadId,

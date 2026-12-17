@@ -29,11 +29,6 @@ vi.mock("../../../../packages/client-runtime/src/connection/driver.ts", async (i
   return { ...actual, layer: Layer.succeed(actual.ConnectionDriver, fakeDriver) };
 });
 
-vi.mock(import("~/rpc/requestLatencyState"), async (original) => ({
-  ...(await original()),
-  trackRpcRequestSent: () => {},
-}));
-
 it("offers snooze on an active thread row inside a boring sidebar folder", async (context) => {
   skipWithoutHoveringPointer(context);
   await page.viewport(1400, 900);

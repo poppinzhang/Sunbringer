@@ -1,22 +1,25 @@
+import packageJson from "../../package.json" with { type: "json" };
+import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
-import { expect, it } from "@effect/vitest";
 import * as HostProcess from "@t3tools/shared/HostProcess";
+import * as NetService from "@t3tools/shared/Net";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
+import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as Layer from "effect/Layer";
 import * as PlatformError from "effect/PlatformError";
 import * as Sink from "effect/Sink";
 import * as Stream from "effect/Stream";
 import * as TestConsole from "effect/testing/TestConsole";
+import * as PreviewBrowserHost from "../preview/PreviewBrowserHost.ts";
+import { expect, it } from "@effect/vitest";
+import type { ThreadId } from "@t3tools/contracts";
 import { Command } from "effect/cli";
 import { ChildProcessSpawner } from "effect/process";
-
-import packageJson from "../../package.json" with { type: "json" };
-import * as PreviewBrowserHost from "../preview/PreviewBrowserHost.ts";
-import { browserCommand } from "./browser.ts";
+import { browserCommand, openBrowserUrl } from "./browser.ts";
 
 const USERNS_RESTRICTION = "/proc/sys/kernel/apparmor_restrict_unprivileged_userns";
-const BROWSER_ROOT = "/home/me/.t3/tools/chrome-headless-shell";
+const BROWSER_ROOT = "/home/me/.sunbringer/tools/chrome-headless-shell";
 const BROWSER = `${BROWSER_ROOT}/linux64/154/chrome-headless-shell`;
 
 const notFound = (method: string, path: string) =>
@@ -57,11 +60,11 @@ const runSetupAsRoot = (input: {
         ? Effect.fail(notFound("readFileString", path))
         : Effect.succeed(content);
     },
-    readDirectory: (path) => {
+    readDirectoryEntries: (path) => {
       const entries = directories.get(path);
       return entries === undefined
-        ? Effect.fail(notFound("readDirectory", path))
-        : Effect.succeed(entries);
+        ? Effect.fail(notFound("readDirectoryEntries", path))
+        : Effect.succeed(entries.map((name) => ({ name, type: "Directory" as const })));
     },
     writeFileString: (path, content) => Effect.sync(() => void files.set(path, content)),
   });
@@ -101,7 +104,7 @@ const runSetupAsRoot = (input: {
     yield* Command.runWith(browserCommand, { version: packageJson.version })([
       "setup",
       "--base-dir",
-      "/home/me/.t3",
+      "/home/me/.sunbringer",
     ]);
     return {
       output: (yield* TestConsole.logLines).join("\n"),
@@ -118,7 +121,15 @@ const runSetupAsRoot = (input: {
     Effect.provideService(HostProcess.Environment, environment),
     Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
     Effect.provideService(FileSystem.FileSystem, fileSystem),
-    Effect.provide(Layer.mergeAll(NodeServices.layer, Layer.fresh(TestConsole.layer))),
+    Effect.provide(
+      Layer.mergeAll(
+        NodeServices.layer,
+        NodeCrypto.layer,
+        NetService.layer,
+        FetchHttpClient.layer,
+        Layer.fresh(TestConsole.layer),
+      ),
+    ),
   );
 };
 
@@ -148,7 +159,7 @@ it.effect.each([
     written: CUSTOMIZED_PROFILE,
     said: "Reloaded the AppArmor profile",
   },
-])("t3 browser setup as root $label", (input) =>
+])("sunbringer browser setup as root $label", (input) =>
   Effect.gen(function* () {
     const result = yield* runSetupAsRoot({ profile: input.profile });
     expect(result.loads).toEqual([LOAD]);
@@ -163,4 +174,90 @@ it.effect("selects the available library alias under a French apt locale", () =>
     const result = yield* runSetupAsRoot({ profile: undefined, missingAudioLibrary: true });
     expect(result.audioPackages).toEqual(["libasound2"]);
   }),
+);
+
+const OAUTH_URL = "https://github.com/login/device?code=AB&next=/";
+const inThread = (url: string) =>
+  `Opened in Sunbringer's browser. If the page does not load, use this URL: ${url}`;
+const onHost = (url: string) =>
+  `Opened in this host's default browser. If no page opens, use this URL: ${url}`;
+const nowhere = (url: string) => `No browser could open the page. Use this URL: ${url}`;
+
+it.effect.each([
+  {
+    label: "opens a web page in the terminal's thread",
+    env: { SUNBRINGER_THREAD_ID: "thread-1", BROWSER: "/sunbringer/bin/sunbringer-browser" },
+    url: OAUTH_URL,
+    thread: "app" as const,
+    hostFails: false,
+    expected: { thread: [OAUTH_URL], host: [], printed: [inThread(OAUTH_URL)] },
+  },
+  {
+    label: "opens on this host when the server says links open there",
+    env: { SUNBRINGER_THREAD_ID: "thread-1", BROWSER: "/sunbringer/bin/sunbringer-browser" },
+    url: OAUTH_URL,
+    thread: "system" as const,
+    hostFails: false,
+    expected: { thread: [OAUTH_URL], host: [OAUTH_URL], printed: [onHost(OAUTH_URL)] },
+  },
+  {
+    label: "opens on this host when Sunbringer cannot",
+    env: {
+      SUNBRINGER_THREAD_ID: "thread-1",
+      BROWSER: "/sunbringer/bin/sunbringer-browser",
+      Browser: "x",
+    },
+    url: OAUTH_URL,
+    thread: "fails" as const,
+    hostFails: false,
+    expected: { thread: [OAUTH_URL], host: [OAUTH_URL], printed: [onHost(OAUTH_URL)] },
+  },
+  {
+    label: "opens on this host outside a thread's terminal",
+    env: { BROWSER: "/sunbringer/bin/sunbringer-browser" },
+    url: OAUTH_URL,
+    thread: "app" as const,
+    hostFails: false,
+    expected: { thread: [], host: [OAUTH_URL], printed: [onHost(OAUTH_URL)] },
+  },
+  ...["file:///tmp/report.html", "javascript:alert(1)", "example.com"].map((url) => ({
+    label: `leaves ${url} to this host`,
+    env: { SUNBRINGER_THREAD_ID: "thread-1" },
+    url,
+    thread: "app" as const,
+    hostFails: false,
+    expected: { thread: [], host: [url], printed: [onHost(url)] },
+  })),
+  {
+    label: "prints the URL when no browser can open it",
+    env: { SUNBRINGER_THREAD_ID: "thread-1" },
+    url: OAUTH_URL,
+    thread: "fails" as const,
+    hostFails: true,
+    expected: { thread: [OAUTH_URL], host: [OAUTH_URL], printed: [nowhere(OAUTH_URL)] },
+  },
+])("sunbringer browser open $label", (input) =>
+  Effect.gen(function* () {
+    const thread: Array<string> = [];
+    const host: Array<string> = [];
+    yield* openBrowserUrl({
+      url: input.url,
+      openInThread: (threadId: ThreadId, url) =>
+        Effect.gen(function* () {
+          expect(threadId).toBe("thread-1");
+          thread.push(url);
+          if (input.thread === "fails") return yield* Effect.fail("unreachable");
+          return input.thread;
+        }),
+      openOnHost: (url) =>
+        Effect.gen(function* () {
+          // The host opener must not hand the URL back to this command through $BROWSER.
+          const env = yield* HostProcess.Environment;
+          expect(Object.keys(env).filter((key) => key.toUpperCase() === "BROWSER")).toEqual([]);
+          host.push(url);
+          if (input.hostFails) return yield* Effect.fail("no opener");
+        }),
+    }).pipe(Effect.provideService(HostProcess.Environment, input.env));
+    expect({ thread, host, printed: yield* TestConsole.errorLines }).toEqual(input.expected);
+  }).pipe(Effect.provide(Layer.fresh(TestConsole.layer))),
 );

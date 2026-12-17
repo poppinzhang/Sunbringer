@@ -193,6 +193,22 @@ describe("getCachedNativeReviewDiffData", () => {
     ).toEqual([["On the link", anchor]]);
   });
 
+  it("refreshes cached notices when the language changes without a new diff", () => {
+    const parsedDiff = buildReviewParsedDiff(filesPatch(["file.ts"]), "locale");
+    if (parsedDiff.kind !== "files") throw new Error("Expected a file");
+    const file = { ...parsedDiff.files[0]!, rows: [], changeType: "rename-pure" as const };
+    const input = { parsedDiff: { ...parsedDiff, files: [file] } };
+    const before = getCachedNativeReviewDiffData(input);
+    expect(before.rows.find((row) => row.kind === "notice")?.text).toBe(
+      "This file was renamed without modifications.",
+    );
+    const after = getCachedNativeReviewDiffData({
+      ...input,
+      locale: "de",
+      resolve: () => "Umbenannt",
+    });
+    expect(after.rows.find((row) => row.kind === "notice")?.text).toBe("Umbenannt");
+  });
   it("keeps compact identities aligned through page append, filtering, comments, and source lookup", async () => {
     const scope = JSON.stringify({ remote: 'long-target\\"'.repeat(100) });
     const cache = new WeakMap<PullRequestDiffResult, ReviewParsedDiff>();
@@ -490,6 +506,26 @@ describe("buildNativeReviewDiffData row bound", () => {
       content: "const value999 = 999;",
     });
     expect(ordinaryRows.some((row) => row.kind === "notice")).toBe(false);
+  });
+});
+
+describe("buildReviewCommentPatch", () => {
+  it("keeps a decoded tab in the filename of a chat diff excerpt", () => {
+    const filePath = "review\tnotes.ts";
+    const patch = buildReviewCommentPatch({
+      id: "comment-tab",
+      sectionId: "turn:1",
+      sectionTitle: "Turn 1",
+      filePath,
+      startIndex: 0,
+      endIndex: 1,
+      rangeLabel: "L1",
+      text: "Review this change",
+      diff: "@@ -1 +1 @@\n-before\n+after",
+    });
+
+    const parsed = buildReviewParsedDiff(patch, "comment-tab");
+    expect(parsed.kind === "files" ? parsed.files[0]?.path : null).toBe(filePath);
   });
 });
 

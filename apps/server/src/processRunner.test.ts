@@ -1,16 +1,12 @@
 // oxlint-disable effecttsgo/node-builtin-import -- Tests kill the server or its helper and watch commands through a FIFO.
-import { isWindowsCommandNotFound } from "@t3tools/provider-core/server/snapshotProbe";
 import * as NodeChildProcess from "node:child_process";
 import * as NodeFS from "node:fs";
 import * as NodeModule from "node:module";
 import * as NodeServices from "@effect/platform-node/NodeServices";
-import { describe, expect, it } from "@effect/vitest";
-import { vi } from "vite-plus/test";
 import * as Context from "effect/Context";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
-import * as Cause from "effect/Cause";
 import * as FileSystem from "effect/FileSystem";
 import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
@@ -18,12 +14,16 @@ import * as Scope from "effect/Scope";
 import * as PlatformError from "effect/PlatformError";
 import * as Sink from "effect/Sink";
 import * as Stream from "effect/Stream";
-import { ChildProcess, ChildProcessSpawner } from "effect/process";
+import * as TestClock from "effect/testing/TestClock";
 import * as HostProcess from "@t3tools/shared/HostProcess";
-import { SpawnExecutableResolution } from "@t3tools/shared/shell";
-
 import * as ProcessLauncher from "./process/ProcessLauncher.ts";
 import * as ProcessRunner from "./processRunner.ts";
+import * as Cause from "effect/Cause";
+import { describe, expect, it } from "@effect/vitest";
+import { vi } from "vite-plus/test";
+import { ChildProcess, ChildProcessSpawner } from "effect/process";
+import { SpawnExecutableResolution } from "@t3tools/shared/shell";
+import { isWindowsCommandNotFound } from "@t3tools/provider-core/server/snapshotProbe";
 
 type ChildProcessCommand = {
   readonly command: string;
@@ -130,6 +130,24 @@ describe("runProcess", () => {
       Effect.map((result) => {
         expect(result.stdout).toBe("[]");
       }),
+    );
+  });
+
+  it.effect("hands a shell-mode command line to cmd.exe unquoted", () => {
+    const line = 'node -e "process.exit(0)" && echo "done"';
+    const spawner = makeSpawner((command) =>
+      Effect.sync(() => {
+        expect(command.command).toBe(line);
+        expect(command.args).toEqual([]);
+        expect(command.options.shell).toBe("C:\\Windows\\System32\\cmd.exe");
+        return makeHandle({ stdout: "" });
+      }),
+    );
+
+    return runWith(spawner)({ command: "cmd.exe", args: [line], shell: true }).pipe(
+      Effect.provideService(HostProcess.Platform, "win32"),
+      Effect.provideService(HostProcess.Environment, { PATH: "C:\\Windows\\System32" }),
+      Effect.provideService(SpawnExecutableResolution, () => "C:\\Windows\\System32\\cmd.exe"),
     );
   });
 
@@ -299,6 +317,29 @@ describe("runProcess", () => {
       expect(result.code).toBe(0);
     }),
   );
+
+  // macOS `U` and Linux `D` states survive SIGKILL, so the spawner's release never sees an exit.
+  it.effect("times out on time even when the child never exits after being killed", () =>
+    Effect.gen(function* () {
+      const spawner = ChildProcessSpawner.make(() =>
+        Effect.acquireRelease(
+          Effect.succeed(makeHandle({ exitCode: Effect.never })),
+          () => Effect.never,
+        ),
+      );
+
+      const fiber = yield* runWith(spawner)({
+        command: "lsof",
+        args: [],
+        timeout: "1 second",
+      }).pipe(Effect.flip, Effect.forkDetach);
+      yield* TestClock.adjust("30 seconds");
+
+      const exit = fiber.pollUnsafe();
+      expect(exit, "run returned within its timeout").toBeDefined();
+      expect(exit && Exit.isSuccess(exit) ? exit.value._tag : exit).toBe("ProcessTimeoutError");
+    }),
+  );
 });
 
 // The server's spawner stack, as server.ts builds it.
@@ -373,7 +414,7 @@ describe("ProcessRunner.layer", () => {
       Effect.gen(function* () {
         const runner = yield* ProcessRunner.ProcessRunner;
         const error = yield* runner
-          .run({ command: "t3code-missing-command", args: [] })
+          .run({ command: "sunbringer-missing-command", args: [] })
           .pipe(Effect.flip);
 
         expect(error._tag).toBe("ProcessSpawnError");

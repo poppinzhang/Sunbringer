@@ -93,6 +93,8 @@ export interface UpdateProjectInput extends CommandMetadata {
 export interface DeleteProjectInput extends CommandMetadata {
   readonly projectId: ProjectId;
   readonly force?: boolean;
+  readonly expectedThreadIds?: ReadonlyArray<ThreadId>;
+  readonly snapshotSequence?: number;
 }
 
 export interface CreateThreadInput extends CommandMetadata {
@@ -206,7 +208,8 @@ interface StartThreadBootstrap {
   readonly prepareWorktree?: {
     readonly requireWorktree?: boolean;
     readonly projectCwd: string;
-    readonly baseBranch: string;
+    readonly baseBranch?: string;
+    readonly plainProjectBaseBranch?: string;
     readonly branch?: string;
     readonly startFromOrigin?: boolean;
     /** Tracked repositories to give a worktree; absent leaves the choice to the server. */
@@ -258,6 +261,7 @@ export interface RespondToThreadApprovalInput extends ThreadCommandInput {
 export interface RespondToThreadUserInputInput extends ThreadCommandInput {
   readonly requestId: RuntimeRequestId;
   readonly answers: ProviderUserInputAnswers;
+  readonly modelSelection?: ModelSelection;
   readonly attachmentsByQuestionId?: import("@t3tools/contracts").UserInputAttachments;
 }
 
@@ -304,6 +308,11 @@ export interface PromoteQueuedRunInput extends ThreadCommandInput {
 
 export interface CancelQueuedRunInput extends ThreadCommandInput {
   readonly runId: RunId;
+}
+
+export interface ReorderQueuedRunInput extends ThreadCommandInput {
+  readonly runId: RunId;
+  readonly beforeRunId: RunId | null;
 }
 
 export interface RetryWorkspacePreparationInput extends ThreadCommandInput {
@@ -494,6 +503,8 @@ const mutateProject = Effect.fn("EnvironmentCommands.mutateProject")(function* (
         readonly commandId: CommandId;
         readonly projectId: ProjectId;
         readonly force?: boolean;
+        readonly expectedThreadIds?: ReadonlyArray<ThreadId>;
+        readonly snapshotSequence?: number;
       },
 ) {
   return yield* request(WS_METHODS.projectsMutate, mutation);
@@ -554,6 +565,10 @@ export const deleteProject = Effect.fn("EnvironmentCommands.deleteProject")(func
     commandId: yield* allocateCommandId(input),
     projectId: input.projectId,
     ...(input.force === undefined ? {} : { force: input.force }),
+    ...(input.expectedThreadIds === undefined
+      ? {}
+      : { expectedThreadIds: input.expectedThreadIds }),
+    ...(input.snapshotSequence === undefined ? {} : { snapshotSequence: input.snapshotSequence }),
   });
 });
 
@@ -845,7 +860,12 @@ export const startThreadTurn = Effect.fn("EnvironmentCommands.startThreadTurn")(
       prepareWorktree !== undefined
         ? {
             type: "worktree" as const,
-            baseRef: prepareWorktree.baseBranch,
+            ...(prepareWorktree.baseBranch === undefined
+              ? {}
+              : { baseRef: prepareWorktree.baseBranch }),
+            ...(prepareWorktree.plainProjectBaseBranch === undefined
+              ? {}
+              : { plainProjectBaseRef: prepareWorktree.plainProjectBaseBranch }),
             ...(prepareWorktree.branch === undefined ? {} : { branch: prepareWorktree.branch }),
             ...(prepareWorktree.startFromOrigin === undefined
               ? {}
@@ -1079,6 +1099,7 @@ export const respondToThreadUserInput = Effect.fn("EnvironmentCommands.respondTo
       threadId: input.threadId,
       requestId: input.requestId,
       answers: input.answers,
+      ...(input.modelSelection === undefined ? {} : { modelSelection: input.modelSelection }),
       ...(input.attachmentsByQuestionId === undefined
         ? {}
         : { attachmentsByQuestionId: input.attachmentsByQuestionId }),
@@ -1248,6 +1269,18 @@ export const cancelQueuedRun = Effect.fn("EnvironmentCommands.cancelQueuedRun")(
     commandId: yield* allocateCommandId(input),
     threadId: input.threadId,
     runId: input.runId,
+  });
+});
+
+export const reorderQueuedRun = Effect.fn("EnvironmentCommands.reorderQueuedRun")(function* (
+  input: ReorderQueuedRunInput,
+) {
+  return yield* dispatch({
+    type: "queued-run.reorder",
+    commandId: yield* allocateCommandId(input),
+    threadId: input.threadId,
+    runId: input.runId,
+    beforeRunId: input.beforeRunId,
   });
 });
 

@@ -84,6 +84,9 @@ it.layer(layer)("MiniMax driver", (it) => {
             { name: "MCODE_PROVIDER_API_KEY", value: "instance-fixture", sensitive: true },
           ],
         }).pipe(Effect.provideService(HttpClient.HttpClient, http));
+        const capabilities = yield* instance.orchestrationAdapter.getCapabilities();
+        expect(capabilities.sessions.supportsRuntimeModeSwitchInSession).toBe(true);
+        expect(capabilities.threads.canForkThread).toBe(true);
         expect((yield* instance.snapshot.refresh).usageLimits?.needsUsageAccess).toBe(true);
         expect(requests).toBe(0);
         allowed = true;

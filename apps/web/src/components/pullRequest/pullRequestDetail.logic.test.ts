@@ -1,3 +1,4 @@
+import { mSource } from "gt-react";
 import { SourceControlProviderKind } from "@t3tools/contracts";
 import {
   GitCommandError,
@@ -56,7 +57,6 @@ import {
   pullRequestLinkSubject,
   readPullRequestDetailSnapshot,
   resolveDisplayedPullRequestDetail,
-  pullRequestReferenceHostTarget,
   resolvePullRequestReferenceHost,
   resolvePullRequestPrimaryControl,
   allowsSinglePullRequestMerge,
@@ -476,6 +476,19 @@ describe("pull request timeline", () => {
     expect(titles("gitlab")).toEqual(["Merge request closed", "opened this merge request"]);
   });
 
+  it("keeps source order at equal instants with different UTC offsets", () => {
+    const commit = TIMELINE_SOURCE.commits[0]!;
+    const events = buildPullRequestTimeline({
+      ...TIMELINE_SOURCE,
+      comments: [],
+      commits: [
+        { ...commit, oid: "a", committedDate: "2026-07-02T03:00:00+03:00" },
+        { ...commit, oid: "b", committedDate: "2026-07-02T00:00:00Z" },
+        { ...commit, oid: "c", committedDate: "2026-07-02T00:01:00Z" },
+      ],
+    });
+    expect(events.map((e) => e.id)).toEqual(["c", "a", "b", "created"]);
+  });
   it("groups conversation sections without crossing commits or PR updates", () => {
     const events = buildPullRequestTimeline({
       ...TIMELINE_SOURCE,
@@ -731,7 +744,7 @@ describe("fix findings handoff", () => {
   const base = {
     number: 42,
     title: "Add the pull requests page",
-    url: "https://github.com/pingdotgg/t3code/pull/42",
+    url: "https://github.com/poppinzhang/Sunbringer/pull/42",
     headBranch: "feat/page",
     baseBranch: "main",
     state: "open" as const,
@@ -879,7 +892,7 @@ describe("fix findings handoff", () => {
     const handoff = buildFixFindingsHandoff({
       ...base,
       title: "Add the page",
-      url: "https://gitlab.com/pingdotgg/t3code/-/merge_requests/42",
+      url: "https://gitlab.com/poppinzhang/Sunbringer/-/merge_requests/42",
       reviewThreads: [],
       checks: [],
     });
@@ -894,7 +907,7 @@ describe("findings that cannot be attached", () => {
   const base = {
     number: 42,
     title: "Add the pull requests page",
-    url: "https://github.com/pingdotgg/t3code/pull/42",
+    url: "https://github.com/poppinzhang/Sunbringer/pull/42",
     headBranch: "feat/page",
     baseBranch: "main",
     state: "open" as const,
@@ -972,7 +985,7 @@ describe("one finding handed over on its own", () => {
   const base = {
     number: 42,
     title: "Add the pull requests page",
-    url: "https://github.com/pingdotgg/t3code/pull/42",
+    url: "https://github.com/poppinzhang/Sunbringer/pull/42",
     headBranch: "feat/page",
     baseBranch: "main",
     state: "open" as const,
@@ -1095,19 +1108,24 @@ describe("what to say when an action fails", () => {
         reason,
       });
     expect(
-      checkoutFailureDescription(diagnostic("git worktree add failed", "path_already_exists")),
+      checkoutFailureDescription(
+        diagnostic("git worktree add failed", "path_already_exists"),
+        mSource,
+      ),
     ).toBe("git worktree add failed (path_already_exists)");
     const reason = "The worktree directory already exists. Choose another directory.";
-    expect(checkoutFailureDescription(diagnostic(reason))).toBe(reason);
-    expect(checkoutFailureDescription(diagnostic("x".repeat(900)))).toBe(`${"x".repeat(319)}…`);
-    expect(checkoutFailureDescription(diagnostic(`${"x".repeat(318)}😀 tail`))).toBe(
+    expect(checkoutFailureDescription(diagnostic(reason), mSource)).toBe(reason);
+    expect(checkoutFailureDescription(diagnostic("x".repeat(900)), mSource)).toBe(
+      `${"x".repeat(319)}…`,
+    );
+    expect(checkoutFailureDescription(diagnostic(`${"x".repeat(318)}😀 tail`), mSource)).toBe(
       `${"x".repeat(318)}…`,
     );
-    expect(checkoutFailureDescription(diagnostic(`${"x".repeat(318)} tail`))).toBe(
+    expect(checkoutFailureDescription(diagnostic(`${"x".repeat(318)} tail`), mSource)).toBe(
       `${"x".repeat(318)}…`,
     );
     for (const failure of [undefined, diagnostic(""), diagnostic("exited with code 1")]) {
-      expect(checkoutFailureDescription(failure)).toBe(
+      expect(checkoutFailureDescription(failure, mSource)).toBe(
         "Check that the branch still exists and is not checked out elsewhere, then try again.",
       );
     }
@@ -1118,7 +1136,7 @@ describe("asking about a change rather than working on it", () => {
   const base = {
     number: 42,
     title: "Add the pull requests page",
-    url: "https://github.com/pingdotgg/t3code/pull/42",
+    url: "https://github.com/poppinzhang/Sunbringer/pull/42",
     headBranch: "feat/page",
     baseBranch: "main",
     state: "open" as const,
@@ -1212,7 +1230,7 @@ describe("asking about a change rather than working on it", () => {
     const handoff = buildExplainPullRequestHandoff({
       ...base,
       title: "Add the page",
-      url: "https://gitlab.com/pingdotgg/t3code/-/merge_requests/42",
+      url: "https://gitlab.com/poppinzhang/Sunbringer/-/merge_requests/42",
     });
     expect(handoff.prompt).toBe("Explain this merge request.");
     expect(handoff.reviewComments[0]?.text).toContain("The merge request is #42");
@@ -1220,7 +1238,7 @@ describe("asking about a change rather than working on it", () => {
     expect(
       buildResolveConflictsPrompt({
         ...base,
-        url: "https://gitlab.com/pingdotgg/t3code/-/merge_requests/42",
+        url: "https://gitlab.com/poppinzhang/Sunbringer/-/merge_requests/42",
       }),
     ).toMatch(/^MR #42 /u);
   });
@@ -1229,7 +1247,7 @@ describe("asking about a change rather than working on it", () => {
 describe("adding a remark to the chat", () => {
   const pullRequest = {
     number: 42,
-    url: "https://github.com/pingdotgg/t3code/pull/42",
+    url: "https://github.com/poppinzhang/Sunbringer/pull/42",
     reviewThreads: [],
   };
   const remark = (id: string, body: string): PullRequestComment => ({
@@ -1264,7 +1282,7 @@ describe("adding a remark to the chat", () => {
   });
 
   it("gives a GitHub review summary its link and the line comments it posted", () => {
-    const url = "https://github.com/pingdotgg/t3code/pull/42";
+    const url = "https://github.com/poppinzhang/Sunbringer/pull/42";
     const review: PullRequestComment = {
       ...remark("r9", "One misplaced doc comment inline."),
       kind: "review",
@@ -1370,7 +1388,7 @@ describe("adding a remark to the chat", () => {
     const handedOff = buildAskAboutPullRequestHandoff({
       number: 42,
       title: "Add the pull requests page",
-      url: "https://github.com/pingdotgg/t3code/pull/42",
+      url: "https://github.com/poppinzhang/Sunbringer/pull/42",
       headBranch: "feature",
       baseBranch: "main",
       state: "open",
@@ -1382,10 +1400,35 @@ describe("adding a remark to the chat", () => {
         (comment) => comment.id,
       ),
     ).toEqual([
-      "pr-comment:https://github.com/pingdotgg/t3code/pull/42:comment:c1",
-      "pr-comment:https://github.com/pingdotgg/t3code/pull/42:comment:c2",
-      "pull-request-context:https://github.com/pingdotgg/t3code/pull/42",
+      "pr-comment:https://github.com/poppinzhang/Sunbringer/pull/42:comment:c1",
+      "pr-comment:https://github.com/poppinzhang/Sunbringer/pull/42:comment:c2",
+      "pull-request-context:https://github.com/poppinzhang/Sunbringer/pull/42",
     ]);
+  });
+
+  it("keeps a flag or joined emoji at a long review summary's cut whole", () => {
+    const url = "https://github.com/poppinzhang/Sunbringer/pull/42";
+    const after = [`Review: ${url}#pullrequestreview-9`, "This review posted no line comments."];
+    const room = 16_000 - after.join("\n\n").length - 200;
+    const kept = (emoji: string, before: number) => {
+      const body = `${"x".repeat(room - "octocat: ".length - before)}${emoji}${"x".repeat(100)}`;
+      const text = buildPullRequestCommentContext(
+        { ...pullRequest, url, reviewThreads: [], reviewThreadsTruncated: false },
+        {
+          kind: "comment",
+          comment: {
+            ...remark("r9", body),
+            kind: "review",
+            url: `${url}#pullrequestreview-9`,
+            reviewState: "COMMENTED",
+          },
+        },
+      )!.text;
+      return text.slice(0, text.indexOf("\n… "));
+    };
+
+    expect(kept("🇧🇩", 2).slice(-3)).toBe("xxx");
+    expect(kept("👨‍👩‍👧", 3).slice(-3)).toBe("xxx");
   });
 
   it("drops a bot's bookkeeping so it cannot crowd the remark out of the bound", () => {
@@ -1616,7 +1659,7 @@ describe("a second handoff into the same composer", () => {
       buildFixFindingsHandoff({
         number,
         title: "Add the pull requests page",
-        url: `https://github.com/pingdotgg/t3code/pull/${number}`,
+        url: `https://github.com/poppinzhang/Sunbringer/pull/${number}`,
         state: "open",
         isDraft: false,
         headBranch: `feat/${number}`,
@@ -1680,9 +1723,9 @@ describe("pull request panel context beside a thread", () => {
     overrides: Partial<ThreadPullRequestLink> = {},
   ): ThreadPullRequestLink => ({
     host: "github.com",
-    repository: "pingdotgg/t3code",
+    repository: "poppinzhang/Sunbringer",
     number,
-    url: `https://github.com/pingdotgg/t3code/pull/${number}`,
+    url: `https://github.com/poppinzhang/Sunbringer/pull/${number}`,
     source: "manual",
     linkedAt: "2026-09-09T00:00:00Z",
     snapshot: null,
@@ -1695,7 +1738,7 @@ describe("pull request panel context beside a thread", () => {
   ) => ({
     projectId: "proj-a",
     host: "github.com",
-    repository: "pingdotgg/t3code",
+    repository: "poppinzhang/Sunbringer",
     number,
     ...overrides,
   });
@@ -1710,9 +1753,9 @@ describe("pull request panel context beside a thread", () => {
     ],
     linkedPullRequest: {
       projectId: "proj-a",
-      repository: "pingdotgg/t3code",
+      repository: "poppinzhang/Sunbringer",
       number: 10856,
-      url: "https://github.com/pingdotgg/t3code/pull/10856",
+      url: "https://github.com/poppinzhang/Sunbringer/pull/10856",
     },
   };
 
@@ -1728,9 +1771,9 @@ describe("pull request panel context beside a thread", () => {
       pullRequests: [link(11101, { source: "created" }), link(11105, { source: "stack" })],
       linkedPullRequest: {
         projectId: "proj-a",
-        repository: "pingdotgg/t3code",
+        repository: "poppinzhang/Sunbringer",
         number: 11105,
-        url: "https://github.com/pingdotgg/t3code/pull/11105",
+        url: "https://github.com/poppinzhang/Sunbringer/pull/11105",
       },
     };
     expect(pullRequestPanelContext(thread, surface(11101))).toBe("thread");
@@ -1757,9 +1800,9 @@ describe("pull request panel context beside a thread", () => {
 
   it("recognizes an unsynced manual link, and matches host and repository case-insensitively", () => {
     const thread = { projectId: "proj-a", pullRequests: [link(7, { host: "GitHub.com" })] };
-    expect(pullRequestPanelContext(thread, surface(7, { repository: "PingDotGG/T3Code" }))).toBe(
-      "thread",
-    );
+    expect(
+      pullRequestPanelContext(thread, surface(7, { repository: "PoppinZhang/sunbringer" })),
+    ).toBe("thread");
     expect(pullRequestPanelContext(thread, surface(7, { host: undefined }))).toBe("thread");
     expect(pullRequestPanelContext(thread, surface(7, { host: "gitlab.com" }))).toBe("page");
   });
@@ -1775,13 +1818,13 @@ describe("pull request panel context beside a thread", () => {
   it("falls back to the legacy fields only for a thread with no link list and matches the repository case-insensitively", () => {
     const legacy = {
       projectId: "proj-a",
-      repository: "pingdotgg/t3code",
+      repository: "poppinzhang/Sunbringer",
       number: 3,
-      url: "https://github.com/pingdotgg/t3code/pull/3",
+      url: "https://github.com/poppinzhang/Sunbringer/pull/3",
     };
     const mixedCaseLegacy = {
       ...legacy,
-      repository: "PingDotGG/T3Code",
+      repository: "PoppinZhang/sunbringer",
     };
     expect(
       pullRequestPanelContext({ projectId: "proj-a", linkedPullRequest: legacy }, surface(3)),
@@ -1792,7 +1835,7 @@ describe("pull request panel context beside a thread", () => {
     expect(
       pullRequestPanelContext(
         { projectId: "proj-a", linkedPullRequest: legacy },
-        surface(3, { repository: "PingDotGG/T3Code" }),
+        surface(3, { repository: "PoppinZhang/sunbringer" }),
       ),
     ).toBe("thread");
     expect(
@@ -1810,9 +1853,9 @@ describe("pull request panel context beside a thread", () => {
   describe("the Pull request entry's target", () => {
     const legacy = (number: number) => ({
       projectId: ProjectId.make("proj-a"),
-      repository: "pingdotgg/t3code",
+      repository: "poppinzhang/Sunbringer",
       number,
-      url: `https://github.com/pingdotgg/t3code/pull/${number}`,
+      url: `https://github.com/poppinzhang/Sunbringer/pull/${number}`,
     });
 
     it("opens a linked pull request the legacy field never named, ahead of the branch PR", () => {
@@ -2062,50 +2105,6 @@ describe("cached pull request detail", () => {
   });
 
   // regression: a Source PR in a GitHub checkout offered "Open on GitHub" at a GitHub URL
-  it("opens a reference on its own host, not the project's", () => {
-    const github = {
-      canonicalKey: "github.com/poppinzhang/Sunbringer",
-      locator: {
-        source: "git-remote",
-        remoteName: "origin",
-        remoteUrl: "https://github.com/poppinzhang/Sunbringer.git",
-      },
-      provider: SourceControlProviderKind.make("github"),
-    } as const;
-    const pr = {
-      projectId: reference.projectId,
-      repository: "poppinzhang/Sunbringer",
-      number: 49038,
-    };
-    expect(pullRequestReferenceHostTarget({ ...pr, host: "source.tanstack.com" }, github)).toEqual({
-      provider: "tanstack-source",
-      url: "https://source.tanstack.com/@poppinzhang/Sunbringer/pull/49038",
-    });
-    expect(pullRequestReferenceHostTarget(pr, github)).toEqual({
-      provider: "github",
-      url: "https://github.com/poppinzhang/Sunbringer/pull/49038",
-    });
-    expect(pullRequestReferenceHostTarget({ ...pr, host: "github.com" }, github).provider).toBe(
-      "github",
-    );
-    // A self-hosted host has no public definition and stays the project's.
-    const gitlab = {
-      canonicalKey: "gitlab.acme.dev/team/web",
-      locator: {
-        source: "git-remote",
-        remoteName: "origin",
-        remoteUrl: "https://gitlab.acme.dev/team/web.git",
-      },
-      provider: SourceControlProviderKind.make("gitlab"),
-    } as const;
-    expect(
-      pullRequestReferenceHostTarget(
-        { ...pr, repository: "team/web", host: "gitlab.acme.dev" },
-        gitlab,
-      ).provider,
-    ).toBe("gitlab");
-  });
-
   it("hydrates legacy hostless snapshots only for the matching host", () => {
     const storage = makeStorage();
     writePullRequestDetailSnapshot(storage, "env-1", reference, detail());
@@ -2304,8 +2303,9 @@ describe("samePullRequestReadExceptStamps", () => {
 });
 
 describe("shouldLoadPullRequestActivity", () => {
-  it("defers activity while viewing only the guide tab", () => {
+  it("defers activity for tabs that do not use the conversation", () => {
     expect(pullRequestTabUsesActivity("guide")).toBe(false);
+    expect(shouldLoadPullRequestActivity({ activeTab: "artifacts" })).toBe(false);
     expect(
       shouldLoadPullRequestActivity({
         activeTab: "guide",
@@ -2418,6 +2418,51 @@ describe("pullRequestLinkSubject", () => {
       kind: "comment",
       excerpt: "Looks good 🎉 but keep :tada: in code.",
     });
+    expect(
+      pullRequestLinkSubject(url, {
+        comments: [{ ...comment, body: ":tada: تم!" }],
+        reviewThreads: [],
+        commits: [],
+      }),
+    ).toMatchObject({ excerpt: "🎉 تم!", direction: "rtl" });
+  });
+
+  it("reads a linked comment's direction from its prose, not its inline code", () => {
+    const url = "https://github.com/acme/app/pull/7#issuecomment-5";
+    const subject = pullRequestLinkSubject(url, {
+      comments: [
+        {
+          id: "c5",
+          kind: "issue-comment",
+          author: null,
+          body: "استخدم `const user = await fetchUser(id)` هنا",
+          createdAt: "2026-12-01T00:00:00Z",
+          url,
+          path: null,
+          reviewState: null,
+        },
+      ],
+      reviewThreads: [],
+      commits: [],
+    });
+    expect(subject).toMatchObject({ kind: "comment", direction: "rtl" });
+    const cutOff = pullRequestLinkSubject(url, {
+      comments: [
+        {
+          id: "c5",
+          kind: "issue-comment",
+          author: null,
+          body: `${"يرجى مراجعة التغييرات قبل الدمج. ".repeat(10)}\n\n${"Please check the build before publishing. ".repeat(15)}`,
+          createdAt: "2026-12-01T00:00:00Z",
+          url,
+          path: null,
+          reviewState: null,
+        },
+      ],
+      reviewThreads: [],
+      commits: [],
+    });
+    expect(cutOff).toMatchObject({ direction: "rtl" });
   });
 
   it("keeps raw HTML breaks, images and blocks between words in a linked comment's excerpt", () => {

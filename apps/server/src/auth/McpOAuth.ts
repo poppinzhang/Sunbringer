@@ -149,7 +149,7 @@ const ClientIdPayload = Schema.Struct({
   v: Schema.Literal(1),
   n: Schema.String,
   r: Schema.Array(Schema.String),
-  /** Registered as another T3 Code environment's peer link. */
+  /** Registered as another Sunbringer environment's peer link. */
   p: Schema.optionalKey(Schema.Literal(1)),
 });
 const decodeClientIdPayload = Schema.decodeUnknownOption(Schema.fromJsonString(ClientIdPayload));
@@ -377,7 +377,10 @@ const make = Effect.gen(function* () {
     const client = yield* parseClientId(request.client_id ?? "");
     if (client === undefined) {
       return yield* new McpOAuthPageError({
-        description: "This sign-in link names an unknown app. Start the sign-in again from it.",
+        // A local link opened on another computer reaches that computer's own server.
+        description: LOOPBACK_HOSTNAMES.has(new URL(urls.issuer).hostname)
+          ? "This Sunbringer server doesn't recognize the app. If your agent runs on another computer, open this link on that computer."
+          : "This sign-in link names an unknown app. Start the sign-in again from it.",
       });
     }
     if (client.peerLink && linksDisabled !== undefined) {

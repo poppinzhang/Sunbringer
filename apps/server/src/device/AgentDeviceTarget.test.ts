@@ -24,7 +24,7 @@ import {
 
 const exec = NodeUtil.promisify(NodeChildProcess.execFile);
 
-/** A loopback port that accepts connections until the scope closes, like T3's device connection. */
+/** A loopback port that accepts connections until the scope closes, like Sunbringer's device connection. */
 const listeningPort = Effect.acquireRelease(
   Effect.promise(
     () =>
@@ -275,14 +275,14 @@ exec '${process.execPath.replaceAll("'", "'\"'\"'")}' "$@"
     expect(agentDeviceCloseOutcome(result(null, "", true))).toBe("timed-out");
   });
 
-  it.live("stops before agent-device when T3's device connection is down", () =>
+  it.live("stops before agent-device when Sunbringer's device connection is down", () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
       const dir = yield* fs.makeTempDirectoryScoped({ prefix: "t3-device-endpoint-" });
       const entryPath = path.join(dir, "cli.mjs");
       yield* fs.writeFileString(entryPath, "console.log(JSON.stringify(process.argv.slice(2)));");
-      const configPath = path.join(dir, "host.json");
+      const configPath = yield* agentDeviceConfigPath(dir, "offline", path);
       // A port that was just free: nothing listens on it, so a connect is refused.
       const port = yield* Effect.promise(
         () =>
@@ -294,7 +294,7 @@ exec '${process.execPath.replaceAll("'", "'\"'\"'")}' "$@"
             });
           }),
       );
-      yield* writeAgentDeviceConfig(configPath, {
+      yield* writeAgentDeviceConfig(dir, configPath, {
         baseUrl: `http://127.0.0.1:${port}`,
         token: "secret",
       });
@@ -333,7 +333,7 @@ exec '${process.execPath.replaceAll("'", "'\"'\"'")}' "$@"
           "t3-a",
         ]);
       }
-      // cdp talks to Metro, not to T3's connection, so it still runs.
+      // cdp talks to Metro, not to Sunbringer's connection, so it still runs.
       expect(
         JSON.parse((yield* Effect.promise(() => launch(["cdp", "target", "list"]))).stdout),
       ).toEqual(["cdp", "target", "list"]);
@@ -425,7 +425,7 @@ if (process.env.AGENT_DEVICE_DAEMON_BASE_URL) process.exit(2);`,
       );
       const ports = [yield* listeningPort, yield* listeningPort, yield* listeningPort];
       for (const [index, file] of files.entries())
-        yield* writeAgentDeviceConfig(file, {
+        yield* writeAgentDeviceConfig(dir, file, {
           baseUrl: `http://127.0.0.1:${ports[index]}`,
           token: `token-${index}`,
         });
@@ -451,7 +451,7 @@ if (process.env.AGENT_DEVICE_DAEMON_BASE_URL) process.exit(2);`,
         { daemonBaseUrl: `http://127.0.0.1:${ports[1]}`, daemonAuthToken: "token-1" },
       ]);
       const second = yield* fs.readFileString(files[1]!);
-      yield* writeAgentDeviceConfig(files[0]!, {
+      yield* writeAgentDeviceConfig(dir, files[0]!, {
         baseUrl: `http://127.0.0.1:${ports[2]}`,
         token: "new",
       });

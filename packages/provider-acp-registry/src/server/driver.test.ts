@@ -6,6 +6,7 @@ import {
   ProviderInstanceId,
   type ServerProvider,
 } from "@t3tools/contracts";
+import { ACP_EMPTY_OPTION_VALUE } from "@t3tools/provider-acp/server/sessionConfig";
 import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
 import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderSessions";
 import * as ProviderEventLoggers from "@t3tools/provider-core/server/ProviderEventLoggers";
@@ -33,6 +34,7 @@ import {
   buildCheckedAcpRegistrySnapshot,
   checkAcpRegistryProviderReadiness,
   checkAcpRegistryProviderStatus,
+  acpRegistryProbeTtlMs,
   isAcpRegistryCacheValid,
   updateAcpRegistryEnrichmentCache,
 } from "./driver.ts";
@@ -277,11 +279,13 @@ describe("acpRegistrySnapshotReadiness", () => {
             canConfigureProviders: true,
           },
         },
+        supportsAudioInput: true,
         slashCommands: [],
         skills: [],
       },
     });
 
+    expect(provider.models[0]?.supportsAudioInput).toBe(true);
     expect(
       applyAcpRegistryLiveConfiguration(
         provider,
@@ -289,6 +293,7 @@ describe("acpRegistrySnapshotReadiness", () => {
           models: [{ id: "live-model", name: "Live model", description: null }],
           currentModelId: "live-model",
           configOptions: [],
+          supportsAudioInput: true,
           modelsFromModelSelect: false,
         },
         [],
@@ -296,16 +301,24 @@ describe("acpRegistrySnapshotReadiness", () => {
     ).toMatchObject({
       auth: { status: "unknown", canLogout: true },
       nativeSessions: { canList: true, canLoad: true, canResume: true },
-      models: [{ slug: "live-model", isDefault: true }],
+      models: [{ slug: "live-model", isDefault: true, supportsAudioInput: true }],
     });
 
     expect(
       applyAcpRegistryLiveConfiguration(
         provider,
-        { models: [], currentModelId: null, configOptions: [], modelsFromModelSelect: false },
+        { models: [], currentModelId: null, configOptions: [], supportsAudioInput: true },
         [],
       ).models,
     ).toEqual(provider.models);
+
+    const withoutAudio = applyAcpRegistryLiveConfiguration(
+      provider,
+      { models: [], currentModelId: null, configOptions: [], supportsAudioInput: false },
+      [],
+    );
+    expect(withoutAudio.models[0]?.slug).toBe("probe-model");
+    expect(withoutAudio.models[0]?.supportsAudioInput).not.toBe(true);
 
     const liveOptions = [
       {
@@ -403,6 +416,11 @@ describe("acpRegistrySnapshotReadiness", () => {
             _meta: { reasoningEfforts: [{ value: "low", label: "Low" }], reasoningEffort: "low" },
           },
           { modelId: "glm", name: "GLM", _meta: { supportsReasoningEffort: false } },
+          {
+            modelId: "unset",
+            name: "Unset",
+            _meta: { reasoningEfforts: [{ value: "", label: "Off" }] },
+          },
         ],
       }),
       [],
@@ -418,6 +436,15 @@ describe("acpRegistrySnapshotReadiness", () => {
         },
       ],
       [],
+      // A model that names no current level does not get its empty level selected.
+      [
+        {
+          ...liveOptions[0]!,
+          role: "reasoning",
+          options: [{ id: ACP_EMPTY_OPTION_VALUE, label: "Off" }],
+          currentValue: undefined,
+        },
+      ],
     ]);
   });
 
@@ -798,6 +825,25 @@ describe("acpRegistrySnapshotReadiness", () => {
     );
     expect(narrowed.models.map((m) => m.slug)).toEqual(["qmodel"]);
     expect(narrowed.models.find((m) => m.slug === "qmodel")?.isDefault).toBe(true);
+  });
+});
+
+describe("acpRegistryProbeTtlMs", () => {
+  const providerWith = (modelCount: number) =>
+    ({
+      models: Array.from({ length: modelCount }, (_, index) => ({
+        slug: `model-${index}`,
+        isCustom: false,
+      })),
+    }) as unknown as ServerProvider;
+
+  it("backs off while an agent reports one model", () => {
+    const one = providerWith(1);
+    expect(acpRegistryProbeTtlMs(one, 1)).toBe(30_000);
+    expect(acpRegistryProbeTtlMs(one, 2)).toBe(60_000);
+    expect(acpRegistryProbeTtlMs(one, 4)).toBe(240_000);
+    expect(acpRegistryProbeTtlMs(one, 10)).toBe(300_000);
+    expect(acpRegistryProbeTtlMs(providerWith(2), 5)).toBe(15 * 60_000);
   });
 });
 
@@ -1688,19 +1734,18 @@ it.layer(driverLayer, { excludeTestServices: true })("AcpRegistryDriver", (it) =
         yield* instance.snapshot.refresh;
         yield* Deferred.await(resolveGate.entered);
 
-        const optionsOnlyLive = normalizeAcpRegistryLiveConfiguration(
-          [],
-          undefined,
-          {
-            currentModelId: "probed-c",
-            availableModels: [
-              { modelId: "old-a", name: "old-a" },
-              { modelId: "probed-c", name: "probed-c" },
-            ],
-          },
-          { includeCatalog: false },
-        );
-        yield* coordinator.publishLiveConfiguration(instanceId, optionsOnlyLive);
+        const optionsOnlyLive = normalizeAcpRegistryLiveConfiguration([], undefined, {
+          currentModelId: "probed-c",
+          availableModels: [
+            { modelId: "old-a", name: "old-a" },
+            { modelId: "probed-c", name: "probed-c" },
+          ],
+        });
+        yield* coordinator.publishLiveConfiguration(instanceId, {
+          ...optionsOnlyLive,
+          models: [],
+          modelsFromModelSelect: false,
+        });
 
         const reconciled = yield* waitForModels(["old-a", "probed-c"]);
         yield* Deferred.succeed(resolveGate.release, undefined);

@@ -74,14 +74,20 @@ describe("thread undo notice", () => {
     const { options } = setup();
     vi.mocked(announce).mockClear();
     vi.mocked(cancelAnnouncement).mockClear();
+    const first = Promise.withResolvers<void>();
+    vi.mocked(announce).mockImplementationOnce(() => first.resolve());
     showThreadUndoNotice(options);
+    await first.promise;
     expect(announce).toHaveBeenCalledExactlyOnceWith(
       expect.stringMatching(/^Unpinned 1 thread, /),
       "thread-undo-notice",
     );
     ThreadUndo.invalidate("pin", "env/other");
     expect(announce).toHaveBeenCalledOnce();
+    const second = Promise.withResolvers<void>();
+    vi.mocked(announce).mockImplementationOnce(() => second.resolve());
     showThreadUndoNotice({ ...options, claim: ThreadUndo.begin("pin", "env/second") });
+    await second.promise;
     expect(announce).toHaveBeenLastCalledWith(
       expect.stringMatching(/^Unpinned 2 threads, /),
       "thread-undo-notice",

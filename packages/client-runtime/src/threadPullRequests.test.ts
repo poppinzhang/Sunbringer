@@ -10,6 +10,7 @@ import { threadSearchPullRequests } from "@t3tools/shared/threadPullRequests";
 
 import {
   applyThreadPullRequestLinkUpdate,
+  isBranchPullRequestLinkedElsewhere,
   legacyThreadPullRequestKey,
   linkedPullRequestMenuIcon,
   linkedPullRequestMenuTitle,
@@ -59,9 +60,9 @@ function link(
 ): ThreadPullRequestLink {
   return {
     host: "github.com",
-    repository: "pingdotgg/t3code",
+    repository: "acme/app",
     number,
-    url: `https://github.com/pingdotgg/t3code/pull/${number}`,
+    url: `https://github.com/acme/app/pull/${number}`,
     source: "manual",
     linkedAt: `2026-01-01T00:00:${String(number).padStart(2, "0")}.000Z`,
     snapshot: null,
@@ -133,6 +134,20 @@ describe("applyThreadPullRequestLinkUpdate", () => {
       updated,
     ]);
   });
+
+  it("keys a Cursor Origin branch pull request under its git host like a pasted link", () => {
+    const url = "https://cursor.com/codebase/acme/widgets/pull/42";
+    const branch = legacyThreadPullRequestKey({ repository: "acme/widgets", number: 42, url });
+    expect(branch).toEqual({ host: "origin.cursor.com", repository: "acme/widgets", number: 42 });
+    expect(
+      threadPullRequestKeysEqual(branch, {
+        host: "origin.cursor.com",
+        repository: "acme/widgets",
+        number: 42,
+        url,
+      }),
+    ).toBe(true);
+  });
 });
 
 describe("resolveThreadCurrentPullRequest", () => {
@@ -199,7 +214,7 @@ describe("resolveThreadCurrentPullRequest", () => {
       kind: "native" as const,
       id: "s1",
       number: 1,
-      url: "https://github.com/pingdotgg/t3code/stacks/1",
+      url: "https://github.com/acme/app/stacks/1",
       base: "main",
       layers: [
         { number: 10, headBranch: "a", state: "open" as const },
@@ -288,7 +303,7 @@ describe("resolveThreadPullRequestChains", () => {
           kind: "native",
           id: "80",
           number: 80,
-          url: "https://github.com/pingdotgg/t3code/stacks/80",
+          url: "https://github.com/acme/app/stacks/80",
           base: "main",
           layers: (number < 83
             ? [79, 37, 38, 39, 76, 18, 20]
@@ -323,7 +338,7 @@ describe("resolveThreadPullRequestChains", () => {
           kind: "native",
           id: "s1",
           number: 1,
-          url: "https://github.com/pingdotgg/t3code/stacks/1",
+          url: "https://github.com/acme/app/stacks/1",
           base: "main",
           layers: numbers.map((number) => ({ number, headBranch: `pr-${number}`, state: "open" })),
         },
@@ -341,7 +356,7 @@ describe("resolveThreadPullRequestChains", () => {
       kind: "native" as const,
       id: "s1",
       number: 1,
-      url: "https://github.com/pingdotgg/t3code/stacks/1",
+      url: "https://github.com/acme/app/stacks/1",
       base: "main",
       layers: [
         { number: 5, headBranch: "a", state: "merged" as const },
@@ -440,7 +455,7 @@ describe("chain selection and badge state", () => {
       kind: "native" as const,
       id: "native-1",
       number: 1,
-      url: "https://github.com/pingdotgg/t3code/stacks/1",
+      url: "https://github.com/acme/app/stacks/1",
       base: "main",
       layers: [
         { number: 2, headBranch: "base", state: "merged" as const },
@@ -481,7 +496,7 @@ describe("chain selection and badge state", () => {
 
   it("keeps branch matching case-sensitive while ignoring repository case", () => {
     const bottom = link(1, {
-      repository: "PingDotGG/T3code",
+      repository: "Acme/App",
       snapshot: snapshot({ headBranch: "Base" }),
     });
     const top = link(2, { snapshot: snapshot({ headBranch: "top", baseBranch: "base" }) });
@@ -539,9 +554,9 @@ describe("chain selection and badge state", () => {
 describe("threadSearchPullRequests", () => {
   const branchPullRequest = {
     projectId: ProjectId.make("project"),
-    repository: "PingDotGG/T3Code",
+    repository: "Acme/App",
     number: 42,
-    url: "https://github.com/pingdotgg/t3code/pull/42",
+    url: "https://github.com/acme/app/pull/42",
   };
 
   it("drops a branch PR that duplicates a titled link", () => {
@@ -559,7 +574,7 @@ describe("threadSearchPullRequests", () => {
       {
         number: 42,
         title: "Fix login crash",
-        references: ["pingdotgg/t3code#42", "https://github.com/pingdotgg/t3code/pull/42"],
+        references: ["acme/app#42", "https://github.com/acme/app/pull/42"],
       },
     ]);
   });
@@ -573,7 +588,7 @@ describe("threadSearchPullRequests", () => {
             link(42, {
               host: "gitlab.com",
               source,
-              url: "https://gitlab.com/pingdotgg/t3code/-/merge_requests/42",
+              url: "https://gitlab.com/acme/app/-/merge_requests/42",
             }),
           ],
         }).flatMap((entry) => entry.references),
@@ -604,8 +619,8 @@ describe("threadSearchPullRequests", () => {
 
   it("drops a branch PR the user unlinked through a comment or files-tab link", () => {
     for (const url of [
-      "https://github.com/pingdotgg/t3code/pull/42#issuecomment-42",
-      "https://github.com/pingdotgg/t3code/pull/42/files#r123",
+      "https://github.com/acme/app/pull/42#issuecomment-42",
+      "https://github.com/acme/app/pull/42/files#r123",
     ]) {
       expect(
         threadSearchPullRequests({
@@ -632,7 +647,7 @@ describe("threadSearchPullRequests", () => {
         {
           number: 42,
           title: "Fix auth",
-          references: ["pingdotgg/t3code#42", url, branchPullRequest.url],
+          references: ["acme/app#42", url, branchPullRequest.url],
         },
       ]);
       expect(
@@ -651,6 +666,33 @@ describe("threadSearchPullRequests", () => {
   );
 });
 
+describe("isBranchPullRequestLinkedElsewhere", () => {
+  const thread = (
+    pullRequests: ReadonlyArray<ThreadPullRequestLink>,
+    worktreePath: string | null = null,
+  ) => ({ projectId: "project", worktreePath, pullRequests });
+  const elsewhere = (
+    target: ReturnType<typeof thread>,
+    ...others: ReadonlyArray<ReturnType<typeof thread>>
+  ) =>
+    isBranchPullRequestLinkedElsewhere([target, ...others], target, {
+      url: "https://github.com/acme/app/pull/42",
+      number: 42,
+    });
+
+  it("leaves a shared checkout's branch pull request to the thread that linked it", () => {
+    const owner = thread([link(42)]);
+    const bystander = thread([]);
+    expect(elsewhere(bystander, owner)).toBe(true);
+    expect(elsewhere(owner, bystander)).toBe(false);
+    expect(elsewhere(bystander)).toBe(false);
+    expect(elsewhere(thread([], "/worktrees/feature"), owner)).toBe(false);
+    expect(elsewhere(bystander, { ...owner, projectId: "other" })).toBe(false);
+    expect(elsewhere(bystander, thread([link(42, { source: "stack" })]))).toBe(false);
+    expect(elsewhere(bystander, thread([link(42, { source: "stack-dismissed" })]))).toBe(false);
+  });
+});
+
 describe("threadPullRequestSearchTerms", () => {
   it("includes completed and unsynced links but excludes dismissed links", () => {
     const terms = threadPullRequestSearchTerms({
@@ -661,8 +703,8 @@ describe("threadPullRequestSearchTerms", () => {
       ],
     });
     expect(terms).toContain("#12");
-    expect(terms).toContain("pingdotgg/t3code#12");
-    expect(terms).toContain("https://github.com/pingdotgg/t3code/pull/12");
+    expect(terms).toContain("acme/app#12");
+    expect(terms).toContain("https://github.com/acme/app/pull/12");
     expect(terms).toContain("Fix login");
     expect(terms).toContain("#34");
     expect(terms.join(" ")).not.toContain("56");
@@ -672,9 +714,9 @@ describe("threadPullRequestSearchTerms", () => {
 it("searches the legacy projection when old environments decode to an empty links list", () => {
   const linkedPullRequest = {
     projectId: ProjectId.make("project"),
-    repository: "pingdotgg/t3code",
+    repository: "acme/app",
     number: 12,
-    url: "https://github.com/pingdotgg/t3code/pull/12",
+    url: "https://github.com/acme/app/pull/12",
   };
   expect(threadPullRequestSearchTerms({ pullRequests: [], linkedPullRequest })).toContain("#12");
   expect(
@@ -788,7 +830,7 @@ describe("selectInlineLinkedPullRequests", () => {
 
     const plan = selectInlineLinkedPullRequests(
       allLinks,
-      "https://github.com/pingdotgg/t3code/pull/11/",
+      "https://github.com/acme/app/pull/11/",
       "open_pr",
     );
     expect(plan.inline.map((line) => line.link.number)).toEqual([11, 10, 12]);
@@ -836,9 +878,9 @@ describe("selectInlineLinkedPullRequests", () => {
         .quickActionDuplicatesLinkedPr,
     ).toBe(true);
     for (const url of [
-      "https://github.example.com/pingdotgg/t3code/pull/10",
+      "https://github.example.com/acme/app/pull/10",
       "https://github.com/other/repo/pull/10",
-      "https://github.com/pingdotgg/t3code/pull/11",
+      "https://github.com/acme/app/pull/11",
     ]) {
       expect(
         selectInlineLinkedPullRequests([suffixed], url, "open_pr").quickActionDuplicatesLinkedPr,

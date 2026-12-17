@@ -9,10 +9,9 @@ import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
-import { Command } from "effect/cli";
 import * as TestConsole from "effect/testing/TestConsole";
 
-import { cli } from "../binCli.ts";
+import { runCliWith } from "../binCli.ts";
 import * as ManagedPolicy from "../policy/ManagedPolicy.ts";
 import {
   makePersistedServerRuntimeState,
@@ -27,7 +26,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer, FetchHttpClient.la
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const statePath = (yield* Path.Path).join(
-        yield* fs.makeTempDirectoryScoped({ prefix: "t3-policy-show-" }),
+        yield* fs.makeTempDirectoryScoped({ prefix: "sunbringer-policy-show-" }),
         "server-runtime.json",
       );
       const loaded = (organization: string) =>
@@ -65,7 +64,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer, FetchHttpClient.la
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
-      const home = yield* fs.makeTempDirectoryScoped({ prefix: "t3-policy-templates-" });
+      const home = yield* fs.makeTempDirectoryScoped({ prefix: "sunbringer-policy-templates-" });
       const cwd = yield* fs.makeTempDirectoryScoped({ prefix: "sunbringer-policy-templates-cwd-" });
       yield* Effect.acquireRelease(
         Effect.sync(() => {
@@ -80,12 +79,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer, FetchHttpClient.la
         JSON.stringify({ schemaVersion: 1, organization: "Tilde Corp" }),
       );
 
-      yield* Command.runWith(cli, { version: "0.0.0" })([
-        "policy",
-        "templates",
-        "~/out",
-        "--policy=~/policy.json",
-      ]).pipe(
+      yield* runCliWith(["policy", "templates", "~/out", "--policy=~/policy.json"]).pipe(
         Effect.provideService(HostProcess.HomeDirectory, home),
         Effect.provide(NetService.layer),
       );
@@ -102,7 +96,9 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer, FetchHttpClient.la
     () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
-        const cwd = yield* fs.makeTempDirectoryScoped({ prefix: "t3-policy-templates-blank-" });
+        const cwd = yield* fs.makeTempDirectoryScoped({
+          prefix: "sunbringer-policy-templates-blank-",
+        });
         yield* Effect.acquireRelease(
           Effect.sync(() => {
             const previous = process.cwd();
@@ -113,11 +109,10 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer, FetchHttpClient.la
         );
 
         for (const directory of ["", "   "]) {
-          const result = yield* Command.runWith(cli, { version: "0.0.0" })([
-            "policy",
-            "templates",
-            directory,
-          ]).pipe(Effect.provide(NetService.layer), Effect.result);
+          const result = yield* runCliWith(["policy", "templates", directory]).pipe(
+            Effect.provide(NetService.layer),
+            Effect.result,
+          );
           assert.strictEqual(result._tag, "Failure");
         }
         assert.deepStrictEqual(yield* fs.readDirectory(cwd), []);
@@ -128,14 +123,14 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer, FetchHttpClient.la
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
-      const home = yield* fs.makeTempDirectoryScoped({ prefix: "t3-policy-check-" });
+      const home = yield* fs.makeTempDirectoryScoped({ prefix: "sunbringer-policy-check-" });
       const file = path.join(home, "policy.json");
       yield* fs.writeFileString(
         file,
         JSON.stringify({ schemaVersion: 1, organization: "Tilde Corp" }),
       );
 
-      yield* Command.runWith(cli, { version: "0.0.0" })(["policy", "check", "~/policy.json"]).pipe(
+      yield* runCliWith(["policy", "check", "~/policy.json"]).pipe(
         Effect.provideService(HostProcess.HomeDirectory, home),
         Effect.provide(NetService.layer),
       );

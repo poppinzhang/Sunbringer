@@ -63,11 +63,11 @@ const layerMetadata = Layer.merge(
   Layer.succeed(RepositoryIdentityResolver.RepositoryIdentityResolver, {
     resolve: (workspaceRoot) =>
       Effect.succeed({
-        canonicalKey: `github.com/t3tools/${workspaceRoot.split("/").at(-1)}`,
+        canonicalKey: `github.com/acme/${workspaceRoot.split("/").at(-1)}`,
         locator: {
           source: "git-remote" as const,
           remoteName: "origin",
-          remoteUrl: `git@github.com:t3tools/${workspaceRoot.split("/").at(-1)}.git`,
+          remoteUrl: `git@github.com:acme/${workspaceRoot.split("/").at(-1)}.git`,
         },
         rootPath: workspaceRoot,
       }),
@@ -167,7 +167,16 @@ it.effect("resolves only the requested active project page in creation order", (
         auto_pull: 0,
       }));
       yield* sql`INSERT INTO projection_projects ${sql.insert(rows)}`;
-      const first = yield* service.listPage({ cursor: 0, limit: 2 });
+      const spans = new Set<string>();
+      const tracer = Tracer.make({
+        span(options) {
+          spans.add(options.name);
+          return new Tracer.NativeSpan(options);
+        },
+      });
+      const first = yield* service
+        .listPage({ cursor: 0, limit: 2 })
+        .pipe(Effect.withTracer(tracer));
       assert.deepEqual(
         first.projects.map((project) => project.id),
         ["page:0", "page:2"],
@@ -183,6 +192,9 @@ it.effect("resolves only the requested active project page in creation order", (
       for (;;) {
         if ((yield* PubSub.take(changes)).workspaceRoot === "/work/page-sentinel") break;
       }
+      // Give any folder sync forked by the page a chance to start.
+      yield* Effect.yieldNow;
+      assert.isFalse(spans.has("WorkspaceFolders.discover"));
       assert.deepEqual(
         new Set(yield* Ref.get(inspected)),
         new Set(["/work/page-0", "/work/page-2", "/work/page-sentinel"]),
@@ -343,7 +355,7 @@ it.layer(layerTest)("ProjectService", (it) => {
         projectId,
         (project) => project.repositoryIdentity !== null && project.faviconPath !== null,
       );
-      assert.equal(hydratedCreated?.repositoryIdentity?.canonicalKey, "github.com/t3tools/project");
+      assert.equal(hydratedCreated?.repositoryIdentity?.canonicalKey, "github.com/acme/project");
       assert.equal(hydratedCreated?.faviconPath, "/work/project/favicon.svg");
 
       const updated = yield* service.update({

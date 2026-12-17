@@ -4,4 +4,4 @@
  * @module provider-deepseek-harness/server
  */
 export { DeepSeekHarnessDriver, type DeepSeekHarnessDriverEnv } from "./server/driver.ts";
-export { type DeepSeekHarnessAdapterV2DriverEnv } from "./server/adapter.ts";
+export type { DeepSeekHarnessAdapterDriverEnv } from "./server/adapter.ts";

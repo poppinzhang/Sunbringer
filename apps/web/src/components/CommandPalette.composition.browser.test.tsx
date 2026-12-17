@@ -13,6 +13,7 @@ import { scopeProjectRef, scopeThreadRef } from "@t3tools/client-runtime/environ
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
 import { act, render, stubGlobal } from "../../test/render";
 import { CommandPalette } from "./CommandPalette";
+import { toastManager } from "./ui/toast";
 import { openCommandPalette } from "../commandPaletteBus";
 import { DraftId, useComposerDraftStore } from "../composerDraftStore";
 import { moveDraftToProject } from "../lib/moveDraftToProject";
@@ -34,6 +35,7 @@ const scopes = vi.hoisted(() => ({
   isBrowsePending: false,
   lookupRepository: vi.fn(),
   hasRemote: false,
+  projects: [] as EnvironmentProject[],
   browse: vi.fn().mockResolvedValue({ _tag: "Success", value: { entries: [] } }),
   moveWorkspace: vi.fn().mockResolvedValue({ _tag: "Success" }),
   createNewProject: vi.fn<() => Promise<typeof createdProject>>(),
@@ -51,6 +53,7 @@ const setup = (deniedScope?: string, sourceControl?: unknown, isBrowsePending = 
   scopes.denied = deniedScope;
   scopes.sourceControl = sourceControl;
   scopes.hasRemote = false;
+  scopes.projects = [];
   scopes.browse.mockClear();
   scopes.moveWorkspace.mockClear();
   scopes.createNewProject.mockReset().mockResolvedValue(createdProject);
@@ -99,7 +102,10 @@ vi.mock("../hooks/useSettings", async (original) => ({
   useUpdateEnvironmentSettings: () => () => undefined,
 }));
 vi.mock("../hooks/useScratchProject", () => ({
-  useScratchProject: () => ({ scratchEnvironmentId: () => null }),
+  useScratchProject: () => ({
+    scratchEnvironmentId: () => null,
+    scratchWorkspaceRootFor: () => null,
+  }),
 }));
 vi.mock("../hooks/useHandleNewThread", () => ({
   useHandleNewThread: () => ({
@@ -164,9 +170,9 @@ vi.mock("../state/environments", async (original) => ({
 }));
 vi.mock("../state/entities", async (original) => ({
   ...(await original<typeof import("../state/entities")>()),
-  useProjects: () => [],
-  useThreadShells: () => [],
-  useVisibleThreadShells: () => [],
+  useProjects: () => scopes.projects,
+  usePaletteThreadShells: () => [],
+  readVisibleThreadShells: () => [],
   useHiddenThreadKeys: () => new Set(),
   useAnyEnvironmentHiding: () => false,
   useEnvironmentThreadRefs: () => [],
@@ -383,6 +389,17 @@ async function submitProjectAdd(source: string, input: string, draftId?: DraftId
   await userEvent.keyboard("{Enter}");
 }
 
+async function closeProjectAdd() {
+  await userEvent.keyboard("{Escape}");
+  await expect.element(page.getByText("Git URL", { exact: true })).toBeVisible();
+  await userEvent.keyboard("{Escape}");
+  await expect
+    .element(page.getByPlaceholder("Search commands, projects, and threads..."))
+    .toHaveFocus();
+  await userEvent.keyboard("{Escape}");
+  await expect.element(page.getByRole("combobox")).not.toBeInTheDocument();
+}
+
 async function startLateProjectAdd(source: string, input: string, draftId?: DraftId) {
   const finished = Promise.withResolvers<void>();
   const created = Promise.withResolvers<typeof createdProject>();
@@ -411,8 +428,7 @@ it.each([
   await using _screen = await render(<CommandPalette>{null}</CommandPalette>);
   const finish = await startLateProjectAdd(source, input);
   const search = page.getByRole("combobox");
-  await userEvent.keyboard("{Escape}");
-  await expect.element(search).not.toBeInTheDocument();
+  await closeProjectAdd();
   await act(() => openCommandPalette());
   await search.fill("another search");
 
@@ -476,8 +492,7 @@ it.each([
   try {
     await using screen = await render(<CommandPalette>{null}</CommandPalette>);
     const finish = await startLateProjectAdd("Local folder", "/workspace/added", draftId);
-    await userEvent.keyboard("{Escape}");
-    await expect.element(page.getByRole("combobox")).not.toBeInTheDocument();
+    await closeProjectAdd();
     await act(() => {
       for (const name of row.selection) moveDraftToProject(draftId, project(name));
     });
@@ -520,8 +535,7 @@ it.each([
     await using _screen = await render(<CommandPalette>{null}</CommandPalette>);
     for (const name of ["older", "newer"]) {
       await submitProjectAdd("Local folder", `/workspace/${name}`, draftId);
-      await userEvent.keyboard("{Escape}");
-      await expect.element(page.getByRole("combobox")).not.toBeInTheDocument();
+      await closeProjectAdd();
     }
     for (const [index, name] of row.replyOrder.entries()) {
       await act(async () => {
@@ -583,6 +597,45 @@ it.each([
   } finally {
     store.clearDraftThread(draftId);
   }
+});
+
+it("rejects a picked POSIX folder whose name ends in a space instead of adding its sibling", async () => {
+  setup();
+  scopes.projects = [
+    {
+      id: ProjectId.make("demo"),
+      environmentId,
+      title: "demo",
+      workspaceRoot: "/workspace/demo",
+      defaultModelSelection: null,
+      scripts: [],
+      createdAt: "2026-12-13T00:00:00.000Z",
+      updatedAt: "2026-12-13T00:00:00.000Z",
+    },
+  ];
+  using _bridge = stubGlobal("desktopBridge", {
+    getWslState: async () => null,
+    pickFolder: async () => "/workspace/demo ",
+  });
+  await using _screen = await render(<CommandPalette>{null}</CommandPalette>);
+  using toast = vi.spyOn(toastManager, "add");
+  await act(() => openCommandPalette({ open: "add-project" }));
+  await page.getByText("Local folder", { exact: true }).click();
+  await act(() =>
+    (page.getByRole("button", { name: /Open in/ }).element() as HTMLButtonElement).click(),
+  );
+
+  await vi.waitFor(() =>
+    expect(toast).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: "error",
+        description:
+          "This folder's name ends in whitespace, which project paths cannot keep. Rename the folder, then choose it again.",
+      }),
+    ),
+  );
+  expect(scopes.addProject).not.toHaveBeenCalled();
+  expect(scopes.openDraft).not.toHaveBeenCalled();
 });
 
 it.each([
@@ -674,8 +727,7 @@ it("keeps a reopened palette open after a late folder pick", async () => {
     .focus();
   await userEvent.keyboard("{Enter}");
   expect(pickFolder).toHaveBeenCalledOnce();
-  await userEvent.keyboard("{Escape}");
-  await expect.element(search).not.toBeInTheDocument();
+  await closeProjectAdd();
   await act(() => openCommandPalette());
   await search.fill("another search");
 

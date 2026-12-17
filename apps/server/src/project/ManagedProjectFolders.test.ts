@@ -25,7 +25,6 @@ import * as Scope from "effect/Scope";
 import * as TestClock from "effect/testing/TestClock";
 
 import * as ServerConfig from "../config.ts";
-import * as GitManager from "../git/GitManager.ts";
 import * as GitWorkflow from "../git/GitWorkflowService.ts";
 import * as RuntimeLayer from "../orchestration-v2/runtimeLayer.ts";
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
@@ -42,9 +41,8 @@ import * as RepositoryIdentityResolver from "./RepositoryIdentityResolver.ts";
 import * as ManagedProjectFolders from "./ManagedProjectFolders.ts";
 
 const layerGitWorkflow = (vcsProcess?: Layer.Layer<VcsProcess.VcsProcess>) =>
-  GitWorkflow.layer.pipe(
+  GitWorkflow.layerGitOnly.pipe(
     Layer.provide(VcsDriverRegistry.layer.pipe(Layer.provide(vcsProcess ?? VcsProcess.layer))),
-    Layer.provide(Layer.mock(GitManager.GitManager)({})),
   );
 
 const layerEnrichment = ProjectEnrichmentService.layer.pipe(
@@ -100,6 +98,7 @@ const withScratch = <A, E>(
     E,
     | ManagedProjectFolders.ManagedProjectFolders
     | ProjectService.ProjectService
+    | GitWorkflow.GitWorkflowService
     | NodeServices.NodeServices
     | Scope.Scope
   >,
@@ -107,7 +106,9 @@ const withScratch = <A, E>(
 ) =>
   Effect.gen(function* () {
     const fileSystem = yield* FileSystem.FileSystem;
-    const baseDir = yield* fileSystem.makeTempDirectoryScoped({ prefix: "t3-managed-folders-" });
+    const baseDir = yield* fileSystem.makeTempDirectoryScoped({
+      prefix: "sunbringer-managed-folders-",
+    });
     return yield* body({ baseDir }).pipe(Effect.provide(layer(baseDir, options)));
   }).pipe(Effect.scoped, Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)));
 
@@ -130,9 +131,11 @@ it.effect("offers nothing, and says why once, when the data dir sits inside a Gi
   return Effect.gen(function* () {
     const fileSystem = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
-    const checkout = yield* fileSystem.makeTempDirectoryScoped({ prefix: "t3-scratch-repo-" });
+    const checkout = yield* fileSystem.makeTempDirectoryScoped({
+      prefix: "sunbringer-scratch-repo-",
+    });
     yield* git(checkout, ["init", "--quiet"]);
-    const baseDir = path.join(checkout, ".t3");
+    const baseDir = path.join(checkout, ".sunbringer");
     yield* fileSystem.makeDirectory(baseDir);
     const repositoryRoot = (yield* git(baseDir, ["rev-parse", "--show-toplevel"])).stdout.trim();
     yield* Effect.gen(function* () {
@@ -380,6 +383,30 @@ it.effect("gives each Scratch thread its own folder, named from its message", ()
   ),
 );
 
+it.effect(
+  "does not give a Scratch thread a folder inside a repository that contains the data folder",
+  () =>
+    withScratch(({ baseDir }) =>
+      Effect.gen(function* () {
+        const scratch = yield* ManagedProjectFolders.ManagedProjectFolders;
+        const gitWorkflow = yield* GitWorkflow.GitWorkflowService;
+        const { projectId } = yield* scratch.ensureScratchProject;
+        // Someone runs `git init` in a folder above the data folder, such as the home folder.
+        yield* git(baseDir, ["init", "--quiet"]);
+
+        const folder = yield* scratch.folderForThread({
+          projectId,
+          threadId: ThreadId.make("thread-after-home-git-init"),
+          text: "Summarize this",
+        });
+
+        if (Option.isSome(folder)) {
+          assert.notEqual(yield* gitWorkflow.repositoryRoot(folder.value), baseDir);
+        }
+      }),
+    ),
+);
+
 it.effect("leaves threads in other projects alone", () =>
   withScratch(({ baseDir }) =>
     Effect.gen(function* () {
@@ -450,7 +477,7 @@ const withGitEnv = <A, E, R>(
 ) =>
   Effect.gen(function* () {
     const fileSystem = yield* FileSystem.FileSystem;
-    const emptyConfig = yield* fileSystem.makeTempFileScoped({ prefix: "t3-gitconfig-" });
+    const emptyConfig = yield* fileSystem.makeTempFileScoped({ prefix: "sunbringer-gitconfig-" });
     const hostEnv: NodeJS.ProcessEnv = { ...(yield* HostProcess.Environment) };
     for (const key of GIT_IDENTITY_KEYS) delete hostEnv[key];
     return yield* effect.pipe(
@@ -584,7 +611,7 @@ it.effect("says Git is not installed when a named project cannot start Git", () 
       Effect.gen(function* () {
         const folders = yield* ManagedProjectFolders.ManagedProjectFolders;
 
-        const failure = yield* Effect.flip(folders.createNamedProject({ name: "T3Code Test" }));
+        const failure = yield* Effect.flip(folders.createNamedProject({ name: "Sunbringer Test" }));
 
         assert.strictEqual(
           failure.message,
@@ -704,11 +731,16 @@ it.effect("removes the folder when the create is cancelled before the project ex
           assert.deepEqual((yield* projects.snapshot).projects, []);
         }),
       {
-        git: Layer.mock(GitVcsDriver.GitVcsDriver)({
-          readConfigValue: () => Effect.succeed(null),
-          execute: () =>
-            Deferred.succeed(scaffolding, undefined).pipe(Effect.andThen(Effect.never)),
-        }),
+        git: Layer.effect(
+          GitVcsDriver.GitVcsDriver,
+          Effect.map(GitVcsDriver.GitVcsDriver, (real) =>
+            GitVcsDriver.GitVcsDriver.of({
+              ...real,
+              execute: () =>
+                Deferred.succeed(scaffolding, undefined).pipe(Effect.andThen(Effect.never)),
+            }),
+          ),
+        ).pipe(Layer.provide(layerRealGit)),
       },
     );
   }),

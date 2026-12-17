@@ -77,6 +77,8 @@ function hasFailoverWorkProgress(input: {
       case "notification":
       case "error":
         return false;
+      case "checkpoint":
+        return item.files.length > 0;
       case "assistant_message":
         return item.text.trim().length > 0;
       default:

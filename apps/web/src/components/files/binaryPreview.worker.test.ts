@@ -6,7 +6,7 @@ import { expect, it, vi } from "vite-plus/test";
 import {
   ARCHIVE_ENTRY_MAX_BYTES,
   compareArchiveRows,
-  formatArchiveModifiedDate,
+  createArchiveModifiedDateFormatter,
   type BinaryWorkerRequest,
   type BinaryWorkerResult,
 } from "./binaryPreviewProtocol";
@@ -88,11 +88,12 @@ it.each([ARCHIVE_ENTRY_MAX_BYTES, ARCHIVE_ENTRY_MAX_BYTES + 1])(
       );
       expect(copiedBytes).toBe(11 + (size <= ARCHIVE_ENTRY_MAX_BYTES ? size : 0));
       for (const entry of entries) {
-        const result = await request({ type: "entry", path: entry.path });
+        const result = await request({ type: "entry", id: 1, path: entry.path });
         const expected = contents(entry);
         if (expected.length > ARCHIVE_ENTRY_MAX_BYTES) {
           expect(result).toEqual({
             type: "error",
+            id: 1,
             code: "archive-entry-too-large",
             message: "archive-entry-too-large",
           });
@@ -103,8 +104,9 @@ it.each([ARCHIVE_ENTRY_MAX_BYTES, ARCHIVE_ENTRY_MAX_BYTES + 1])(
           expect(result.bytes.every((byte, index) => byte === expected[index])).toBe(true);
         }
       }
-      expect(await request({ type: "entry", path: "missing.txt" })).toEqual({
+      expect(await request({ type: "entry", id: 2, path: "missing.txt" })).toEqual({
         type: "error",
+        id: 2,
         code: "archive-entry-unavailable",
         message: "archive-entry-unavailable",
       });
@@ -138,13 +140,16 @@ it.each([
         "2026-11-25T01:30:00.000",
         "2026-03-28T23:30:00.000",
       ]);
-      expect(
-        result.entries.map(({ modified }) => formatArchiveModifiedDate(modified, "en-US")),
-      ).toEqual(["11/25/2026", "11/25/2026", "3/28/2026"]);
+      const formatArchiveModifiedDate = createArchiveModifiedDateFormatter("en-US");
+      expect(result.entries.map(({ modified }) => formatArchiveModifiedDate(modified))).toEqual([
+        "11/25/2026",
+        "11/25/2026",
+        "3/28/2026",
+      ]);
       expect([
-        formatArchiveModifiedDate("2026-11-25T20:00:00.000Z", "en-US"),
-        formatArchiveModifiedDate("2026-11-25T01:30:00.000Z", "en-US"),
-        formatArchiveModifiedDate(null, "en-US"),
+        formatArchiveModifiedDate("2026-11-25T20:00:00.000Z"),
+        formatArchiveModifiedDate("2026-11-25T01:30:00.000Z"),
+        formatArchiveModifiedDate(null),
       ]).toEqual([tarEvening, tarNight, "-"]);
     } finally {
       if (previous === undefined) delete process.env.TZ;
@@ -254,7 +259,7 @@ it("reads GNU base-256 TAR entry sizes", async () => {
         { path: "hello.txt", size: 3, directory: false, modified: "1970-01-01T00:00:00.000Z" },
       ],
     });
-    const result = await request({ type: "entry", path: "hello.txt" });
+    const result = await request({ type: "entry", id: 1, path: "hello.txt" });
     if (result.type !== "entry") throw new Error(`Expected entry, got ${result.type}`);
     expect([...result.bytes]).toEqual([0x68, 0x69, 0x0a]);
   } finally {
@@ -300,7 +305,7 @@ it("keeps TAR member names that differ only by a leading U+FEFF distinct", async
     ]);
     const decoded = [];
     for (const { path } of result.entries) {
-      const entry = await request({ type: "entry", path });
+      const entry = await request({ type: "entry", id: 1, path });
       decoded.push(entry.type === "entry" ? new TextDecoder().decode(entry.bytes) : entry.type);
     }
     expect(decoded).toEqual(["ONE", "TWO", "THREE"]);
@@ -333,7 +338,7 @@ it("opens a plain TAR whose first member name starts with 0x1F", async () => {
       type: "archive",
       entries: [{ path, size: 3, directory: false, modified: "1970-01-01T00:00:00.000Z" }],
     });
-    const entry = await request({ type: "entry", path });
+    const entry = await request({ type: "entry", id: 1, path });
     if (entry.type !== "entry") throw new Error(`Expected entry, got ${entry.type}`);
     expect([...entry.bytes]).toEqual([0x68, 0x69, 0x0a]);
   } finally {
@@ -367,7 +372,7 @@ it("lists and opens a contiguous-file TAR member (typeflag 7) as a file", async 
         { path: "hello.txt", size: 5, directory: false, modified: "1970-01-01T00:00:00.000Z" },
       ],
     });
-    const entry = await request({ type: "entry", path: "hello.txt" });
+    const entry = await request({ type: "entry", id: 1, path: "hello.txt" });
     if (entry.type !== "entry") throw new Error(`Expected entry, got ${entry.type}`);
     expect(new TextDecoder().decode(entry.bytes)).toBe("hello");
   } finally {
@@ -390,7 +395,7 @@ it("opens a gzip file made of several members, as `cat a.gz b.gz > c.gz` writes 
       type: "archive",
       entries: [{ path: "joined", size: 13, directory: false, modified: null }],
     });
-    const entry = await request({ type: "entry", path: "joined" });
+    const entry = await request({ type: "entry", id: 1, path: "joined" });
     if (entry.type !== "entry") throw new Error(`Expected entry, got ${entry.type}`);
     expect(new TextDecoder().decode(entry.bytes)).toBe("first\nsecond\n");
   } finally {

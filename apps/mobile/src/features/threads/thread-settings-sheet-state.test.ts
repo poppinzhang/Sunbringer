@@ -14,9 +14,8 @@ import {
 import {
   canCommitPendingModel,
   favoriteCatalogModels,
-  modelMatchesCatalogQuery,
   pendingModelAfterPress,
-  visibleCatalogModels,
+  searchCatalogModels,
 } from "./thread-settings-sheet-state";
 
 function modelOption(
@@ -76,14 +75,17 @@ afterEach(() => {
 });
 
 describe("thread settings sheet state", () => {
-  it("finds a model whose name and query encode the same accent differently", () => {
-    const model = { ...modelOption("cafe-pro"), label: "Caf\u00e9 Pro" };
-    expect(modelMatchesCatalogQuery({ model, providerLabel: "Pi", query: "Cafe\u0301 Pro" })).toBe(
-      true,
-    );
+  it("excludes a retired selection from the visible favorites", () => {
+    const retired = { ...modelOption("old"), isRetired: true };
+    expect(
+      favoriteCatalogModels(
+        [{ providerKey: "codex", providerLabel: "Codex", models: [retired, modelOption("new")] }],
+        new Set([retired.key]),
+      ),
+    ).toEqual([]);
   });
 
-  it("previews remembered options before Save when switching models", () => {
+  it("restores remembered options when switching models", () => {
     const remembered = [
       { id: "effort", value: "high" },
       { id: "serviceTier", value: "priority" },
@@ -92,7 +94,6 @@ describe("thread settings sheet state", () => {
     const pressed = modelOption("gpt-other");
 
     const pending = pendingModelAfterPress({
-      current: modelOption("gpt-next"),
       pressed,
       pressedIsApplied: false,
       restoreSelection: withRememberedModelOptions,
@@ -117,7 +118,6 @@ describe("thread settings sheet state", () => {
     const pressed = modelOption("gpt-other");
 
     const next = pendingModelAfterPress({
-      current: null,
       pressed,
       pressedIsApplied: false,
     });
@@ -133,7 +133,7 @@ describe("thread settings sheet state", () => {
     ]);
   });
 
-  it("cannot save a staged model after sign-out removes it from the catalog", () => {
+  it("cannot select a model after sign-out removes it from the catalog", () => {
     const pending = modelOption("gemini-native");
     const group = { providerKey: "codex", providerLabel: "Codex", models: [pending] };
 
@@ -152,20 +152,12 @@ describe("thread settings sheet state", () => {
   it("finds legacy models by search without enabling Show legacy models", () => {
     const current = modelOption("gpt-next");
     const legacy = { ...modelOption("claude-opus-4-8"), label: "Claude Opus 4.8", isLegacy: true };
-    const visible = (query: string) =>
-      visibleCatalogModels({
-        models: [current, legacy],
-        providerLabel: "Codex",
-        query,
-        favoriteKeys: new Set(),
-        favoritesOnly: false,
-        showLegacy: false,
-        isDisplayed: () => false,
-      }).map((model) => model.label);
-
-    expect(visible("")).toEqual(["gpt-next"]);
-    expect(visible("   ")).toEqual(["gpt-next"]);
-    expect(visible("Claude Opus 4.8")).toEqual(["Claude Opus 4.8"]);
+    const matches = searchCatalogModels(
+      [{ providerKey: "codex", providerLabel: "Codex", models: [current, legacy] }],
+      "Claude Opus 4.8",
+      new Set(),
+    );
+    expect(matches).toEqual([legacy]);
   });
 
   it("collects favorites across providers in catalog order", () => {

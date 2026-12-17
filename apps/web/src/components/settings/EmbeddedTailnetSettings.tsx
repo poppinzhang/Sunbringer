@@ -25,7 +25,6 @@ import {
 import { useId, useState } from "react";
 
 import { useCopyToClipboard } from "../../hooks/useCopyToClipboard";
-import { m as resolveMessage } from "../../i18n/messages";
 import { cn } from "../../lib/utils";
 import { ensureLocalApi } from "../../localApi";
 import { useEnvironmentQuery } from "../../state/query";
@@ -233,7 +232,7 @@ export function EmbeddedTailnetSettings({
     const error = squashAtomCommandFailure(result);
     const message =
       error instanceof Error
-        ? (errorDisplayMessage(error, resolveMessage) ?? error.message)
+        ? (errorDisplayMessage(error, m) ?? error.message)
         : gt`Failed to update built-in Tailscale.`;
     setMutationError(message);
     toastManager.add(
@@ -337,7 +336,7 @@ export function EmbeddedTailnetSettings({
     const error = squashAtomCommandFailure(result);
     const message =
       error instanceof Error
-        ? (errorDisplayMessage(error, resolveMessage) ?? error.message)
+        ? (errorDisplayMessage(error, m) ?? error.message)
         : gt`Failed to reset Tailscale node identity.`;
     setMutationError(message);
     toastManager.add(
@@ -356,7 +355,7 @@ export function EmbeddedTailnetSettings({
       const error = Cause.squash(settled.cause);
       const message =
         error instanceof Error
-          ? (thrownErrorMessage(error, resolveMessage) ?? error.message)
+          ? (thrownErrorMessage(error, m) ?? error.message)
           : gt`Unable to open link.`;
       toastManager.add(
         stackedThreadToast({

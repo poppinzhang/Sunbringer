@@ -275,6 +275,21 @@ describe("literal editor answers", () => {
 });
 
 describe("composer rich text document model", () => {
+  it("rebases reused marked runs and chips when editing preceding text", () => {
+    const source = "First line\n> **review** $check and *iterative* notes\n\nNext line";
+    const docFrom = (value: string) =>
+      ProseMirrorNode.fromJSON(
+        schema,
+        buildDocJson(value, (name) => ({ label: name, description: null })),
+      );
+    const doc = docFrom(source);
+    serializeEditorDoc(doc);
+    const editor = EditorState.create({ schema, doc });
+    const changed = editor.apply(editor.tr.insertText("Extra ", 1)).doc;
+    expect(changed.child(1)).toBe(doc.child(1));
+    expect(serializeEditorDoc(changed)).toEqual(serializeEditorDoc(docFrom("Extra " + source)));
+  });
+
   it("rebuilds every skill chip when one sits inside italic or strikethrough", () => {
     for (const value of [
       "Plain $review ok, italic *$review is new*, strike $review end",
@@ -514,6 +529,7 @@ describe("composer rich text document model", () => {
     "para\n- item\n\npara",
     "\t- tab indented\n\t- again",
     "  - leading indent only",
+    "para\n\n\n2. after an extra blank",
     "- item\n\n- after a blank",
     "- item one\n```ts\ncode\n```\n- item two",
     "-no space stays literal",
@@ -1072,7 +1088,7 @@ describe("pasting into a path query", () => {
   );
 
   it("still styles the text after the path", () => {
-    const doc = paste("Open @", "src/__test__.tsx and **this**\n- [ ] then __that__");
+    const doc = paste("Open @", "src/__test__.tsx and **this**\n- [ ] then **that**");
     expect(boldText(doc)).toEqual(["this", "that"]);
     expect(doc.lastChild!.type.name).toBe("taskList");
     expect(serializeEditorDoc(doc).value).toBe(
@@ -1081,7 +1097,7 @@ describe("pasting into a path query", () => {
   });
 
   it("parses markdown after Escape dismisses the path query", () => {
-    const doc = paste("Open @", "__hello__ world", false);
+    const doc = paste("Open @", "**hello** world", false);
     expect(boldText(doc)).toEqual(["hello"]);
     expect(serializeEditorDoc(doc).value).toBe("Open @**hello** world");
   });
@@ -1093,9 +1109,9 @@ describe("pasting into a path query", () => {
   });
 
   it("parses markdown when the paste does not continue a path query", () => {
-    expect(boldText(paste("Open ", "__test__ now"))).toEqual(["test"]);
-    expect(boldText(paste("Open @a ", "__b__"))).toEqual(["b"]);
-    expect(boldText(paste("Open @", " __b__"))).toEqual(["b"]);
+    expect(boldText(paste("Open ", "**test** now"))).toEqual(["test"]);
+    expect(boldText(paste("Open @a ", "**b**"))).toEqual(["b"]);
+    expect(boldText(paste("Open @", " **b**"))).toEqual(["b"]);
   });
 
   it("keeps a path literal after a partly styled query", () => {
@@ -1116,7 +1132,12 @@ describe("pasting into a path query", () => {
       paragraph.copy(paragraph.content.cut(0, paragraph.content.size - 1)),
     ]);
     expect(chipLast.firstChild!.lastChild!.type.name).toBe("composer-mention");
-    expect(boldText(paste(chipLast, "__b__"))).toEqual(["b"]);
+    expect(boldText(paste(chipLast, "**b**"))).toEqual(["b"]);
+  });
+
+  it("sends pasted double underscores as pasted", () => {
+    const pasted = "#if defined(__i386__) || defined(__x86_64__)";
+    expect(serializeEditorDoc(paste("", pasted, false)).value).toBe(pasted);
   });
 });
 
@@ -1508,6 +1529,25 @@ describe("inline code entry", () => {
       expect(marked(editor, "bold")).toEqual([]);
     },
   );
+
+  it.each(["re: *.ts and *.tsx x", "2 * 3 * 4", "**kwargs and **opts", "x ~~ y ~~ z", "*a *b"])(
+    "keeps typed delimiters beside spaces literal in %j",
+    (input) => {
+      const editor = editorFor();
+      type(editor, input);
+      expect(serializeEditorDoc(editor.state.doc).value).toBe(input);
+    },
+  );
+
+  it.each([
+    ["a *b* c", "italic", "b"],
+    ["**two words**", "bold", "two words"],
+    ["~~gone~~", "strike", "gone"],
+  ])("still formats typed %j", (input, mark, text) => {
+    const editor = editorFor();
+    type(editor, input);
+    expect(marked(editor, mark)).toEqual([text]);
+  });
 });
 
 describe("surroundSelectionWithMark", () => {

@@ -1,6 +1,6 @@
 // oxlint-disable effecttsgo/node-builtin-import -- node:path.win32 stands in for a Windows host in one test.
+import * as NodeFSP from "node:fs/promises";
 import * as NodeServices from "@effect/platform-node/NodeServices";
-import { assert, it } from "@effect/vitest";
 import * as Deferred from "effect/Deferred";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
@@ -8,28 +8,27 @@ import * as FileSystem from "effect/FileSystem";
 import * as Fiber from "effect/Fiber";
 import * as Path from "effect/Path";
 import * as Stream from "effect/Stream";
-import * as NodePath from "node:path";
 import * as TestClock from "effect/testing/TestClock";
-import * as Tracer from "effect/Tracer";
-import { HttpClient, HttpClientError, HttpClientResponse } from "effect/http";
 import * as ChildProcess from "effect/process/ChildProcess";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
-
 import * as HostProcess from "@t3tools/shared/HostProcess";
-
 import * as ProcessRunner from "../processRunner.ts";
+import * as NodePath from "node:path";
+import * as Tracer from "effect/Tracer";
+import { assert, it } from "@effect/vitest";
+import { HttpClient, HttpClientError, HttpClientResponse } from "effect/http";
 import {
-  findPosixLauncher,
-  isVersionExecutable,
   ensurePinnedRuntimeInstalled,
-  isUnpublishedRelease,
   pinnedRuntimeCommand,
   pinnedRuntimePaths,
   PinnedRuntimeInstallError,
   pointServicePathAtRuntime,
   type PinnedRuntimeProgress,
-  posixLauncherScript,
   prunePinnedRuntimes,
+  findPosixLauncher,
+  isVersionExecutable,
+  isUnpublishedRelease,
+  posixLauncherScript,
   resolveLauncherPath,
 } from "./pinnedRuntime.ts";
 import { SERVICE_LAUNCHER_CONTEXT_ENV, SERVICE_LAUNCHER_PROTOCOL } from "./serviceProtocol.ts";
@@ -83,7 +82,7 @@ it.layer(NodeServices.layer)("ensurePinnedRuntimeInstalled", (it) => {
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
-      const baseDir = yield* fs.makeTempDirectoryScoped({ prefix: "t3-pinned-archive-" });
+      const baseDir = yield* fs.makeTempDirectoryScoped({ prefix: "sunbringer-pinned-archive-" });
       const requests: string[] = [];
       const commands: string[] = [];
       const paths = yield* ensurePinnedRuntimeInstalled({
@@ -110,7 +109,7 @@ it.layer(NodeServices.layer)("ensurePinnedRuntimeInstalled", (it) => {
       ]);
       assert.deepEqual(commands, ["tar"]);
       assert.equal(yield* fs.readFileString(paths.sentinelPath), `${version}\n`);
-      assert.isFalse(yield* fs.exists(path.join(paths.versionDir, "t3-runtime-archive")));
+      assert.isFalse(yield* fs.exists(path.join(paths.versionDir, "sunbringer-runtime-archive")));
     }),
   );
 
@@ -118,7 +117,9 @@ it.layer(NodeServices.layer)("ensurePinnedRuntimeInstalled", (it) => {
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
-      const baseDir = yield* fs.makeTempDirectoryScoped({ prefix: "t3-pinned-progress-failed-" });
+      const baseDir = yield* fs.makeTempDirectoryScoped({
+        prefix: "sunbringer-pinned-progress-failed-",
+      });
       const checksums = yield* validChecksums;
       const progress: PinnedRuntimeProgress[] = [];
       let cancelled = false;
@@ -173,7 +174,9 @@ it.layer(NodeServices.layer)("ensurePinnedRuntimeInstalled", (it) => {
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
-      const baseDir = yield* fs.makeTempDirectoryScoped({ prefix: "t3-pinned-archive-missing-" });
+      const baseDir = yield* fs.makeTempDirectoryScoped({
+        prefix: "sunbringer-pinned-archive-missing-",
+      });
       const checksums = yield* validChecksums;
       const failsWith = (status: number) =>
         ensurePinnedRuntimeInstalled({
@@ -207,7 +210,7 @@ it.layer(NodeServices.layer)("ensurePinnedRuntimeInstalled", (it) => {
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
-      const baseDir = yield* fs.makeTempDirectoryScoped({ prefix: "t3-pinned-retry-" });
+      const baseDir = yield* fs.makeTempDirectoryScoped({ prefix: "sunbringer-pinned-retry-" });
       const checksums = yield* validChecksums;
       const requests: string[] = [];
       const gatewayTimeoutServed = yield* Deferred.make<void>();
@@ -267,7 +270,9 @@ it.layer(NodeServices.layer)("ensurePinnedRuntimeInstalled", (it) => {
       const shortResume = "shortResume" in row;
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
-      const baseDir = yield* fs.makeTempDirectoryScoped({ prefix: "t3-pinned-retry-body-" });
+      const baseDir = yield* fs.makeTempDirectoryScoped({
+        prefix: "sunbringer-pinned-retry-body-",
+      });
       const checksums = yield* validChecksums;
       const ranges: Array<string | undefined> = [];
       const checksumRanges: Array<string | undefined> = [];
@@ -395,7 +400,7 @@ it.layer(NodeServices.layer)("ensurePinnedRuntimeInstalled", (it) => {
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
-      const baseDir = yield* fs.makeTempDirectoryScoped({ prefix: "t3-pinned-offline-" });
+      const baseDir = yield* fs.makeTempDirectoryScoped({ prefix: "sunbringer-pinned-offline-" });
       let requests = 0;
       const error = yield* ensurePinnedRuntimeInstalled({
         baseDir,
@@ -424,7 +429,7 @@ it.layer(NodeServices.layer)("ensurePinnedRuntimeInstalled", (it) => {
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
-      const baseDir = yield* fs.makeTempDirectoryScoped({ prefix: "t3-pinned-trickle-" });
+      const baseDir = yield* fs.makeTempDirectoryScoped({ prefix: "sunbringer-pinned-trickle-" });
       const slice = 128 * 1024;
       const archive = new Uint8Array(32 * slice);
       const total = archive.length;
@@ -488,7 +493,9 @@ it.layer(NodeServices.layer)("ensurePinnedRuntimeInstalled", (it) => {
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
-      const baseDir = yield* fs.makeTempDirectoryScoped({ prefix: "t3-pinned-lengthless-" });
+      const baseDir = yield* fs.makeTempDirectoryScoped({
+        prefix: "sunbringer-pinned-lengthless-",
+      });
       const unit = 256 * 1024;
       const archive = new Uint8Array(32 * unit);
       const checksums = yield* archiveHex(archive).pipe(
@@ -562,7 +569,9 @@ it.layer(NodeServices.layer)("ensurePinnedRuntimeInstalled", (it) => {
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
-      const baseDir = yield* fs.makeTempDirectoryScoped({ prefix: "t3-pinned-archive-bad-" });
+      const baseDir = yield* fs.makeTempDirectoryScoped({
+        prefix: "sunbringer-pinned-archive-bad-",
+      });
       const commands: string[] = [];
       const error = yield* ensurePinnedRuntimeInstalled({
         baseDir,
@@ -576,7 +585,7 @@ it.layer(NodeServices.layer)("ensurePinnedRuntimeInstalled", (it) => {
         validate: () => Effect.die("must not validate an unverified archive"),
       }).pipe(Effect.flip);
       assert.instanceOf(error, PinnedRuntimeInstallError);
-      assert.equal(error.step, "verifying the t3 release archive checksum");
+      assert.equal(error.step, "verifying the Sunbringer release archive checksum");
       assert.deepEqual(commands, []);
       assert.deepEqual(yield* fs.readDirectory(path.join(baseDir, "runtime", "versions")), []);
     }),
@@ -586,7 +595,9 @@ it.layer(NodeServices.layer)("ensurePinnedRuntimeInstalled", (it) => {
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
-      const baseDir = yield* fs.makeTempDirectoryScoped({ prefix: "t3-pinned-runtime-test-" });
+      const baseDir = yield* fs.makeTempDirectoryScoped({
+        prefix: "sunbringer-pinned-runtime-test-",
+      });
       const finalPaths = pinnedRuntimePaths(path, baseDir, version, "linux");
       let validatedDirectory = "";
 
@@ -618,7 +629,9 @@ it.layer(NodeServices.layer)("ensurePinnedRuntimeInstalled", (it) => {
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
-      const baseDir = yield* fs.makeTempDirectoryScoped({ prefix: "t3-pinned-runtime-test-" });
+      const baseDir = yield* fs.makeTempDirectoryScoped({
+        prefix: "sunbringer-pinned-runtime-test-",
+      });
       const finalPaths = pinnedRuntimePaths(path, baseDir, version, "linux");
 
       yield* ensurePinnedRuntimeInstalled({
@@ -648,7 +661,9 @@ it.layer(NodeServices.layer)("ensurePinnedRuntimeInstalled", (it) => {
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
-      const baseDir = yield* fs.makeTempDirectoryScoped({ prefix: "t3-pinned-runtime-repair-" });
+      const baseDir = yield* fs.makeTempDirectoryScoped({
+        prefix: "sunbringer-pinned-runtime-repair-",
+      });
       const finalPaths = pinnedRuntimePaths(path, baseDir, version, "linux");
       yield* fs.makeDirectory(finalPaths.versionDir, { recursive: true });
       yield* fs.writeFileString(path.join(finalPaths.versionDir, "partial"), "incomplete\n");
@@ -674,7 +689,9 @@ it.layer(NodeServices.layer)("ensurePinnedRuntimeInstalled", (it) => {
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
-      const baseDir = yield* fs.makeTempDirectoryScoped({ prefix: "t3-pinned-runtime-mirror-" });
+      const baseDir = yield* fs.makeTempDirectoryScoped({
+        prefix: "sunbringer-pinned-runtime-mirror-",
+      });
       const cached = pinnedRuntimePaths(path, baseDir, version, "linux");
       yield* fs.makeDirectory(path.dirname(cached.entryPath), { recursive: true });
       yield* fs.writeFileString(cached.entryPath, "#!/bin/sh\n");
@@ -696,7 +713,10 @@ it.layer(NodeServices.layer)("ensurePinnedRuntimeInstalled", (it) => {
         });
 
       const withdrawn = yield* install("", []).pipe(Effect.flip);
-      assert.include(withdrawn.message, `finding ${archiveName} in the t3 release checksums`);
+      assert.include(
+        withdrawn.message,
+        `finding ${archiveName} in the Sunbringer release checksums`,
+      );
       const requests: string[] = [];
       const spans: Array<unknown> = [];
       const tracer = Tracer.make({
@@ -728,7 +748,9 @@ it.layer(NodeServices.layer)("ensurePinnedRuntimeInstalled", (it) => {
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
-      const baseDir = yield* fs.makeTempDirectoryScoped({ prefix: "t3-pinned-runtime-repair-" });
+      const baseDir = yield* fs.makeTempDirectoryScoped({
+        prefix: "sunbringer-pinned-runtime-repair-",
+      });
       const finalPaths = pinnedRuntimePaths(path, baseDir, version, "linux");
       yield* fs.makeDirectory(path.dirname(finalPaths.entryPath), { recursive: true });
       yield* fs.writeFileString(finalPaths.entryPath, "broken\n");
@@ -765,7 +787,7 @@ it.layer(NodeServices.layer)("ensurePinnedRuntimeInstalled", (it) => {
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
-      const baseDir = yield* fs.makeTempDirectoryScoped({ prefix: "t3-pinned-preview-" });
+      const baseDir = yield* fs.makeTempDirectoryScoped({ prefix: "sunbringer-pinned-preview-" });
       const previewVersion = "1.2.4-preview.20261112.4603";
       const previewArchive = `sunbringer-${previewVersion}-linux-x64.tar.gz`;
       const checksums = `${yield* archiveHex(archiveBytes)}  ${previewArchive}\n`;
@@ -857,7 +879,9 @@ it.layer(NodeServices.layer)("ensurePinnedRuntimeInstalled", (it) => {
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
-      const baseDir = yield* fs.makeTempDirectoryScoped({ prefix: "t3-pinned-preview-missing-" });
+      const baseDir = yield* fs.makeTempDirectoryScoped({
+        prefix: "sunbringer-pinned-preview-missing-",
+      });
       const previewVersion = "1.2.4-preview.20261112.9999";
       const httpClient = HttpClient.make((request) =>
         Effect.succeed(HttpClientResponse.fromWeb(request, Response.json([]))),
@@ -912,7 +936,7 @@ it.layer(NodeServices.layer)("prunePinnedRuntimes", (it) => {
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
     const baseDir = yield* fs.realPath(
-      yield* fs.makeTempDirectoryScoped({ prefix: "t3-pinned-prune-" }),
+      yield* fs.makeTempDirectoryScoped({ prefix: "sunbringer-pinned-prune-" }),
     );
     const versionsDir = path.join(baseDir, "runtime", "versions");
     const now = Duration.toMillis(Duration.days(1));
@@ -933,6 +957,31 @@ it.layer(NodeServices.layer)("prunePinnedRuntimes", (it) => {
     for (const version of versions) yield* install(version);
     return { baseDir, versionsDir, install };
   });
+
+  it.effect("keeps a reused runtime between preflight and launcher handoff", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const { baseDir } = yield* setup([version]);
+      const paths = yield* ensurePinnedRuntimeInstalled({
+        baseDir,
+        version,
+        fs,
+        path,
+        platform: "linux",
+        arch: "x64",
+        runner: extractingRunner(fs, path),
+        httpClient: releaseHttpClient(""),
+        validate: () => Effect.void,
+      });
+      yield* prunePinnedRuntimes({ baseDir, keep: ["1.2.4"] }).pipe(
+        Effect.provideService(ProcessRunner.ProcessRunner, lsofRunner("p42\nftxt\nn/bin/sh\n")),
+        Effect.provideService(HostProcess.Platform, "darwin"),
+        Effect.provideService(HostProcess.Environment, {}),
+      );
+      assert.isTrue(yield* fs.exists(paths.entryPath));
+    }),
+  );
 
   it.effect("removes only completed runtimes nothing references", () =>
     Effect.gen(function* () {
@@ -1025,6 +1074,31 @@ it.layer(NodeServices.layer)("prunePinnedRuntimes", (it) => {
     }),
   );
 
+  it.effect("keeps a recorded Windows shim target reached through a junction", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const { baseDir, versionsDir } = yield* setup(["1.0.0", "1.1.0"]);
+      const root = yield* fs.makeTempDirectoryScoped();
+      const alias = path.join(root, "alias");
+      yield* Effect.promise(() => NodeFSP.symlink(baseDir, alias, "junction"));
+      const shim = path.join(root, "sunbringer.cmd");
+      const target = path.join(alias, "runtime", "versions", "1.0.0", "sunbringer.exe");
+      yield* fs.writeFileString(path.join(versionsDir, "1.0.0", "sunbringer.exe"), "");
+      yield* fs.writeFileString(shim, `@echo off\r\n"${target}" %*`);
+      yield* fs.writeFileString(path.join(baseDir, "runtime", "launchers"), `${shim}\r\n`);
+      assert.isTrue(yield* fs.exists(target));
+
+      yield* prunePinnedRuntimes({ baseDir, keep: ["2.0.0"] }).pipe(
+        Effect.provideService(ProcessRunner.ProcessRunner, lsofRunner("explorer.exe\n")),
+        Effect.provideService(HostProcess.Environment, { USERPROFILE: root }),
+        Effect.provideService(HostProcess.HomeDirectory, root),
+      );
+      assert.isFalse(yield* fs.exists(path.join(versionsDir, "1.1.0")));
+      assert.isTrue(yield* fs.exists(target));
+    }).pipe(Effect.scoped, Effect.provideService(HostProcess.Platform, "win32")),
+  );
+
   it.effect("removes the runtime a committed update replaced", () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
@@ -1099,7 +1173,10 @@ it.layer(NodeServices.layer)("prunePinnedRuntimes", (it) => {
       }
 
       const home = linkedHome
-        ? path.join(yield* fs.makeTempDirectoryScoped({ prefix: "t3-pinned-link-" }), "home")
+        ? path.join(
+            yield* fs.makeTempDirectoryScoped({ prefix: "sunbringer-pinned-link-" }),
+            "home",
+          )
         : baseDir;
       if (linkedHome) yield* fs.symlink(baseDir, home);
 
@@ -1301,7 +1378,7 @@ it.layer(NodeServices.layer)("launcher lookup on PATH", (it) => {
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
         const path = yield* Path.Path;
-        const root = yield* fs.makeTempDirectoryScoped({ prefix: "t3-launcher-path-" });
+        const root = yield* fs.makeTempDirectoryScoped({ prefix: "sunbringer-launcher-path-" });
         const launcher = path.join(root, "sunbringer");
         yield* fs.writeFileString(launcher, "", { mode: 0o755 });
         const missing = path.join(root, "missing");
@@ -1326,7 +1403,7 @@ it.layer(NodeServices.layer)("launcher lookup on PATH", (it) => {
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
-      const root = yield* fs.makeTempDirectoryScoped({ prefix: "t3-launcher-path-" });
+      const root = yield* fs.makeTempDirectoryScoped({ prefix: "sunbringer-launcher-path-" });
       const versionsDir = path.join(root, ".sunbringer", "runtime", "versions");
       const executable = path.join(versionsDir, "1.0.0", "sunbringer");
       yield* fs.makeDirectory(path.dirname(executable), { recursive: true });

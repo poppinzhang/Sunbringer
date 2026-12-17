@@ -10,6 +10,7 @@ import {
   findProjectForChangeRequest,
   findProjectOnChangeRequestHost,
   projectChangeRequestUrl,
+  pullRequestReferenceHostTarget,
   resolveChangeRequestLinkTarget,
   resolvePullRequestPreviewTarget,
 } from "./changeRequestLinks.ts";
@@ -280,5 +281,48 @@ describe("projectChangeRequestUrl", () => {
     expect(projectChangeRequestUrl(identity("unknown"), "acme/repository", 1)).toBeNull();
     const { provider: _provider, ...withoutProvider } = identity("github");
     expect(projectChangeRequestUrl(withoutProvider, "acme/repository", 1)).toBeNull();
+  });
+});
+
+describe("pullRequestReferenceHostTarget", () => {
+  // regression: a Source PR in a GitHub checkout offered "Open on GitHub" at a GitHub URL
+  it("opens a reference on its own host, not the project's", () => {
+    const github = {
+      canonicalKey: "github.com/poppinzhang/Sunbringer",
+      locator: {
+        source: "git-remote",
+        remoteName: "origin",
+        remoteUrl: "https://github.com/poppinzhang/Sunbringer.git",
+      },
+      provider: SourceControlProviderKind.make("github"),
+    } as const;
+    const pr = { repository: "poppinzhang/Sunbringer", number: 49038 };
+    expect(pullRequestReferenceHostTarget({ ...pr, host: "source.tanstack.com" }, github)).toEqual({
+      provider: "tanstack-source",
+      url: "https://source.tanstack.com/@poppinzhang/Sunbringer/pull/49038",
+    });
+    expect(pullRequestReferenceHostTarget(pr, github)).toEqual({
+      provider: "github",
+      url: "https://github.com/poppinzhang/Sunbringer/pull/49038",
+    });
+    expect(pullRequestReferenceHostTarget({ ...pr, host: "github.com" }, github).provider).toBe(
+      "github",
+    );
+    // A self-hosted host has no public definition and stays the project's.
+    const gitlab = {
+      canonicalKey: "gitlab.acme.dev/team/web",
+      locator: {
+        source: "git-remote",
+        remoteName: "origin",
+        remoteUrl: "https://gitlab.acme.dev/team/web.git",
+      },
+      provider: SourceControlProviderKind.make("gitlab"),
+    } as const;
+    expect(
+      pullRequestReferenceHostTarget(
+        { ...pr, repository: "team/web", host: "gitlab.acme.dev" },
+        gitlab,
+      ).provider,
+    ).toBe("gitlab");
   });
 });

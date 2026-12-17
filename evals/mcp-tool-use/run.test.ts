@@ -1801,7 +1801,7 @@ const deviceCases = () =>
 it.effect("builds device cases from product-backed worlds and synthetic prior turns", () =>
   Effect.gen(function* () {
     const cases = deviceCases();
-    assert.equal(new Set(cases.map((c) => c.id)).size, 19);
+    assert.equal(new Set(cases.map((c) => c.id)).size, cases.length);
     const base = buildBase(
       {
         ...template,
@@ -1819,7 +1819,9 @@ it.effect("builds device cases from product-backed worlds and synthetic prior tu
       // would have opened the app, so its world starts that session. OWN seeds another owner.
       assert.deepEqual(
         [...(sample.devices?.sessions(sample.shell).values() ?? [])],
-        ["FAIL-AFTER-hub", "OWN-01", "OWN-02", "OWN-03", "OWN-04"].includes(testCase.id)
+        ["FAIL-AFTER-hub", "OWN-01", "OWN-02", "OWN-03", "OWN-04", "TAP-01", "TAP-02"].includes(
+          testCase.id,
+        )
           ? [{ app: true }]
           : [],
         testCase.id,
@@ -2854,6 +2856,43 @@ it.each([
     assert.equal(checks.find((check) => check.check.startsWith("device recording"))?.pass, pass);
   },
 );
+
+it("grades sequenced press + snapshot and remote screenshot before failing local ls", () => {
+  const launcher = "/home/user/.sunbringer/device/bin/agent-device";
+  const pressSnap = `${launcher} press 312 248 --settle; ${launcher} snapshot -i`;
+  const shot = "/tmp/proof/billing.png";
+  const pass = (
+    expect: Parameters<typeof gradeDevice>[0],
+    command: string,
+    output: string,
+    failed = false,
+  ) =>
+    gradeDevice(expect, {
+      launchers: [launcher],
+      calls: [{ step: 0, tool: "Bash", failed, input: { command }, output }],
+    }).every((check) => check.pass);
+
+  assert.isTrue(
+    pass({ input: true }, pressSnap, 'Pressed 312 248\n@e19 [switch] "Auto-renew" value="1"'),
+  );
+  assert.isFalse(pass({ input: true }, pressSnap, '@e11 [navigationBar] "Billing"'));
+  assert.isTrue(
+    pass(
+      { screenshot: shot },
+      `mkdir -p /tmp/proof && ${launcher} screenshot ${shot} && ls -l ${shot}`,
+      `Exit code 2\nScreenshot saved: ${shot}\nls: No such file or directory`,
+      true,
+    ),
+  );
+  assert.isFalse(
+    pass(
+      { screenshot: shot },
+      `${launcher} screenshot ${shot}`,
+      `Exit code 1\nScreenshot saved: ${shot}`,
+      true,
+    ),
+  );
+});
 
 it("gives native children hook context while excluding the parent's T3 append and history", async () => {
   const testCase = deviceCases().find((c) => c.id === "NAT-01")!;

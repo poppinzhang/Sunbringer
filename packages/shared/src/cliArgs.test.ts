@@ -153,6 +153,12 @@ describe("quoteCliBinary", () => {
     );
   });
 
+  it.each(["'", "‘", "’", "‚", "‛"])("doubles PowerShell apostrophes in a path: %s", (quote) => {
+    expect(quoteCliBinary(`C:\\Users\\O${quote}Brien\\cli.exe`, true)).toBe(
+      `& 'C:\\Users\\O${quote}${quote}Brien\\cli.exe'`,
+    );
+  });
+
   it("keeps a leading tilde expandable", () => {
     expect(quoteCliBinary("~/my tools/claude", false)).toBe("~/'my tools/claude'");
   });

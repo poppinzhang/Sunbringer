@@ -18,7 +18,7 @@ const APP_BUNDLE_ID = isDevelopment
   ? `com.sunbringer.app.dev.${devBundleIdSuffix || "local"}`
   : "com.sunbringer.app";
 const APP_PROTOCOL_SCHEMES = isDevelopment ? ["sunbringer-dev"] : ["sunbringer"];
-const LAUNCHER_VERSION = 21;
+const LAUNCHER_VERSION = 22;
 // oxlint-disable-next-line t3code/no-global-process-runtime -- Standalone launcher script has no Effect runtime.
 const hostPlatform = NodeOS.platform();
 

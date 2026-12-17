@@ -131,7 +131,7 @@ describe("useThreadJumpHintsVisible", () => {
     try {
       await act(() => vi.advanceTimersByTime(THREAD_JUMP_HINT_SHOW_DELAY_MS));
       expect(output.element()).toHaveTextContent("hidden");
-      await act(() => panels.toggle(ROUTE_THREAD_REF, "diff"));
+      await act(() => panels.open(ROUTE_THREAD_REF, "diff"));
       expect(output.element()).toHaveTextContent("shown");
       await act(() => panels.close(ROUTE_THREAD_REF));
       expect(output.element()).toHaveTextContent("hidden");
@@ -157,7 +157,7 @@ describe("useThreadJumpHintsVisible", () => {
     await expect.element(output).toHaveTextContent("shown");
     let unregisterModelPicker = () => {};
     await act(() => {
-      unregisterModelPicker = registerModelPickerContent();
+      unregisterModelPicker = registerModelPickerContent(document);
     });
     await expect.element(output).toHaveTextContent("hidden");
     await act(() => unregisterModelPicker());

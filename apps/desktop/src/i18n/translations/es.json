@@ -1,6 +1,13 @@
 {
   "c3508668cd016ed4": "Sunbringer no pudo iniciarse",
   "47178d8d055fa12c": "Este directorio de Sunbringer no está disponible",
+  "a296e790f9a214aa": ["¿Cambiar a ", ["requestedApp"], "?"],
+  "0ce4afa127b42905": [
+    "Al cambiar, se cerrará ",
+    ["runningApp"],
+    ". Los comandos de los terminales locales se detendrán y los agentes en ejecución podrían interrumpirse."
+  ],
+  "ca6445ddae9080f7": ["Cambiar a ", ["requestedApp"]],
   "0d4569fb5cff90e0": "Buscando una versión más reciente…",
   "be924a534cb8ecc5": [
     "La versión ",
@@ -8,31 +15,17 @@
     " está disponible. Puede incluir una corrección."
   ],
   "72dea87608e4858d": ["Actualizar a ", ["version"]],
-  "dd960af59fd142a3": [
-    "Descargando ",
-    ["version"],
-    ". Sunbringer se reiniciará cuando termine la descarga."
-  ],
-  "3219e02c979eef68": [
-    "Descargando ",
-    ["version"],
-    " (",
-    ["percent"],
-    " %). Sunbringer se reiniciará cuando termine la descarga."
-  ],
-  "bf2b26aeee1552f1": [
-    "La versión ",
-    ["version"],
-    " se inició correctamente en este ordenador. Descárgala e instálala para volver a ella."
-  ],
-  "518893f91e445430": ["Descargar ", ["version"]],
-  "60372d4553a730fd": "Consigue otra versión en la página de versiones.",
+  "6c20f0e321c37953": ["Descargando ", ["version"], "."],
+  "c94fd55a1205c79a": ["Descargando ", ["version"], " (", ["percent"], " %)."],
+  "542df728e6d87def": "Busca actualizaciones en la página de versiones.",
   "c53bda742e62e95f": "Abrir versiones",
   "c2653213a5211989": "La política gestionada de tu organización impidió que Sunbringer se iniciara. Envía los detalles de abajo a tu administrador de TI.",
+  "4b99117c06a10209": ["Versión ", ["version"], ". Registros: ", ["logDir"]],
   "62cd112a26b9b714": "Sunbringer no pudo iniciarse",
   "2a1bb6d6e945a5e9": "Copiar detalles",
   "36376190a4b2e0fa": "Salir",
   "8ac85f6f6b935f15": "El servidor no escribió ninguna salida.",
+  "ddc923796af81aa0": "Esta versión de Sunbringer no admite el historial de migraciones de la base de datos. Usa la compilación que escribió por última vez en la base de datos o instala una actualización compatible.",
   "bb720b9d8d62c87f": [
     "Versión ",
     ["version"],
@@ -44,21 +37,30 @@
   "1d2cdba7f33a334f": "No se pudo iniciar el backend de WSL",
   "154dfaa5baa4cfb4": "Se usa el backend de Windows para que Sunbringer pueda abrirse. Vuelve a activar el backend de WSL en Ajustes > Compartir y acceso cuando la distro de WSL esté arreglada.",
   "11f26bfd2e5ffa93": "Otro servidor de Sunbringer, como el servicio en segundo plano, está usando este directorio de datos, o hay configurado un servicio en segundo plano antiguo para él. Detén ese servidor o prueba `sunbringer update`. Si el lanzador antiguo no puede actualizarse, ejecuta `sunbringer service uninstall` y, si quieres, reinstálalo con `sunbringer service install` desde una CLI actual. Usa `npx sunbringer@latest` si falta `sunbringer` o está desactualizado, y pasa `--base-dir` con el directorio de Sunbringer del servicio a cada comando. Después vuelve a abrir Sunbringer. También puedes definir otro SUNBRINGER_HOME y emparejarte con el servidor en ejecución.",
-  "4a78610f34c21354": [
+  "e9c52c9bf2027068": [
+    "Otro servidor de Sunbringer, como el servicio en segundo plano, está usando este directorio de datos, o hay configurado un servicio en segundo plano antiguo para él. Detén ese servidor o prueba `sunbringer update`. Si el lanzador antiguo no puede actualizarse, ejecuta `sunbringer service uninstall` y, si quieres, reinstálalo con `sunbringer service install` desde una CLI actual. Usa `npx sunbringer@latest` si falta `sunbringer` o está desactualizado, y pasa `",
+    ["flag"],
+    "` a cada comando. Después vuelve a abrir Sunbringer. También puedes definir otro SUNBRINGER_HOME y emparejarte con el servidor en ejecución."
+  ],
+  "5a36c7c657cd03aa": [
     "El servicio en segundo plano de Sunbringer está usando este directorio de Sunbringer (PID ",
     ["pid"],
     ", puerto ",
     ["port"],
     ", versión ",
     ["version"],
-    "). Detenlo con `sunbringer service uninstall`, pasando `--base-dir` con este directorio de Sunbringer, y vuelve a abrir Sunbringer. También puedes definir otro SUNBRINGER_HOME y emparejarte con el servidor en ejecución."
+    "). Detenlo con `",
+    ["command"],
+    "` y vuelve a abrir Sunbringer. También puedes definir otro SUNBRINGER_HOME y emparejarte con el servidor en ejecución."
   ],
-  "317e1cb0d9d9bcf8": [
+  "5db37962a747e3ec": [
     "El servicio en segundo plano de Sunbringer está usando este directorio de Sunbringer (PID ",
     ["pid"],
     ", puerto ",
     ["port"],
-    "). Detenlo con `sunbringer service uninstall`, pasando `--base-dir` con este directorio de Sunbringer, y vuelve a abrir Sunbringer. También puedes definir otro SUNBRINGER_HOME y emparejarte con el servidor en ejecución."
+    "). Detenlo con `",
+    ["command"],
+    "` y vuelve a abrir Sunbringer. También puedes definir otro SUNBRINGER_HOME y emparejarte con el servidor en ejecución."
   ],
   "ae6ba3be258b8457": [
     "Otro servidor de Sunbringer (por ejemplo, `sunbringer serve` o uno iniciado por SSH) está usando este directorio de Sunbringer (PID ",
@@ -97,6 +99,15 @@
   "2ff7cc50dd323669": "macOS ha impedido que Sunbringer use tu cámara",
   "c345d00924a92be1": "Abrir",
   "744985ab3a0d1e4e": "Cancelar",
+  "a1f25b9eb19f653d": ["No se puede cambiar a ", ["requestedApp"]],
+  "e596d72661bcd5cc": "Comprueba que la aplicación siga instalada y que tengas permiso para abrirla.",
+  "bc6141a0927f0417": [
+    "Después de este mensaje, se cerrará ",
+    ["runningApp"],
+    ". Abre ",
+    ["requestedApp"],
+    " manualmente para continuar."
+  ],
   "7fbe6d61df6b59b8": ["¿Abrir este enlace ", ["protocol"], "?"],
   "e2bde7802b0fb8b2": ["Una página del navegador quiere abrir otra aplicación:\n\n", ["url"]],
   "c4e4ae0b8fe1b147": "Confiar y recordar",
@@ -122,13 +133,17 @@
   "5fc83e63e028cfed": "Vista previa del navegador",
   "9a977b37cce7d9ea": "Llave de acceso sin nombre",
   "8cfcc2b2943aae3e": "Elige una llave de acceso",
+  "1cf3eda3c00343a1": "Si extrajiste una AppImage, cambia el acceso directo para que abra la AppImage original o instala el paquete .deb en Ubuntu o Debian. Si usaste un gestor de paquetes, actualiza desde él.",
   "936b24e87270b744": "Nightly",
   "e0b83984bb26f730": "Estable",
   "401d077e95c45668": "¡Estás al día!",
   "61818ec49a061900": ["Sunbringer ", ["version"], " es la versión más reciente disponible."],
+  "c38ec1ad5100c82e": "Se requiere una actualización manual",
   "bc180ba81f137d59": "Actualización disponible",
   "45b1e6f973b5a878": "Hay una nueva versión de Sunbringer disponible.",
   "6195550a5818ee61": ["Sunbringer ", ["version"], " está disponible."],
+  "50423d47fe8e463f": "Esta copia no puede instalar actualizaciones. Ejecuta la AppImage directamente o instala el paquete .deb en Ubuntu o Debian.",
+  "9836bb67559ddebc": "Abrir descargas",
   "c93bf7cdb99571eb": ["Estás usando Sunbringer ", ["version"], "."],
   "716c7a6c7bba40ad": "Descargar",
   "e821adbeb7085e2f": "Más tarde",
@@ -194,6 +209,9 @@
   "e70c04e71faf3b55": "Zoom",
   "212f81a832f97856": "Traer todo al frente",
   "b6cdad5a66a21f36": "Ayuda",
+  "dfd3d27f73300f64": ["Finalizando la actualización · paso ", ["current"], " de ", ["total"]],
+  "e3badd669f1312f1": "Este paso puede tardar un poco.",
+  "92ac186efbb7fe72": "Conectando con WSL…",
   "45e4a6de6b15817b": "Sin sugerencias",
   "65f3b974446a77d7": "Copiar enlace",
   "699e785bd8e7ccee": "Copiar dirección de correo",

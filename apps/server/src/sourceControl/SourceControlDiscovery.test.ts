@@ -1,40 +1,40 @@
-import {
-  SourceControlProviderKind,
-  type VcsError,
-  VcsProcessExitError,
-  VcsProcessSpawnError,
-  VcsProcessTimeoutError,
-} from "@t3tools/contracts";
-import { assert, it } from "@effect/vitest";
+import * as PlatformError from "effect/PlatformError";
+import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
-import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
-import * as Fiber from "effect/Fiber";
-import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
-import * as Path from "effect/Path";
-import * as PlatformError from "effect/PlatformError";
-import * as TestClock from "effect/testing/TestClock";
-import {
-  providerAuth,
-  type SourceControlProviderDiscoverySpec,
-} from "@t3tools/source-control-core/server/discovery";
 import type * as SourceControlHost from "@t3tools/source-control-core/server/SourceControlHost";
-import {
-  fakeDiscovery,
-  fakeSourceControlProvider,
-} from "@t3tools/source-control-testing/fakeSourceControlDriver";
-import * as HostProcess from "@t3tools/shared/HostProcess";
-import { SpawnExecutableResolution } from "@t3tools/shared/shell";
 import * as TestSourceControlHost from "@t3tools/source-control-testing/TestSourceControlHost";
-
 import * as ServerConfig from "../config.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as VcsDriverRegistry from "../vcs/VcsDriverRegistry.ts";
 import * as VcsProcess from "../vcs/VcsProcess.ts";
 import * as SourceControlDiscovery from "./SourceControlDiscovery.ts";
 import * as SourceControlProviderRegistry from "./SourceControlProviderRegistry.ts";
+import * as Duration from "effect/Duration";
+import * as Fiber from "effect/Fiber";
+import * as FileSystem from "effect/FileSystem";
+import * as Path from "effect/Path";
+import * as TestClock from "effect/testing/TestClock";
+import * as HostProcess from "@t3tools/shared/HostProcess";
+import {
+  SourceControlProviderKind,
+  type VcsError,
+  VcsProcessExitError,
+  VcsProcessTimeoutError,
+  VcsProcessSpawnError,
+} from "@t3tools/contracts";
+import { assert, it } from "@effect/vitest";
+import {
+  providerAuth,
+  type SourceControlProviderDiscoverySpec,
+} from "@t3tools/source-control-core/server/discovery";
+import {
+  fakeDiscovery,
+  fakeSourceControlProvider,
+} from "@t3tools/source-control-testing/fakeSourceControlDriver";
+import { SpawnExecutableResolution } from "@t3tools/shared/shell";
 
 const kind = SourceControlProviderKind.make;
 
@@ -101,7 +101,7 @@ const cliDiscovery = (
 
 const defaultDiscoveries = [
   cliDiscovery("alpha"),
-  cliDiscovery("beta"),
+  cliDiscovery("beta", "missing-cli"),
   fakeDiscovery("gamma", {
     probeAuth: Effect.succeed(providerAuth({ status: "authenticated", account: "api-user" })),
   }),
@@ -125,12 +125,14 @@ const layerDiscovery = (
   ).pipe(
     Layer.provideMerge(TestSourceControlHost.layer({ process: { run: runProcess } })),
     Layer.provideMerge(ServerSettings.ServerSettingsService.layerTest()),
-    Layer.provideMerge(Layer.mock(VcsDriverRegistry.VcsDriverRegistry)({})),
-    Layer.provideMerge(Layer.mock(VcsProcess.VcsProcess)({ run: runProcess })),
+    Layer.provideMerge(VcsDriverRegistry.layer),
+    Layer.provideMerge(
+      Layer.succeed(VcsProcess.VcsProcess, VcsProcess.VcsProcess.of({ run: runProcess })),
+    ),
     Layer.provideMerge(
       ServerConfig.layerTest(process.cwd(), { prefix: "t3-source-control-discovery-" }),
     ),
-    Layer.provideMerge(NodeServices.layer),
+    Layer.provideMerge(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
   );
 
 it.effect("reports every hosting integration in registry order with its sign-in", () =>

@@ -138,6 +138,12 @@ describe("pending timeline messages", () => {
     expect(result).toHaveLength(1);
     expect(result[0]?.pendingMessage).toEqual(queued);
     expect(result[0]?.acknowledged).toBe(false);
+
+    // An audio-only prompt has no text to anchor before the server lists its recording.
+    const accepted = appendAcceptedThreadMessages([], [queued], queued);
+    expect(accepted.map((entry) => entry.id)).toEqual([queued.messageId]);
+    expect(accepted[0]?.pendingMessage).toBe(queued);
+    expect(accepted[0]?.acknowledged).toBe(true);
   });
 
   it("keeps a new thread's first message attachments after delivery until the server copy loads", () => {

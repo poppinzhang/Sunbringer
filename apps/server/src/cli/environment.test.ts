@@ -1,22 +1,20 @@
 // oxlint-disable effecttsgo/node-builtin-import -- CLI integration exercises the filesystem boundary.
 import * as NodePath from "node:path";
-
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
-import { NodeHttpServer } from "@effect/platform-node";
 import * as NodeServices from "@effect/platform-node/NodeServices";
-import type { ExecutionEnvironmentDescriptor } from "@t3tools/contracts";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as NetService from "@t3tools/shared/Net";
-import { expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as TestConsole from "effect/testing/TestConsole";
-import { CliError, Command } from "effect/cli";
-
-import { cli } from "../binCli.ts";
+import { NodeHttpServer } from "@effect/platform-node";
+import type { ExecutionEnvironmentDescriptor } from "@t3tools/contracts";
+import { expect, it } from "@effect/vitest";
+import { runCliWith } from "../binCli.ts";
 import { descriptorOf, servePeer } from "../peer/PeerLinks.testkit.ts";
+import { CliError } from "effect/cli";
 
 const layerCliRuntime = Layer.mergeAll(
   NodeServices.layer,
@@ -25,7 +23,7 @@ const layerCliRuntime = Layer.mergeAll(
   FetchHttpClient.layer,
 );
 
-const runCli = (args: ReadonlyArray<string>) => Command.runWith(cli, { version: "0.0.0" })(args);
+const runCli = (args: ReadonlyArray<string>) => runCliWith(args, { version: "0.0.0" });
 
 /** The batch reports printed so far; the logger writes to the same console. */
 const reports = TestConsole.logLines.pipe(
@@ -46,7 +44,7 @@ it.effect("links a file of environments, reports each line, and fails when one d
   Effect.scoped(
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
-      const baseDir = yield* fs.makeTempDirectoryScoped({ prefix: "t3-environment-cli-" });
+      const baseDir = yield* fs.makeTempDirectoryScoped({ prefix: "sunbringer-environment-cli-" });
 
       const one = yield* serveMachine(descriptorOf("environment-vm-1", "VM 1"));
       const two = yield* serveMachine(descriptorOf("environment-vm-2", "VM 2"));
@@ -150,7 +148,9 @@ it.effect(
     Effect.scoped(
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
-        const baseDir = yield* fs.makeTempDirectoryScoped({ prefix: "t3-environment-unlink-cli-" });
+        const baseDir = yield* fs.makeTempDirectoryScoped({
+          prefix: "sunbringer-environment-unlink-cli-",
+        });
 
         const error = yield* runCli(["environment", "unlink", "--base-dir", baseDir, " "]).pipe(
           Effect.flip,

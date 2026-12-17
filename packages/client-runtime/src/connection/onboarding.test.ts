@@ -1,3 +1,4 @@
+import { layerPendingConnectionDriver, makeFakePlatform } from "../../testkit/FakePlatform.ts";
 import {
   AuthStandardClientScopes,
   EnvironmentId,
@@ -10,13 +11,11 @@ import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
-import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
 
 import * as RpcHttp from "../rpc/http.ts";
 import * as ClientCapabilities from "../platform/capabilities.ts";
 import * as Dpop from "../dpop/signer.ts";
-import * as Persistence from "../platform/persistence.ts";
 import { fetchRemoteSessionState } from "../authorization/remote.ts";
 import {
   BearerConnectionCredential,
@@ -24,9 +23,6 @@ import {
   BearerConnectionRegistration,
   PrimaryConnectionRegistration,
 } from "./catalog.ts";
-import * as Connectivity from "./connectivity.ts";
-import * as ConnectionCredentialStore from "./credentialStore.ts";
-import * as ConnectionDriver from "./driver.ts";
 import {
   BearerConnectionTarget,
   ConnectionBlockedError,
@@ -40,20 +36,7 @@ import {
   prepareSshRegistration,
 } from "./onboarding.ts";
 import * as EnvironmentRegistry from "./registry.ts";
-import * as ConnectionProfileStore from "./profileStore.ts";
 import { connectionRoutes, routeHttpBaseUrl } from "./routes.ts";
-import * as ConnectionWakeups from "./wakeups.ts";
-
-const layerClientPresentation = Layer.succeed(
-  ClientCapabilities.ClientPresentation,
-  ClientCapabilities.ClientPresentation.of({
-    metadata: {
-      label: "Sunbringer Test",
-      deviceType: "desktop",
-      os: "Test OS",
-    },
-  }),
-);
 
 function layerPairingHttp(
   calls: Array<{ readonly url: string; readonly init: RequestInit }>,
@@ -173,37 +156,18 @@ function layerPairingOnboarding(
   options?: Parameters<typeof layerPairingHttp>[1],
   calls: Array<{ readonly url: string; readonly init: RequestInit }> = [],
   provision?: ClientCapabilities.SshEnvironmentGateway["Service"]["provision"],
-  savedCredential?: BearerConnectionCredential,
 ) {
   const dependencies = Layer.mergeAll(
-    layerClientPresentation,
     layerPairingHttp(calls, options),
-    Layer.mock(Persistence.ConnectionTargetStore)({
-      list: Effect.succeed([]),
-      listDisabled: Effect.succeed([]),
-      listPinned: Effect.succeed([]),
-    }),
-    Layer.mock(Persistence.ConnectionRegistrationStore)({
-      register: () => Effect.void,
-      setRoutes: () => Effect.void,
-      setEnabled: () => Effect.void,
-      setPinned: () => Effect.void,
-    }),
-    Layer.mock(Persistence.EnvironmentCacheStore)({}),
-    Layer.mock(ConnectionProfileStore.ConnectionProfileStore)({}),
-    Layer.mock(ConnectionCredentialStore.ConnectionCredentialStore)({
-      get: () => Effect.succeed(Option.fromUndefinedOr(savedCredential)),
-      put: () => Effect.void,
-    }),
-    Layer.mock(ClientCapabilities.SshEnvironmentGateway)(provision ? { provision } : {}),
-    Layer.succeed(
-      Connectivity.Connectivity,
-      Connectivity.Connectivity.of({ status: Effect.succeed("online"), changes: Stream.never }),
-    ),
-    Layer.mock(ConnectionDriver.ConnectionDriver)({ connect: () => Effect.never }),
-    Layer.succeed(
-      ConnectionWakeups.ConnectionWakeups,
-      ConnectionWakeups.ConnectionWakeups.of({ changes: Stream.never }),
+    layerPendingConnectionDriver,
+    Layer.unwrap(
+      Effect.gen(function* () {
+        const platform = yield* makeFakePlatform({
+          clientMetadata: { label: "Sunbringer Test", deviceType: "desktop", os: "Test OS" },
+        });
+        if (provision) platform.ssh.setProvisionHandler(provision);
+        return platform.makeLayer();
+      }),
     ),
   );
   return Onboarding.layer.pipe(
@@ -516,16 +480,7 @@ describe("connection onboarding", () => {
       expect(entry === undefined ? [] : connectionRoutes(entry).map((r) => r.target.label)).toEqual(
         ["Studio"],
       );
-    }).pipe(
-      Effect.provide(
-        layerPairingOnboarding(
-          undefined,
-          [],
-          undefined,
-          new BearerConnectionCredential({ token: "old-token" }),
-        ),
-      ),
-    ),
+    }).pipe(Effect.provide(layerPairingOnboarding())),
   );
 
   it.effect("adds a new address as a route when pairing targets that environment", () =>
@@ -887,28 +842,22 @@ describe("connection onboarding", () => {
         username: "developer",
         port: 22,
       };
-      const registration = yield* prepareSshRegistration({
-        target,
-      }).pipe(
-        Effect.provideService(
-          ClientCapabilities.SshEnvironmentGateway,
-          ClientCapabilities.SshEnvironmentGateway.of({
-            provision: () =>
-              Effect.succeed({
-                environmentId: EnvironmentId.make("environment-ssh"),
-                label: "Remote development box",
-                bootstrap: {
-                  target,
-                  httpBaseUrl: "http://127.0.0.1:3201",
-                  wsBaseUrl: "ws://127.0.0.1:3201",
-                  pairingToken: "pairing-token",
-                },
-                bearerToken: "bearer-token",
-              }),
-            prepare: () => Effect.die("unused"),
-            disconnect: () => Effect.die("unused"),
-          }),
-        ),
+      const platform = yield* makeFakePlatform();
+      platform.ssh.setProvisionHandler(() =>
+        Effect.succeed({
+          environmentId: EnvironmentId.make("environment-ssh"),
+          label: "Remote development box",
+          bootstrap: {
+            target,
+            httpBaseUrl: "http://127.0.0.1:3201",
+            wsBaseUrl: "ws://127.0.0.1:3201",
+            pairingToken: "pairing-token",
+          },
+          bearerToken: "bearer-token",
+        }),
+      );
+      const registration = yield* prepareSshRegistration({ target }).pipe(
+        Effect.provideService(ClientCapabilities.SshEnvironmentGateway, platform.ssh.gateway),
       );
 
       expect(registration).toMatchObject({

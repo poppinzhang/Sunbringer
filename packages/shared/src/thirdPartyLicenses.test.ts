@@ -1,4 +1,4 @@
-import { mFallback } from "gt-i18n";
+import { mSource } from "gt-i18n";
 import type { M } from "gt-i18n";
 import { describe, expect, it } from "vite-plus/test";
 
@@ -51,7 +51,7 @@ describe("third-party license manifests", () => {
   it("matches the translated bundle labels shown in each row", () => {
     const german: Record<string, string> = { Assets: "Ressourcen", Mobile: "Mobil" };
     const resolve = ((message: string) => {
-      const english = mFallback(message);
+      const english = mSource(message);
       return german[english] ?? english;
     }) as M;
 

@@ -25,7 +25,9 @@ import {
 } from "./AttachmentClaims.ts";
 
 const layerTest = Layer.mergeAll(NodeServices.layer).pipe(
-  Layer.provideMerge(ServerConfig.layerTest(process.cwd(), { prefix: "t3-attachment-claims-" })),
+  Layer.provideMerge(
+    ServerConfig.layerTest(process.cwd(), { prefix: "sunbringer-attachment-claims-" }),
+  ),
   Layer.provideMerge(DocumentText.layer.pipe(Layer.provideMerge(NodeServices.layer))),
 );
 
@@ -132,6 +134,40 @@ describe("AttachmentClaims", () => {
       );
       expect(pendingFiles).toHaveLength(1);
     }).pipe(Effect.provide(layerTest)),
+  );
+
+  it.effect(
+    "refreshes extracted RTF text when claiming a pending upload from before the update",
+    () =>
+      Effect.gen(function* () {
+        const { attachmentsDir } = yield* ServerConfig.ServerConfig;
+        const id = ChatAttachmentId.make(createPendingAttachmentId("rtf"));
+        const path = NodePath.join(attachmentsDir, `${id}.rtf`);
+        const source = String.raw`{\rtf1\ansi{\fonttbl{\f0\cpg21866 KOI8;}{\f1\cpg28605 Arial;}}\f0 \'a6\'a7 \f1 49 \'a4 {\field{\*\fldinst MACROBUTTON None n\u228\'e4me}}}`;
+        NodeFS.mkdirSync(attachmentsDir, { recursive: true });
+        NodeFS.writeFileSync(path, source);
+        NodeFS.writeFileSync(`${path}.txt`, "¦§ 49 ¤");
+        NodeFS.writeFileSync(NodePath.join(attachmentsDir, `${id}.rtf-v2.txt`), "ії 49 ¤");
+        NodeFS.writeFileSync(NodePath.join(attachmentsDir, `${id}.rtf-v3.txt`), "ії 49 € ");
+        NodeFS.writeFileSync(NodePath.join(attachmentsDir, `${id}.rtf-v4.txt`), "ії 49 € ");
+        NodeFS.writeFileSync(NodePath.join(attachmentsDir, `${id}.rtf-v5.txt`), "stale\tcolumn");
+
+        const claimed = yield* claimPendingAttachments({
+          threadId: "thread-claims-rtf",
+          attachments: [
+            {
+              type: "file",
+              id,
+              name: "legacy.rtf",
+              mimeType: "application/rtf",
+              sizeBytes: source.length,
+            },
+          ],
+        });
+
+        expect(claimed.claimedPaths).toHaveLength(2);
+        expect(NodeFS.readFileSync(claimed.claimedPaths[1]!, "utf8")).toBe("ії 49 € näme");
+      }).pipe(Effect.provide(layerTest)),
   );
 
   it.effect("rejects a size mismatch and cleans up earlier claims from the batch", () =>

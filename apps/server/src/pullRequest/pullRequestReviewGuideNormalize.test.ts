@@ -1,12 +1,11 @@
 import * as Schema from "effect/Schema";
 import { describe, expect, it } from "vite-plus/test";
 import {
+  type PullRequestReviewGuideStop,
   ProviderInstanceId,
   PullRequestReviewGuide,
-  type PullRequestReviewGuideStop,
 } from "@t3tools/contracts";
 import type { ReviewGuideGenerationResult } from "@t3tools/provider-core/server/textGeneration";
-
 import { normalizeReviewGuide, parseReviewGuideChange } from "./pullRequestReviewGuideNormalize.ts";
 
 const patch = [
@@ -126,6 +125,11 @@ describe("parseReviewGuideChange", () => {
       parsed,
     );
     expect(result.stops[0]?.excerpts).toEqual(names.slice(0, 3).map((path) => excerpt(path, 2, 2)));
+  });
+
+  it("reads a CRLF patch the same as an LF one", () => {
+    const crlf = parseReviewGuideChange("", patch.replaceAll("\n", "\r\n"));
+    expect(crlf.hunks).toEqual(change.hunks);
   });
 });
 

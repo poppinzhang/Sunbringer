@@ -6,7 +6,12 @@ const harness = vi.hoisted(() => ({
   session: null as import("./voiceInputSession").VoiceInputSession | null,
 }));
 
+vi.mock("../../lib/rootNavigation", () => ({ rootNavigationRef: {} }));
+vi.mock("../../state/atom-registry", () => ({ appAtomRegistry: {} }));
+vi.mock("@effect/atom-react", () => ({ useAtomValue: () => null }));
+vi.mock("./voiceDestination", () => ({ voicePrewarmConnectionAtom: {} }));
 vi.mock("@react-navigation/native", () => ({
+  useRoute: () => ({ key: "thread-1", name: "Thread" }),
   useFocusEffect: (callback: () => void | (() => void)) => useEffect(callback, [callback]),
 }));
 vi.mock("./VoiceInputProvider", () => ({
@@ -35,6 +40,7 @@ function Composer(props: { readonly hidden: boolean }) {
 
 function setup() {
   const session = new VoiceInputSession({
+    canStart: () => true,
     recorder: {
       uri: "file:///voice.m4a",
       prepareToRecordAsync: async () => {},

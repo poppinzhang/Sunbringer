@@ -17,11 +17,10 @@ import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
-import { Command } from "effect/cli";
 import * as TestConsole from "effect/testing/TestConsole";
 import { expect, vi } from "vite-plus/test";
 
-import { cli } from "../binCli.ts";
+import { runCliWith } from "../binCli.ts";
 import { buildTriageLaunchPrompt } from "../triage/triagePrompt.ts";
 import { matchAgentAnswer, pickAgent } from "./triage.ts";
 
@@ -29,7 +28,7 @@ const cliPath = NodeURL.fileURLToPath(new URL("../bin.ts", import.meta.url));
 
 async function fixture(commands: ReadonlyArray<string>) {
   const root = await NodeFSP.mkdtemp(
-    NodePath.join(await NodeFSP.realpath(NodeOS.tmpdir()), "t3-triage-"),
+    NodePath.join(await NodeFSP.realpath(NodeOS.tmpdir()), "sunbringer-triage-"),
   );
   const bin = NodePath.join(root, "bin");
   const record = NodePath.join(root, "launch.json");
@@ -207,8 +206,8 @@ const FAILING_AGENT_WINDOWS = `@echo Error: There is not enough space on the dis
 it.live("a failed agent launch points at the prompt it could not run", () =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
-    const baseDir = yield* fs.makeTempDirectoryScoped({ prefix: "t3-triage-cli-" });
-    const binDir = yield* fs.makeTempDirectoryScoped({ prefix: "t3-triage-bin-" });
+    const baseDir = yield* fs.makeTempDirectoryScoped({ prefix: "sunbringer-triage-cli-" });
+    const binDir = yield* fs.makeTempDirectoryScoped({ prefix: "sunbringer-triage-bin-" });
     const codexHome = NodePath.join(baseDir, "codex-home");
     NodeFS.writeFileSync(NodePath.join(binDir, "codex"), FAILING_AGENT_POSIX, { mode: 0o755 });
     NodeFS.writeFileSync(NodePath.join(binDir, "codex.cmd"), FAILING_AGENT_WINDOWS);
@@ -227,13 +226,7 @@ it.live("a failed agent launch points at the prompt it could not run", () =>
       }),
     );
 
-    yield* Command.runWith(cli, { version: "0.0.0" })([
-      "triage",
-      "--agent",
-      "codex",
-      "--base-dir",
-      baseDir,
-    ]);
+    yield* runCliWith(["triage", "--agent", "codex", "--base-dir", baseDir]);
     const output = (yield* TestConsole.logLines).join("\n");
 
     assert.equal(process.exitCode, 1);
@@ -264,13 +257,13 @@ it.live.skipIf(HostProcess.Platform.defaultValue() === "win32")(
   () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
-      const binDir = yield* fs.makeTempDirectoryScoped({ prefix: "t3-triage-bin-" });
+      const binDir = yield* fs.makeTempDirectoryScoped({ prefix: "sunbringer-triage-bin-" });
       // Relative to this process, as an entry like "." is to the server that checked it.
       const relativeBinDir = NodePath.relative(process.cwd(), binDir);
       // Nested deeper than the entry climbs, so from the session directory it leads nowhere.
       const climbs = relativeBinDir.split(NodePath.sep).filter((part) => part === "..").length;
       const baseDir = NodePath.join(
-        yield* fs.makeTempDirectoryScoped({ prefix: "t3-triage-cli-" }),
+        yield* fs.makeTempDirectoryScoped({ prefix: "sunbringer-triage-cli-" }),
         ...Array.from({ length: climbs }, () => "nested"),
       );
       NodeFS.mkdirSync(baseDir, { recursive: true });
@@ -289,13 +282,7 @@ it.live.skipIf(HostProcess.Platform.defaultValue() === "win32")(
         }),
       );
 
-      yield* Command.runWith(cli, { version: "0.0.0" })([
-        "triage",
-        "--agent",
-        "codex",
-        "--base-dir",
-        baseDir,
-      ]);
+      yield* runCliWith(["triage", "--agent", "codex", "--base-dir", baseDir]);
 
       // The fake agent ran and exited 1, rather than failing to start.
       assert.equal(process.exitCode, 1);

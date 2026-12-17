@@ -5,7 +5,7 @@ import { resolveAssetUrl } from "@t3tools/client-runtime/state/assets";
 import { previewPdfAssetUrl } from "@t3tools/shared/preview";
 import * as Effect from "effect/Effect";
 import { msg } from "gt-react-native";
-import { m } from "../i18n/messages";
+import { translatableDetail } from "@t3tools/client-runtime/errors";
 import { tailnetPresentationIssuer } from "./tailnet-listeners";
 
 // Resolve on the route that will actually receive the request. Callers can hold a
@@ -15,7 +15,7 @@ export function presentationAssetUrl(base: string, relative: string): string | n
   return resolved === null ? null : presentResolvedAsset(resolved);
 }
 
-function presentResolvedAsset(resolved: string) {
+export function presentResolvedAsset(resolved: string) {
   const issue = tailnetPresentationIssuer(resolved);
   if (!issue) return resolved;
   const url = new URL(resolved);
@@ -57,7 +57,7 @@ export function resolvePresentationHubAccess(input: Parameters<typeof resolveDev
         new ConnectionTransientError({
           reason: "endpoint-unavailable",
           hop: "device",
-          detail: m(msg("Reconnect to the environment and try again.")),
+          ...translatableDetail(msg("Reconnect to the environment and try again.")),
         }),
     ),
   );

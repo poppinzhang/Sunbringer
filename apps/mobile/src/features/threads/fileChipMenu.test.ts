@@ -43,7 +43,13 @@ describe("resolveFileChipTarget", () => {
   it("ignores links that are not files or cannot be opened", () => {
     expect(resolveFileChipTarget("https://example.com/app.ts", "/repo")).toBeNull();
     expect(resolveFileChipTarget("~/report.md", "/repo")).toBeNull();
-    expect(resolveFileChipTarget("../other/file.ts", "/repo")).toBeNull();
+    expect(resolveFileChipTarget("../../other/file.ts", "/repo")).toBeNull();
+  });
+
+  it("resolves a sibling project without offering a workspace-relative path", () => {
+    expect(resolveFileChipTarget("../other/file.ts", "/repo")).toEqual({
+      fullPath: "/other/file.ts",
+    });
   });
 });
 

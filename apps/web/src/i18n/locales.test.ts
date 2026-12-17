@@ -1,4 +1,4 @@
-import { getCurrentMessages, initializeGT, msg, part, plural } from "gt-react/testing";
+import { getMessages, initializeGT, msg, part, plural } from "gt-react/testing";
 import { afterAll, beforeAll, describe, expect, it } from "vite-plus/test";
 
 import { resolveWebLocaleSelection } from "./locales";
@@ -38,7 +38,7 @@ describe("resolveWebLocaleSelection", () => {
 describe("ru catalog", () => {
   // The testing entry renders this catalog with no provider.
   beforeAll(() => initializeGT({ defaultLocale: "en", locale: "ru", translations: { ru } }));
-  afterAll(() => initializeGT());
+  afterAll(() => initializeGT({ defaultLocale: "en" }));
 
   it.each([
     [
@@ -49,10 +49,10 @@ describe("ru catalog", () => {
       21,
       "Промпт восстановлен или удалён до сохранения 21 изображения. Прикрепите их снова, если они ещё нужны.",
     ],
-  ])("asks to reattach the stash images that did not save (%i)", (count, expected) => {
+  ])("asks to reattach the stash images that did not save (%i)", async (count, expected) => {
     // The stash toast's sentence, as useComposerStash writes it.
     expect(
-      getCurrentMessages()(
+      (await getMessages())(
         msg`${plural(
           { count },
           {

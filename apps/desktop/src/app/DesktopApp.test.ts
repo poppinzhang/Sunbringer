@@ -142,7 +142,7 @@ const runStubbedDesktop = (stub: StubbedDesktop) =>
           relaunch: () => Effect.void,
         }),
         Effect.provideService(DesktopLaunch.DesktopLaunch, {
-          configure: Effect.void,
+          configure: () => Effect.void,
         } as DesktopLaunch.DesktopLaunch["Service"]),
         Effect.provideService(ElectronSafeStorage.ElectronSafeStorage, {
           selectedStorageBackend: Effect.succeedNone,

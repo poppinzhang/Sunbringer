@@ -18,7 +18,7 @@ import {
 import * as DateTime from "effect/DateTime";
 import { createModelCapabilities, createModelSelection } from "@t3tools/shared/model";
 import { usageLimitBlockedRun } from "@t3tools/shared/orchestrationV2ThreadError";
-import { mFallback, type Msg } from "gt-i18n";
+import { mSource, type Msg } from "gt-i18n";
 import type { M } from "gt-i18n";
 import { describe, expect, it } from "vite-plus/test";
 
@@ -37,11 +37,11 @@ import {
   formatModelSelectionEffort,
   formatProviderSubagentStatus,
   formatSubagentEffort,
+  formatSelectedEffort,
   isBackgroundWorkStopPending,
   presentPendingBackgroundWork,
   presentProviderGoal,
   presentRunStop,
-  readSelectedEffortValue,
   threadRuntimeHasInterruptibleRun,
 } from "./threadExecution.ts";
 
@@ -652,6 +652,28 @@ describe("thread execution presentation", () => {
   });
 });
 
+describe("formatSelectedEffort", () => {
+  const selection = (id: string, value: string) => ({
+    instanceId: ProviderInstanceId.make("pi"),
+    model: "pi-model",
+    options: [{ id, value }],
+  });
+
+  it("shows the picker's label for an explicit effort and keeps unknown values", () => {
+    const descriptors = [
+      {
+        id: "effort",
+        label: "Effort",
+        type: "select" as const,
+        options: [{ id: "xhigh", label: "Extra High" }],
+      },
+    ];
+    expect(formatSelectedEffort(selection("effort", "xhigh"), descriptors)).toBe("Extra High");
+    expect(formatSelectedEffort(selection("effort", "legacy"), descriptors)).toBe("legacy");
+    expect(formatSelectedEffort(selection("thinking", "high"))).toBe("high");
+  });
+});
+
 describe("presentRunStop", () => {
   const signal = (type: "run_interrupt_request" | "run_interrupt_result", runId: RunId) => ({
     id: TurnItemId.make(`${type}:${runId}`),
@@ -957,9 +979,9 @@ describe("formatModelSelectionEffort", () => {
         provider: { driver: ProviderDriverKind.make("antigravity"), models },
       }),
     ).toBe("high");
-    expect(
-      readSelectedEffortValue(customSelection, models[1]?.capabilities?.optionDescriptors),
-    ).toBe("deep");
+    expect(formatSelectedEffort(customSelection, models[1]?.capabilities?.optionDescriptors)).toBe(
+      "Deep",
+    );
   });
 });
 
@@ -1021,7 +1043,7 @@ describe("presentProviderGoal", () => {
 const MINUTES_AND_SECONDS = JSON.stringify([["minutes"], "m ", ["seconds"], "s"]);
 const japaneseUnits = ((message: string | Msg, values?: Parameters<M>[1]) => {
   if (typeof message === "string" || JSON.stringify(message.tree) !== MINUTES_AND_SECONDS) {
-    return mFallback(message, values);
+    return mSource(message, values);
   }
   const { minutes, seconds } = { ...message.values, ...values };
   return `${String(minutes)}分${String(seconds)}秒`;

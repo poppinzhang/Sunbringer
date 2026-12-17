@@ -1,4 +1,9 @@
-import { mFallback, type Msg } from "gt-react-native";
+import { mSource, type Msg } from "gt-react-native";
+
+import {
+  COMPOSER_CONTEXT_REVIEW_DIFF_MAX_CHARS,
+  COMPOSER_CONTEXT_REVIEW_TEXT_MAX_CHARS,
+} from "@t3tools/contracts";
 import { describe, expect, it } from "vite-plus/test";
 import { upgradeLegacyContextMessage } from "@t3tools/shared/composerContextLegacy";
 import { formatComposerContextReference } from "@t3tools/shared/composerContextReferences";
@@ -6,6 +11,7 @@ import { formatComposerContextReference } from "@t3tools/shared/composerContextR
 import { pullRequestComposerContext } from "@t3tools/client-runtime/pull-request-agent-tasks";
 import { isUserAuthoredReviewComment } from "@t3tools/shared/reviewCommentFormat";
 
+import { buildNativeSourceCommentData } from "../files/nativeSourceFileAdapter";
 import {
   clearReviewCommentTarget,
   completeReviewCommentRange,
@@ -182,6 +188,20 @@ describe("review comment serialization", () => {
     expect(segments[2]).toEqual(expect.objectContaining({ kind: "text", text: "\nAfter" }));
   });
 
+  it("parses a review block after prose that mentions the tag", () => {
+    const review =
+      '<review_comment sectionId="s" filePath="f.ts" startIndex="1" endIndex="1">note</review_comment>';
+    const longPath = `<review_comment sectionId="s" filePath="${"x".repeat(2049)}" startIndex="1" endIndex="1">`;
+    for (const mention of ["<review_comment>", "<review_comment", longPath]) {
+      const text = `Handle ${mention} tags:\n\n${review}`;
+      expect(parseReviewCommentMessageSegments(text)).toMatchObject([
+        { kind: "text", text: `Handle ${mention} tags:\n\n` },
+        { kind: "review-comment", comment: { filePath: "f.ts", text: "note" } },
+      ]);
+      expect(parseReviewInlineComments(text)).toMatchObject([{ filePath: "f.ts", text: "note" }]);
+    }
+  });
+
   it("parses source-language review comments created by the web file viewer", () => {
     const [segment] = parseReviewCommentMessageSegments(
       [
@@ -215,7 +235,7 @@ describe("review comment serialization", () => {
       message.context === "a range of lines in a file or diff" &&
       JSON.stringify(message.tree) === range
         ? `${String(message.values.start)} à ${String(message.values.end)}`
-        : mFallback(message, values)) as NonNullable<
+        : mSource(message, values)) as NonNullable<
       Parameters<typeof parseReviewCommentMessageSegments>[1]
     >;
     const [segment] = parseReviewCommentMessageSegments(
@@ -381,6 +401,59 @@ describe("review selected range label", () => {
     expect(legacyPrSegment?.kind).toBe("review-comment");
     if (legacyPrSegment?.kind === "review-comment") {
       expect(isUserAuthoredReviewComment(legacyPrSegment.comment)).toBe(true);
+    }
+  });
+
+  it("quotes only the selected source lines with or without a note", () => {
+    const { commentTargetsByRowId } = buildNativeSourceCommentData("src/config.ts", [
+      "const a = 1;",
+      "const b = 2;",
+      "const c = 3;",
+    ]);
+    const target = {
+      ...commentTargetsByRowId.get("source-line:1")!,
+      sectionId: "file:src/config.ts",
+      sectionTitle: "File comment",
+      startIndex: 1,
+      endIndex: 2,
+    };
+
+    for (const [text, sectionTitle] of [
+      ["", "File excerpt"],
+      ["Explain this block", "File comment"],
+    ] as const) {
+      expect(reviewCommentComposerDraft(target, text).records).toMatchObject([
+        {
+          kind: "review-comment",
+          sectionId: "file:src/config.ts",
+          sectionTitle,
+          rangeLabel: "L2 to L3",
+          text,
+          fenceLanguage: "ts",
+          diff: "const b = 2;\nconst c = 3;",
+        },
+      ]);
+    }
+  });
+
+  it("keeps oversized file quotes and notes as draft chips without raw XML", () => {
+    const filePath = `${"nested/".repeat(45)}large.ts`;
+    const { commentTargetsByRowId } = buildNativeSourceCommentData(filePath, [
+      "x".repeat(COMPOSER_CONTEXT_REVIEW_DIFF_MAX_CHARS + 1),
+    ]);
+    const target = {
+      ...commentTargetsByRowId.get("source-line:0")!,
+      sectionId: `file:${filePath}`,
+      sectionTitle: "File comment",
+      startIndex: 0,
+      endIndex: 0,
+    };
+
+    for (const note of ["", "n".repeat(COMPOSER_CONTEXT_REVIEW_TEXT_MAX_CHARS + 1)]) {
+      const draft = reviewCommentComposerDraft(target, note);
+      expect(draft.text).not.toContain("<review_comment");
+      expect(draft.text).toContain("/review-comment/");
+      expect(draft.records).toMatchObject([{ kind: "review-comment", filePath }]);
     }
   });
 });

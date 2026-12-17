@@ -19,10 +19,10 @@ vi.mock("expo-secure-store", () => ({
 }));
 vi.mock("gt-react-native", () => ({
   msg: (text: string) => text,
+  useMessages: () => (text: string) => text,
   useGT: () => (strings: TemplateStringsArray) => strings.join(""),
 }));
 vi.mock("../../lib/uuid", () => ({ uuidv4: () => `id-${++device.ids}` }));
-vi.mock("../../i18n/messages", () => ({ m: (text: string) => text }));
 vi.mock("../../components/ui/Dialog", () => ({ alert: vi.fn() }));
 vi.mock("./useOpenLinkedThread", () => ({ useOpenLinkedThread: () => vi.fn() }));
 vi.mock("./threadForkNavigation", () => ({

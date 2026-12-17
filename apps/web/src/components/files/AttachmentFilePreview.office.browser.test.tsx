@@ -1,3 +1,4 @@
+import { mSource } from "gt-react";
 import { act, render } from "../../../test/render";
 import { expect, it, vi } from "vite-plus/test";
 import { createRef } from "react";
@@ -1070,7 +1071,7 @@ it.each(['<u val="double"/>', '<u val="double"></u>'])(
     archive.file("xl/styles.xml", "<styleSheet><numFmts/><numFmts/></styleSheet>");
     await expect(
       prepareOffice(await archive.generateAsync({ type: "arraybuffer" }), "xlsx").catch(
-        (cause: unknown) => previewErrorText(cause, ""),
+        (cause: unknown) => previewErrorText(cause, "", mSource),
       ),
     ).resolves.toContain("duplicate stylesheet blocks");
   },

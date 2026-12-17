@@ -1,4 +1,4 @@
-import { mFallback, msg, plural, part } from "gt-i18n";
+import { mSource, msg, plural, part } from "gt-i18n";
 import type { M } from "gt-i18n";
 import type { T3McpToolSummaryAction } from "@t3tools/shared/t3McpToolPresentation";
 
@@ -74,7 +74,7 @@ export function t3ToolResultIndicatesFailure(output: unknown): boolean {
 export function t3ToolOutcomeLabel(
   action: T3McpToolSummaryAction,
   call: T3ToolSummaryCall,
-  resolve: M = mFallback,
+  resolve: M = mSource,
 ): string | undefined {
   if (
     action !== "create-pr" &&
@@ -130,7 +130,7 @@ function pullRequestCount(
 export function summarizeT3ToolCalls(
   action: T3McpToolSummaryAction,
   calls: ReadonlyArray<T3ToolSummaryCall>,
-  resolve: M = mFallback,
+  resolve: M = mSource,
 ): { label: string; failedCount: number } {
   const results = calls.map((call) => {
     const result = readResult(call.output);
@@ -596,6 +596,29 @@ export function summarizeT3ToolCalls(
               {
                 one: part`Tried to ask for ${{ count }} secret`,
                 other: part`Tried to ask for ${{ count }} secrets`,
+              },
+            )}`,
+          );
+      break;
+    }
+    case "run-with-secrets": {
+      const count = selected.length;
+      label = done
+        ? resolve(
+            msg`${plural(
+              { count },
+              {
+                one: part`Ran ${{ count }} command with secrets`,
+                other: part`Ran ${{ count }} commands with secrets`,
+              },
+            )}`,
+          )
+        : resolve(
+            msg`${plural(
+              { count },
+              {
+                one: part`Tried to run ${{ count }} command with secrets`,
+                other: part`Tried to run ${{ count }} commands with secrets`,
               },
             )}`,
           );
@@ -1154,6 +1177,30 @@ export function summarizeT3ToolCalls(
               {
                 one: part`Tried to send ${{ count }} message`,
                 other: part`Tried to send ${{ count }} messages`,
+              },
+            )}`,
+          );
+      break;
+    }
+    // In on-request mode the user still decides whether to send, so this says "wrote", not "sent".
+    case "tool-search": {
+      const count = selected.length;
+      label = done
+        ? resolve(
+            msg`${plural(
+              { count },
+              {
+                one: part`Searched Sunbringer tools ${{ count }} time`,
+                other: part`Searched Sunbringer tools ${{ count }} times`,
+              },
+            )}`,
+          )
+        : resolve(
+            msg`${plural(
+              { count },
+              {
+                one: part`Tried to search Sunbringer tools ${{ count }} time`,
+                other: part`Tried to search Sunbringer tools ${{ count }} times`,
               },
             )}`,
           );

@@ -5,8 +5,8 @@
  */
 export {
   DEEPSEEK_HARNESS_DRIVER_KIND,
-  DeepSeekHarnessProviderCapabilitiesV2,
-  makeDeepSeekHarnessAdapterV2,
+  DeepSeekHarnessProviderCapabilities,
+  makeDeepSeekHarnessAdapter,
 } from "./server/adapter.ts";
 export {
   DEEPSEEK_HARNESS_SIGN_IN_MESSAGE,

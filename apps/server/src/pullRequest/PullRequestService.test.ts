@@ -1,9 +1,7 @@
-import { SourceControlProviderKind } from "@t3tools/contracts";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
-import * as KeyValueStore from "effect/persistence/KeyValueStore";
-import { assert, expect, it } from "@effect/vitest";
 import * as Cause from "effect/Cause";
+import * as ConfigProvider from "effect/ConfigProvider";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
@@ -12,34 +10,38 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
+import * as FeatureFlags from "@t3tools/shared/FeatureFlags";
+import * as SourceControlRateLimit from "@t3tools/source-control-core/server/SourceControlRateLimit";
+import * as TestSourceControlHost from "@t3tools/source-control-testing/TestSourceControlHost";
+import * as PullRequestFilesViewed from "../persistence/PullRequestFilesViewed.ts";
+import {
+  SourceControlProviderKind,
+  ProjectId,
+  PullRequestOperationError,
+} from "@t3tools/contracts";
+import { assert, expect, it } from "@effect/vitest";
+import { HttpClient, HttpClientResponse } from "effect/http";
 import type {
   OrchestrationProjectShell,
   PullRequestReviewCapabilities,
   PullRequestReviewerCapabilities,
 } from "@t3tools/contracts";
 import { DEFAULT_SERVER_SETTINGS } from "@t3tools/contracts/settings";
-import type { ServerSettings } from "@t3tools/contracts";
-import * as ServerSettingsService from "../serverSettings.ts";
-import { ProjectId, PullRequestOperationError } from "@t3tools/contracts";
-
-import * as ProjectService from "../project/ProjectService.ts";
-import * as SqlitePersistence from "../persistence/Sqlite.ts";
-import * as PullRequestFilesViewed from "../persistence/PullRequestFilesViewed.ts";
-import * as RepositoryIdentityResolver from "../project/RepositoryIdentityResolver.ts";
-import * as SourceControlProviderRegistry from "../sourceControl/SourceControlProviderRegistry.ts";
-import type { SourceControlProvider } from "@t3tools/source-control-core/server/SourceControlProvider";
-import { isSshRemoteUrl } from "@t3tools/shared/sourceControl";
-import * as SourceControlRateLimit from "@t3tools/source-control-core/server/SourceControlRateLimit";
-import { fakePullRequestProvider } from "@t3tools/source-control-testing/fakeSourceControlDriver";
+import type { SourceControlManagedCliDiscoverySpec } from "@t3tools/source-control-core/server/discovery";
+import type { SourceControlProviderRegistration } from "../sourceControl/SourceControlProviderRegistry.ts";
+import { driver as forgejoDriver } from "@t3tools/source-control-forgejo/server/driver";
+import { driver as bitbucketDriver } from "@t3tools/source-control-bitbucket/server/driver";
+import {
+  fakePullRequestProvider,
+  fakeSourceControlProvider,
+} from "@t3tools/source-control-testing/fakeSourceControlDriver";
 import {
   PullRequestProviderError,
   type ProviderChangeRequest,
-  type ProviderCheckReference,
   type PullRequestProviderApi,
+  type ProviderCheckReference,
 } from "@t3tools/source-control-core/server/PullRequestProvider";
-import * as PullRequestProviderRegistry from "./PullRequestProviderRegistry.ts";
-import * as PullRequestService from "./PullRequestService.ts";
-import * as PullRequestReadCache from "./PullRequestReadCache.ts";
+import { makePullRequestServiceHarness } from "../../testkit/PullRequestServiceHarness.ts";
 import { resolveTarget } from "./pullRequestTarget.ts";
 
 function project(input: {
@@ -270,6 +272,69 @@ it.effect("a list read under a pinned account leaves the shared preview to the h
   }),
 );
 
+it.effect.each(["notes", "web"] as const)(
+  "shows a description an agent of a project without a remote edited during its turn (%s ref)",
+  (refProject) =>
+    Effect.gen(function* () {
+      let body = "Old description";
+      const service = yield* makeService({
+        projects: [
+          project({ id: "notes", title: "notes", workspaceRoot: "/notes" }),
+          project({ id: "web", title: "web", workspaceRoot: "/web", repository: "acme/web" }),
+        ],
+        providers: [
+          fakePullRequestProvider(SourceControlProviderKind.make("github"), {
+            getChangeRequest: () => Effect.sync(() => hostedChangeRequest(body)),
+          }),
+        ],
+      });
+      const ref = {
+        projectId: refProject as ProjectId,
+        host: "github.com",
+        repository: "acme/web",
+        number: 1,
+        allowStale: false,
+      };
+      assert.strictEqual((yield* service.detail(ref)).body, "Old description");
+      // The agent rewrites the description with the host's CLI, then its turn ends.
+      body = "New description";
+      yield* service.refreshAfterTurn("notes" as ProjectId);
+      assert.strictEqual((yield* service.detail(ref)).body, "New description");
+    }),
+);
+
+it.effect("asks the host, not the provider's own copy, once a cached detail has expired", () =>
+  Effect.gen(function* () {
+    let body = "Old description";
+    let held: string | undefined;
+    const service = yield* makeService({
+      projects: [
+        project({ id: "web", title: "web", workspaceRoot: "/web", repository: "acme/web" }),
+      ],
+      providers: [
+        fakePullRequestProvider(SourceControlProviderKind.make("github"), {
+          getChangeRequest: () => Effect.sync(() => hostedChangeRequest((held ??= body))),
+          forgetChangeRequestReads: () =>
+            Effect.sync(() => {
+              held = undefined;
+            }),
+        }),
+      ],
+    });
+    const ref = {
+      projectId: "web" as ProjectId,
+      host: "github.com",
+      repository: "acme/web",
+      number: 1,
+      allowStale: false,
+    };
+    assert.strictEqual((yield* service.detail(ref)).body, "Old description");
+    body = "New description";
+    yield* TestClock.adjust("61 seconds");
+    assert.strictEqual((yield* service.detail(ref)).body, "New description");
+  }),
+);
+
 function unusable(provider: SourceControlProviderKind, reason: "missing-tool" | "unauthenticated") {
   return new PullRequestProviderError({
     provider,
@@ -300,102 +365,43 @@ const keyedByCanonicalKey = {
   repositoryKey: ({ canonicalKey }: { readonly canonicalKey: string }) => canonicalKey,
 };
 
-/** A host whose SSH remotes name an alias, so discovery says which server serves them. */
-const sshAliasHost = {
-  resolveRemoteWebHost: ({ cwd, context, resolveContext }) =>
-    isSshRemoteUrl(context.remoteUrl)
-      ? resolveContext({
-          cwd,
-          context: {
-            ...context,
-            provider: { kind: SourceControlProviderKind.make("unknown"), name: "", baseUrl: "" },
-          },
-        }).pipe(
-          Effect.map((resolved) =>
-            resolved === null || resolved.provider.kind === "unknown"
-              ? null
-              : new URL(resolved.provider.baseUrl).host,
-          ),
-        )
-      : Effect.succeed(null),
-} as SourceControlProvider["Service"];
+function managedRemote(
+  provider: SourceControlProviderRegistration["provider"],
+  refineUnknownRemote: SourceControlManagedCliDiscoverySpec["refineUnknownRemote"],
+): SourceControlProviderRegistration {
+  return {
+    kind: provider.kind,
+    provider,
+    discovery: {
+      type: "managed-cli",
+      kind: provider.kind,
+      label: provider.kind,
+      installHint: `Install ${provider.kind}.`,
+      probe: () => Effect.die("Discovery should only refine the remote"),
+      refineUnknownRemote,
+    },
+  };
+}
 
-function makeService(input: {
-  readonly settings?: ServerSettings;
-  readonly projects: ReadonlyArray<OrchestrationProjectShell>;
-  readonly providers: ReadonlyArray<PullRequestProviderApi>;
-  readonly resolveHandle?: SourceControlProviderRegistry.SourceControlProviderRegistry["Service"]["resolveHandle"];
-  readonly resolveRepositoryIdentity?: RepositoryIdentityResolver.RepositoryIdentityResolver["Service"]["resolve"];
-  readonly onProjectRead?: () => void;
-  readonly onListShells?: () => void;
-  readonly topologyRevision?: () => number;
-  readonly onReadCacheInvalidate?: (scope: string) => Effect.Effect<void>;
-}) {
-  // Build in the test scope; per-call Effect.provide would close the marks database on service acquisition.
-  return Effect.flatMap(
-    Layer.build(
-      Layer.mergeAll(
-        NodeCrypto.layer,
-        Layer.mock(ServerSettingsService.ServerSettingsService)({
-          getSettings: Effect.succeed(input.settings ?? DEFAULT_SERVER_SETTINGS),
-        }),
-        Layer.succeed(
-          PullRequestProviderRegistry.PullRequestProviderRegistry,
-          PullRequestProviderRegistry.fromProviders(input.providers),
-        ),
-        Layer.mock(SourceControlProviderRegistry.SourceControlProviderRegistry)({
-          resolveLink: () => Effect.undefined,
-          resolveHandle:
-            input.resolveHandle ?? (() => Effect.die("Unexpected provider refinement")),
-          get: (kind) =>
-            Effect.succeed(
-              kind === "forgejo" ? sshAliasHost : ({} as SourceControlProvider["Service"]),
-            ),
-        }),
-        Layer.mock(ProjectService.ProjectService)({
-          listShells: (options) =>
-            Effect.sync(() => {
-              input.onProjectRead?.();
-              input.onListShells?.();
-              return input.projects.filter(
-                (project) => options?.projectIds?.includes(project.id) ?? true,
-              );
-            }),
-          getShell: (projectId) =>
-            Effect.sync(() => {
-              input.onProjectRead?.();
-              return Option.fromNullishOr(input.projects.find((p) => p.id === projectId));
-            }),
-          topologyRevision: Effect.sync(() => input.topologyRevision?.() ?? 0),
-        }),
-        Layer.mock(RepositoryIdentityResolver.RepositoryIdentityResolver)({
-          resolve: input.resolveRepositoryIdentity ?? (() => Effect.succeed(null)),
-        }),
-        SourceControlRateLimit.layer,
-        PullRequestFilesViewed.layer.pipe(Layer.provide(SqlitePersistence.layerMemory)),
-        Layer.effect(
-          PullRequestReadCache.PullRequestReadCache,
-          PullRequestReadCache.make.pipe(
-            Effect.map((cache) =>
-              input.onReadCacheInvalidate === undefined
-                ? cache
-                : {
-                    ...cache,
-                    invalidate: (scope) =>
-                      input.onReadCacheInvalidate!(scope).pipe(
-                        Effect.andThen(cache.invalidate(scope)),
-                      ),
-                  },
-            ),
-          ),
-        ).pipe(
-          Layer.provide(KeyValueStore.layerMemory),
-          Layer.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
-        ),
+const forgejoProvider = forgejoDriver.make.pipe(
+  Effect.map(({ sourceControl }) => sourceControl),
+  Effect.provide(
+    Layer.mergeAll(
+      TestSourceControlHost.layer(),
+      NodeServices.layer,
+      NodeCrypto.layer,
+      FeatureFlags.layerTest(),
+      SourceControlRateLimit.layer,
+      Layer.succeed(
+        HttpClient.HttpClient,
+        HttpClient.make(() => Effect.die("Unexpected network request")),
       ),
     ),
-    (context) => Effect.provideContext(PullRequestService.make, context),
-  );
+  ),
+);
+
+function makeService(input: Parameters<typeof makePullRequestServiceHarness>[0]) {
+  return makePullRequestServiceHarness(input).pipe(Effect.map((harness) => harness.service));
 }
 
 it.effect(
@@ -564,27 +570,22 @@ it.effect("lists GitHub Enterprise PRs for a stored unknown repository after hos
           },
         }),
       ],
-      resolveHandle: ({ context }) => {
-        assert.ok(context);
-        return Effect.succeed({
-          context: {
-            ...context,
-            provider: {
-              ...context.provider,
-              kind: SourceControlProviderKind.make("github"),
-              name: "GitHub Self-Hosted",
-            },
-          },
-          provider: undefined as never,
-        });
-      },
+      sourceControlRegistrations: [
+        managedRemote(fakeSourceControlProvider("github"), ({ context }) =>
+          Effect.succeed({
+            ...context.provider,
+            kind: SourceControlProviderKind.make("github"),
+            name: "GitHub Self-Hosted",
+          }),
+        ),
+      ],
     });
     const result = yield* service.list({ state: "open" });
     assert.deepStrictEqual(
       result.entries.map(({ host, number }) => [host, number]),
       [["code.example.test", 42]],
     );
-    // Agents get the forge tools only where the host is one T3 reads.
+    // Agents get the forge tools only where the host is one Sunbringer reads.
     assert.isTrue(yield* service.servesProject("p1" as ProjectId));
     assert.isFalse(yield* service.servesProject("p2" as ProjectId));
     // ...and those tools build PR URLs through the same refined forge.
@@ -618,14 +619,11 @@ it.effect("derives a legacy repository host after refining its provider", () =>
     const service = yield* makeService({
       projects: [legacy],
       providers: [fakePullRequestProvider(SourceControlProviderKind.make("gitlab"))],
-      resolveHandle: ({ context }) =>
-        Effect.succeed({
-          context: {
-            ...context!,
-            provider: { ...context!.provider, kind: SourceControlProviderKind.make("gitlab") },
-          },
-          provider: undefined as never,
-        }),
+      sourceControlRegistrations: [
+        managedRemote(fakeSourceControlProvider("gitlab"), ({ context }) =>
+          Effect.succeed({ ...context.provider, kind: SourceControlProviderKind.make("gitlab") }),
+        ),
+      ],
     });
 
     const result = yield* service.list({ state: "open", host: "gitlab" });
@@ -649,18 +647,17 @@ it.effect("tries another checkout when provider refinement remains unknown", () 
     const service = yield* makeService({
       projects: [selfHosted, { ...selfHosted, id: "p2" as ProjectId, workspaceRoot: "/healthy" }],
       providers: [fakePullRequestProvider(SourceControlProviderKind.make("gitlab"))],
-      resolveHandle: ({ cwd, context }) => {
-        asked.push(cwd);
-        return cwd === "/gone"
-          ? Effect.succeed({ context: context!, provider: undefined as never })
-          : Effect.succeed({
-              context: {
-                ...context!,
-                provider: { ...context!.provider, kind: SourceControlProviderKind.make("gitlab") },
-              },
-              provider: undefined as never,
-            });
-      },
+      sourceControlRegistrations: [
+        managedRemote(fakeSourceControlProvider("gitlab"), ({ cwd, context }) => {
+          asked.push(cwd);
+          return cwd === "/gone"
+            ? Effect.fail(requestFailed)
+            : Effect.succeed({
+                ...context.provider,
+                kind: SourceControlProviderKind.make("gitlab"),
+              });
+        }),
+      ],
     });
 
     const result = yield* service.list({ state: "open" });
@@ -679,7 +676,12 @@ it.effect("reads nothing from a host with no implementation, but reports it", ()
     const listed: string[] = [];
     const service = yield* makeService({
       projects: [
-        project({ id: "p1", title: "t3code", workspaceRoot: "/a", repository: "pingdotgg/t3code" }),
+        project({
+          id: "p1",
+          title: "sunbringer",
+          workspaceRoot: "/a",
+          repository: "poppinzhang/Sunbringer",
+        }),
         project({ id: "p2", title: "notes", workspaceRoot: "/b" }),
         project({
           id: "p3",
@@ -705,7 +707,7 @@ it.effect("reads nothing from a host with no implementation, but reports it", ()
 
     const result = yield* service.list({ state: "open" });
 
-    assert.deepStrictEqual(listed, ["pingdotgg/t3code"]);
+    assert.deepStrictEqual(listed, ["poppinzhang/Sunbringer"]);
     assert.strictEqual(result.entries[0]?.provider, "github");
     assert.deepStrictEqual(
       result.providers.map((summary) => ({
@@ -771,7 +773,12 @@ it.effect("says where each repository carries on, and from nothing it has run ou
   Effect.gen(function* () {
     const service = yield* makeService({
       projects: [
-        project({ id: "p1", title: "t3code", workspaceRoot: "/a", repository: "pingdotgg/t3code" }),
+        project({
+          id: "p1",
+          title: "sunbringer",
+          workspaceRoot: "/a",
+          repository: "poppinzhang/Sunbringer",
+        }),
         project({ id: "p2", title: "web", workspaceRoot: "/b", repository: "acme/web" }),
       ],
       providers: [
@@ -779,7 +786,7 @@ it.effect("says where each repository carries on, and from nothing it has run ou
           listChangeRequests: ({ repository }) =>
             Effect.succeed({
               items: [changeRequest(1, "2026-07-02T00:00:00Z")],
-              truncated: repository === "pingdotgg/t3code",
+              truncated: repository === "poppinzhang/Sunbringer",
               continues: true,
             }),
         }),
@@ -789,7 +796,7 @@ it.effect("says where each repository carries on, and from nothing it has run ou
     const result = yield* service.list({ state: "open" });
 
     assert.deepStrictEqual(result.nextCursors, {
-      "github.com pingdotgg/t3code": "2026-07-02T00:00:00Z|1|1",
+      "github.com poppinzhang/sunbringer": "2026-07-02T00:00:00Z|1|1",
     });
   }),
 );
@@ -892,7 +899,12 @@ it.effect("keeps a row already sent at the boundary instant from arriving twice"
   Effect.gen(function* () {
     const service = yield* makeService({
       projects: [
-        project({ id: "p1", title: "t3code", workspaceRoot: "/a", repository: "pingdotgg/t3code" }),
+        project({
+          id: "p1",
+          title: "sunbringer",
+          workspaceRoot: "/a",
+          repository: "poppinzhang/Sunbringer",
+        }),
       ],
       providers: [
         fakePullRequestProvider(SourceControlProviderKind.make("github"), {
@@ -912,7 +924,7 @@ it.effect("keeps a row already sent at the boundary instant from arriving twice"
 
     const result = yield* service.list({
       state: "open",
-      cursors: { "github.com pingdotgg/t3code": "2026-07-02T00:00:00Z|1|7" },
+      cursors: { "github.com poppinzhang/sunbringer": "2026-07-02T00:00:00Z|1|7" },
     });
 
     assert.deepStrictEqual(
@@ -920,7 +932,7 @@ it.effect("keeps a row already sent at the boundary instant from arriving twice"
       [8, 9],
     );
     assert.deepStrictEqual(result.nextCursors, {
-      "github.com pingdotgg/t3code": "2026-07-01T00:00:00Z|3|9",
+      "github.com poppinzhang/sunbringer": "2026-07-01T00:00:00Z|3|9",
     });
   }),
 );
@@ -929,7 +941,12 @@ it.effect("keeps the earlier exclusions when a slice ends on the instant it bega
   Effect.gen(function* () {
     const service = yield* makeService({
       projects: [
-        project({ id: "p1", title: "t3code", workspaceRoot: "/a", repository: "pingdotgg/t3code" }),
+        project({
+          id: "p1",
+          title: "sunbringer",
+          workspaceRoot: "/a",
+          repository: "poppinzhang/Sunbringer",
+        }),
       ],
       providers: [
         fakePullRequestProvider(SourceControlProviderKind.make("github"), {
@@ -948,7 +965,7 @@ it.effect("keeps the earlier exclusions when a slice ends on the instant it bega
 
     const result = yield* service.list({
       state: "open",
-      cursors: { "github.com pingdotgg/t3code": "2026-07-02T00:00:00Z|1|6" },
+      cursors: { "github.com poppinzhang/sunbringer": "2026-07-02T00:00:00Z|1|6" },
     });
 
     assert.deepStrictEqual(
@@ -956,7 +973,7 @@ it.effect("keeps the earlier exclusions when a slice ends on the instant it bega
       [7, 8],
     );
     assert.deepStrictEqual(result.nextCursors, {
-      "github.com pingdotgg/t3code": "2026-07-02T00:00:00Z|3|6,7,8",
+      "github.com poppinzhang/sunbringer": "2026-07-02T00:00:00Z|3|6,7,8",
     });
   }),
 );
@@ -1068,7 +1085,12 @@ it.effect("calls a transient viewer failure a failed operation, not a signed-out
   Effect.gen(function* () {
     const service = yield* makeService({
       projects: [
-        project({ id: "p1", title: "t3code", workspaceRoot: "/a", repository: "pingdotgg/t3code" }),
+        project({
+          id: "p1",
+          title: "sunbringer",
+          workspaceRoot: "/a",
+          repository: "poppinzhang/Sunbringer",
+        }),
       ],
       providers: [
         fakePullRequestProvider(SourceControlProviderKind.make("github"), {
@@ -1095,7 +1117,12 @@ it.effect("reports an unusable host over a merely failing one", () =>
   Effect.gen(function* () {
     const service = yield* makeService({
       projects: [
-        project({ id: "p1", title: "t3code", workspaceRoot: "/a", repository: "pingdotgg/t3code" }),
+        project({
+          id: "p1",
+          title: "sunbringer",
+          workspaceRoot: "/a",
+          repository: "poppinzhang/Sunbringer",
+        }),
         project({
           id: "p2",
           title: "on gitlab",
@@ -1179,6 +1206,51 @@ it.effect("tells two hosts of one kind apart in the switcher and the filter", ()
   }),
 );
 
+it.effect("says when to retry a host whose viewer lookup is rate-limited", () =>
+  Effect.gen(function* () {
+    const service = yield* makeService({
+      projects: [
+        project({ id: "p1", title: "on github.com", workspaceRoot: "/a", repository: "ping/one" }),
+        project({
+          id: "p2",
+          title: "on the enterprise install",
+          workspaceRoot: "/b",
+          repository: "ping/two",
+          host: "ghe.example.com",
+        }),
+      ],
+      providers: [
+        fakePullRequestProvider(SourceControlProviderKind.make("github"), {
+          getViewer: ({ host }) =>
+            host === "ghe.example.com"
+              ? Effect.fail(
+                  new PullRequestProviderError({
+                    provider: SourceControlProviderKind.make("github"),
+                    operation: "getViewer",
+                    reason: "rate-limited",
+                    detail: "HTTP 429",
+                    retryAt: 120_000,
+                  }),
+                )
+              : Effect.succeed("octocat"),
+        }),
+      ],
+    });
+
+    const result = yield* service.list({ state: "open" });
+
+    assert.deepStrictEqual(
+      result.errors.map(({ projectId, message }) => [projectId, message]),
+      [
+        [
+          "p2",
+          "Reads of ping/two are paused due to a rate limit. Retry at 1970-01-01T00:02:00.000Z.",
+        ],
+      ],
+    );
+  }),
+);
+
 it.effect("retains an unavailable host's summary when it is the only queried host", () =>
   Effect.gen(function* () {
     for (const reason of ["missing-tool", "unauthenticated"] as const) {
@@ -1186,9 +1258,9 @@ it.effect("retains an unavailable host's summary when it is the only queried hos
         projects: [
           project({
             id: "p1",
-            title: "t3code",
+            title: "sunbringer",
             workspaceRoot: "/a",
-            repository: "pingdotgg/t3code",
+            repository: "poppinzhang/Sunbringer",
           }),
         ],
         providers: [
@@ -1314,18 +1386,15 @@ it.effect.each([
             listChangeRequests: () => Effect.die("An unauthenticated host must not be queried"),
           }),
         ],
-        resolveHandle: ({ context }) =>
-          Effect.succeed({
-            context: {
-              ...context!,
-              provider: {
-                kind: SourceControlProviderKind.make("forgejo"),
-                name: "Forgejo",
-                baseUrl: "http://forge.example:3000",
-              },
-            },
-            provider: undefined as never,
-          }),
+        sourceControlRegistrations: [
+          managedRemote(yield* forgejoProvider, () =>
+            Effect.succeed({
+              kind: SourceControlProviderKind.make("forgejo"),
+              name: "Forgejo",
+              baseUrl: "http://forge.example:3000",
+            }),
+          ),
+        ],
       });
       const error = yield* service.list({ state: "open" }).pipe(Effect.flip);
       assert.isDefined(error.listResult);
@@ -1351,12 +1420,17 @@ it.effect("reads a repository once when several worktrees share it", () =>
     let calls = 0;
     const service = yield* makeService({
       projects: [
-        project({ id: "p1", title: "t3code", workspaceRoot: "/a", repository: "pingdotgg/t3code" }),
+        project({
+          id: "p1",
+          title: "sunbringer",
+          workspaceRoot: "/a",
+          repository: "poppinzhang/Sunbringer",
+        }),
         project({
           id: "p2",
-          title: "t3code worktree",
+          title: "sunbringer worktree",
           workspaceRoot: "/b",
-          repository: "PingDotGG/T3Code",
+          repository: "PoppinZhang/sunbringer",
         }),
       ],
       providers: [
@@ -1386,7 +1460,12 @@ it.effect("asks the host with one Unicode form of the query", () =>
     const queries: Array<string | undefined> = [];
     const service = yield* makeService({
       projects: [
-        project({ id: "p1", title: "t3code", workspaceRoot: "/a", repository: "pingdotgg/t3code" }),
+        project({
+          id: "p1",
+          title: "sunbringer",
+          workspaceRoot: "/a",
+          repository: "poppinzhang/Sunbringer",
+        }),
       ],
       providers: [
         fakePullRequestProvider(SourceControlProviderKind.make("github"), {
@@ -1408,13 +1487,18 @@ it.effect("keeps healthy repositories when one of them cannot be read", () =>
   Effect.gen(function* () {
     const service = yield* makeService({
       projects: [
-        project({ id: "p1", title: "t3code", workspaceRoot: "/a", repository: "pingdotgg/t3code" }),
-        project({ id: "p2", title: "broken", workspaceRoot: "/b", repository: "pingdotgg/broken" }),
+        project({
+          id: "p1",
+          title: "sunbringer",
+          workspaceRoot: "/a",
+          repository: "poppinzhang/Sunbringer",
+        }),
+        project({ id: "p2", title: "broken", workspaceRoot: "/b", repository: "acme/broken" }),
       ],
       providers: [
         fakePullRequestProvider(SourceControlProviderKind.make("github"), {
           listChangeRequests: (input) =>
-            input.repository === "pingdotgg/broken"
+            input.repository === "acme/broken"
               ? Effect.fail(requestFailed)
               : Effect.succeed({
                   items: [changeRequest(1, "2026-07-02T00:00:00Z")],
@@ -1440,20 +1524,25 @@ it.effect("offers each label once across repositories, despite one that cannot b
     const reads: Array<string> = [];
     const service = yield* makeService({
       projects: [
-        project({ id: "p1", title: "t3code", workspaceRoot: "/a", repository: "pingdotgg/t3code" }),
+        project({
+          id: "p1",
+          title: "sunbringer",
+          workspaceRoot: "/a",
+          repository: "poppinzhang/Sunbringer",
+        }),
         project({
           id: "p5",
-          title: "t3code worktree",
+          title: "sunbringer worktree",
           workspaceRoot: "/e",
-          repository: "pingdotgg/t3code",
+          repository: "poppinzhang/Sunbringer",
         }),
         project({
           id: "p2",
           title: "uploadthing",
           workspaceRoot: "/b",
-          repository: "pingdotgg/ut",
+          repository: "acme/ut",
         }),
-        project({ id: "p3", title: "broken", workspaceRoot: "/c", repository: "pingdotgg/broken" }),
+        project({ id: "p3", title: "broken", workspaceRoot: "/c", repository: "acme/broken" }),
         project({
           id: "p4",
           title: "elsewhere",
@@ -1466,11 +1555,11 @@ it.effect("offers each label once across repositories, despite one that cannot b
         fakePullRequestProvider(SourceControlProviderKind.make("github"), {
           listRepositoryLabels: (input) => {
             reads.push(input.repository);
-            return input.repository === "pingdotgg/broken"
+            return input.repository === "acme/broken"
               ? Effect.fail(requestFailed)
               : Effect.succeed({
                   items:
-                    input.repository === "pingdotgg/t3code"
+                    input.repository === "poppinzhang/Sunbringer"
                       ? [
                           { name: "size:XL", color: "d93f0b" },
                           { name: "bug", color: "d73a4a" },
@@ -1491,7 +1580,10 @@ it.effect("offers each label once across repositories, despite one that cannot b
       result.labels.map((label) => label.name),
       ["bug", "size:XL"],
     );
-    assert.strictEqual(reads.filter((repository) => repository === "pingdotgg/t3code").length, 1);
+    assert.strictEqual(
+      reads.filter((repository) => repository === "poppinzhang/Sunbringer").length,
+      1,
+    );
     assert.strictEqual(result.truncated, false);
   }),
 );
@@ -1501,7 +1593,12 @@ it.effect("puts the author a query names exactly ahead of those it only begins",
     const queries: Array<string | undefined> = [];
     const service = yield* makeService({
       projects: [
-        project({ id: "p1", title: "t3code", workspaceRoot: "/a", repository: "pingdotgg/t3code" }),
+        project({
+          id: "p1",
+          title: "sunbringer",
+          workspaceRoot: "/a",
+          repository: "poppinzhang/Sunbringer",
+        }),
       ],
       providers: [
         fakePullRequestProvider(SourceControlProviderKind.make("github"), {
@@ -1509,10 +1606,10 @@ it.effect("puts the author a query names exactly ahead of those it only begins",
             queries.push(input.query);
             return Effect.succeed({
               items: [
-                { login: "theo-browne", name: null, avatarUrl: null },
-                { login: "octocat", name: "Theo", avatarUrl: null },
+                { login: "sam-brown", name: null, avatarUrl: null },
+                { login: "octocat", name: "Sam", avatarUrl: null },
                 { login: "julius", name: "Julius", avatarUrl: null },
-                { login: "t3dotgg", name: "theo", avatarUrl: null },
+                { login: "projectlead", name: "sam", avatarUrl: null },
               ],
               truncated: true,
             });
@@ -1521,12 +1618,12 @@ it.effect("puts the author a query names exactly ahead of those it only begins",
       ],
     });
 
-    const result = yield* service.filterOptions({ kind: "authors", query: "theo" });
+    const result = yield* service.filterOptions({ kind: "authors", query: "sam" });
 
-    assert.deepStrictEqual(queries, ["theo"]);
+    assert.deepStrictEqual(queries, ["sam"]);
     assert.deepStrictEqual(
       result.authors.map((author) => author.login),
-      ["octocat", "t3dotgg", "theo-browne"],
+      ["octocat", "projectlead", "sam-brown"],
     );
     assert.strictEqual(result.truncated, true);
   }),
@@ -1536,7 +1633,12 @@ it.effect("matches a typed capital sigma against a final sigma", () =>
   Effect.gen(function* () {
     const service = yield* makeService({
       projects: [
-        project({ id: "p1", title: "t3code", workspaceRoot: "/a", repository: "pingdotgg/t3code" }),
+        project({
+          id: "p1",
+          title: "sunbringer",
+          workspaceRoot: "/a",
+          repository: "poppinzhang/Sunbringer",
+        }),
       ],
       providers: [
         fakePullRequestProvider(SourceControlProviderKind.make("github"), {
@@ -1562,8 +1664,18 @@ it.effect("ranks references by number, keeping the host's recent-first order", (
   Effect.gen(function* () {
     const service = yield* makeService({
       projects: [
-        project({ id: "p1", title: "t3code", workspaceRoot: "/a", repository: "pingdotgg/t3code" }),
-        project({ id: "p2", title: "tree", workspaceRoot: "/b", repository: "pingdotgg/t3code" }),
+        project({
+          id: "p1",
+          title: "sunbringer",
+          workspaceRoot: "/a",
+          repository: "poppinzhang/Sunbringer",
+        }),
+        project({
+          id: "p2",
+          title: "tree",
+          workspaceRoot: "/b",
+          repository: "poppinzhang/Sunbringer",
+        }),
       ],
       providers: [
         fakePullRequestProvider(SourceControlProviderKind.make("github"), {
@@ -1863,7 +1975,8 @@ it.effect.each([false, true])(
       });
       const reference = { projectId: "p1" as ProjectId, repository: "acme/web", number: 1 };
       assert.equal((yield* service.checks(reference))?.checks[0]?.status, "failure");
-      yield* service.rerunChecks(reference).pipe(Effect.ignore);
+      if (failAfterRerun) yield* Effect.flip(service.rerunChecks(reference));
+      else yield* service.rerunChecks(reference);
       assert.equal((yield* service.checks(reference))?.checks[0]?.status, "pending");
     }),
 );
@@ -2380,7 +2493,7 @@ it.effect("keeps two hosts of one provider kind as two accounts", () =>
   }),
 );
 
-it.effect("stops new reads after a rate limit while leaving manual actions available", () =>
+it.effect("stops new reads only for shared rate limits and leaves manual actions available", () =>
   Effect.gen(function* () {
     let listCalls = 0;
     let actionCalls = 0;
@@ -2394,12 +2507,13 @@ it.effect("stops new reads after a rate limit while leaving manual actions avail
             Effect.sync(() => {
               listCalls += 1;
             }).pipe(
-              Effect.andThen(
+              Effect.andThen(() =>
                 Effect.fail(
                   new PullRequestProviderError({
                     provider: SourceControlProviderKind.make("github"),
                     operation: "listChangeRequests",
                     reason: "rate-limited",
+                    rateLimitResource: listCalls === 1 ? "graphql" : undefined,
                     detail: "GitHub API rate limit exceeded.",
                   }),
                 ),
@@ -2413,6 +2527,7 @@ it.effect("stops new reads after a rate limit while leaving manual actions avail
       ],
     });
 
+    const scoped = yield* service.list({ state: "closed", involvement: "all" });
     const first = yield* service.list({ state: "open", involvement: "all" });
     const paused = yield* service.list({ state: "open", involvement: "authored" });
     yield* service.runAction({
@@ -2422,10 +2537,14 @@ it.effect("stops new reads after a rate limit while leaving manual actions avail
       action: "close",
     });
 
-    assert.strictEqual(listCalls, 1);
+    assert.lengthOf(scoped.errors, 1);
+    assert.strictEqual(listCalls, 2);
     assert.strictEqual(actionCalls, 1);
     assert.lengthOf(first.errors, 1);
-    assert.lengthOf(paused.errors, 1);
+    assert.deepStrictEqual(
+      paused.errors.map((error) => error.message),
+      ["Reads of acme/web are paused due to a rate limit. Retry at 1970-01-01T00:00:30.000Z."],
+    );
   }),
 );
 
@@ -2498,7 +2617,12 @@ it.effect("refuses a repository that does not belong to the requested project", 
   Effect.gen(function* () {
     const service = yield* makeService({
       projects: [
-        project({ id: "p1", title: "t3code", workspaceRoot: "/a", repository: "pingdotgg/t3code" }),
+        project({
+          id: "p1",
+          title: "sunbringer",
+          workspaceRoot: "/a",
+          repository: "poppinzhang/Sunbringer",
+        }),
       ],
       providers: [fakePullRequestProvider(SourceControlProviderKind.make("github"))],
     });
@@ -2550,23 +2674,17 @@ it.effect("routes explicit Forgejo HTTP authorities through SSH checkouts after 
               }),
           }),
         ],
-        resolveHandle: ({ context }) => {
-          if (context?.requestedHost === undefined) {
-            return Effect.succeed({ context: context!, provider: undefined as never });
-          }
-          assert.strictEqual(context.requestedHost, "code.example:3000");
-          return Effect.succeed({
-            context: {
-              ...context,
-              provider: {
-                kind: SourceControlProviderKind.make("forgejo"),
-                name: "Forgejo",
-                baseUrl: "http://code.example:3000",
-              },
-            },
-            provider: undefined as never,
-          });
-        },
+        sourceControlRegistrations: [
+          managedRemote(yield* forgejoProvider, ({ context }) => {
+            if (context.requestedHost === undefined) return Effect.succeed(null);
+            assert.strictEqual(context.requestedHost, "code.example:3000");
+            return Effect.succeed({
+              kind: SourceControlProviderKind.make("forgejo"),
+              name: "Forgejo",
+              baseUrl: "http://code.example:3000",
+            });
+          }),
+        ],
       });
       yield* service.summary(
         {
@@ -2626,21 +2744,17 @@ it.effect("names an SSH remote's web host from a later checkout when the first c
           },
         }),
       ],
-      resolveHandle: ({ cwd, context }) =>
-        Effect.succeed({
-          context:
-            cwd === "/first"
-              ? context!
-              : {
-                  ...context!,
-                  provider: {
-                    kind: SourceControlProviderKind.make("forgejo"),
-                    name: "Forgejo",
-                    baseUrl: "http://code.example:3000",
-                  },
-                },
-          provider: undefined as never,
-        }),
+      sourceControlRegistrations: [
+        managedRemote(yield* forgejoProvider, ({ cwd }) =>
+          cwd === "/first"
+            ? Effect.fail(requestFailed)
+            : Effect.succeed({
+                kind: SourceControlProviderKind.make("forgejo"),
+                name: "Forgejo",
+                baseUrl: "http://code.example:3000",
+              }),
+        ),
+      ],
     });
 
     yield* service.list({ state: "open" });
@@ -2711,9 +2825,14 @@ it.effect("routes a hosted reference to another repository through a project on 
   Effect.gen(function* () {
     const seen: Array<{ cwd: string; repository: string; host: string }> = [];
     let projectReads = 0;
+    let failNextRead = false;
     const service = yield* makeService({
       onProjectRead: () => {
         projectReads += 1;
+        if (failNextRead) {
+          failNextRead = false;
+          throw new Error("transient project read failure");
+        }
       },
       projects: [
         project({ id: "frontend", title: "web", workspaceRoot: "/web", repository: "acme/web" }),
@@ -2750,6 +2869,14 @@ it.effect("routes a hosted reference to another repository through a project on 
     assert.strictEqual(projectReads, readsPerReference + 2);
     yield* read(11);
     assert.strictEqual(projectReads, readsPerReference * 2 + 2);
+
+    // A failed read is not replayed to later lookups in the same sweep.
+    const recovered = yield* service.withSharedProjectReads(
+      Effect.sync(() => {
+        failNextRead = true;
+      }).pipe(Effect.andThen(Effect.exit(read(12))), Effect.andThen(read(13))),
+    );
+    assert.strictEqual(recovered.number, 7);
   }),
 );
 
@@ -3031,64 +3158,6 @@ it.effect("prefers a matching checkout over a non-repository project's directory
 );
 
 // regression: #17167 refresh linked PRs without a checkout
-it.effect("requires an explicit host for a non-repository project's linked PR", () =>
-  Effect.gen(function* () {
-    const service = yield* makeService({
-      projects: [project({ id: "inbox", title: "Inbox", workspaceRoot: "/home/alex" })],
-      providers: [fakePullRequestProvider(SourceControlProviderKind.make("github"))],
-    });
-    const error = yield* service
-      .summary(
-        {
-          projectId: "inbox" as ProjectId,
-          repository: "acme/api",
-          number: 7,
-        },
-        { recoverTransientFailure: false },
-      )
-      .pipe(Effect.flip);
-    assert.strictEqual(error._tag, "PullRequestUnavailableError");
-  }),
-);
-
-it.effect("refuses a review request this viewer may not make, and says what access it takes", () =>
-  Effect.gen(function* () {
-    let sent = false;
-    const service = yield* makeService({
-      projects: [project({ id: "p1", title: "web", workspaceRoot: "/a", repository: "acme/web" })],
-      providers: [
-        fakePullRequestProvider(SourceControlProviderKind.make("github"), {
-          getViewerPermissions: () =>
-            Effect.succeed({
-              actions: ["ready", "draft", "close", "reopen"],
-              comment: true,
-              resolve: true,
-              verdicts: ["comment", "approve", "request-changes"],
-              requestReviewers: false,
-            }),
-          setReviewerRequest: () => {
-            sent = true;
-            return Effect.void;
-          },
-        }),
-      ],
-    });
-
-    const error = yield* Effect.flip(
-      service.requestReviewers({
-        projectId: "p1" as ProjectId,
-        repository: "acme/web",
-        number: 1,
-        reviewers: [{ id: "octocat", kind: "user" }],
-        requested: true,
-      }),
-    );
-
-    assert.strictEqual(error._tag, "PullRequestOperationError");
-    assert.include(error.message, "You need write access on this repository to ask for a review.");
-    assert.isFalse(sent);
-  }),
-);
 
 it.effect.each(["list", "listStats"] as const)(
   "retries a replacement %s read that joins a canceled lookup",
@@ -3153,6 +3222,65 @@ it.effect.each(["list", "listStats"] as const)(
       assert.deepStrictEqual(yield* Fiber.join(replacement), [1]);
       assert.strictEqual(hostCalls, 2);
     }),
+);
+
+it.effect("requires an explicit host for a non-repository project's linked PR", () =>
+  Effect.gen(function* () {
+    const service = yield* makeService({
+      projects: [project({ id: "inbox", title: "Inbox", workspaceRoot: "/home/alex" })],
+      providers: [fakePullRequestProvider(SourceControlProviderKind.make("github"))],
+    });
+    const error = yield* service
+      .summary(
+        {
+          projectId: "inbox" as ProjectId,
+          repository: "acme/api",
+          number: 7,
+        },
+        { recoverTransientFailure: false },
+      )
+      .pipe(Effect.flip);
+    assert.strictEqual(error._tag, "PullRequestUnavailableError");
+  }),
+);
+
+it.effect("refuses a review request this viewer may not make, and says what access it takes", () =>
+  Effect.gen(function* () {
+    let sent = false;
+    const service = yield* makeService({
+      projects: [project({ id: "p1", title: "web", workspaceRoot: "/a", repository: "acme/web" })],
+      providers: [
+        fakePullRequestProvider(SourceControlProviderKind.make("github"), {
+          getViewerPermissions: () =>
+            Effect.succeed({
+              actions: ["ready", "draft", "close", "reopen"],
+              comment: true,
+              resolve: true,
+              verdicts: ["comment", "approve", "request-changes"],
+              requestReviewers: false,
+            }),
+          setReviewerRequest: () => {
+            sent = true;
+            return Effect.void;
+          },
+        }),
+      ],
+    });
+
+    const error = yield* Effect.flip(
+      service.requestReviewers({
+        projectId: "p1" as ProjectId,
+        repository: "acme/web",
+        number: 1,
+        reviewers: [{ id: "octocat", kind: "user" }],
+        requested: true,
+      }),
+    );
+
+    assert.strictEqual(error._tag, "PullRequestOperationError");
+    assert.include(error.message, "You need write access on this repository to ask for a review.");
+    assert.isFalse(sent);
+  }),
 );
 
 it.effect("shares one cold viewer lookup across distinct concurrent lists", () =>
@@ -3627,7 +3755,12 @@ it.effect("reads a host's repositories in one search, and files the rows back un
     const separately: string[] = [];
     const service = yield* makeService({
       projects: [
-        project({ id: "p1", title: "t3code", workspaceRoot: "/a", repository: "pingdotgg/t3code" }),
+        project({
+          id: "p1",
+          title: "sunbringer",
+          workspaceRoot: "/a",
+          repository: "poppinzhang/Sunbringer",
+        }),
         project({ id: "p2", title: "web", workspaceRoot: "/b", repository: "acme/web" }),
         project({
           id: "p3",
@@ -3648,7 +3781,7 @@ it.effect("reads a host's repositories in one search, and files the rows back un
             return Effect.succeed({
               items: [
                 batchedChangeRequest(1, "acme/web", "2026-07-03T00:00:00Z"),
-                batchedChangeRequest(2, "pingdotgg/t3code", "2026-07-02T00:00:00Z"),
+                batchedChangeRequest(2, "poppinzhang/Sunbringer", "2026-07-02T00:00:00Z"),
               ],
               truncated: false,
             });
@@ -3669,7 +3802,7 @@ it.effect("reads a host's repositories in one search, and files the rows back un
 
     const result = yield* service.list({ state: "open" });
 
-    assert.deepStrictEqual(asked, [["pingdotgg/t3code", "acme/web"]]);
+    assert.deepStrictEqual(asked, [["poppinzhang/Sunbringer", "acme/web"]]);
     assert.deepStrictEqual(separately, ["group/project"]);
     assert.deepStrictEqual(
       result.entries.map((entry) => [entry.projectId, entry.number]),
@@ -3685,7 +3818,12 @@ it.effect("carries every repository of a slice on from the oldest row in it", ()
   Effect.gen(function* () {
     const service = yield* makeService({
       projects: [
-        project({ id: "p1", title: "t3code", workspaceRoot: "/a", repository: "pingdotgg/t3code" }),
+        project({
+          id: "p1",
+          title: "sunbringer",
+          workspaceRoot: "/a",
+          repository: "poppinzhang/Sunbringer",
+        }),
         project({ id: "p2", title: "web", workspaceRoot: "/b", repository: "acme/web" }),
         project({ id: "p3", title: "docs", workspaceRoot: "/c", repository: "acme/docs" }),
       ],
@@ -3695,7 +3833,7 @@ it.effect("carries every repository of a slice on from the oldest row in it", ()
             Effect.succeed({
               items: [
                 batchedChangeRequest(1, "acme/web", "2026-07-03T00:00:00Z"),
-                batchedChangeRequest(2, "pingdotgg/t3code", "2026-07-02T00:00:00Z"),
+                batchedChangeRequest(2, "poppinzhang/Sunbringer", "2026-07-02T00:00:00Z"),
                 batchedChangeRequest(3, "acme/web", "2026-07-02T00:00:00Z"),
               ],
               truncated: true,
@@ -3709,7 +3847,7 @@ it.effect("carries every repository of a slice on from the oldest row in it", ()
 
     assert.isTrue(result.truncated);
     assert.deepStrictEqual(result.nextCursors, {
-      "github.com pingdotgg/t3code": "2026-07-02T00:00:00Z|1|2",
+      "github.com poppinzhang/sunbringer": "2026-07-02T00:00:00Z|1|2",
       "github.com acme/web": "2026-07-02T00:00:00Z|2|3",
     });
   }),
@@ -3756,6 +3894,7 @@ it.effect("carries a slice on without sending the rows it already sent", () =>
     });
   }),
 );
+
 it.effect("reads a workspace larger than one search in chunks, and merges them", () =>
   Effect.gen(function* () {
     const asked: Array<number> = [];
@@ -3789,6 +3928,7 @@ it.effect("reads a workspace larger than one search in chunks, and merges them",
     assert.strictEqual(result.entries.length, 101);
   }),
 );
+
 it.effect("asks on its own for a repository a search could not vouch for", () =>
   Effect.gen(function* () {
     const separately: string[] = [];
@@ -3839,6 +3979,7 @@ it.effect("asks on its own for a repository a search could not vouch for", () =>
     );
   }),
 );
+
 it.effect("believes a search's silence about a repository it vouches for", () =>
   Effect.gen(function* () {
     const separately: string[] = [];
@@ -3871,6 +4012,7 @@ it.effect("believes a search's silence about a repository it vouches for", () =>
     );
   }),
 );
+
 it.effect("fills in the line counts for the rows it is given", () =>
   Effect.gen(function* () {
     const asked: Array<unknown> = [];
@@ -4344,6 +4486,31 @@ it.effect("deduplicates routed PR reports without dropping draft changes", () =>
   }),
 );
 
+it.effect("shares artifact reads only for the same page and revision", () =>
+  Effect.gen(function* () {
+    let reads = 0;
+    const service = yield* makeService({
+      projects: [project({ id: "p1", title: "web", workspaceRoot: "/a", repository: "acme/web" })],
+      providers: [
+        fakePullRequestProvider(SourceControlProviderKind.make("github"), {
+          getChangeRequestArtifacts: () =>
+            Effect.sync(() => {
+              reads += 1;
+              return { items: [], hasNextPage: false };
+            }),
+        }),
+      ],
+    });
+    const ref = { projectId: "p1" as ProjectId, repository: "acme/web", number: 1, page: 1 };
+    yield* Effect.all([service.artifacts(ref), service.artifacts(ref)], { concurrency: 2 });
+    yield* service.artifacts(ref);
+    expect(reads).toBe(1);
+    yield* service.artifacts({ ...ref, page: 2 });
+    yield* service.artifacts({ ...ref, headSha: "a".repeat(40) });
+    expect(reads).toBe(3);
+  }),
+);
+
 it.effect.each(["github", "azure-devops"])(
   "reuses fresh %s detail checks without extending their refresh interval on detail cache hits",
   (provider) =>
@@ -4788,7 +4955,7 @@ it.effect("keeps reading a host's thinned-out slices until a filtered page is fu
   }),
 );
 
-it.effect("hands a host's own resume position back on the next read", () =>
+it.effect("hands a host's resume position back, even after a slice it emptied", () =>
   Effect.gen(function* () {
     const resumed: Array<string | undefined> = [];
     const service = yield* makeService({
@@ -4806,7 +4973,9 @@ it.effect("hands a host's own resume position back on the next read", () =>
           listChangeRequests: (input) => {
             resumed.push(input.cursor?.resumeAfter);
             return Effect.succeed({
-              items: [changeRequest(resumed.length, "2026-07-02T00:00:00Z")],
+              // The first slice is one the host's own filter emptied.
+              items:
+                resumed.length === 1 ? [] : [changeRequest(resumed.length, "2026-07-02T00:00:00Z")],
               truncated: true,
               continues: true,
               resumeAfter: `2026-07-01T00:00:00.000Z~${resumed.length}`,
@@ -4817,8 +4986,13 @@ it.effect("hands a host's own resume position back on the next read", () =>
     });
 
     const first = yield* service.list({ state: "open", limit: 1 });
-    yield* service.list({ state: "open", limit: 1, cursors: first.nextCursors });
-    assert.deepStrictEqual(resumed, [undefined, "2026-07-01T00:00:00.000Z~1"]);
+    const second = yield* service.list({ state: "open", limit: 1, cursors: first.nextCursors });
+    yield* service.list({ state: "open", limit: 1, cursors: second.nextCursors });
+    assert.deepStrictEqual(resumed, [
+      undefined,
+      "2026-07-01T00:00:00.000Z~1",
+      "2026-07-01T00:00:00.000Z~2",
+    ]);
   }),
 );
 
@@ -4941,7 +5115,7 @@ it.effect("partial host viewed writes invalidate marks but keep the diff cached"
 
 const environmentViewedProvider = (
   revisions: Map<string, string>,
-  asked: Array<ReadonlyArray<string>>,
+  asked: Array<ReadonlyArray<string>> = [],
   unreadable: ReadonlySet<string> = new Set(),
 ) =>
   fakePullRequestProvider(SourceControlProviderKind.make("gitlab"), {
@@ -4973,7 +5147,7 @@ const environmentViewedProvider = (
 
 const environmentViewedService = (
   revisions: Map<string, string>,
-  asked: Array<ReadonlyArray<string>>,
+  asked: Array<ReadonlyArray<string>> = [],
   unreadable: ReadonlySet<string> = new Set(),
 ) =>
   makeService({
@@ -5018,7 +5192,7 @@ it.effect("tracks environment viewed files by revision and refuses a baseline it
       ],
       providers: [
         {
-          ...environmentViewedProvider(revisions, []),
+          ...environmentViewedProvider(revisions),
           getFileRevisions: (input) =>
             Effect.suspend(() => {
               revisionReads++;
@@ -5095,26 +5269,23 @@ it.effect("keeps hosted Forgejo marks with their repository instead of the servi
         remoteUrl: "https://forge.example:3000/reviewer/first.git",
       }),
     ];
-    const service = yield* makeService({
+    const { service, bumpProjectTopology } = yield* makePullRequestServiceHarness({
       projects,
       providers: [
         {
-          ...environmentViewedProvider(new Map([["same.ts", "blob"]]), []),
+          ...environmentViewedProvider(new Map([["same.ts", "blob"]])),
           kind: SourceControlProviderKind.make("forgejo"),
         },
       ],
-      resolveHandle: ({ context }) =>
-        Effect.succeed({
-          context: {
-            ...context!,
-            provider: {
-              kind: SourceControlProviderKind.make("forgejo"),
-              name: "Forgejo",
-              baseUrl: "https://forge.example:3000",
-            },
-          },
-          provider: undefined as never,
-        }),
+      sourceControlRegistrations: [
+        managedRemote(yield* forgejoProvider, () =>
+          Effect.succeed({
+            kind: SourceControlProviderKind.make("forgejo"),
+            name: "Forgejo",
+            baseUrl: "https://forge.example:3000",
+          }),
+        ),
+      ],
     });
     const first = {
       projectId: "p1" as ProjectId,
@@ -5132,7 +5303,7 @@ it.effect("keeps hosted Forgejo marks with their repository instead of the servi
       { path: "same.ts", state: "viewed" },
     ]);
 
-    projects.push(
+    yield* bumpProjectTopology(
       project({
         id: "p2",
         title: "second repository",
@@ -5147,7 +5318,7 @@ it.effect("keeps hosted Forgejo marks with their repository instead of the servi
       (yield* service.filesViewed({ ...second, projectId: "p2" as ProjectId })).files,
       [{ path: "same.ts", state: "viewed" }],
     );
-    projects.push(
+    yield* bumpProjectTopology(
       project({
         id: "ssh",
         title: "second repository over SSH",
@@ -5243,7 +5414,7 @@ it.effect("records shown revisions until the reader ticks the pushed version", (
 
 it.effect("keeps a deleted file cleared, which the head has no version of at all", () =>
   Effect.gen(function* () {
-    const service = yield* environmentViewedService(new Map(), []);
+    const service = yield* environmentViewedService(new Map());
 
     yield* service.setFilesViewed({
       ...GITLAB_REFERENCE,
@@ -5292,7 +5463,7 @@ it.effect("leaves a mark alone when the host could not say what the head has of 
 it.effect("reports a file pushed to after the diff the reader ticked was drawn as changed", () =>
   Effect.gen(function* () {
     const revisions = new Map([["src/a.ts", "shown-a"]]);
-    const service = yield* environmentViewedService(revisions, []);
+    const service = yield* environmentViewedService(revisions);
 
     yield* service.filesViewed(GITLAB_REFERENCE);
     yield* TestClock.adjust("61 seconds");
@@ -5312,7 +5483,7 @@ it.effect("reports a file pushed to after the diff the reader ticked was drawn a
 it.effect("forgets what the head had of a marked file once a mutation moves the head", () =>
   Effect.gen(function* () {
     const revisions = new Map([["src/a.ts", "blob-a"]]);
-    const service = yield* environmentViewedService(revisions, []);
+    const service = yield* environmentViewedService(revisions);
 
     yield* service.setFilesViewed({
       ...GITLAB_REFERENCE,
@@ -5433,6 +5604,30 @@ const AZURE_PAIR = [
 const AZURE_PLATFORM = { projectId: "p1" as ProjectId, repository: "web", number: 1 };
 const AZURE_OTHER = { projectId: "p2" as ProjectId, repository: "web", number: 1 };
 
+it.effect("does not reuse an expired revision when the host omits a newly viewed file", () =>
+  Effect.gen(function* () {
+    const revisions = new Map([["alpha.ts", "old"]]);
+    const unreadable = new Set<string>();
+    const service = yield* environmentViewedService(revisions, [], unreadable);
+    const reference = GITLAB_REFERENCE;
+    const mark = (viewed: boolean) =>
+      service.setFilesViewed({ ...reference, files: [{ path: "alpha.ts", viewed }] });
+    yield* mark(true);
+    yield* mark(false);
+
+    yield* TestClock.adjust("61 seconds");
+    revisions.set("alpha.ts", "current");
+    unreadable.add("alpha.ts");
+    yield* mark(true);
+
+    unreadable.clear();
+    yield* service.invalidate({ reference });
+    assert.deepStrictEqual((yield* service.filesViewed(reference)).files, [
+      { path: "alpha.ts", state: "viewed" },
+    ]);
+  }),
+);
+
 it.effect("keeps the marks of two Azure repositories of the same name apart", () =>
   Effect.gen(function* () {
     const service = yield* azureViewedService(AZURE_PAIR);
@@ -5451,7 +5646,7 @@ it.effect("keeps the marks of two Azure repositories of the same name apart", ()
 
 it.effect("keeps environment marks apart from another change request's", () =>
   Effect.gen(function* () {
-    const service = yield* environmentViewedService(new Map([["src/a.ts", "blob-a"]]), []);
+    const service = yield* environmentViewedService(new Map([["src/a.ts", "blob-a"]]));
 
     yield* service.setFilesViewed({
       ...GITLAB_REFERENCE,
@@ -5477,7 +5672,7 @@ const environmentViewedServiceWithViewer = (
         provider: SourceControlProviderKind.make("gitlab"),
       }),
     ],
-    providers: [{ ...environmentViewedProvider(revisions, []), getViewer }],
+    providers: [{ ...environmentViewedProvider(revisions), getViewer }],
   });
 
 it.effect("keeps one reader's marks on a host that names nobody", () =>
@@ -5672,14 +5867,16 @@ it.effect("authorizes cold source reads with paginated paths without fetching pa
   }),
 );
 
-const activityListing = (...oids: ReadonlyArray<string>) => ({
-  getChangeRequestActivity: () =>
+const activityListing = (
+  ...oids: ReadonlyArray<string>
+): Pick<PullRequestProviderApi, "getChangeRequestActivity"> => ({
+  getChangeRequestActivity: (_, mode) =>
     Effect.succeed({
       comments: [],
       commentCount: 0,
       commentsTruncated: false,
       reviewThreads: [],
-      commits: oids.map((oid) => ({
+      commits: (mode === undefined ? oids : []).map((oid) => ({
         oid,
         messageHeadline: "Change",
         committedDate: "2026-01-01T00:00:00.000Z",
@@ -5716,6 +5913,8 @@ it.effect("reads a commit's diff only for a commit the change request lists", ()
     const ref = { projectId: "p1" as ProjectId, repository: "acme/web", number: 1 };
     const file = { changeType: "change" as const, oldPath: "a.ts", newPath: "a.ts" };
 
+    // An agent read without commits must not replace the list used to authorize commit diffs.
+    assert.deepStrictEqual((yield* service.activity(ref, "conversation")).commits, []);
     for (const commit of ["c".repeat(40), "abcdef", "A".repeat(41), ""]) {
       const diff = yield* service.diff({ ...ref, commit }).pipe(Effect.flip);
       const contents = yield* service
@@ -5817,9 +6016,9 @@ it.effect(
         projects: [
           project({
             id: "p1",
-            title: "t3code",
+            title: "sunbringer",
             workspaceRoot: "/a",
-            repository: "pingdotgg/t3code",
+            repository: "poppinzhang/Sunbringer",
           }),
         ],
         providers: [
@@ -5862,7 +6061,7 @@ it.effect(
           }),
         ],
       });
-      const ref = { projectId: "p1" as ProjectId, repository: "pingdotgg/t3code", number: 1 };
+      const ref = { projectId: "p1" as ProjectId, repository: "poppinzhang/Sunbringer", number: 1 };
 
       yield* service.diff(ref);
       yield* service.diff({ ...ref, cursor: "2" });
@@ -6248,17 +6447,14 @@ it.effect(
   "omits sibling projectIds when workspace project topology changes within the index TTL",
   () =>
     Effect.gen(function* () {
-      const workspaceProjects: Array<OrchestrationProjectShell> = [
-        project({ id: "p1", title: "web-1", workspaceRoot: "/a", repository: "acme/web" }),
-      ];
-      let topologyRevision = 0;
       const provider = fakePullRequestProvider(SourceControlProviderKind.make("github"), {
         getChangeRequest: () => Effect.succeed(hostedChangeRequest("Body")),
         updateChangeRequest: () => Effect.void,
       });
-      const service = yield* makeService({
-        projects: workspaceProjects,
-        topologyRevision: () => topologyRevision,
+      const { service, seedProject, bumpProjectTopology } = yield* makePullRequestServiceHarness({
+        projects: [
+          project({ id: "p1", title: "web-1", workspaceRoot: "/a", repository: "acme/web" }),
+        ],
         providers: [
           {
             ...provider,
@@ -6278,7 +6474,7 @@ it.effect(
       yield* service.list({ state: "open" });
 
       // Adding p2 and reading via a host-filtered list invalidates the warm index within the TTL.
-      workspaceProjects.push(
+      yield* seedProject(
         project({ id: "p2", title: "web-2", workspaceRoot: "/b", repository: "acme/web" }),
       );
       yield* service.list({ state: "open", host: "github.com" });
@@ -6286,10 +6482,9 @@ it.effect(
 
       // Re-warm with [p1, p2], then add p3 and bump topologyRevision without any list read.
       yield* service.list({ state: "open" });
-      workspaceProjects.push(
+      yield* bumpProjectTopology(
         project({ id: "p3", title: "web-3", workspaceRoot: "/c", repository: "acme/web" }),
       );
-      topologyRevision += 1;
       yield* service.update({ ...refP1, title: "After topology bump" });
 
       const scoped = Array.from(yield* Fiber.join(scopedFiber));
@@ -6334,24 +6529,23 @@ it.effect(
   "clears index completeness when a filtered read observes a changed remote while preserving scoped projectIds when associations match",
   () =>
     Effect.gen(function* () {
-      const workspaceProjects: Array<OrchestrationProjectShell> = [
-        project({ id: "p1", title: "web", workspaceRoot: "/a", repository: "acme/web" }),
-        project({ id: "p2", title: "docs", workspaceRoot: "/b", repository: "acme/docs" }),
-        project({
-          id: "p3",
-          title: "gitlab",
-          workspaceRoot: "/c",
-          repository: "acme/other",
-          provider: SourceControlProviderKind.make("gitlab"),
-        }),
-      ];
       const provider = fakePullRequestProvider(SourceControlProviderKind.make("github"), {
         getChangeRequest: () => Effect.succeed(hostedChangeRequest("Body")),
         updateChangeRequest: () => Effect.void,
       });
       const gitlabProvider = fakePullRequestProvider(SourceControlProviderKind.make("gitlab"), {});
-      const service = yield* makeService({
-        projects: workspaceProjects,
+      const { service, setProjectIdentity } = yield* makePullRequestServiceHarness({
+        projects: [
+          project({ id: "p1", title: "web", workspaceRoot: "/a", repository: "acme/web" }),
+          project({ id: "p2", title: "docs", workspaceRoot: "/b", repository: "acme/docs" }),
+          project({
+            id: "p3",
+            title: "gitlab",
+            workspaceRoot: "/c",
+            repository: "acme/other",
+            provider: SourceControlProviderKind.make("gitlab"),
+          }),
+        ],
         providers: [
           {
             ...provider,
@@ -6378,46 +6572,41 @@ it.effect(
 
       // Changing p2's remote in place (same ID and paths) and reading via host-filtered list
       // invalidates the completeness marker so mutations do not emit stale sibling projectIds.
-      workspaceProjects[1] = project({
-        id: "p2",
-        title: "docs",
-        workspaceRoot: "/b",
-        repository: "acme/web",
-      });
+      yield* setProjectIdentity(
+        "/b",
+        project({ id: "p2", title: "docs", workspaceRoot: "/b", repository: "acme/web" })
+          .repositoryIdentity ?? null,
+      );
       yield* service.list({ state: "open", host: "github.com" });
       yield* service.update({ ...refP1, title: "After host-filtered remote change" });
 
       // Re-warm with p2 on acme/docs, change p2 in place to acme/web, and read via project+host filter.
-      workspaceProjects[1] = project({
-        id: "p2",
-        title: "docs",
-        workspaceRoot: "/b",
-        repository: "acme/docs",
-      });
+      yield* setProjectIdentity(
+        "/b",
+        project({ id: "p2", title: "docs", workspaceRoot: "/b", repository: "acme/docs" })
+          .repositoryIdentity ?? null,
+      );
       yield* service.list({ state: "open" });
-      workspaceProjects[1] = project({
-        id: "p2",
-        title: "docs",
-        workspaceRoot: "/b",
-        repository: "acme/web",
-      });
+      yield* setProjectIdentity(
+        "/b",
+        project({ id: "p2", title: "docs", workspaceRoot: "/b", repository: "acme/web" })
+          .repositoryIdentity ?? null,
+      );
       yield* service.list({ state: "open", projectId: "p2" as ProjectId, host: "github.com" });
       yield* service.update({ ...refP1, title: "After project+host-filtered remote change" });
 
       // Re-warm with p2 on acme/docs, change p2 in place to acme/web, and read via project-only filter.
-      workspaceProjects[1] = project({
-        id: "p2",
-        title: "docs",
-        workspaceRoot: "/b",
-        repository: "acme/docs",
-      });
+      yield* setProjectIdentity(
+        "/b",
+        project({ id: "p2", title: "docs", workspaceRoot: "/b", repository: "acme/docs" })
+          .repositoryIdentity ?? null,
+      );
       yield* service.list({ state: "open" });
-      workspaceProjects[1] = project({
-        id: "p2",
-        title: "docs",
-        workspaceRoot: "/b",
-        repository: "acme/web",
-      });
+      yield* setProjectIdentity(
+        "/b",
+        project({ id: "p2", title: "docs", workspaceRoot: "/b", repository: "acme/web" })
+          .repositoryIdentity ?? null,
+      );
       yield* service.list({ state: "open", projectId: "p2" as ProjectId });
       yield* service.update({ ...refP1, title: "After project-filtered remote change" });
 
@@ -6475,32 +6664,33 @@ it.effect(
       let blockUnrelatedDiscovery = false;
       let unrelatedDiscoveryStarted = false;
       const blockedUnrelatedDiscovery = yield* Deferred.make<null>();
-      const workspaceProjects: Array<OrchestrationProjectShell> = [
-        project({ id: "p1", title: "web", workspaceRoot: "/a", repository: "acme/web" }),
-        project({ id: "p2", title: "docs", workspaceRoot: "/b", repository: "acme/docs" }),
-        project({ id: "p3", title: "slow", workspaceRoot: "/slow" }),
-      ];
       const provider = fakePullRequestProvider(SourceControlProviderKind.make("github"), {
         getChangeRequest: () => Effect.succeed({ ...hostedChangeRequest("Body"), title }),
       });
-      const service = yield* makeService({
-        projects: workspaceProjects,
-        providers: [provider],
-        resolveRepositoryIdentity: (cwd) =>
-          cwd === "/slow" && blockUnrelatedDiscovery
-            ? Effect.sync(() => {
-                unrelatedDiscoveryStarted = true;
-              }).pipe(Effect.andThen(Deferred.await(blockedUnrelatedDiscovery)))
-            : Effect.succeed(null),
-        onListShells: () => {
-          listShellsCalls += 1;
-        },
-      });
+      const { service, setProjectIdentity, awaitProjectEnrichment } =
+        yield* makePullRequestServiceHarness({
+          projects: [
+            project({ id: "p1", title: "web", workspaceRoot: "/a", repository: "acme/web" }),
+            project({ id: "p2", title: "docs", workspaceRoot: "/b", repository: "acme/docs" }),
+            project({ id: "p3", title: "slow", workspaceRoot: "/slow" }),
+          ],
+          providers: [provider],
+          resolveRepositoryIdentity: (cwd) =>
+            cwd === "/slow" && blockUnrelatedDiscovery
+              ? Effect.sync(() => {
+                  unrelatedDiscoveryStarted = true;
+                }).pipe(Effect.andThen(Deferred.await(blockedUnrelatedDiscovery)))
+              : Effect.succeed(null),
+          onListShells: () => {
+            listShellsCalls += 1;
+          },
+        });
 
       const refP1 = { projectId: "p1" as ProjectId, repository: "acme/web", number: 1 };
 
       // Warm the full workspace index at t = 0 with p2 -> acme/docs.
       yield* service.list({ state: "open" });
+      yield* awaitProjectEnrichment("/slow");
       const scansAfterWarm = listShellsCalls;
       assert.isAbove(scansAfterWarm, 0);
       blockUnrelatedDiscovery = true;
@@ -6510,12 +6700,11 @@ it.effect(
       assert.strictEqual((yield* service.summary(refP1))?.title, "Initial");
 
       // Change p2's remote in place to acme/web and let the workspace index expire (t = 61s).
-      workspaceProjects[1] = project({
-        id: "p2",
-        title: "docs",
-        workspaceRoot: "/b",
-        repository: "acme/web",
-      });
+      yield* setProjectIdentity(
+        "/b",
+        project({ id: "p2", title: "docs", workspaceRoot: "/b", repository: "acme/web" })
+          .repositoryIdentity ?? null,
+      );
       yield* TestClock.adjust("31 seconds");
 
       // A turn in p2 must resolve only p2 (never scanning unrelated projects) and invalidate acme/web.
@@ -7159,4 +7348,89 @@ it.effect.each(["expiry", "commit expiry", "cache hit", "commit cache hit", "ref
       assert.strictEqual(error.reason, "not-found");
       assert.strictEqual(diffReads, 2);
     }),
+);
+
+it.effect("pauses anonymous Bitbucket reads and resumes background reads after connecting", () =>
+  Effect.gen(function* () {
+    const provider = SourceControlProviderKind.make("bitbucket");
+    const host = "bitbucket.org";
+    const detail =
+      "Bitbucket isn't connected. Add your Bitbucket token in Settings → Source control & issues.";
+    const rateLimits = yield* SourceControlRateLimit.make;
+    const settings = yield* TestSourceControlHost.TestSourceControlHostSettings;
+    const authorizations: Array<string | undefined> = [];
+    const { pullRequests } = yield* bitbucketDriver.make.pipe(
+      Effect.provideService(SourceControlRateLimit.SourceControlRateLimit, rateLimits),
+      Effect.provideService(
+        HttpClient.HttpClient,
+        HttpClient.make((request, url) =>
+          Effect.sync(() => {
+            const authorization = request.headers.authorization;
+            authorizations.push(authorization);
+            const response =
+              authorization === undefined
+                ? new Response(null, { status: 429, headers: { "retry-after": "60" } })
+                : url.pathname.endsWith("/user")
+                  ? Response.json({ nickname: "bitbucket-user" })
+                  : Response.json({ values: [] });
+            return HttpClientResponse.fromWeb(request, response);
+          }),
+        ),
+      ),
+    );
+    assert.isNotNull(pullRequests);
+    const service = yield* makeService({
+      projects: [
+        project({
+          id: "p1",
+          title: "web",
+          workspaceRoot: "/repo",
+          repository: "acme/web",
+          provider: "bitbucket",
+          host,
+        }),
+      ],
+      providers: [pullRequests],
+      rateLimits,
+    });
+    const unauthenticated = {
+      _tag: "PullRequestUnavailableError",
+      reason: "cli-unauthenticated",
+      provider,
+      requirement: detail,
+    };
+
+    expect(yield* Effect.flip(service.list({ state: "open" }))).toMatchObject(unauthenticated);
+    expect(yield* Effect.flip(service.list({ state: "open" }))).toMatchObject(unauthenticated);
+    expect(
+      yield* Effect.flip(
+        service.activity({ projectId: "p1" as ProjectId, repository: "acme/web", number: 1 }),
+      ),
+    ).toMatchObject(unauthenticated);
+    expect(authorizations).toEqual([undefined]);
+    expect(yield* rateLimits.check({ provider, host })).toBe(0);
+
+    yield* settings.update({
+      sourceControlHosts: { bitbucket: { accessToken: "saved-access-token" } },
+    });
+    expect(yield* service.list({ state: "open" })).toMatchObject({
+      viewers: { [host]: "bitbucket-user" },
+      errors: [],
+    });
+    expect(authorizations).toEqual([
+      undefined,
+      "Bearer saved-access-token",
+      "Bearer saved-access-token",
+    ]);
+  }).pipe(
+    Effect.provide(
+      Layer.mergeAll(
+        TestSourceControlHost.layer(),
+        NodeServices.layer,
+        NodeCrypto.layer,
+        FeatureFlags.layerTest(),
+        ConfigProvider.layer(ConfigProvider.fromUnknown({})),
+      ),
+    ),
+  ),
 );

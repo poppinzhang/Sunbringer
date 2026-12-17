@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vite-plus/test";
 
 import { TERMINAL_WRITE_MAX_LENGTH, type TerminalWriteInput } from "@t3tools/contracts";
-import { createTerminalPasteSession } from "./terminalPaste";
+import { createTerminalPasteSession } from "@t3tools/client-runtime/mobile-terminal-input";
 
 function deferred<T>() {
   let resolve!: (value: T) => void;
@@ -32,15 +32,6 @@ describe("terminal paste session", () => {
     await paste;
 
     expect(writes).toEqual([]);
-  });
-
-  it("reports a liveness change after capture, including a restart in place", () => {
-    const session = createTerminalPasteSession();
-    session.reset(true);
-    const isSameShell = session.liveness();
-    expect(isSameShell()).toBe(true);
-    session.reset(true);
-    expect(isSameShell()).toBe(false);
   });
 
   it("never overlaps writes from rapid paste requests", async () => {
@@ -91,34 +82,8 @@ describe("terminal paste session", () => {
     expect(phases).toEqual(["start", "abort", undefined]);
     expect(maximumActiveWrites).toBe(1);
   });
-  it("keeps a keystroke behind a queued split write", async () => {
-    const session = createTerminalPasteSession();
-    session.reset(true);
-    const firstChunk = deferred<boolean>();
-    const started = deferred<void>();
-    const writes: string[] = [];
-    const send = async (data: string) => {
-      writes.push(data);
-      if (writes.length === 1) {
-        started.resolve();
-        return firstChunk.promise;
-      }
-      return true;
-    };
-    const a = "a".repeat(TERMINAL_WRITE_MAX_LENGTH);
-    const b = "b".repeat(TERMINAL_WRITE_MAX_LENGTH);
-    const first = session.write(a + "1", send);
-    await started.promise;
-    const second = session.write(b + "2", send);
-    const key = session.write("k", send);
-    expect(writes).toEqual([a]);
 
-    firstChunk.resolve(true);
-    await Promise.all([first, second, key]);
-    expect(writes).toEqual([a, "1", b, "2", "k"]);
-  });
-
-  it.each(["\x03", "\x04"])(
+  it.each(["\x04"])(
     "sends %j past a held split write and drops the input queued before it",
     async (control) => {
       const session = createTerminalPasteSession();

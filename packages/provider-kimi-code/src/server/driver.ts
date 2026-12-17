@@ -4,6 +4,8 @@ import {
   type ProviderDriverCreateInput,
 } from "@t3tools/provider-core/server/driver";
 import { ProviderDriverError } from "@t3tools/provider-core/server/errors";
+import { makeLazyProviderAdapter } from "@t3tools/provider-core/server/lazyAdapter";
+import { acpSelectionTransition } from "@t3tools/provider-core/server/selectionTransition";
 import { withInstanceIdentity } from "@t3tools/provider-core/server/instanceIdentity";
 import {
   makeCachedProviderMaintenanceResolution,
@@ -19,7 +21,7 @@ import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 import type * as Scope from "effect/Scope";
 import { KIMI_CODE_DRIVER_KIND, KimiCodeSettings } from "../settings.ts";
-import { makeKimiCodeAdapterV2 } from "./adapter.ts";
+import { KimiCodeProviderCapabilities } from "./capabilities.ts";
 import { makeKimiCodeAuth } from "./auth.ts";
 import { kimiEnvironment } from "./config.ts";
 import { kimiCodeMaintenance } from "./maintenance.ts";
@@ -101,12 +103,20 @@ const create = Effect.fn("KimiCodeDriver.create")(
     const customModels = settings.customModels
       .map((entry) => (typeof entry === "string" ? entry.trim() : entry.slug.trim()))
       .filter((slug) => slug.length > 0);
-    const orchestrationAdapter = yield* makeKimiCodeAdapterV2({
+    const orchestrationAdapter = yield* makeLazyProviderAdapter({
       instanceId,
-      binaryPath: settings.binaryPath,
-      env,
-      customModels,
-      hooks: provider,
+      driver: KIMI_CODE_DRIVER_KIND,
+      getCapabilities: () => Effect.succeed(KimiCodeProviderCapabilities),
+      planSelectionTransition: (transition) => Effect.succeed(acpSelectionTransition(transition)),
+      loadModule: () => import("./adapter.ts"),
+      create: ({ makeKimiCodeAdapter }) =>
+        makeKimiCodeAdapter({
+          instanceId,
+          binaryPath: settings.binaryPath,
+          env,
+          customModels,
+          hooks: provider,
+        }),
     });
     return {
       instanceId,

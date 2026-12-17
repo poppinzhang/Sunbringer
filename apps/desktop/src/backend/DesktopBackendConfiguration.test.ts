@@ -287,6 +287,9 @@ describe("DesktopBackendConfiguration", () => {
         prefix: "t3-desktop-backend-config-test-",
       });
       const resourcesPath = path.join(baseDir, "resources");
+      const treeRoot = path.join(baseDir, "userdata", "wsl-server-tree");
+      yield* fileSystem.makeDirectory(path.join(resourcesPath, "server.asar"), { recursive: true });
+      yield* fileSystem.makeDirectory(path.join(treeRoot, "previous"), { recursive: true });
 
       const config = yield* Effect.gen(function* () {
         const configuration = yield* DesktopBackendConfiguration.DesktopBackendConfiguration;
@@ -297,15 +300,7 @@ describe("DesktopBackendConfiguration", () => {
             Layer.provideMerge(layerServerExposure),
             Layer.provideMerge(DesktopAppSettings.layerTest()),
             Layer.provideMerge(DesktopWslEnvironment.layerTest()),
-            Layer.provideMerge(
-              Layer.succeed(
-                DesktopWslServerTree.DesktopWslServerTree,
-                DesktopWslServerTree.DesktopWslServerTree.of({
-                  ensure: Effect.die("Windows primary must not extract the WSL server tree"),
-                  cleanupLegacy: Effect.die("Windows primary must not clean the WSL server tree"),
-                }),
-              ),
-            ),
+            Layer.provideMerge(DesktopWslServerTree.layer),
             Layer.provideMerge(
               layerEnvironment(baseDir, {
                 appPath: `${resourcesPath}/app.asar`,
@@ -322,6 +317,7 @@ describe("DesktopBackendConfiguration", () => {
         path.join(resourcesPath, "server.asar/apps/server/dist/bin.mjs"),
       );
       assert.equal(config.env.ELECTRON_RUN_AS_NODE, "1");
+      assert.deepStrictEqual(yield* fileSystem.readDirectory(treeRoot), ["previous"]);
     }).pipe(Effect.scoped, Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
   );
 
@@ -1123,7 +1119,15 @@ describe("DesktopBackendConfiguration", () => {
             ),
           ),
         ),
-        Layer.provideMerge(layerEnvironment("/tmp/t3-wsl-isavailable", { platform: "win32" })),
+        Layer.provideMerge(
+          layerEnvironment("/tmp/sunbringer-wsl-isavailable", { platform: "win32" }),
+        ),
+        // A WINDIR with no wsl.exe keeps the probe off the host's real System32 on Windows.
+        Layer.provideMerge(
+          Layer.succeed(HostProcess.Environment, {
+            WINDIR: "/tmp/sunbringer-wsl-isavailable/Windows",
+          }),
+        ),
         Layer.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
       ),
     );

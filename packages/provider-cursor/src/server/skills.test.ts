@@ -219,14 +219,16 @@ describe("Cursor skills", () => {
       }),
     ));
 
-  it("stops a scan of a huge file tree instead of statting every file", async () => {
+  it.each(["File", "Unknown"] as const)("bounds a huge tree of %s entries", async (type) => {
     const root = "/workspace/.cursor/skills";
     let stats = 0;
     const fileSystem = FileSystem.layerNoop({
       realPath: (path) => Effect.succeed(path),
-      readDirectory: (path) =>
+      readDirectoryEntries: (path) =>
         path === root
-          ? Effect.succeed(Array.from({ length: 200_000 }, (_, index) => `file-${index}`))
+          ? Effect.succeed(
+              Array.from({ length: 200_000 }, (_, index) => ({ name: `file-${index}`, type })),
+            )
           : Effect.succeed([]),
       stat: (path) => {
         stats += 1;
@@ -250,8 +252,8 @@ describe("Cursor skills", () => {
       _tag: "Failure",
       failure: { reason: "scan-budget-exhausted" },
     });
-    expect(stats).toBeGreaterThanOrEqual(100_000);
-    expect(stats).toBeLessThanOrEqual(100_000);
+    if (type === "Unknown") expect(stats).toBe(100_000);
+    else expect(stats).toBeLessThan(10);
   });
 
   it.skipIf(!symlinksSupported)(

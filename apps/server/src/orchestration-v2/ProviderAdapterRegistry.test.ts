@@ -27,20 +27,18 @@ const driver = ProviderDriverKind.make("codex");
 const personalId = ProviderInstanceId.make("codex_personal");
 const workId = ProviderInstanceId.make("codex_work");
 
-const makeAdapter = (
-  instanceId: ProviderInstanceId,
-): ProviderAdapter.ProviderAdapterV2["Service"] =>
+const makeAdapter = (instanceId: ProviderInstanceId): ProviderAdapter.ProviderAdapter["Service"] =>
   ({
     instanceId,
     driver,
     getCapabilities: () => Effect.die("capabilities are not used by this registry test"),
     planSelectionTransition: () => Effect.succeed({ type: "apply_on_next_turn" }),
     openSession: () => Effect.die("sessions are not used by this registry test"),
-  }) as ProviderAdapter.ProviderAdapterV2["Service"];
+  }) as ProviderAdapter.ProviderAdapter["Service"];
 
 const makeInstance = (
   instanceId: ProviderInstanceId,
-  orchestrationAdapter: ProviderAdapter.ProviderAdapterV2["Service"],
+  orchestrationAdapter: ProviderAdapter.ProviderAdapter["Service"],
   version: string | null = null,
   refreshedVersion = version,
 ): ProviderInstance => ({
@@ -89,17 +87,20 @@ it.effect("routes two configured instances of the same driver independently", ()
   }).pipe(Effect.provide(layerTest)),
 );
 
+const providerInstanceRegistryLayer = (
+  list: ReadonlyArray<ProviderInstance>,
+): Layer.Layer<ProviderInstanceRegistry.ProviderInstanceRegistry> =>
+  Layer.succeed(ProviderInstanceRegistry.ProviderInstanceRegistry, {
+    getInstance: (id) => Effect.succeed(list.find((instance) => instance.instanceId === id)),
+    listInstances: Effect.succeed(list),
+    listUnavailable: Effect.succeed([]),
+    streamChanges: Stream.empty,
+    subscribeChanges: Effect.never,
+  });
+
 const openOn = Effect.fn("openOn")(function* (instance: ProviderInstance) {
   const registry = yield* Effect.service(ProviderAdapterRegistry.ProviderAdapterRegistryV2).pipe(
-    Effect.provide(
-      layerRegistry.pipe(
-        Layer.provide(
-          Layer.mock(ProviderInstanceRegistry.ProviderInstanceRegistry)({
-            getInstance: () => Effect.succeed(instance),
-          }),
-        ),
-      ),
-    ),
+    Effect.provide(layerRegistry.pipe(Layer.provide(providerInstanceRegistryLayer([instance])))),
   );
   return yield* (yield* registry.get(instance.instanceId))
     .openSession({
@@ -147,17 +148,7 @@ it.effect(
       const registry = yield* Effect.service(
         ProviderAdapterRegistry.ProviderAdapterRegistryV2,
       ).pipe(
-        Effect.provide(
-          layerRegistry.pipe(
-            Layer.provide(
-              Layer.mock(ProviderInstanceRegistry.ProviderInstanceRegistry)({
-                getInstance: (id) =>
-                  Effect.succeed(related.find((instance) => instance.instanceId === id)),
-                listInstances: Effect.succeed(related),
-              }),
-            ),
-          ),
-        ),
+        Effect.provide(layerRegistry.pipe(Layer.provide(providerInstanceRegistryLayer(related)))),
       );
       const adapter = yield* registry.get(personalId);
       const error = yield* adapter
@@ -196,7 +187,7 @@ it.effect("interrupts admitted session startup when a shared peer signs out", ()
       authenticate: () => Effect.void,
       logout: Effect.void,
     });
-    const adapter: ProviderAdapter.ProviderAdapterV2["Service"] = {
+    const adapter: ProviderAdapter.ProviderAdapter["Service"] = {
       ...workAdapter,
       openSession: () =>
         Effect.gen(function* () {
@@ -209,17 +200,7 @@ it.effect("interrupts admitted session startup when a shared peer signs out", ()
       { ...instances[1], auth: peerAuth, orchestrationAdapter: adapter },
     ];
     const registry = yield* Effect.service(ProviderAdapterRegistry.ProviderAdapterRegistryV2).pipe(
-      Effect.provide(
-        layerRegistry.pipe(
-          Layer.provide(
-            Layer.mock(ProviderInstanceRegistry.ProviderInstanceRegistry)({
-              getInstance: (id) =>
-                Effect.succeed(related.find((instance) => instance.instanceId === id)),
-              listInstances: Effect.succeed(related),
-            }),
-          ),
-        ),
-      ),
+      Effect.provide(layerRegistry.pipe(Layer.provide(providerInstanceRegistryLayer(related)))),
     );
     const guarded = yield* registry.get(workId);
     const startup = yield* guarded

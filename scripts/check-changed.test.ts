@@ -142,12 +142,15 @@ describe("check:changed", () => {
 
   it("runs the .github/scripts node:test files with node --test, not vitest", () => {
     assert.deepStrictEqual(
-      splitTests([
-        "apps/server/src/ws.test.ts",
-        ".github/scripts/ci-changes.test.cjs",
-        ".github\\scripts\\thread-transfer-report.test.cjs",
-        "scripts/check-changed.test.ts",
-      ]),
+      splitTests(
+        [
+          "apps/server/src/ws.test.ts",
+          ".github/scripts/ci-changes.test.cjs",
+          ".github\\scripts\\thread-transfer-report.test.cjs",
+          "scripts/check-changed.test.ts",
+        ],
+        "win32",
+      ),
       {
         vitestTests: ["apps/server/src/ws.test.ts", "scripts/check-changed.test.ts"],
         nodeTests: [
@@ -160,17 +163,25 @@ describe("check:changed", () => {
 
   it("passes each test once when git and the sibling scan spell it with different separators", () => {
     assert.deepStrictEqual(
-      splitTests([
-        "scripts/check-changed.test.ts",
-        NodePath.win32.join("scripts", "check-changed.test.ts"),
-        ".github/scripts/ci-changes.test.cjs",
-        NodePath.win32.join(".github", "scripts", "ci-changes.test.cjs"),
-      ]),
+      splitTests(
+        [
+          "scripts/check-changed.test.ts",
+          NodePath.win32.join("scripts", "check-changed.test.ts"),
+          ".github/scripts/ci-changes.test.cjs",
+          NodePath.win32.join(".github", "scripts", "ci-changes.test.cjs"),
+        ],
+        "win32",
+      ),
       {
         vitestTests: ["scripts/check-changed.test.ts"],
         nodeTests: [".github/scripts/ci-changes.test.cjs"],
       },
     );
+  });
+
+  it("keeps a literal backslash in a POSIX filename", () => {
+    const file = ".github\\scripts\\report.test.cjs";
+    assert.deepStrictEqual(splitTests([file], "linux"), { vitestTests: [file], nodeTests: [] });
   });
 
   it.effect("fails instead of returning an empty file list when git exits nonzero", () => {
@@ -511,6 +522,21 @@ function launcherFixture() {
     },
   };
 }
+
+it("invalidates cached checks for same-size tracked binary edits", () => {
+  using project = launcherFixture();
+  const run = () => {
+    const result = project.run("", ["--compact"]);
+    expect(result.status, result.stdout + result.stderr).toBe(0);
+    return result.stdout;
+  };
+
+  project.write(project.source, "a\0b");
+  expect(run()).toContain("cache: updated");
+  expect(run()).toContain("cache: hit");
+  project.write(project.source, "a\0c");
+  expect(run()).toContain("cache: updated");
+});
 
 it("checks changed source paths through the Windows launcher", () => {
   using project = launcherFixture();

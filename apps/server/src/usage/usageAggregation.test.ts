@@ -1,6 +1,10 @@
 import { describe, expect, it } from "@effect/vitest";
-
-import { resolveModelAliases, UsageAggregator, usageTimestampFilter } from "./usageAggregation.ts";
+import {
+  preAggregateFileRecords,
+  resolveModelAliases,
+  UsageAggregator,
+  usageTimestampFilter,
+} from "./usageAggregation.ts";
 import type { RateTable } from "./usagePricing.ts";
 import type { UsageRecord } from "@t3tools/provider-core/server/usage";
 
@@ -352,6 +356,20 @@ describe("resolveModelAliases", () => {
       ["preview", "example-model"],
       ["shared", "example-model"],
       ["validAfterLoops", "example-model"],
+    ]);
+  });
+
+  it("keeps sessions when a file switches model and then returns", () => {
+    const rows = [
+      record(),
+      record({ sessionId: "s2" }),
+      record({ model: "other" }),
+      record({ sessionId: "s3" }),
+    ];
+    const { buckets } = preAggregateFileRecords(rows, { rates, timeZone: "UTC" });
+    expect(buckets.map((b) => [b.model, b.records, b.sessionIds])).toEqual([
+      ["claude-fable-5", 3, ["session-a", "s2", "s3"]],
+      ["other", 1, ["session-a"]],
     ]);
   });
 });

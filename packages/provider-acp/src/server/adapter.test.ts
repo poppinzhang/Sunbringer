@@ -1,8 +1,14 @@
-import { describe, expect, it } from "vite-plus/test";
+import { assert, describe, expect, it } from "vite-plus/test";
 
 import { EnvironmentId, McpServerName, ProviderInstanceId, ThreadId } from "@t3tools/contracts";
 
-import { acpMcpContext, acpUnnamedTextEndsInsideCode } from "./adapter.ts";
+import {
+  acpMcpContext,
+  acpPostSettleContinuationOfferEvidence,
+  acpToolCallDiffPatch,
+  acpToolCallSnippetEdit,
+  acpUnnamedTextEndsInsideCode,
+} from "./adapter.ts";
 
 describe("acpMcpContext", () => {
   it("reaches gateway-routed servers over the stdio bridge when the agent takes no HTTP", () => {
@@ -72,5 +78,90 @@ describe("acpUnnamedTextEndsInsideCode", () => {
     expect(acpUnnamedTextEndsInsideCode("I'll search **/*.ts for usages.")).toBe(false);
     expect(acpUnnamedTextEndsInsideCode("Checking")).toBe(false);
     expect(acpUnnamedTextEndsInsideCode("")).toBe(false);
+  });
+});
+
+describe("acpToolCallDiffPatch", () => {
+  it("keeps an unplaced snippet as recorded text instead of numbering it from line 1", () => {
+    const content = [
+      {
+        type: "diff",
+        path: "/repo/a.ts",
+        oldText: "const target = 10;",
+        newText: "const target = 100;",
+        patch: { format: "snippet", text: "@@ -1,1 +1,1 @@ snippet, line unknown\n" },
+      },
+    ];
+    assert.isUndefined(acpToolCallDiffPatch(content));
+    // An omitted preview is not re-diffed from the bare snippets either.
+    assert.isUndefined(acpToolCallDiffPatch([{ ...content[0], patch: { format: "omitted" } }]));
+    // A status block beside the snippet must not hide it.
+    for (const blocks of [
+      content,
+      [{ type: "content", content: { type: "text", text: "Edited." } }, ...content],
+    ]) {
+      assert.isUndefined(acpToolCallDiffPatch(blocks));
+      assert.deepEqual(acpToolCallSnippetEdit(blocks), {
+        oldStr: "const target = 10;",
+        newStr: "const target = 100;",
+      });
+    }
+    // Beside another diff, the snippet is neither a patch nor a placed edit.
+    const twoDiffs = [
+      ...content,
+      {
+        type: "diff",
+        path: "/repo/b.ts",
+        oldText: "b\n",
+        newText: "B\n",
+        patch: { text: "@@ -1 +1 @@\n-b\n+B\n" },
+      },
+    ];
+    assert.isUndefined(acpToolCallDiffPatch(twoDiffs));
+    assert.isUndefined(acpToolCallSnippetEdit(twoDiffs));
+  });
+});
+
+describe("acpPostSettleContinuationOfferEvidence", () => {
+  const sessionId = "session-wake-offer";
+
+  it("does not offer on a normalized monitor start ACK despite raw completed status", () => {
+    const monitorStartAck = {
+      sessionId,
+      update: {
+        sessionUpdate: "tool_call_update",
+        toolCallId: "call-monitor",
+        title: "Tool",
+        status: "completed",
+        kind: "other",
+        content: [],
+        locations: [],
+        rawInput: { variant: "Monitor", description: "stream test" },
+        rawOutput: {
+          type: "Monitor",
+          taskId: "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",
+          timeoutMs: 60000,
+        },
+      },
+    } as const;
+    assert.isTrue(acpPostSettleContinuationOfferEvidence(monitorStartAck));
+    assert.isFalse(
+      acpPostSettleContinuationOfferEvidence(monitorStartAck, {
+        normalizeToolCall: (tool) => ({ ...tool, status: "inProgress" }),
+      }),
+    );
+  });
+  it("offers on a reply that only mentions monitor markup, not on monitor chatter", () => {
+    const reply = (text: string) =>
+      ({
+        sessionId,
+        update: { sessionUpdate: "agent_message_chunk", content: { type: "text", text } },
+      }) as const;
+    assert.isTrue(acpPostSettleContinuationOfferEvidence(reply("<monitor-event> tags wrap it")));
+    assert.isFalse(
+      acpPostSettleContinuationOfferEvidence(
+        reply('<monitor-event task_id="019f44a5-87d1-7640-8e35-6a4667ffc873">line</monitor-event>'),
+      ),
+    );
   });
 });

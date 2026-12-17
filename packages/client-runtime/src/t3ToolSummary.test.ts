@@ -36,6 +36,16 @@ describe("summarizeT3ToolCalls", () => {
     ).toBe("Sent 2 messages to 1 thread");
   });
 
+  it("counts commands run with stored secrets without echoing their inputs", () => {
+    const call = completed({ command: "echo $SECRET" });
+    expect(summarizeT3ToolCalls("run-with-secrets", [call]).label).toBe(
+      "Ran 1 command with secrets",
+    );
+    expect(summarizeT3ToolCalls("run-with-secrets", [call, call]).label).toBe(
+      "Ran 2 commands with secrets",
+    );
+  });
+
   it("counts the pull requests batch link and unlink calls changed", () => {
     const urls = ["https://github.com/o/r/pull/1", "https://github.com/o/r/pull/1", "not-a-pr"];
     const links = completed({ urls }, { linkedCount: 1 });

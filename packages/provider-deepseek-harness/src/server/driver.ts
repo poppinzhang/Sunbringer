@@ -5,6 +5,8 @@ import {
   type ProviderInstance,
 } from "@t3tools/provider-core/server/driver";
 import { ProviderDriverError } from "@t3tools/provider-core/server/errors";
+import { makeLazyProviderAdapter } from "@t3tools/provider-core/server/lazyAdapter";
+import { acpSelectionTransition } from "@t3tools/provider-core/server/selectionTransition";
 import { mergeProviderInstanceEnvironment } from "@t3tools/provider-core/server/instanceEnvironment";
 import { withInstanceIdentity } from "@t3tools/provider-core/server/instanceIdentity";
 import {
@@ -31,10 +33,8 @@ import {
   buildDeepSeekHarnessEnvironment,
   resolveDeepSeekHarnessHomePath,
 } from "./acpSupport.ts";
-import {
-  type DeepSeekHarnessAdapterV2DriverEnv,
-  makeDeepSeekHarnessAdapterV2Driver,
-} from "./adapter.ts";
+import type { DeepSeekHarnessAdapterDriverEnv } from "./adapter.ts";
+import { DeepSeekHarnessProviderCapabilities } from "./capabilities.ts";
 import { deepSeekHarnessMaintenance } from "./maintenance.ts";
 import { makeDeepSeekHarnessProvider } from "./status.ts";
 
@@ -73,7 +73,7 @@ const CachedModelsSchema = Schema.fromJsonString(
 const decodeCachedModels = Schema.decodeUnknownOption(CachedModelsSchema);
 
 export type DeepSeekHarnessDriverEnv =
-  | DeepSeekHarnessAdapterV2DriverEnv
+  | DeepSeekHarnessAdapterDriverEnv
   | ChildProcessSpawner.ChildProcessSpawner
   | SecureRandom.SecureRandom
   | FileSystem.FileSystem
@@ -193,32 +193,27 @@ export const DeepSeekHarnessDriver: ProviderDriver<
       ),
     );
 
-    const orchestrationAdapter = yield* makeDeepSeekHarnessAdapterV2Driver({
-      onSessionStarted: provider.onSessionStarted,
-      onConfigOptionsUpdated: provider.onConfigOptionsUpdated,
-      onTurnCompleted: provider.onTurnCompleted,
-      onAuthRequired: provider.onAuthRequired(),
-    })
-      .create({
-        instanceId,
-        displayName,
-        accentColor,
-        environment,
-        enabled,
-        config: effectiveConfig,
-      })
-      .pipe(
-        Effect.mapError(
-          (cause) =>
-            new ProviderDriverError({
-              driver: DEEPSEEK_HARNESS_DRIVER_KIND,
-              instanceId,
-              detail: "Failed to build the DeepSeek Harness orchestration adapter.",
-              cause,
-            }),
-        ),
-      );
-
+    const orchestrationAdapter = yield* makeLazyProviderAdapter({
+      instanceId,
+      driver: DEEPSEEK_HARNESS_DRIVER_KIND,
+      getCapabilities: () => Effect.succeed(DeepSeekHarnessProviderCapabilities),
+      planSelectionTransition: (transition) => Effect.succeed(acpSelectionTransition(transition)),
+      loadModule: () => import("./adapter.ts"),
+      create: ({ makeDeepSeekHarnessAdapterDriver }) =>
+        makeDeepSeekHarnessAdapterDriver({
+          onSessionStarted: provider.onSessionStarted,
+          onConfigOptionsUpdated: provider.onConfigOptionsUpdated,
+          onTurnCompleted: provider.onTurnCompleted,
+          onAuthRequired: provider.onAuthRequired(),
+        }).create({
+          instanceId,
+          displayName,
+          accentColor,
+          environment,
+          enabled,
+          config: effectiveConfig,
+        }),
+    });
     return {
       instanceId,
       driverKind: DEEPSEEK_HARNESS_DRIVER_KIND,

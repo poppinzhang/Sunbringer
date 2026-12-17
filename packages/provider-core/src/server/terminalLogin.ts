@@ -14,17 +14,17 @@ import * as Queue from "effect/Queue";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 
 import type { ProviderAuthController } from "./auth.ts";
+import { graphemeSegmenter } from "./graphemes.ts";
 import * as ProviderAuthFlow from "./providerAuthFlow.ts";
 
 const MAX_ERROR_MESSAGE_LENGTH = 500;
-const errorGraphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
 const MAX_LOGIN_OUTPUT_LINES = 5;
 
 export const appendFailureDetail = (detail: string, reason: string): string => {
   let message = reason.trim();
   if (message.length > MAX_ERROR_MESSAGE_LENGTH) {
     let end = 0;
-    for (const { index, segment } of errorGraphemes.segment(message)) {
+    for (const { index, segment } of graphemeSegmenter().segment(message)) {
       if (index + segment.length > MAX_ERROR_MESSAGE_LENGTH) break;
       end = index + segment.length;
     }

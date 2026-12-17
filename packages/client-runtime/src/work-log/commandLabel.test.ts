@@ -61,7 +61,7 @@ describe("commandProgramName", () => {
     'VAR="' + "$((".repeat(5000) + "echo hi" + ") )".repeat(5000) + '" && pnpm test',
     'VAR="' + "$((a<<b ".repeat(5000) + ") )".repeat(5000) + '" && pnpm test',
   ])("settles many non-arithmetic $(( openings without rescanning: %#", (command) => {
-    expect(commandProgramName(command)).toBe("pnpm");
+    expect(commandProgramName(command)).toBeNull();
   });
 
   it.each([
@@ -180,23 +180,22 @@ describe("commandProgramName", () => {
     ["sudo [[ -f /etc/hosts ]] && git status", "git"],
     ["true && git --version", "git"],
     ["[ -d /tmp ] || exit 1; make", "make"],
-    ["work=$(mktemp -d) || exit 1; make", "make"],
-    ['DIR="$(python3 -c "import sys; print(sys.version)")" && pnpm test', "pnpm"],
+    ["work=$(mktemp -d) || exit 1; make", null],
+    ['DIR="$(python3 -c "import sys; print(sys.version)")" && pnpm test', null],
     ['VAR="${FOO:-"a; b"}" && pnpm test', "pnpm"],
     ['VAR="${FOO#*{}" && pnpm test', "pnpm"],
-    ['VAR="$(\n  # don\'t break\n  echo hi\n)" && pnpm test', "pnpm"],
-    ['VAR="$(echo $# "c")" && pnpm test', "pnpm"],
-    ['VAR="$(echo foo\\ # literal "c")" && pnpm test', "pnpm"],
-    ['VAR="$(cat <<EOF\n(\nEOF\n)" && pnpm test', "pnpm"],
+    ['VAR="$(\n  # don\'t break\n  echo hi\n)" && pnpm test', null],
+    ['VAR="$(echo $# "c")" && pnpm test', null],
+    ['VAR="$(echo foo\\ # literal "c")" && pnpm test', null],
+    ['VAR="$(cat <<EOF\n(\nEOF\n)" && pnpm test', null],
     ['VAR="${FOO:-don\'t}" && pnpm test', "pnpm"],
-    ['VAR="$( (echo hi)# don\'t break\n)" && pnpm test', "pnpm"],
-    ['VAR="$( (( x = 1 << 2 ))\necho hi\n)" && pnpm test', "pnpm"],
-    ['VAR="$(cat <(echo hi)# "c")" && pnpm test', "pnpm"],
-    ['VAR="$(cat <<OUT <(cat <<IN\ninner\nIN\n)\nouter\nOUT\n)" && pnpm test', "pnpm"],
+    ['VAR="$( (echo hi)# don\'t break\n)" && pnpm test', null],
+    ['VAR="$( (( x = 1 << 2 ))\necho hi\n)" && pnpm test', null],
+    ['VAR="$(cat <(echo hi)# "c")" && pnpm test', null],
+    ['VAR="$(cat <<OUT <(cat <<IN\ninner\nIN\n)\nouter\nOUT\n)" && pnpm test', null],
     ['VAR="${FOO#\'"\'}" && pnpm test', "pnpm"],
-    ['VAR="$((echo hi)# don\'t break\n)" && pnpm test', "pnpm"],
-    ['VAR="$(( (1 << 2) ))" && pnpm test', "pnpm"],
-  ])("skips shell setup commands and uses the next useful program: %s", (command, program) => {
+    ['VAR="$((echo hi)# don\'t break\n)" && pnpm test', null],
+  ])("skips shell setup unless an assignment runs a command: %s", (command, program) => {
     expect(commandProgramName(command)).toBe(program);
   });
 
@@ -302,9 +301,9 @@ describe("commandProgramName", () => {
 
   it.each([
     ["echo ${a:- #1}", "echo"],
-    ["x=${a:-$( # '\n printf hi\n) #1} # comment; npm test\ngit status", "git"],
+    ["x=${a:-$( # '\n printf hi\n) #1} # comment; npm test\ngit status", null],
     ["x=${a:-<( # '\n printf hi\n) #1}; git status", "git"],
-    ["x=${a:-$(printf %s }) #1}; git status", "git"],
+    ["x=${a:-$(printf %s }) #1}; git status", null],
   ])("keeps hashes inside unquoted parameter expansions: %j", (command, program) => {
     expect(commandProgramName(command)).toBe(program);
   });

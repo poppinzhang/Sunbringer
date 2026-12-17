@@ -9,9 +9,13 @@ import {
 
 export const GROK_COST_USD_TICKS_PER_DOLLAR = 10_000_000_000;
 
-function grokCostTicksToUsd(ticks: unknown): number | null {
-  if (typeof ticks !== "number" || !Number.isFinite(ticks) || ticks < 0) return null;
-  return ticks / GROK_COST_USD_TICKS_PER_DOLLAR;
+// One check decides whether a cost was reported, so a turn's split cannot count a model both ways.
+function validCostTicks(ticks: unknown): number | null {
+  return typeof ticks === "number" && Number.isFinite(ticks) && ticks >= 0 ? ticks : null;
+}
+
+function grokCostTicksToUsd(ticks: number | null): number | null {
+  return ticks === null ? null : ticks / GROK_COST_USD_TICKS_PER_DOLLAR;
 }
 
 interface GrokUsageTotals {
@@ -34,10 +38,7 @@ function readGrokUsageTotals(value: unknown): GrokUsageTotals | null {
     cacheCreationTokens: tokenCount(record["cacheCreationTokens"]),
     reasoningTokens: tokenCount(record["reasoningTokens"]),
     modelCalls: tokenCount(record["modelCalls"]),
-    costUsdTicks:
-      typeof record["costUsdTicks"] === "number" && Number.isFinite(record["costUsdTicks"])
-        ? record["costUsdTicks"]
-        : null,
+    costUsdTicks: validCostTicks(record["costUsdTicks"]),
   };
 }
 
@@ -87,7 +88,7 @@ function parseGrokRecord(parsed: unknown): readonly UsageRecord[] {
   const usageRecord = usage as Record<string, unknown>;
 
   const sessionId = typeof paramsRecord["sessionId"] === "string" ? paramsRecord["sessionId"] : "";
-  // T3's prompt ids restart with each Grok process, so a resumed session reuses them.
+  // Sunbringer's prompt ids restart with each Grok process, so a resumed session reuses them.
   const promptId = typeof updateRecord["prompt_id"] === "string" ? updateRecord["prompt_id"] : null;
 
   const meta = paramsRecord["_meta"];

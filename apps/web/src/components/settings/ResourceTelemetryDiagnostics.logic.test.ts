@@ -2,11 +2,8 @@ import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 
 import type { ResourceTelemetryProcess } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
-import { getTranslationsSnapshot, GTProvider, useMessages } from "gt-react";
-import { createElement } from "react";
-import { renderToStaticMarkup } from "react-dom/server";
-
-import { initializeI18n } from "../../i18n/initializeI18n";
+import { getMessages, initializeGT } from "gt-react/testing";
+import fr from "../../i18n/translations/fr.json";
 import {
   formatCpuPercent,
   formatCpuTime,
@@ -24,6 +21,7 @@ vi.mock("../../i18n/runtime", async (importOriginal) => ({
 
 afterEach(() => {
   runtime.formattingLocale = "en";
+  initializeGT({ defaultLocale: "en" });
 });
 
 const process = (pid: number, ppid: number, depth: number): ResourceTelemetryProcess => ({
@@ -128,19 +126,12 @@ describe("duration formatters", () => {
 
 describe("formatSamplingStatus", () => {
   it("uses grammatical French for live sampling intervals", async () => {
-    initializeI18n();
-    const translations = await getTranslationsSnapshot("fr");
-    function SamplingLabels() {
-      const messages = useMessages();
-      return [1_000, 5_000, 15_000]
-        .map((intervalMs) => formatSamplingStatus(intervalMs, messages))
-        .join("\n");
-    }
-
+    initializeGT({ defaultLocale: "en", locale: "fr", translations: { fr } });
+    const messages = await getMessages();
     expect(
-      renderToStaticMarkup(
-        createElement(GTProvider, { locale: "fr", translations }, createElement(SamplingLabels)),
-      ),
+      [1_000, 5_000, 15_000]
+        .map((intervalMs) => formatSamplingStatus(intervalMs, messages))
+        .join("\n"),
     ).toBe(
       [
         "Échantillonnage à intervalles de 1 seconde",

@@ -48,7 +48,8 @@ node apps/server/dist/bin.mjs
 
 Download a release for macOS, Windows, or Linux from [GitHub Releases](https://github.com/poppinzhang/Sunbringer/releases).
 
-- **Linux**: AppImage and `.deb` downloads are available for x86_64 and ARM64 (`uname -m` shows yours). Launch an AppImage with `chmod +x ./Sunbringer-*.AppImage && ./Sunbringer-*.AppImage`, or install the package with `sudo apt install ./Sunbringer-*.deb`. The `.deb` self-updates with a password prompt.
+- **Ubuntu and Debian**: `.deb` downloads are available for x86_64 and ARM64 (`uname -m` shows yours). Install the package with `sudo apt install ./Sunbringer-*.deb`. Sunbringer asks for your password when it installs an update.
+- **Linux AppImage**: Make the file executable and run it directly (`chmod +x ./Sunbringer-*.AppImage && ./Sunbringer-*.AppImage`, x86_64 and ARM64). Extracted copies cannot update themselves. If you already extracted the app, point your shortcut to the original AppImage. On Ubuntu or Debian, you can also install the `.deb` and use its launcher.
 
 ### The `sunbringer` command
 

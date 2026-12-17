@@ -110,6 +110,7 @@ describe("composerSubmissionIntentForKey", () => {
     context: {},
     platform: "Linux",
     isSoftwareKeyboardOpen: false,
+    hasSoftwareKeyboard: false,
     isDraftThread: false,
   };
   const enter = {
@@ -275,12 +276,18 @@ describe("composerSubmissionIntentForKey", () => {
 
   it.each([
     { isSoftwareKeyboardOpen: true },
-    { event: { ...enter, code: "" } },
+    { hasSoftwareKeyboard: true, event: { ...enter, code: "" } },
     { event: { ...enter, isComposing: true } },
     { event: { ...enter, keyCode: 229 } },
     { event: { ...enter, repeat: true } },
   ])("does not submit with %j", (override) => {
     expect(composerSubmissionIntentForKey({ ...input, event: enter, ...override })).toBeNull();
+  });
+
+  it("submits an Enter that a dictation or macro tool injects with an empty code", () => {
+    expect(composerSubmissionIntentForKey({ ...input, event: { ...enter, code: "" } })).toBe(
+      "foreground",
+    );
   });
 
   it("falls through Ctrl+Enter to foreground submit when no queued message intercepted it", () => {
@@ -319,6 +326,7 @@ describe("detectComposerTrigger", () => {
       ["@src", "path", "src"],
       ["#123", "pull-request", "123"],
       ["$review", "skill", "review"],
+      [":review", "skill", "review"],
       ["/model", "slash-command", "model"],
     ]) {
       const prefix = `日本語${space}`;
@@ -585,6 +593,18 @@ describe("composerStateAtPromptEnd", () => {
       trigger: { kind: "path", query: "", rangeStart: "look at ".length, rangeEnd: prompt.length },
     });
   });
+
+  it("detects a trigger at the end of the draft after a mention chip", () => {
+    const prompt = "see @AGENTS.md @src/comp";
+
+    expect(composerStateAtPromptEnd(prompt).trigger).toEqual({
+      kind: "path",
+      query: "src/comp",
+      rangeStart: "see @AGENTS.md ".length,
+      rangeEnd: prompt.length,
+    });
+    expect(composerStateAtPromptEnd(prompt, true).trigger).toBeNull();
+  });
 });
 
 describe("collapseExpandedComposerCursor", () => {
@@ -596,13 +616,13 @@ describe("collapseExpandedComposerCursor", () => {
     expect(collapsedCursor).toBe("open ".length + 1 + " then @src/index.ts ".length);
     expect(expandCollapsedComposerCursor(text, collapsedCursor)).toBe(expandedCursor);
   });
-});
 
-it("preserves the caret before trailing text after mixed-width skill chips", () => {
-  const text = "𑿝ui a $review tail";
-  const expanded = "𑿝ui a $review ".length;
-  expect(collapseExpandedComposerCursor(text, expanded)).toBe(6);
-  expect(expandCollapsedComposerCursor(text, 6)).toBe(expanded);
+  it("preserves the caret before trailing text after mixed-width skill chips", () => {
+    const text = "𑿝ui a $review tail";
+    const expanded = "𑿝ui a $review ".length;
+    expect(collapseExpandedComposerCursor(text, expanded)).toBe(6);
+    expect(expandCollapsedComposerCursor(text, 6)).toBe(expanded);
+  });
 });
 
 describe("assistant citation cursor offsets", () => {

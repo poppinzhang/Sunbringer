@@ -9,9 +9,14 @@ const mocks = vi.hoisted(() => ({
   submit: vi.fn().mockResolvedValue({ _tag: "Success" }),
   queue: vi.fn<(submit: (text: string) => void) => void>(),
 }));
-vi.mock("~/speech/useTextFieldSpeech", () => ({
+vi.mock("~/speech/useTextFieldSpeech", async (original) => ({
+  ...(await original<typeof import("~/speech/useTextFieldSpeech")>()),
   TextFieldSpeechControls: () => null,
-  useTextFieldSpeech: () => ({ blocksSubmission: true, submitAfterDictation: mocks.queue }),
+  useTextFieldSpeech: () => ({
+    state: { phase: "transcribing" },
+    blocksSubmission: true,
+    submitAfterDictation: mocks.queue,
+  }),
 }));
 vi.mock("~/state/use-atom-command", () => ({ useAtomCommand: () => mocks.submit }));
 vi.mock(import("~/state/pullRequests"), async (original) => ({
@@ -39,7 +44,7 @@ it("submits only the line comments still in the draft when dictation finishes", 
       reference={reference}
       headSha="reviewed-head"
       completionScope={null}
-      term="pr"
+      approvalAdvisory={false}
       verdicts={["comment"]}
       requestChangesSummaryRequired={false}
       textareaRef={createRef()}

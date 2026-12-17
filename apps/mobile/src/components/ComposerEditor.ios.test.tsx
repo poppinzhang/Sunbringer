@@ -143,7 +143,7 @@ vi.mock("../features/settings/appearance/AppearancePreferencesProvider", () => (
 vi.mock("../features/settings/appearance/useScaledTextRole", () => ({
   useComposerTextRole: () => ({ fontSize: 16, lineHeight: 22 }),
 }));
-vi.mock("../lib/uuid", () => ({ uuidv4: () => "uuid", randomHex: () => "0000" }));
+vi.mock("../lib/uuid", () => ({ uuidv4: () => "uuid" }));
 vi.mock("../state/assets", () => ({ assetEnvironment: {} }));
 vi.mock("../state/attachments", () => ({ attachmentEnvironment: {} }));
 vi.mock("../state/session", () => ({ environmentSession: {} }));
@@ -321,7 +321,7 @@ it("does not flush past a paste whose event has not reached JS", async () => {
 it("translates the unavailable suffix on a missing context chip in the active language", async () => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
   initializeGT({ defaultLocale: "en", locale: "de", translations: { de: deTranslations } });
-  using _gt = { [Symbol.dispose]: () => initializeGT() };
+  using _gt = { [Symbol.dispose]: () => initializeGT({ defaultLocale: "en" }) };
   const draftKey = "missing-context-chip:de";
   const root = createRoot(document.createElement("div"));
   await using _root = { [Symbol.asyncDispose]: async () => act(() => root.unmount()) };
@@ -341,4 +341,33 @@ it("translates the unavailable suffix on a missing context chip in the active la
   };
   const tokens = JSON.parse(documentPayload.tokensJson) as Array<{ label: string }>;
   expect(tokens).toEqual([expect.objectContaining({ label: "Notes · nicht verfügbar" })]);
+});
+
+it("holds submission when a native paste has not reached the draft", async () => {
+  await using screen = await renderFlushableComposer();
+  await act(async () => emit("draft"));
+  native.pasteEventCount = pend("draft").eventCount;
+  await act(async () => {
+    expect(await screen.editor.current!.flushPendingInput()).toBe(false);
+  });
+  await act(async () => emit("draft with context"));
+  await act(async () => {
+    expect(await screen.editor.current!.flushPendingInput()).toBe(true);
+  });
+  expect(getComposerDraftSnapshot(DRAFT_KEY).text).toBe("draft with context");
+  await act(async () => clearComposerDraftContent(DRAFT_KEY));
+});
+
+it("retains a sent draft's reset generation while its composer is off screen", async () => {
+  let generation: number;
+  {
+    await using _screen = await renderFlushableComposer();
+    await act(async () => clearComposerDraftContent(DRAFT_KEY));
+    generation = native.resetGeneration;
+    expect(generation).toBeGreaterThan(0);
+  }
+  await using _screen = await renderFlushableComposer();
+  expect(native.resetGeneration).toBe(generation);
+  await act(async () => clearComposerDraftContent(DRAFT_KEY));
+  expect(native.resetGeneration).toBeGreaterThan(generation);
 });

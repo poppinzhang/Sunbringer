@@ -1,20 +1,18 @@
 import * as NodeServices from "@effect/platform-node/NodeServices";
-import { assert, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
-
+import * as HostProcess from "@t3tools/shared/HostProcess";
+import * as ManagedPolicy from "./ManagedPolicy.ts";
+import * as ManagedSettings from "./managedSettings.ts";
+import { assert, it } from "@effect/vitest";
 import {
   DEFAULT_SERVER_SETTINGS,
   ProviderDriverKind,
   ProviderInstanceId,
 } from "@t3tools/contracts";
-import * as HostProcess from "@t3tools/shared/HostProcess";
-
 import { BUILT_IN_DRIVERS } from "../provider/builtInDrivers.ts";
-import * as ManagedPolicy from "./ManagedPolicy.ts";
 import { disallowedDriverReason, providerHostEnvironment } from "./managedProviders.ts";
-import * as ManagedSettings from "./managedSettings.ts";
 
 it.layer(NodeServices.layer)("ManagedPolicy.load", (it) => {
   const loadFrom = (contents: string | undefined) =>
@@ -55,6 +53,61 @@ it.layer(NodeServices.layer)("ManagedPolicy.load", (it) => {
         lockedSettings: ["storageCleanup.logsAfterDays"],
         limits: { linkedEnvironments: false },
       });
+    }),
+  );
+
+  it.effect("keeps new speech providers locked by a policy written before they existed", () =>
+    Effect.gen(function* () {
+      const policy = yield* loadFrom(
+        JSON.stringify({
+          schemaVersion: 1,
+          organization: "Example Corp",
+          settings: {
+            cloudSpeechCredentials: {
+              value: { openai: "", xai: "", openrouter: "" },
+              locked: true,
+            },
+          },
+        }),
+      );
+      const saved = {
+        ...DEFAULT_SERVER_SETTINGS,
+        cloudSpeechCredentials: {
+          ...DEFAULT_SERVER_SETTINGS.cloudSpeechCredentials,
+          elevenlabs: "saved",
+        },
+      };
+      const effective = policy.settings.applyLocks(saved);
+      assert.equal(effective.cloudSpeechCredentials.elevenlabs, "");
+      assert.deepEqual(
+        policy.settings.vetWrite(effective, saved, {
+          cloudSpeechCredentials: { elevenlabs: "saved" },
+        }),
+        { _tag: "Locked", path: "cloudSpeechCredentials" },
+      );
+    }),
+  );
+
+  it.effect("loads a locked list whose items were written before a field existed", () =>
+    Effect.gen(function* () {
+      const host = { id: "mac-1", label: "Mac 1", target: "ci@mac-1" };
+      const policy = yield* loadFrom(
+        JSON.stringify({
+          schemaVersion: 1,
+          organization: "Example Corp",
+          // Device hosts had no `kind` before Expo hosts.
+          settings: { deviceHosts: { value: [host], locked: true } },
+        }),
+      );
+      const effective = policy.settings.applyLocks(DEFAULT_SERVER_SETTINGS);
+      assert.deepEqual(effective.deviceHosts, [{ kind: "ssh", ...host }]);
+      // A client that sends the locked value back is not refused.
+      assert.equal(
+        policy.settings.vetWrite(DEFAULT_SERVER_SETTINGS, effective, {
+          deviceHosts: effective.deviceHosts,
+        })._tag,
+        "Allowed",
+      );
     }),
   );
 

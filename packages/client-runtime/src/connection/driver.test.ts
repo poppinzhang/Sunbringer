@@ -158,7 +158,7 @@ describe("ConnectionDriver", () => {
   );
 
   it.effect.each([
-    { routeOrder: "responsive", expected: ["unchecked", "first-late", "second-late"] },
+    { routeOrder: "responsive", expected: ["unchecked", "second-late"] },
     { routeOrder: "saved", expected: ["first-late", "second-late"] },
   ] as const)(
     "uses $routeOrder order when preferred routes answer after the head start",

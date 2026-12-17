@@ -1,5 +1,4 @@
 import { describe, expect, it } from "@effect/vitest";
-
 import { GROK_COST_USD_TICKS_PER_DOLLAR, parseGrokLine } from "./grokTranscriptUsage.ts";
 
 describe("parseGrokLine", () => {
@@ -113,6 +112,26 @@ describe("parseGrokLine", () => {
     expect(
       records.find((record) => record.model === "grok-composer-2.5-fast")?.modelCalls,
     ).toBeUndefined();
+  });
+
+  it("splits a turn's cost once when a model reports a negative cost", () => {
+    const tokens = (outputTokens: number) => ({ inputTokens: 0, outputTokens });
+    const records = parseGrokLine(
+      turnCompleted({
+        usage: { costUsdTicks: GROK_COST_USD_TICKS_PER_DOLLAR },
+        modelUsage: {
+          negative: { ...tokens(100), costUsdTicks: -1 },
+          missing: tokens(300),
+          free: { ...tokens(50), costUsdTicks: 0 },
+        },
+      }),
+    );
+
+    expect(records.map((record) => [record.model, record.reportedCostUsd])).toEqual([
+      ["negative", 0.25],
+      ["missing", 0.75],
+      ["free", 0],
+    ]);
   });
 
   it("inherits top-level cost ticks for a single model without its own ticks", () => {

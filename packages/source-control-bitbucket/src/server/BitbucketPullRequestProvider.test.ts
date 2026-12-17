@@ -69,7 +69,7 @@ for (const operation of [
   "listComments",
   "listCommits",
 ] as const) {
-  it.effect.each(["response", "body read"])(
+  it.effect.each(["response", "anonymous", "body read"])(
     `preserves rate limits from ${operation} on %s errors while recovering other optional-read failures`,
     (variant) =>
       Effect.gen(function* () {
@@ -83,7 +83,7 @@ for (const operation of [
             "links": { "html": { "href": "https://bitbucket.org/acme/web/pull-requests/1" } }
           }`),
         );
-        for (const status of [429, 403]) {
+        for (const status of variant === "response" ? ([429, 403] as const) : ([429] as const)) {
           const provider = yield* make.pipe(
             Effect.provide(
               Layer.mock(BitbucketPullRequestApi.BitbucketPullRequestApi)({
@@ -96,19 +96,25 @@ for (const operation of [
                 listCommits: () => Effect.succeed([]),
                 [operation]: () =>
                   Effect.fail(
-                    variant === "response"
-                      ? new BitbucketApi.BitbucketResponseError({
+                    status === 403 || variant === "anonymous"
+                      ? new BitbucketApi.BitbucketAuthenticationError({
                           operation: "request",
                           status,
-                          responseBodyLength: 0,
-                          retryAt: 120_000,
+                          credentialed: status === 403,
                         })
-                      : new BitbucketApi.BitbucketResponseBodyReadError({
-                          operation: "request",
-                          status,
-                          cause: new Error("response stream failed"),
-                          retryAt: 120_000,
-                        }),
+                      : variant === "body read"
+                        ? new BitbucketApi.BitbucketResponseBodyReadError({
+                            operation: "request",
+                            status,
+                            cause: new Error("response stream failed"),
+                            retryAt: 120_000,
+                          })
+                        : new BitbucketApi.BitbucketResponseError({
+                            operation: "request",
+                            status,
+                            responseBodyLength: 0,
+                            retryAt: 120_000,
+                          }),
                   ),
               }),
             ),
@@ -125,7 +131,14 @@ for (const operation of [
           if (status === 429) {
             expect(result).toMatchObject({
               _tag: "Failure",
-              failure: { reason: "rate-limited", retryAt: 120_000 },
+              failure:
+                variant === "anonymous"
+                  ? {
+                      reason: "unauthenticated",
+                      detail:
+                        "Bitbucket isn't connected. Add your Bitbucket token in Settings → Source control & issues.",
+                    }
+                  : { reason: "rate-limited", retryAt: 120_000 },
             });
           } else {
             expect(result._tag).toBe("Success");
@@ -176,6 +189,93 @@ it.effect("reads checks and PR state without diff, mergeability, or permission r
       reason: "rate-limited",
       retryAt: 120_000,
     });
+  }),
+);
+
+it.effect("reads diffstat and conflicts once per commit pair and retries a failed read", () =>
+  Effect.gen(function* () {
+    const calls: string[] = [];
+    const called = () => calls.splice(0).toSorted();
+    const build = { name: "build", status: "pending" as const, description: null, url: null };
+    const serverError = new BitbucketApi.BitbucketResponseError({
+      operation: "request",
+      status: 500,
+      responseBodyLength: 0,
+    });
+    let sourceCommit = "1111111";
+    let conflictsFailing = false;
+    const provider = yield* make.pipe(
+      Effect.provide(
+        Layer.mock(BitbucketPullRequestApi.BitbucketPullRequestApi)({
+          getPullRequest: () =>
+            Effect.sync(() => {
+              calls.push("pullRequest");
+              return Result.getOrThrow(
+                decodePullRequestJson(
+                  JSON.stringify({
+                    id: 1,
+                    title: "Sync",
+                    state: "OPEN",
+                    source: { branch: { name: "feature" }, commit: { hash: sourceCommit } },
+                    destination: { branch: { name: "main" }, commit: { hash: "2222222" } },
+                    created_on: "2026-09-16T00:00:00Z",
+                    updated_on: "2026-09-16T00:00:00Z",
+                    links: { html: { href: "https://bitbucket.org/acme/web/pull-requests/1" } },
+                  }),
+                ),
+              );
+            }),
+          getDiffStat: () =>
+            Effect.sync(() => {
+              calls.push("diffstat");
+              return { additions: 3, deletions: 1, changedFiles: 2 };
+            }),
+          getMergeability: () =>
+            Effect.suspend(() => {
+              calls.push("conflicts");
+              return conflictsFailing
+                ? Effect.fail(serverError)
+                : Effect.succeed("conflicting" as const);
+            }),
+          listChecks: () =>
+            Effect.sync(() => {
+              calls.push("statuses");
+              return [build];
+            }),
+          getRepositoryPermission: () =>
+            Effect.sync(() => {
+              calls.push("permission");
+              return true;
+            }),
+        }),
+      ),
+    );
+    const summary = provider.getChangeRequestSummary;
+    if (summary === undefined) return yield* Effect.die("summary read missing");
+    const input = { cwd: "/repo", repository: "acme/web", host: "bitbucket.org", number: 1 };
+
+    expect(yield* summary(input)).toMatchObject({
+      additions: 3,
+      changedFiles: 2,
+      mergeability: "conflicting",
+      checksState: "pending",
+    });
+    expect(called()).toEqual(["conflicts", "diffstat", "pullRequest", "statuses"]);
+
+    expect(yield* provider.getChangeRequest(input)).toMatchObject({
+      additions: 3,
+      mergeability: "conflicting",
+    });
+    expect(called()).toEqual(["permission", "pullRequest", "statuses"]);
+
+    sourceCommit = "3333333";
+    conflictsFailing = true;
+    expect((yield* summary(input)).mergeability).toBe("unknown");
+    expect(called()).toEqual(["conflicts", "diffstat", "pullRequest", "statuses"]);
+
+    conflictsFailing = false;
+    expect((yield* summary(input)).mergeability).toBe("conflicting");
+    expect(called()).toEqual(["conflicts", "pullRequest", "statuses"]);
   }),
 );
 
@@ -244,16 +344,16 @@ it.effect("serves only Bitbucket Cloud hosts unless an API base url is configure
 );
 
 describe("bitbucketProviderFailure", () => {
-  it("treats only an HTTP 401 as unusable credentials", () => {
-    const responseError = (status: number) =>
-      new BitbucketApi.BitbucketResponseError({
+  it("distinguishes invalid credentials from a token without repository access", () => {
+    const authError = (status: 401 | 403) =>
+      new BitbucketApi.BitbucketAuthenticationError({
         operation: "request",
         status,
-        responseBodyLength: 0,
+        credentialed: true,
       });
 
-    expect(bitbucketProviderFailure(responseError(401)).reason).toBe("unauthenticated");
-    expect(bitbucketProviderFailure(responseError(403)).reason).toBe("failed");
+    expect(bitbucketProviderFailure(authError(401)).reason).toBe("unauthenticated");
+    expect(bitbucketProviderFailure(authError(403)).reason).toBe("forbidden");
   });
 
   it("reports a request held back by the host-wide pause as rate limited until it ends", () => {

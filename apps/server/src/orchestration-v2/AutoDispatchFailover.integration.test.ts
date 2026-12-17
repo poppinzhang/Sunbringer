@@ -44,8 +44,8 @@ import * as Scheduler from "../scheduling/Scheduler.ts";
 import * as SecretRequests from "../secrets/SecretRequests.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as GitVcsDriver from "../vcs/GitVcsDriver.ts";
-import { ClaudeProviderCapabilitiesV2 } from "./Adapters/ClaudeAdapterV2.ts";
-import { CodexProviderCapabilitiesV2 } from "./Adapters/CodexAdapterV2.ts";
+import { ClaudeProviderCapabilities } from "./Adapters/ClaudeAdapter.ts";
+import { CodexProviderCapabilities } from "./Adapters/CodexAdapterSupport.ts";
 import {
   continueAfterQuotaExhaustion,
   QUOTA_FAILOVER_CONTINUE_PROMPT,
@@ -60,7 +60,7 @@ import * as ProviderAdapterRegistry from "./ProviderAdapterRegistry.ts";
 import * as ThreadLaunchService from "./ThreadLaunchService.ts";
 import * as ThreadManagementService from "./ThreadManagementService.ts";
 import * as UsageLimitRecoveryWorker from "./UsageLimitRecoveryWorker.ts";
-import * as ProviderReplayHarness from "./testkit/ProviderReplayHarness.ts";
+import * as ProviderReplayHarness from "../../testkit/ProviderReplayHarness.ts";
 
 const claudeDriver = ProviderDriverKind.make("claudeAgent");
 const codexDriver = ProviderDriverKind.make("codex");
@@ -81,8 +81,8 @@ const opencodeWorkspaceModel: ModelSelection = {
 type StartedTurn = {
   readonly instanceId: ProviderInstanceId;
   readonly driver: ProviderDriverKind;
-  readonly turn: ProviderAdapter.ProviderAdapterV2TurnInput;
-  readonly events: Queue.Queue<ProviderAdapter.ProviderAdapterV2Event>;
+  readonly turn: ProviderAdapter.ProviderAdapterTurnInput;
+  readonly events: Queue.Queue<ProviderAdapter.ProviderAdapterEvent>;
 };
 
 const makeModel = (
@@ -130,7 +130,7 @@ const makeAdapter = (input: {
   readonly capabilities: OrchestrationV2ProviderCapabilities;
   readonly cwd: string;
   readonly turns: Array<StartedTurn>;
-}): ProviderAdapter.ProviderAdapterV2["Service"] => ({
+}): ProviderAdapter.ProviderAdapter["Service"] => ({
   instanceId: input.instanceId,
   driver: input.driver,
   getCapabilities: () => Effect.succeed(input.capabilities),
@@ -138,7 +138,7 @@ const makeAdapter = (input: {
   openSession: (sessionInput) =>
     Effect.gen(function* () {
       const now = yield* DateTime.now;
-      const events = yield* Queue.unbounded<ProviderAdapter.ProviderAdapterV2Event>();
+      const events = yield* Queue.unbounded<ProviderAdapter.ProviderAdapterEvent>();
       return {
         instanceId: input.instanceId,
         driver: input.driver,
@@ -214,7 +214,7 @@ const makeAdapter = (input: {
 });
 
 const makeProviderInstance = (input: {
-  readonly adapter: ProviderAdapter.ProviderAdapterV2["Service"];
+  readonly adapter: ProviderAdapter.ProviderAdapter["Service"];
   readonly snapshotRef: Ref.Ref<ServerProvider>;
   readonly onRefreshUsage?: () => Effect.Effect<void>;
 }): ProviderInstance => ({
@@ -249,7 +249,7 @@ const makeHarness = Effect.fn("autoDispatchFailoverTest.makeHarness")(function* 
 }) {
   const turns: Array<StartedTurn> = [];
   const sweeps = new Map<string, Effect.Effect<void>>();
-  const adapters: Array<ProviderAdapter.ProviderAdapterV2["Service"]> = [];
+  const adapters: Array<ProviderAdapter.ProviderAdapter["Service"]> = [];
   const instances = new Map<ProviderInstanceId, ProviderInstance>();
   const snapshotRefs = new Map<ProviderInstanceId, Ref.Ref<ServerProvider>>();
 
@@ -257,7 +257,7 @@ const makeHarness = Effect.fn("autoDispatchFailoverTest.makeHarness")(function* 
     const adapter = makeAdapter({
       instanceId: spec.snapshot.instanceId,
       driver: spec.snapshot.driver,
-      capabilities: spec.capabilities ?? ClaudeProviderCapabilitiesV2,
+      capabilities: spec.capabilities ?? ClaudeProviderCapabilities,
       cwd: input.cwd,
       turns,
     });
@@ -484,7 +484,7 @@ const failTurnWithUsageLimit = Effect.fn("autoDispatchFailoverTest.failTurnWithU
       Stream.runDrain,
       Effect.forkScoped,
     );
-    const events: Array<ProviderAdapter.ProviderAdapterV2Event> = [];
+    const events: Array<ProviderAdapter.ProviderAdapterEvent> = [];
     if (input.partialAssistantText !== undefined) {
       events.push({
         type: "turn_item.updated",
@@ -605,7 +605,7 @@ const completeTurn = Effect.fn("autoDispatchFailoverTest.completeTurn")(function
         failure: null,
         threadDisposition: "reusable",
       },
-    ] satisfies ReadonlyArray<ProviderAdapter.ProviderAdapterV2Event>,
+    ] satisfies ReadonlyArray<ProviderAdapter.ProviderAdapterEvent>,
     (event) => Queue.offer(input.started.events, event),
     { discard: true },
   );
@@ -651,7 +651,7 @@ it.effect(
                 ],
               },
             }),
-            capabilities: CodexProviderCapabilitiesV2,
+            capabilities: CodexProviderCapabilities,
           },
           {
             snapshot: makeServerProvider({
@@ -669,7 +669,7 @@ it.effect(
                 },
               ],
             }),
-            capabilities: CodexProviderCapabilitiesV2,
+            capabilities: CodexProviderCapabilities,
           },
         ],
       });
@@ -799,7 +799,7 @@ it.effect("strips duplicate remaining candidates when failing over", () =>
             driver: codexDriver,
             models: [makeModel("gpt-5.4", "GPT-5.4", ["gpt-5.4-alias"])],
           }),
-          capabilities: CodexProviderCapabilitiesV2,
+          capabilities: CodexProviderCapabilities,
         },
       ],
     });
@@ -874,7 +874,7 @@ it.effect("does not fail over on a transient rate limit without confirmed quota 
             driver: codexDriver,
             models: [makeModel("gpt-5.4", "GPT-5.4")],
           }),
-          capabilities: CodexProviderCapabilitiesV2,
+          capabilities: CodexProviderCapabilities,
         },
       ],
     });
@@ -970,7 +970,7 @@ it.effect("confirms quota exhaustion via refreshUsage snapshot fallback and fail
             driver: codexDriver,
             models: [makeModel("gpt-5.4", "GPT-5.4")],
           }),
-          capabilities: CodexProviderCapabilitiesV2,
+          capabilities: CodexProviderCapabilities,
         },
       ],
     });
@@ -1035,7 +1035,7 @@ it.effect(
               driver: codexDriver,
               models: [makeModel("gpt-5.4", "GPT-5.4")],
             }),
-            capabilities: CodexProviderCapabilitiesV2,
+            capabilities: CodexProviderCapabilities,
           },
         ],
       });
@@ -1135,7 +1135,7 @@ it.effect(
               driver: codexDriver,
               models: [makeModel("gpt-5.4", "GPT-5.4")],
             }),
-            capabilities: CodexProviderCapabilitiesV2,
+            capabilities: CodexProviderCapabilities,
           },
         ],
       });
@@ -1277,7 +1277,7 @@ it.effect(
               driver: codexDriver,
               models: [makeModel("gpt-5.4", "GPT-5.4")],
             }),
-            capabilities: CodexProviderCapabilitiesV2,
+            capabilities: CodexProviderCapabilities,
           },
         ],
       });
@@ -1346,7 +1346,7 @@ it.effect("survives process-loss outbox reconciliation and executes failover ide
             driver: codexDriver,
             models: [makeModel("gpt-5.4", "GPT-5.4")],
           }),
-          capabilities: CodexProviderCapabilitiesV2,
+          capabilities: CodexProviderCapabilities,
         },
       ],
     });

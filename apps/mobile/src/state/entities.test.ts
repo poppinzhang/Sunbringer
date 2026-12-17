@@ -9,7 +9,7 @@ vi.mock(import("./threads"), async () => {
   return {
     environmentThreadDetails: {} as never,
     environmentThreadShells: {
-      threadShellAtom: () => Atom.make(null),
+      threadWorkspaceAtom: () => Atom.make(null),
       threadRefsAtom: Atom.make([{ environmentId: "remote", threadId: "older-thread" }]),
     } as never,
   };
@@ -22,11 +22,6 @@ vi.mock(import("./projects"), () => ({ environmentProjects: {} as never }));
 vi.mock(import("./server"), () => ({
   environmentServerConfigsAtom: {} as never,
   serverEnvironment: {} as never,
-}));
-vi.mock(import("./assets"), () => ({ projectFaviconUrlAtom: (() => null) as never }));
-vi.mock(import("../native/ProjectChipIconImages"), () => ({
-  projectGlyphImageAtom: (() => null) as never,
-  projectGlyphKey: (() => "") as never,
 }));
 
 import { resolveThreadLink } from "./entities";

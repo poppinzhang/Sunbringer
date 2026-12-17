@@ -1,5 +1,4 @@
 import { describe, expect, it } from "@effect/vitest";
-
 import { parseIgnoreFile } from "./IgnorePatterns.ts";
 
 const decide = (contents: string, path: string, isFolder = false) =>
@@ -47,6 +46,17 @@ describe("parseIgnoreFile", () => {
     expect(decide("dist/", "dist", true)).toBe("ignored");
     expect(decide("dir\\\\/", "dir\\", true)).toBe("ignored");
     expect(decide("dir\\\\/", "dir\\")).toBeUndefined();
+  });
+
+  it("matches literal and extension rules at segment boundaries in non-ASCII paths", () => {
+    expect(decide("*.log", "docs/線性代數/café.log")).toBe("ignored");
+    expect(decide("/*.log", "sub/app.log")).toBeUndefined();
+    expect(decide("**/a/b", "x/a/b")).toBe("ignored");
+    expect(decide("**/a/b", "xa/b")).toBeUndefined();
+    expect(decide("notes.md", "docs/線性代數/notes.md")).toBe("ignored");
+    expect(decide("notes.md", "docs/線性代數notes.md")).toBeUndefined();
+    expect(decide("*.log\n*keep*\n!sub/keep.log", "sub/keep.log")).toBe("included");
+    expect(decide("*.log\n*keep*\n!sub/keep.log", "sub/keep.ts")).toBe("ignored");
   });
 
   it("drops trailing spaces unless a backslash escapes them, like git", () => {

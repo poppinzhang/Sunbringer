@@ -82,7 +82,7 @@ describe("DesktopHomeOwner.readLiveHomeOwner", () => {
         Option.some({ pid: process.pid, port: 3790, serverVersion: "1.2.3" }),
       );
       assert.include(
-        DesktopHomeOwner.homeOwnedMessage(owner),
+        DesktopHomeOwner.homeOwnedMessage(owner, "/home/me/.sunbringer"),
         `PID ${process.pid}, port 3790, version 1.2.3`,
       );
     }),
@@ -242,4 +242,23 @@ describe("DesktopHomeOwner.awaitHomeAvailable", () => {
       }).pipe(Effect.scoped),
     ),
   );
+});
+
+describe("DesktopHomeOwner.homeOwnedMessage", () => {
+  it("gives a background service owner a stop command that names the Sunbringer home", () => {
+    const message = DesktopHomeOwner.homeOwnedMessage(
+      Option.some({ pid: 24684, port: 3773, serviceManaged: true, serverVersion: "0.1.16" }),
+      "C:\\Users\\me\\.sunbringer",
+    );
+    assert.match(message, /sunbringer service uninstall --base-dir \S+/);
+    assert.include(message, 'sunbringer service uninstall --base-dir "C:\\Users\\me\\.sunbringer"');
+  });
+
+  it("names a known home when no owner is recorded, and stays generic when the home is unknown", () => {
+    assert.include(
+      DesktopHomeOwner.unknownHomeOwnerMessage("/home/me/.sunbringer"),
+      '`--base-dir "/home/me/.sunbringer"`',
+    );
+    assert.notInclude(DesktopHomeOwner.unknownHomeOwnerMessage(null), '--base-dir "');
+  });
 });

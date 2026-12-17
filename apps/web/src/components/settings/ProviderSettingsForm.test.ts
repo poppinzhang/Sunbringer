@@ -6,8 +6,10 @@ import {
   TrimmedString,
 } from "@t3tools/contracts";
 import * as Schema from "effect/Schema";
+import { sourceControlClients } from "@t3tools/client-runtime/source-control-clients";
 
-import { m, type MessageResolver } from "../../i18n/messages";
+import { mSource } from "gt-react";
+import type { MessageResolver } from "../../i18n/messages";
 import { providerClients } from "./providerDriverMeta";
 import {
   deriveProviderSettingsFields,
@@ -19,6 +21,41 @@ import {
 } from "./ProviderSettingsForm";
 
 describe("ProviderSettingsForm helpers", () => {
+  it("links the Bitbucket API token description to token creation with the required scopes", () => {
+    const settingsSchema = sourceControlClients.get("bitbucket").settings;
+    if (settingsSchema === undefined) throw new Error("Bitbucket has no settings schema");
+    const field = deriveProviderSettingsFields({ settingsSchema }).find(
+      (candidate) => candidate.key === "apiToken",
+    );
+    const link = field?.descriptionLink;
+    if (link === undefined) throw new Error("The API token description has no creation link");
+    const url = new URL(link.href);
+
+    expect(field).toMatchObject({
+      control: "password",
+      secret: true,
+      description: "Reaches every repository your Atlassian account can.",
+    });
+    expect(link.label).toBe("Create an API token");
+    expect(`${url.origin}${url.pathname}`).toBe(
+      "https://id.atlassian.com/manage-profile/security/api-tokens",
+    );
+    expect(Object.fromEntries(url.searchParams)).toEqual({
+      autofillToken: "",
+      appId: "bitbucket",
+      expiryDays: "30",
+      selectedScopes: JSON.stringify([
+        "read:user:bitbucket",
+        "read:workspace:bitbucket",
+        "read:repository:bitbucket",
+        "write:repository:bitbucket",
+        "admin:repository:bitbucket",
+        "read:pullrequest:bitbucket",
+        "write:pullrequest:bitbucket",
+      ]),
+    });
+  });
+
   it("keeps every masked field as a stored secret and offers a reference only where typed so", () => {
     const settingsSchema = makeProviderSettingsSchema({
       token: TrimmedString.pipe(
@@ -59,7 +96,7 @@ describe("ProviderSettingsForm helpers", () => {
     const definition = providerClients.get(ProviderDriverKind.make("kimiCode"));
     expect(definition).toBeDefined();
     // Text missing from the table would come back as authored, without the brackets.
-    const translated = ((message, values) => `[${m(message, values)}]`) as MessageResolver;
+    const translated = ((message, values) => `[${mSource(message, values)}]`) as MessageResolver;
 
     expect(
       deriveProviderSettingsFields(definition!, undefined, translated).map(
@@ -96,7 +133,7 @@ describe("ProviderSettingsForm helpers", () => {
     const definition = providerClients.get(ProviderDriverKind.make("glmZcode"));
     expect(definition).toBeDefined();
     // Text missing from the table would come back as authored, without the brackets.
-    const translated = ((message, values) => `[${m(message, values)}]`) as MessageResolver;
+    const translated = ((message, values) => `[${mSource(message, values)}]`) as MessageResolver;
 
     expect(
       deriveProviderSettingsFields(definition!, undefined, translated).map(

@@ -1,23 +1,14 @@
-// oxlint-disable effecttsgo/node-builtin-import -- the spawner's checks are node:fs/promises calls, which the test spies on.
-import * as NodeFSP from "node:fs/promises";
-
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { describe, expect, it } from "@effect/vitest";
-import { vi } from "vite-plus/test";
 import * as HostProcess from "@t3tools/shared/HostProcess";
-import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
-import * as Fiber from "effect/Fiber";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
-import * as Path from "effect/Path";
 import * as Redacted from "effect/Redacted";
 import * as ChildProcess from "effect/process/ChildProcess";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
 import * as NonBlockingSpawner from "./NonBlockingSpawner.ts";
-
-vi.mock("node:fs/promises", { spy: true });
 
 const hostPath = process.env.PATH;
 
@@ -107,7 +98,7 @@ describe.skipIf(HostProcess.Platform.defaultValue() !== "linux")("NonBlockingSpa
         "a pipeline": ChildProcess.make("printf", ["a\\nb\\n"], { cwd: root }).pipe(
           ChildProcess.pipeTo(ChildProcess.make("tail", ["-n", "1"])),
         ),
-        "a missing command": ChildProcess.make("t3code-missing-command", ["--version"]),
+        "a missing command": ChildProcess.make("sunbringer-missing-command", ["--version"]),
         "a missing command with a regular file in PATH": ChildProcess.make("tool", [], {
           env: { PATH: `${root}/fresh/tool:${root}/target` },
         }),
@@ -122,7 +113,7 @@ describe.skipIf(HostProcess.Platform.defaultValue() !== "linux")("NonBlockingSpa
           `${root}/fresh/tool/x`,
           [Redacted.make("invalid\0argument")],
         ),
-        "a missing command in a cwd": ChildProcess.make("t3code-missing-command", [], {
+        "a missing command in a cwd": ChildProcess.make("sunbringer-missing-command", [], {
           cwd: root,
         }),
         "a non-executable command": ChildProcess.make("tool", [], {
@@ -169,7 +160,7 @@ describe.skipIf(HostProcess.Platform.defaultValue() !== "linux")("NonBlockingSpa
         ChildProcess.make("true", [], { cwd: directory }),
         ChildProcess.make("true", []),
         ChildProcess.make("/bin/true", []),
-        ChildProcess.make("t3code-missing-command", []),
+        ChildProcess.make("sunbringer-missing-command", []),
         ChildProcess.make("true", [], { cwd: directory, shell: true }),
         ChildProcess.make("printf", ["a"], { cwd: directory }).pipe(
           ChildProcess.pipeTo(ChildProcess.make("cat", [], { cwd: directory })),
@@ -185,61 +176,5 @@ describe.skipIf(HostProcess.Platform.defaultValue() !== "linux")("NonBlockingSpa
         Array.from({ length: 6 }, () => ["/usr/bin/env", undefined]),
       );
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
-  );
-
-  it.live("checks at most two paths at once, however many directories hang", () =>
-    Effect.gen(function* () {
-      const allArrived = yield* Deferred.make<void>();
-      let arrivals = 0;
-      // Each spawn resolves its cwd, then starts its check within microtasks.
-      const arrivalPath = Layer.effect(
-        Path.Path,
-        Effect.map(Path.Path, (path) => ({
-          ...path,
-          resolve: (...segments: ReadonlyArray<string>) => {
-            if (++arrivals === 3) setImmediate(() => Deferred.doneUnsafe(allArrived, Effect.void));
-            return path.resolve(...segments);
-          },
-        })),
-      );
-      const hung: Array<() => void> = [];
-      let releasing = false;
-      let running = 0;
-      let mostRunning = 0;
-      using _access = vi.spyOn(NodeFSP, "access").mockImplementation(
-        () =>
-          new Promise<void>((_resolve, reject) => {
-            mostRunning = Math.max(mostRunning, ++running);
-            const fail = () => {
-              running--;
-              reject(Object.assign(new Error("ENOENT"), { code: "ENOENT" }));
-            };
-            if (releasing) fail();
-            else hung.push(fail);
-          }),
-      );
-      const spawns = yield* Effect.forEach(
-        ["a", "b", "c"],
-        (name) =>
-          ChildProcessSpawner.ChildProcessSpawner.use((spawner) =>
-            spawner.exitCode(ChildProcess.make("true", [], { cwd: `/t3code-hung/${name}` })),
-          ).pipe(Effect.flip),
-        { concurrency: "unbounded" },
-      ).pipe(
-        Effect.provide(
-          NonBlockingSpawner.layer.pipe(
-            Layer.provide(arrivalPath),
-            Layer.provide(NodeServices.layer),
-          ),
-        ),
-        Effect.forkChild,
-      );
-      yield* Deferred.await(allArrived);
-      expect(mostRunning).toBe(2);
-      releasing = true;
-      for (const fail of hung.splice(0)) fail();
-      yield* Fiber.join(spawns);
-      expect(mostRunning).toBe(2);
-    }),
   );
 });

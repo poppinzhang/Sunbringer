@@ -22,11 +22,11 @@ import {
 
 const VERSION = packageJson.version;
 
-/** A standalone runtime in a temp T3 home, started by the npm launcher from an npx cache. */
+/** A standalone runtime in a temp Sunbringer home, started by the npm launcher from an npx cache. */
 const setup = Effect.gen(function* () {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
-  const root = yield* fs.makeTempDirectoryScoped({ prefix: "t3-install-" });
+  const root = yield* fs.makeTempDirectoryScoped({ prefix: "sunbringer-install-" });
   const runtimeDir = path.join(root, ".sunbringer/runtime");
   const executable = path.join(runtimeDir, "versions", VERSION, "sunbringer");
   yield* fs.makeDirectory(path.dirname(executable), { recursive: true });
@@ -77,7 +77,7 @@ it.layer(NodeServices.layer)("sunbringer install", (it) => {
       assert.isFalse(installed.onPath);
       assert.include(installed.pathCommand, "$HOME/bin");
 
-      // A link written through a symlinked T3 home is still ours.
+      // A link written through a symlinked Sunbringer home is still ours.
       const alias = path.join(root, "alias");
       yield* fs.symlink(path.join(root, ".sunbringer"), alias);
       yield* fs.remove(link);
@@ -203,6 +203,17 @@ it.layer(NodeServices.layer)("sunbringer install", (it) => {
       assert.equal(yield* fs.readFileString(shim), `@echo off\r\n"${executable}" %*`);
       // A PowerShell command for this window; the saved PATH is left to the user.
       assert.equal(windowsInstalled.pathCommand, `$env:Path += ';${path.join(root, "bin")}'`);
+      // A shim written through a junctioned Sunbringer home is still ours.
+      const olderExe = path.join(runtimeDir, "versions/0.0.1/sunbringer.exe");
+      yield* fs.writeFileString(olderExe, "");
+      const junction = path.join(root, "junction");
+      yield* fs.symlink(path.join(root, ".sunbringer"), junction);
+      yield* fs.writeFileString(
+        shim,
+        `@echo off\r\n"${path.join(junction, "runtime/versions/0.0.1/sunbringer.exe")}" %*`,
+      );
+      yield* windows(installCli());
+      assert.equal(yield* fs.readFileString(shim), `@echo off\r\n"${executable}" %*`);
       const unrunnable = yield* windows(
         installCli().pipe(
           Effect.provideService(

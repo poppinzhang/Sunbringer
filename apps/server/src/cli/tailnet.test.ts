@@ -28,13 +28,12 @@ import * as Path from "effect/Path";
 import * as Stdio from "effect/Stdio";
 import * as Stream from "effect/Stream";
 import * as TestConsole from "effect/testing/TestConsole";
-import { Command } from "effect/cli";
 import { HttpRouter, HttpServer, HttpServerRequest, HttpServerResponse } from "effect/http";
 import { type Rpc, RpcGroup, RpcSerialization, RpcServer } from "effect/rpc";
 
 import * as EnvironmentAuth from "../auth/EnvironmentAuth.ts";
 import * as RpcAuthorization from "../auth/RpcAuthorization.ts";
-import { cli } from "../binCli.ts";
+import { runCliWith } from "../binCli.ts";
 import * as ServerConfig from "../config.ts";
 import * as ServerOwnership from "../serverOwnership.ts";
 import {
@@ -81,7 +80,7 @@ const runCli = (
   args: ReadonlyArray<string>,
   options?: { readonly stdin?: string; readonly env?: Record<string, string> },
 ) =>
-  Command.runWith(cli, { version: "0.0.0" })(args).pipe(
+  runCliWith(args).pipe(
     Effect.provide(
       Stdio.layerTest({
         stdin:
@@ -106,7 +105,7 @@ const runCli = (
 const makeHome = Effect.gen(function* () {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
-  const baseDir = yield* fs.makeTempDirectoryScoped({ prefix: "t3-cli-tailnet-" });
+  const baseDir = yield* fs.makeTempDirectoryScoped({ prefix: "sunbringer-cli-tailnet-" });
   const userdata = path.join(baseDir, "userdata");
   yield* fs.makeDirectory(userdata, { recursive: true });
   const settingsPath = path.join(userdata, "settings.json");

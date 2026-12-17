@@ -2,7 +2,6 @@ import {
   PlanId,
   RuntimeRequestId,
   type ModelSelection,
-  type OrchestrationV2ProviderCapabilities,
   type OrchestrationV2ProviderSession,
   type OrchestrationV2ProviderThread,
   type OrchestrationV2ProviderTurn,
@@ -47,6 +46,7 @@ import {
   stringValue,
   type GlmZcodeCredential,
 } from "./credentials.ts";
+import { GlmZcodeProviderCapabilities } from "./capabilities.ts";
 import type { GlmZcodePatManager } from "./pat.ts";
 import {
   buildPlanApprovalReply,
@@ -74,101 +74,6 @@ import {
 import { fallbackGlmZcodeModels, type ResolvedGlmZcodeRuntime } from "./runtime.ts";
 import { parseGlmZcodeQuotaFailure } from "./usageLimits.ts";
 
-const GlmZcodeProviderCapabilitiesV2 = {
-  runtimePolicy: { enforcement: "native" },
-  sessions: {
-    supportsMultipleProviderThreadsPerSession: false,
-    supportsModelSwitchInSession: true,
-    supportsProviderSwitchingViaHandoff: true,
-    supportsRuntimeModeSwitchInSession: true,
-    pendingRequestsSurviveRestart: false,
-  },
-  threads: {
-    canCreateEmptyThread: true,
-    canReadThreadSnapshot: false,
-    canRollbackThread: false,
-    canForkThread: true,
-    // ZCode session/fork reverts workspace files for checkpoints after an earlier fork point.
-    canForkFromTurn: false,
-    canForkFromSubagentThread: false,
-    exposesNativeThreadId: true,
-  },
-  // session/resume restores a conversation. The legacy protocol has no command to continue a stopped turn.
-  turns: {
-    exposesNativeTurnId: true,
-    emitsTurnStarted: true,
-    emitsTurnCompleted: true,
-    supportsInterrupt: true,
-    supportsNativeResume: false,
-    supportsActiveSteering: false,
-    supportsSteeringByInterruptRestart: false,
-    supportsQueuedMessages: false,
-    terminalStatusQuality: "strong",
-  },
-  streaming: {
-    streamsAssistantText: true,
-    streamsReasoning: true,
-    streamsToolOutput: true,
-    streamsPlanText: false,
-    emitsMessageCompleted: true,
-  },
-  tools: {
-    exposesToolItemIds: true,
-    emitsToolStarted: true,
-    emitsToolCompleted: true,
-    emitsToolOutput: true,
-    supportsMcpTools: true,
-    supportsDynamicToolCallbacks: false,
-  },
-  approvals: {
-    supportsCommandApproval: true,
-    supportsFileReadApproval: false,
-    supportsFileChangeApproval: true,
-    supportsApplyPatchApproval: false,
-    approvalsHaveNativeRequestIds: true,
-    approvalCallbacksAreLiveOnly: true,
-    approvalsCanOriginateFromSubagents: true,
-  },
-  planning: {
-    emitsPlanUpdated: false,
-    emitsTodoList: false,
-    emitsProposedPlan: true,
-    supportsStructuredQuestions: true,
-    planDeltasHaveItemIds: false,
-  },
-  subagents: {
-    supportsSubagents: false,
-    exposesSubagentThreadIds: false,
-    emitsSubagentLifecycle: false,
-    canWaitForSubagents: false,
-    canCloseSubagents: false,
-    canForkSubagentThread: false,
-  },
-  context: {
-    acceptsSystemContext: false,
-    acceptsDeveloperContext: false,
-    acceptsSyntheticUserContext: true,
-    canGenerateSummaries: false,
-    canConsumeHandoffSummaries: true,
-    supportsDeltaHandoff: true,
-    supportsFullThreadHandoff: true,
-    maxRecommendedHandoffChars: null,
-  },
-  checkpointing: {
-    appCanCheckpointFilesystem: true,
-    supportsNestedCheckpointScopes: false,
-    providerCanRollbackConversation: false,
-    providerRollbackReturnsSnapshot: false,
-    providerCanReadConversationSnapshot: false,
-  },
-  identity: {
-    nativeThreadIds: "strong",
-    nativeTurnIds: "strong",
-    nativeItemIds: "strong",
-    nativeRequestIds: "strong",
-  },
-} satisfies OrchestrationV2ProviderCapabilities;
-
 export interface GlmZcodeAdapterHooks {
   readonly prepareProcess: Effect.Effect<
     {
@@ -194,7 +99,7 @@ const protocolError = (detail: string, cause?: unknown) =>
   new ProviderAdapter.ProviderAdapterProtocolError({ driver, detail, cause });
 const ref = (nativeId: string) => ({ driver, nativeId, strength: "strong" as const });
 const permissionModeFor = (
-  policy: ProviderAdapter.ProviderAdapterV2RuntimePolicy,
+  policy: ProviderAdapter.ProviderAdapterRuntimePolicy,
 ): "build" | "edit" | "yolo" => {
   switch (policy.runtimeMode) {
     case "auto-accept-edits":
@@ -267,9 +172,9 @@ const isRpcError = Schema.is(ZCodeRpcError);
 const encodeId = Schema.encodeSync(
   Schema.fromJsonString(Schema.Array(Schema.NullOr(Schema.String))),
 );
-type TurnInput = ProviderAdapter.ProviderAdapterV2TurnInput;
-type Runtime = ProviderAdapter.ProviderAdapterV2SessionRuntime;
-type Answer = ProviderAdapter.ProviderAdapterV2RuntimeRequestResponseInput;
+type TurnInput = ProviderAdapter.ProviderAdapterTurnInput;
+type Runtime = ProviderAdapter.ProviderAdapterSessionRuntime;
+type Answer = ProviderAdapter.ProviderAdapterRuntimeRequestResponseInput;
 type StreamItem = Extract<OrchestrationV2TurnItem, { type: "assistant_message" | "reasoning" }>;
 type WireReply = ZCodePermissionReply | ZCodeUserInputReply;
 type Pending = {
@@ -314,7 +219,7 @@ function tokenUsage(payload: ZCodeTurnCompletedPayload, at: DateTime.Utc) {
   };
 }
 
-export const makeGlmZcodeAdapterV2 = Effect.fn("GlmZcode.makeAdapterV2")(function* (
+export const makeGlmZcodeAdapter = Effect.fn("GlmZcode.makeAdapter")(function* (
   options: {
     instanceId: ProviderInstanceId;
     hooks: GlmZcodeAdapterHooks;
@@ -328,17 +233,17 @@ export const makeGlmZcodeAdapterV2 = Effect.fn("GlmZcode.makeAdapterV2")(functio
   const mcpSessions = yield* Effect.serviceOption(McpProviderSessions);
   const clock = yield* Clock.Clock;
   const now = () => DateTime.makeUnsafe(clock.currentTimeMillisUnsafe());
-  return ProviderAdapter.ProviderAdapterV2.of({
+  return ProviderAdapter.ProviderAdapter.of({
     instanceId,
     driver,
     getCapabilities: Effect.fn("GlmZcode.getCapabilities")(() =>
-      Effect.succeed(GlmZcodeProviderCapabilitiesV2),
+      Effect.succeed(GlmZcodeProviderCapabilities),
     ),
     planSelectionTransition: Effect.fn("GlmZcode.planSelectionTransition")(() =>
       Effect.succeed(turnScopedSelectionTransition()),
     ),
     openSession: Effect.fn("GlmZcode.openSession")(function* (
-      input: ProviderAdapter.ProviderAdapterV2OpenSessionInput,
+      input: ProviderAdapter.ProviderAdapterOpenSessionInput,
     ) {
       const { providerSessionId } = input;
       const openError = (cause: unknown, login = false) =>
@@ -386,8 +291,8 @@ export const makeGlmZcodeAdapterV2 = Effect.fn("GlmZcode.makeAdapterV2")(functio
           ? accountProviderIdForFamily(auth.family)
           : staticProviderIdForFamily(auth.family);
       const scope = yield* Effect.scope;
-      const events = yield* Queue.unbounded<ProviderAdapter.ProviderAdapterV2Event, Cause.Done>();
-      const emit = (event: ProviderAdapter.ProviderAdapterV2Event) =>
+      const events = yield* Queue.unbounded<ProviderAdapter.ProviderAdapterEvent, Cause.Done>();
+      const emit = (event: ProviderAdapter.ProviderAdapterEvent) =>
         Queue.offerUnsafe(events, event);
       const emitItem = (turnItem: OrchestrationV2TurnItem) =>
         emit({ type: "turn_item.updated", driver, turnItem });
@@ -401,7 +306,7 @@ export const makeGlmZcodeAdapterV2 = Effect.fn("GlmZcode.makeAdapterV2")(functio
         cwd,
         startupPhase: "launch",
         model: selectModel(input.modelSelection, models, providerId).modelId,
-        capabilities: GlmZcodeProviderCapabilitiesV2,
+        capabilities: GlmZcodeProviderCapabilities,
         createdAt: now(),
         updatedAt: now(),
         lastError: null,
@@ -1334,7 +1239,7 @@ export const makeGlmZcodeAdapterV2 = Effect.fn("GlmZcode.makeAdapterV2")(functio
       // ZCode tracks {mode, planEnabled} separately; sending the base mode first clears planEnabled.
       const syncMode = Effect.fn("GlmZcode.syncMode")(function* (
         sessionId: string,
-        policy: ProviderAdapter.ProviderAdapterV2RuntimePolicy,
+        policy: ProviderAdapter.ProviderAdapterRuntimePolicy,
       ) {
         yield* conn.setMode({ sessionId, mode: permissionModeFor(policy) });
         if (policy.interactionMode === "plan") {
@@ -1345,7 +1250,7 @@ export const makeGlmZcodeAdapterV2 = Effect.fn("GlmZcode.makeAdapterV2")(functio
         function* (
           sessionId: string,
           selection: ModelSelection,
-          policy?: ProviderAdapter.ProviderAdapterV2RuntimePolicy,
+          policy?: ProviderAdapter.ProviderAdapterRuntimePolicy,
         ) {
           const model = selectModel(selection, models, providerId);
           const level = model.options.reasoningLevel;

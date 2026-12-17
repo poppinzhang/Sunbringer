@@ -1,5 +1,5 @@
 import { ProviderDriverKind, type ServerProviderModel } from "@t3tools/contracts";
-import type { ProviderAdapterV2RuntimePolicy } from "@t3tools/provider-core/server/ProviderAdapter";
+import type { ProviderAdapterRuntimePolicy } from "@t3tools/provider-core/server/ProviderAdapter";
 import {
   acpProviderOptionDescriptors,
   flattenSelectChoices,
@@ -10,7 +10,7 @@ import type * as Acp from "effect-acp/compat";
 export const driverKind = ProviderDriverKind.make("minimaxCode");
 export const supportedRuntimeModes = ["approval-required", "auto", "full-access"] as const;
 
-export function permissionMode(policy: ProviderAdapterV2RuntimePolicy) {
+export function permissionMode(policy: ProviderAdapterRuntimePolicy) {
   if (policy.approvalPolicy !== undefined || policy.sandboxPolicy !== undefined) return "default";
   switch (policy.runtimeMode) {
     case "full-access":

@@ -1,14 +1,13 @@
-import * as NodeServices from "@effect/platform-node/NodeServices";
-import { assert, it } from "@effect/vitest";
-import * as ConfigProvider from "effect/ConfigProvider";
 import * as Duration from "effect/Duration";
+import * as NodeServices from "@effect/platform-node/NodeServices";
+import * as ConfigProvider from "effect/ConfigProvider";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
 import * as TestConsole from "effect/testing/TestConsole";
+import { assert, it } from "@effect/vitest";
+import { makeTraceSpanSummary, formatTraceSummary, traceCommand } from "./trace.ts";
 import { Command } from "effect/cli";
-
-import { formatTraceSummary, makeTraceSpanSummary, traceCommand } from "./trace.ts";
 
 const MINUTE_MS = 60_000;
 
@@ -87,32 +86,6 @@ it.effect("reports a read error when no trace files can be read", () =>
     assert.isEmpty(yield* TestConsole.logLines);
   }).pipe(Effect.provide(NodeServices.layer)),
 );
-
-it("drops spans that ended before the window and counts unreadable lines", () => {
-  const nowMs = Date.UTC(2026, 10, 24);
-  const cutoff = BigInt(nowMs) * 1_000_000n - 1n;
-  const summarizer = makeTraceSpanSummary({ nowMs, duration: Duration.nanos(1n) });
-  [
-    span("old", 1, 0),
-    JSON.stringify({
-      name: "just-before",
-      durationMs: 1,
-      endTimeUnixNano: String(cutoff - 1n),
-    }),
-    "",
-    "{not json",
-    JSON.stringify({ name: "no-duration" }),
-    JSON.stringify({ name: "far-future", durationMs: 1, endTimeUnixNano: "9".repeat(22) }),
-    JSON.stringify({ name: "at-cutoff", durationMs: 4, endTimeUnixNano: String(cutoff) }),
-  ].forEach(summarizer.addLine);
-  const summary = summarizer.finish();
-
-  assert.strictEqual(summary.skippedLineCount, 3);
-  assert.deepStrictEqual(
-    summary.spans.map((entry) => [entry.name, entry.count, entry.perMinute]),
-    [["at-cutoff", 1, undefined]],
-  );
-});
 
 it("reads failures and interrupts of browser spans from their OTLP status", () => {
   const summarizer = makeTraceSpanSummary();
@@ -239,6 +212,37 @@ it("uses singular nouns only for counts of one", () => {
       "2 spans",
       "Skipped 2 lines that are not spans.",
       "2 more span names. Use --limit to show more.",
+    ],
+  );
+});
+it("drops spans that ended outside the window and counts unreadable lines", () => {
+  const nowMs = Date.UTC(2026, 10, 24);
+  const cutoff = BigInt(nowMs) * 1_000_000n - 1n;
+  const nextMs = BigInt(nowMs + 1) * 1_000_000n;
+  const summarizer = makeTraceSpanSummary({ nowMs, duration: Duration.nanos(1n) });
+  [
+    span("old", 1, 0),
+    JSON.stringify({
+      name: "just-before",
+      durationMs: 1,
+      endTimeUnixNano: String(cutoff - 1n),
+    }),
+    "",
+    "{not json",
+    JSON.stringify({ name: "no-duration" }),
+    JSON.stringify({ name: "far-future", durationMs: 1, endTimeUnixNano: "9".repeat(22) }),
+    JSON.stringify({ name: "at-cutoff", durationMs: 4, endTimeUnixNano: String(cutoff) }),
+    JSON.stringify({ name: "now", durationMs: 2, endTimeUnixNano: String(nextMs - 1n) }),
+    JSON.stringify({ name: "next-ms", durationMs: 1, endTimeUnixNano: String(nextMs) }),
+  ].forEach(summarizer.addLine);
+  const summary = summarizer.finish();
+
+  assert.strictEqual(summary.skippedLineCount, 3);
+  assert.deepStrictEqual(
+    summary.spans.map((entry) => [entry.name, entry.count]),
+    [
+      ["at-cutoff", 1],
+      ["now", 1],
     ],
   );
 });

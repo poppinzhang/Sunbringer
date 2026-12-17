@@ -1,12 +1,11 @@
-import { describe, expect, it } from "@effect/vitest";
-import { ThreadId } from "@t3tools/contracts";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
 import * as Stream from "effect/Stream";
-
 import * as WorktreeSetupTracker from "./WorktreeSetupTracker.ts";
+import { describe, expect, it } from "@effect/vitest";
+import { ThreadId } from "@t3tools/contracts";
 
 const threadId = ThreadId.make("thread-1");
 
@@ -56,7 +55,7 @@ describe("WorktreeSetupTracker", () => {
         fiber: null,
       });
 
-      const collected = yield* tracker.stream(threadId).pipe(
+      const collected = yield* tracker.stream({ threadId }).pipe(
         Stream.takeUntil((snapshot) => snapshot?.sequence === 2),
         Stream.runCollect,
         Effect.forkChild,
@@ -73,6 +72,27 @@ describe("WorktreeSetupTracker", () => {
     }),
   );
 
+  it.effect("only sends the extra project check to subscribers that understand it", () =>
+    Effect.gen(function* () {
+      const tracker = yield* WorktreeSetupTracker.make;
+      yield* tracker.begin({
+        threadId,
+        branch: null,
+        baseRef: "HEAD",
+        stages: ["fetch", "checkout"],
+        projectCheckStartedAt: "2026-01-01T00:00:00.000Z",
+        fiber: null,
+      });
+      const [legacy] = yield* tracker.stream({ threadId }).pipe(Stream.take(1), Stream.runCollect);
+      const [current] = yield* tracker
+        .stream({ threadId, includeProjectCheck: true })
+        .pipe(Stream.take(1), Stream.runCollect);
+      expect(legacy?.stages.map((stage) => stage.id)).toEqual(["fetch", "checkout"]);
+      expect(current?.stages[0]).toMatchObject({ id: "check-project", status: "done" });
+      expect(current?.stages.slice(1)).toEqual(legacy?.stages);
+    }),
+  );
+
   it.effect("a new setup on the same thread keeps sequences increasing", () =>
     Effect.gen(function* () {
       const tracker = yield* WorktreeSetupTracker.make;
@@ -86,7 +106,7 @@ describe("WorktreeSetupTracker", () => {
       yield* tracker.finish(threadId, "failed", "boom");
       const failedSequence = (yield* tracker.get(threadId))?.sequence ?? -1;
 
-      const collected = yield* tracker.stream(threadId).pipe(
+      const collected = yield* tracker.stream({ threadId }).pipe(
         Stream.takeUntil((snapshot) => snapshot?.branch === "second"),
         Stream.runCollect,
         Effect.forkChild,

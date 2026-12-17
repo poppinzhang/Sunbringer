@@ -1,6 +1,6 @@
 import { parseUrl } from "@t3tools/shared/url";
 import { msg } from "gt-react-native";
-import { m } from "../i18n/messages";
+import { translatableError } from "@t3tools/client-runtime/errors";
 
 type PresentationIssuer = (origin: string, scope: string, ticket: string) => string;
 
@@ -13,7 +13,7 @@ const active = new Map<
 let backgrounded = false;
 
 function unavailable(): Error {
-  return new Error(m(msg("Reconnect to the environment and try again.")));
+  return translatableError(msg("Reconnect to the environment and try again."));
 }
 
 export function recordTailnetListener(

@@ -38,7 +38,7 @@ export interface ReplayTurn {
   readonly stopReason: string;
 }
 
-const FIXTURES = "../src/orchestration-v2/testkit/fixtures";
+const FIXTURES = "../testkit/fixtures";
 
 // Recorded fixtures the replay tests already pin, plus a hand-written UI showcase.
 // Use acpRegistry transcripts: vendor transcripts carry state in frames this agent drops.
@@ -294,8 +294,8 @@ function runAgent(): void {
         };
       case "session/new":
       case "session/load": {
-        // T3 starts one agent process per thread, so ids must be unique across processes.
-        // Loading after a restart keeps the thread usable; T3 already holds its history.
+        // Sunbringer starts one agent process per thread, so ids must be unique across processes.
+        // Loading after a restart keeps the thread usable; Sunbringer already holds its history.
         const sessionId =
           message.method === "session/load" ? String(params.sessionId) : NodeCrypto.randomUUID();
         const cwd = typeof params.cwd === "string" ? params.cwd : process.cwd();

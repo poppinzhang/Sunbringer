@@ -23,6 +23,7 @@ import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { fromYaml } from "@t3tools/shared/schemaYaml";
 
 import {
+  assertStagedPathWithinStageDir,
   buildDesktopBundles,
   copyDesktopBuildArtifacts,
   DesktopBuildManifestRestoreError,
@@ -43,6 +44,7 @@ import {
   resolveMacPasskeySigningConfiguration,
   resolveMergedStageDependencies,
   resolveBuildOptions,
+  StagePackageMutationOutsideStageError,
   stageWslRuntimeArchive,
   ancestorNodeModulesPaths,
   copyDirectoryPreservingSymlinks,
@@ -1996,6 +1998,35 @@ it.layer(NodeServices.layer)("build-desktop-artifact", (it) => {
         assert.equal(hash, `${NodeCrypto.createHash("sha256").update(source).digest("hex")}\n`);
       }),
     ),
+  );
+
+  it.effect.skipIf(!symlinksSupported)(
+    "rejects native package links outside the staging directory",
+    () =>
+      Effect.scoped(
+        Effect.gen(function* () {
+          const fs = yield* FileSystem.FileSystem;
+          const path = yield* Path.Path;
+          const root = yield* fs.makeTempDirectoryScoped({ prefix: "sunbringer-stage-links-" });
+          const stageDir = path.join(root, "stage");
+          const external = path.join(root, "shared-store");
+          const local = path.join(stageDir, "store");
+          const link = path.join(stageDir, "keyring");
+          yield* fs.makeDirectory(external);
+          yield* fs.makeDirectory(local, { recursive: true });
+          yield* fs.symlink(external, link);
+          const error = yield* Effect.flip(
+            assertStagedPathWithinStageDir(stageDir, link, "stage keyring"),
+          );
+          assert.instanceOf(error, StagePackageMutationOutsideStageError);
+          yield* fs.remove(link);
+          yield* fs.symlink(local, link);
+          assert.equal(
+            yield* assertStagedPathWithinStageDir(stageDir, link, "stage keyring"),
+            yield* fs.realPath(local),
+          );
+        }),
+      ),
   );
 
   it.effect("rejects universal builds on Linux and Windows before staging binaries", () =>

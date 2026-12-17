@@ -8,6 +8,7 @@ Open the command palette (`Cmd/Ctrl+K`) and run **Use Sunbringer in another app 
 
 - Hosted assistants (like ChatGPT or a bot running in the cloud) must reach the environment from the internet over `https`, for example through a reverse proxy you run. A Tailscale address only works from your own tailnet.
 - To also reach other machines through the same connection, [link them](./remote-access.md#link-another-environment).
+- Run `sunbringer mcp url` on the server machine to print its MCP endpoint. Use `--json` for scripts or `--base-dir` to select a particular server. A loopback URL only works for agents on the same machine.
 - To copy the raw MCP endpoint (`https://<environment-address>/mcp`) of the machine you are on, use **MCP URL** in **Settings → Sharing & access**: it is a `localhost` or `https://` address. For a saved remote environment, open its menu in **Settings → Environments → Copy MCP URL**. OAuth requires `https://` or `localhost` (plain `http://` LAN/Tailscale addresses cannot complete OAuth).
 
 ### CLI clients and ChatGPT

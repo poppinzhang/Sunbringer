@@ -45,6 +45,25 @@ vi.mock(import("./SettingsScopeContext"), async (original) => ({
 }));
 
 import { Dialog, DialogPopup, DialogTitle } from "../ui/dialog";
+// Mounting every default row takes seconds on a loaded CI runner and timed these tests out.
+const shownCommands = new Set([
+  "sidebar.toggle",
+  "workspace.focusNext",
+  "thread.editQueuedMessage",
+  "composer.sendBackground",
+  "chat.citeSelection",
+  "terminal.toggle",
+  "terminal.close",
+  "terminal.previous",
+]);
+vi.mock(import("./KeybindingsSettings.logic"), async (original) => {
+  const logic = await original();
+  return {
+    ...logic,
+    buildKeybindingRows: (...args) =>
+      logic.buildKeybindingRows(...args).filter((row) => shownCommands.has(row.command)),
+  };
+});
 import { KeybindingsSettingsPanel } from "./KeybindingsSettings";
 
 // The modal dialog's inert layer swallows pointer events in this harness, so drive the DOM.
@@ -243,6 +262,27 @@ it("Esc in the keybindings search clears the query without closing Settings", as
   await expect.element(search).toHaveValue("sidebar");
   await expect.element(search).toHaveFocus();
   expect(onOpenChange).toHaveBeenCalledWith(false, expect.anything());
+});
+
+it("finds a command with no shortcut in search and assigns one", async () => {
+  const mutate = vi.fn(async () => ({ _tag: "Success", value: [] }));
+  await vi.mocked(atomCommands.useAtomCommand).withImplementation(
+    () => mutate as never,
+    async () => {
+      await using screen = await render(<KeybindingsSettingsPanel />);
+
+      await userEvent.type(screen.getByRole("searchbox", { name: "Search keybindings" }), "cite");
+      await screen
+        .getByRole("button", { name: "Edit shortcut for Chat: Cite Selection: Unassigned" })
+        .click();
+      await userEvent.keyboard("{Control>}{Alt>}j{/Alt}{/Control}");
+      await screen.getByRole("button", { name: "Save" }).click();
+      expect(mutate).toHaveBeenLastCalledWith({
+        environmentId: "env",
+        input: { command: "chat.citeSelection", key: expect.any(String) },
+      });
+    },
+  );
 });
 
 it("re-enables Save when a When editor closes on an expression it could not parse", async () => {

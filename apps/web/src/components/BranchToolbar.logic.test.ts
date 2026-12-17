@@ -1,3 +1,4 @@
+import { mSource } from "gt-react";
 import {
   EnvironmentId,
   GitCommandError,
@@ -36,10 +37,10 @@ describe("toBranchActionErrorMessage", () => {
       detail: "Commit, stash, or discard them, then switch again.",
     });
 
-    expect(toBranchActionErrorMessage(error)).toBe(
+    expect(toBranchActionErrorMessage(error, mSource)).toBe(
       "Commit, stash, or discard them, then switch again.",
     );
-    expect(toBranchActionErrorMessage(new Error("boom"))).toBe("boom");
+    expect(toBranchActionErrorMessage(new Error("boom"), mSource)).toBe("boom");
   });
 });
 
@@ -517,7 +518,8 @@ describe("resolveConfirmedSelectedRef", () => {
       "/worktree-b",
     ],
     ["the claimed worktree has moved to another branch", [], null],
-    ["the claimed worktree lists it but not as current", [listed], null],
+    ["the claimed worktree lists it but not as current", [{ ...listed, worktreePath: null }], null],
+    ["the claimed worktree is detached while rebasing it", [listed], "/worktree-b"],
     ["the read failed", null, null],
   ] as const)("%s", (_label, refs, expected) => {
     expect(resolveConfirmedSelectedRef(listed, refs === null ? null : { refs }).worktreePath).toBe(

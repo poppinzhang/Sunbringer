@@ -1,19 +1,19 @@
+import packageJson from "../../package.json" with { type: "json" };
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
-import { GitCommandError } from "@t3tools/contracts";
-import { assert, it } from "@effect/vitest";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
-import * as Queue from "effect/Queue";
-import { ChildProcessSpawner } from "effect/process";
-
-import packageJson from "../../package.json" with { type: "json" };
+import * as PlatformError from "effect/PlatformError";
 import * as ServerConfig from "../config.ts";
 import * as GitVcsDriver from "../vcs/GitVcsDriver.ts";
 import * as VcsProcess from "../vcs/VcsProcess.ts";
 import * as TriageService from "./TriageService.ts";
+import * as Queue from "effect/Queue";
+import { GitCommandError } from "@t3tools/contracts";
+import { assert, it } from "@effect/vitest";
+import { ChildProcessSpawner } from "effect/process";
 import { pickSourceRef } from "./TriageService.ts";
 
 const MAIN = "a1dc856ee61278d0199c36d4bcdef5fdea4d21fe\trefs/heads/main";
@@ -47,7 +47,10 @@ const RELEASE_COMMIT = "7027b1f";
 
 /** The service over a stub git that answers each command with `answer`. */
 const makeTriage = (
-  answer: (command: string) => Effect.Effect<string, GitCommandError> = (command) =>
+  answer: (
+    command: string,
+    input: GitVcsDriver.ExecuteGitInput,
+  ) => Effect.Effect<string, GitCommandError> = (command) =>
     Effect.succeed(
       command === "ls-remote"
         ? `${RELEASE_COMMIT}\trefs/tags/v${packageJson.version}\n`
@@ -66,7 +69,7 @@ const makeTriage = (
         execute: (input) => {
           const command = input.args[0] ?? "";
           commands.push(command);
-          return answer(command).pipe(
+          return answer(command, input).pipe(
             Effect.map((stdout) => ({
               exitCode: ChildProcessSpawner.ExitCode(0),
               stdout,
@@ -159,5 +162,100 @@ it.effect("does not trust a folder without its own .git, even inside a repo at t
 
     assert.notInclude(commands, "rev-parse");
     assert.include(yield* readContext, "is not a complete checkout");
+  }).pipe(Effect.provide(TestLayer)),
+);
+
+it.effect("removes clean clones of earlier builds from the source cache", () =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const config = yield* ServerConfig.ServerConfig;
+    const source = `${config.baseDir}/source`;
+    yield* fs.makeDirectory(`${source}/${RELEASE_COMMIT}/.git`, { recursive: true });
+    yield* fs.makeDirectory(`${source}/24a5119/.git`, { recursive: true });
+    const { triage } = yield* makeTriage();
+
+    yield* triage.prepare({ client: {} });
+
+    assert.deepEqual((yield* fs.readDirectory(source)).toSorted(), [RELEASE_COMMIT]);
+  }).pipe(Effect.provide(TestLayer)),
+);
+
+it.effect("keeps clones of earlier builds that hold local work", () =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const config = yield* ServerConfig.ServerConfig;
+    const git = yield* GitVcsDriver.GitVcsDriver;
+    const source = `${config.baseDir}/source`;
+    const run = (cwd: string, ...args: string[]) =>
+      git
+        .execute({
+          operation: "test",
+          cwd,
+          args: [
+            "-c",
+            "user.name=t",
+            "-c",
+            "user.email=t@t",
+            "-c",
+            "commit.gpgsign=false",
+            ...args,
+          ],
+        })
+        .pipe(Effect.map((result) => result.stdout.trim()));
+    const makeClone = Effect.fn(function* (
+      name: string,
+      setup: (cwd: string) => Effect.Effect<unknown, PlatformError.PlatformError | GitCommandError>,
+    ) {
+      const staging = yield* fs.makeTempDirectory({ directory: config.baseDir });
+      yield* run(staging, "init", "--quiet");
+      yield* fs.writeFileString(`${staging}/file.txt`, name);
+      yield* run(staging, "add", "file.txt");
+      yield* run(staging, "commit", "--quiet", "-m", "a");
+      const commit = yield* run(staging, "rev-parse", "HEAD");
+      yield* fs.rename(staging, `${source}/${commit}`);
+      yield* setup(`${source}/${commit}`);
+      return commit;
+    });
+    yield* fs.makeDirectory(source, { recursive: true });
+    const stashed = yield* makeClone("stashed", (cwd) =>
+      fs.writeFileString(`${cwd}/file.txt`, "b").pipe(Effect.andThen(run(cwd, "stash", "--quiet"))),
+    );
+    const untracked = yield* makeClone("untracked", (cwd) =>
+      run(cwd, "config", "status.showUntrackedFiles", "no").pipe(
+        Effect.andThen(fs.writeFileString(`${cwd}/repro.txt`, "x")),
+      ),
+    );
+    const tagged = yield* makeClone("tagged", (cwd) =>
+      run(cwd, "checkout", "--quiet", "--detach").pipe(
+        Effect.andThen(run(cwd, "commit", "--quiet", "--allow-empty", "-m", "repro")),
+        Effect.andThen(run(cwd, "tag", "repro")),
+        Effect.andThen(run(cwd, "checkout", "--quiet", "-")),
+      ),
+    );
+    const linked = `${config.baseDir}/linked`;
+    const withWorktree = yield* makeClone("worktree", (cwd) =>
+      run(cwd, "worktree", "add", "--quiet", "--detach", linked).pipe(
+        Effect.andThen(run(linked, "commit", "--quiet", "--allow-empty", "-m", "repro")),
+      ),
+    );
+    yield* makeClone("clean", () => Effect.void);
+    yield* fs.makeDirectory(`${source}/${RELEASE_COMMIT}/.git`, { recursive: true });
+    const { triage } = yield* makeTriage((command, input) =>
+      ["status", "rev-list", "worktree"].includes(command)
+        ? git.execute(input).pipe(Effect.map((result) => result.stdout))
+        : Effect.succeed(
+            command === "ls-remote"
+              ? `${RELEASE_COMMIT}\trefs/tags/v${packageJson.version}\n`
+              : `${RELEASE_COMMIT}\n`,
+          ),
+    );
+
+    yield* triage.prepare({ client: {} });
+
+    assert.deepEqual(
+      (yield* fs.readDirectory(source)).toSorted(),
+      [RELEASE_COMMIT, stashed, untracked, tagged, withWorktree].toSorted(),
+    );
+    assert.notEqual(yield* run(linked, "rev-parse", "HEAD"), withWorktree);
   }).pipe(Effect.provide(TestLayer)),
 );

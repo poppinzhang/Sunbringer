@@ -4,6 +4,8 @@ import {
   type ProviderDriverCreateInput,
 } from "@t3tools/provider-core/server/driver";
 import { ProviderDriverError } from "@t3tools/provider-core/server/errors";
+import { makeLazyProviderAdapter } from "@t3tools/provider-core/server/lazyAdapter";
+import { turnScopedSelectionTransition } from "@t3tools/provider-core/server/selectionTransition";
 import { mergeProviderInstanceEnvironment } from "@t3tools/provider-core/server/instanceEnvironment";
 import { withInstanceIdentity } from "@t3tools/provider-core/server/instanceIdentity";
 import { expandHomePath } from "@t3tools/provider-core/server/pathExpansion";
@@ -14,7 +16,7 @@ import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 import type * as Scope from "effect/Scope";
 import { GLM_ZCODE_DRIVER_KIND, GlmZcodeSettings } from "../settings.ts";
-import { makeGlmZcodeAdapterV2 } from "./adapter.ts";
+import { GlmZcodeProviderCapabilities } from "./capabilities.ts";
 import { glmZcodeMaintenance } from "./maintenance.ts";
 import { makeGlmZcodeProvider } from "./status.ts";
 
@@ -61,7 +63,14 @@ const create = Effect.fn("GlmZcodeDriver.create")(
       resolveMaintenance: () =>
         Effect.succeed(glmZcodeMaintenance(settings.binaryPath || undefined)),
     });
-    const orchestrationAdapter = yield* makeGlmZcodeAdapterV2({ instanceId, hooks: provider });
+    const orchestrationAdapter = yield* makeLazyProviderAdapter({
+      instanceId,
+      driver: GLM_ZCODE_DRIVER_KIND,
+      getCapabilities: () => Effect.succeed(GlmZcodeProviderCapabilities),
+      planSelectionTransition: () => Effect.succeed(turnScopedSelectionTransition()),
+      loadModule: () => import("./adapter.ts"),
+      create: ({ makeGlmZcodeAdapter }) => makeGlmZcodeAdapter({ instanceId, hooks: provider }),
+    });
     return {
       instanceId,
       enabled,

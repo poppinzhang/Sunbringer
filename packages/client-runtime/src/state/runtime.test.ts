@@ -1,3 +1,4 @@
+import * as PullRequestRefreshes from "./pullRequestRefreshes.ts";
 import { describe, expect, it } from "@effect/vitest";
 import * as NodeV8 from "node:v8";
 import * as NodeVM from "node:vm";
@@ -165,7 +166,11 @@ const makeEnvironmentQueryHarness = Effect.fn("TestEnvironmentQuery.makeHarness"
     stateChanges: () => SubscriptionRef.changes(supervisorState),
   } as unknown as EnvironmentRegistry.EnvironmentRegistry["Service"]);
   const runtime = Atom.runtime(
-    Layer.succeed(EnvironmentRegistry.EnvironmentRegistry, environmentRegistry),
+    PullRequestRefreshes.layer.pipe(
+      Layer.provideMerge(
+        Layer.succeed(EnvironmentRegistry.EnvironmentRegistry, environmentRegistry),
+      ),
+    ),
   );
   const family = createEnvironmentQueryAtomFamily(runtime, {
     label: "test.environment-query",
@@ -1518,7 +1523,7 @@ it.effect("keeps manual Issues refresh intent through an overlapping write", () 
     } as unknown as RpcSession.RpcSession;
     const { runtime } = yield* makeEnvironmentQueryHarness(Effect.void, { rpcSession });
     const issues = createIssueEnvironmentAtoms(runtime);
-    const listings = createMergedIssueListAtoms(issues, String);
+    const listings = createMergedIssueListAtoms(issues);
     const target = {
       environmentId: QUERY_ENVIRONMENT.environmentId,
       input: { state: "all" },

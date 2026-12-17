@@ -436,6 +436,7 @@ describe("pickProjectFavicon", () => {
               {
                 name: "Images",
                 extensions: [
+                  "apng",
                   "avif",
                   "bmp",
                   "gif",

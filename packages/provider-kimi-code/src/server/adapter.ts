@@ -1,10 +1,6 @@
-import type { OrchestrationV2ProviderCapabilities, ProviderInstanceId } from "@t3tools/contracts";
+import type { ProviderInstanceId } from "@t3tools/contracts";
 import * as AcpSessionRuntime from "@t3tools/provider-acp/server/AcpSessionRuntime";
-import {
-  AcpProviderCapabilitiesV2,
-  makeAcpAdapterV2,
-  type AcpAdapterV2Flavor,
-} from "@t3tools/provider-acp/server/adapter";
+import { makeAcpAdapter, type AcpAdapterFlavor } from "@t3tools/provider-acp/server/adapter";
 import { makeAcpNativeLoggerFactory } from "@t3tools/provider-acp/server/nativeLogging";
 import {
   ACP_SESSION_MODE_OPTION_ID,
@@ -15,6 +11,7 @@ import { resolveSelfInvocation } from "@t3tools/shared/nodeRuntime";
 import * as AcpErrors from "effect-acp/errors";
 import type * as Acp from "effect-acp/compat";
 import * as Effect from "effect/Effect";
+import { KimiCodeProviderCapabilities } from "./capabilities.ts";
 import { KIMI_CODE_DRIVER_KIND } from "../settings.ts";
 import {
   isRateOrApiFailure,
@@ -24,26 +21,6 @@ import {
   requiresSignIn,
 } from "./acpSupport.ts";
 import { readKimiConfig, kimiRuntimeConfig, type KimiEnvironment } from "./config.ts";
-
-// Kimi's session/fork keeps the source thread's cwd and MCP servers, so disable native fork
-// and let orchestration use portable context handoff instead.
-const KimiCodeProviderCapabilitiesV2 = {
-  ...AcpProviderCapabilitiesV2,
-  sessions: {
-    ...AcpProviderCapabilitiesV2.sessions,
-    supportsModelSwitchInSession: true,
-    supportsRuntimeModeSwitchInSession: true,
-    supportsRuntimeModeSwitchOnResume: true,
-  },
-  threads: {
-    ...AcpProviderCapabilitiesV2.threads,
-    canForkThread: false,
-    canForkFromTurn: false,
-    canForkFromSubagentThread: false,
-  },
-  tools: { ...AcpProviderCapabilitiesV2.tools, supportsMcpTools: true },
-  runtimePolicy: { enforcement: "native" },
-} satisfies OrchestrationV2ProviderCapabilities;
 
 interface KimiHooks {
   onSessionStarted: (options: ReadonlyArray<Acp.SessionConfigOption>) => Effect.Effect<void>;
@@ -74,7 +51,7 @@ function withoutForkCapability(
   };
 }
 
-export const makeKimiCodeAdapterV2 = Effect.fn("KimiCode.makeAdapter")(function* (input: {
+export const makeKimiCodeAdapter = Effect.fn("KimiCode.makeAdapter")(function* (input: {
   instanceId: ProviderInstanceId;
   binaryPath: string;
   env: KimiEnvironment;
@@ -86,10 +63,10 @@ export const makeKimiCodeAdapterV2 = Effect.fn("KimiCode.makeAdapter")(function*
     yield* Effect.context<Effect.Services<ReturnType<typeof readKimiConfig>>>();
   const native = yield* makeAcpNativeLoggerFactory();
   const loggers = yield* ProviderEventLoggers.ProviderEventLoggers;
-  const flavor: AcpAdapterV2Flavor = {
+  const flavor: AcpAdapterFlavor = {
     driver: KIMI_CODE_DRIVER_KIND,
     runtimeHarness: "Kimi Code",
-    capabilities: KimiCodeProviderCapabilitiesV2,
+    capabilities: KimiCodeProviderCapabilities,
     mcpOverHttp: true,
     deferMcpTools: "proxy",
     preferResumeSession: true,
@@ -188,7 +165,7 @@ export const makeKimiCodeAdapterV2 = Effect.fn("KimiCode.makeAdapter")(function*
       };
     }),
   };
-  return yield* makeAcpAdapterV2({
+  return yield* makeAcpAdapter({
     instanceId: input.instanceId,
     flavor,
     selfInvocation: yield* resolveSelfInvocation(),

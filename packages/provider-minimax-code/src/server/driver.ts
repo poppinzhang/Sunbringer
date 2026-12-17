@@ -9,6 +9,8 @@ import {
   type ProviderInstance,
 } from "@t3tools/provider-core/server/driver";
 import { ProviderDriverError } from "@t3tools/provider-core/server/errors";
+import { makeLazyProviderAdapter } from "@t3tools/provider-core/server/lazyAdapter";
+import { acpSelectionTransition } from "@t3tools/provider-core/server/selectionTransition";
 import { mergeProviderInstanceEnvironment } from "@t3tools/provider-core/server/instanceEnvironment";
 import { withInstanceIdentity } from "@t3tools/provider-core/server/instanceIdentity";
 import { makeManualOnlyProviderMaintenanceCapabilities } from "@t3tools/provider-core/server/maintenanceResolver";
@@ -33,7 +35,7 @@ import * as SubscriptionRef from "effect/SubscriptionRef";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import { MiniMaxCodeSettings } from "../settings.ts";
 import { driverKind, sessionModels } from "./acpSupport.ts";
-import { makeMiniMaxAdapter } from "./adapter.ts";
+import { MiniMaxCodeProviderCapabilities } from "./capabilities.ts";
 import { readAccountState, miniMaxAccount } from "./auth.ts";
 import { buildMiniMaxStatus, miniMaxModels, probeMiniMaxCli } from "./status.ts";
 import { makeMiniMaxQuotaProbe } from "./usageLimits.ts";
@@ -239,29 +241,38 @@ const create = Effect.fn("MiniMaxCodeDriver.create")(
         SubscriptionRef.changes(live).pipe(Stream.mapEffect(() => managed.getSnapshot)),
       ).pipe(Stream.mapEffect(decorate)),
     };
-    const orchestrationAdapter = yield* makeMiniMaxAdapter({
+    const orchestrationAdapter = yield* makeLazyProviderAdapter({
       instanceId,
-      executable,
-      environment,
-      keyAuthentication: Boolean(key),
-      observeOptions: (options) =>
-        SubscriptionRef.updateSome(live, (previous) => {
-          const models = sessionModels(options, previous.models ?? []);
-          return models?.length && !Equal.equals(models, previous.models)
-            ? Option.some({ ...previous, models })
-            : Option.none();
-        }),
-      observeAuth: (authenticated) =>
-        readAuth.pipe(
-          Effect.tap(({ revision }) => Ref.set(lastCheckedRevision, revision)),
-          Effect.flatMap(({ revision }) =>
-            SubscriptionRef.updateSome(live, (previous) =>
-              previous.auth?.authenticated === authenticated && previous.auth.revision === revision
-                ? Option.none()
-                : Option.some({ ...previous, auth: { revision, authenticated } }),
+      driver: driverKind,
+      getCapabilities: () => Effect.succeed(MiniMaxCodeProviderCapabilities),
+      planSelectionTransition: (transition) => Effect.succeed(acpSelectionTransition(transition)),
+      loadModule: () => import("./adapter.ts"),
+      create: ({ makeMiniMaxAdapter }) =>
+        makeMiniMaxAdapter({
+          instanceId,
+          executable,
+          environment,
+          keyAuthentication: Boolean(key),
+          observeOptions: (options) =>
+            SubscriptionRef.updateSome(live, (previous) => {
+              const models = sessionModels(options, previous.models ?? []);
+              return models?.length && !Equal.equals(models, previous.models)
+                ? Option.some({ ...previous, models })
+                : Option.none();
+            }),
+          observeAuth: (authenticated) =>
+            readAuth.pipe(
+              Effect.tap(({ revision }) => Ref.set(lastCheckedRevision, revision)),
+              Effect.flatMap(({ revision }) =>
+                SubscriptionRef.updateSome(live, (previous) =>
+                  previous.auth?.authenticated === authenticated &&
+                  previous.auth.revision === revision
+                    ? Option.none()
+                    : Option.some({ ...previous, auth: { revision, authenticated } }),
+                ),
+              ),
             ),
-          ),
-        ),
+        }),
     });
     return {
       instanceId,

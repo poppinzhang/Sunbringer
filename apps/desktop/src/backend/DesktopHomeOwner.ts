@@ -223,14 +223,26 @@ export const awaitHomeAvailable = Effect.fn("DesktopHomeOwner.awaitHomeAvailable
   return true;
 });
 
-export const homeOwnedMessage = (owner: Option.Option<HomeOwner>): string =>
-  Option.match(owner, {
-    onNone: () =>
-      m(
+/**
+ * For a home whose owner is unknown. `baseDir` is the Sunbringer home itself (not its `userdata`), or null
+ * when the backend's home is not known here, as for a WSL distro without an absolute SUNBRINGER_HOME.
+ */
+export const unknownHomeOwnerMessage = (baseDir: string | null): string =>
+  baseDir === null
+    ? m(
         msg(
           "Another Sunbringer server, such as the background service, is using this data directory, or an older background service is set up for it. Stop that server or try `sunbringer update`. If the older launcher cannot update, run `sunbringer service uninstall` and optionally reinstall with `sunbringer service install` from a current CLI. Use `npx sunbringer@latest` if `sunbringer` is missing or outdated, and pass `--base-dir` with the service's Sunbringer home to each command. Then reopen Sunbringer. You can also set a separate SUNBRINGER_HOME and pair with the running server.",
         ),
-      ),
+      )
+    : m(
+        msg`Another Sunbringer server, such as the background service, is using this data directory, or an older background service is set up for it. Stop that server or try \`sunbringer update\`. If the older launcher cannot update, run \`sunbringer service uninstall\` and optionally reinstall with \`sunbringer service install\` from a current CLI. Use \`npx sunbringer@latest\` if \`sunbringer\` is missing or outdated, and pass \`${{ flag: `--base-dir "${baseDir}"` }}\` to each command. Then reopen Sunbringer. You can also set a separate SUNBRINGER_HOME and pair with the running server.`,
+      );
+
+/** `baseDir` is the Sunbringer home itself, not its `userdata` state directory. */
+export const homeOwnedMessage = (owner: Option.Option<HomeOwner>, baseDir: string): string => {
+  const uninstallCommand = `sunbringer service uninstall --base-dir "${baseDir}"`;
+  return Option.match(owner, {
+    onNone: () => unknownHomeOwnerMessage(baseDir),
     onSome: (owner) => {
       const variables = {
         pid: String(owner.pid),
@@ -240,10 +252,10 @@ export const homeOwnedMessage = (owner: Option.Option<HomeOwner>): string =>
       if (owner.serviceManaged) {
         return owner.serverVersion
           ? m(
-              msg`The Sunbringer background service is using this Sunbringer home (PID ${{ pid: variables.pid }}, port ${{ port: variables.port }}, version ${{ version: variables.version }}). Stop it with \`sunbringer service uninstall\`, passing \`--base-dir\` with this Sunbringer home, and reopen Sunbringer. You can also set a separate SUNBRINGER_HOME and pair with the running server.`,
+              msg`The Sunbringer background service is using this Sunbringer home (PID ${{ pid: variables.pid }}, port ${{ port: variables.port }}, version ${{ version: variables.version }}). Stop it with \`${{ command: uninstallCommand }}\` and reopen Sunbringer. You can also set a separate SUNBRINGER_HOME and pair with the running server.`,
             )
           : m(
-              msg`The Sunbringer background service is using this Sunbringer home (PID ${{ pid: variables.pid }}, port ${{ port: variables.port }}). Stop it with \`sunbringer service uninstall\`, passing \`--base-dir\` with this Sunbringer home, and reopen Sunbringer. You can also set a separate SUNBRINGER_HOME and pair with the running server.`,
+              msg`The Sunbringer background service is using this Sunbringer home (PID ${{ pid: variables.pid }}, port ${{ port: variables.port }}). Stop it with \`${{ command: uninstallCommand }}\` and reopen Sunbringer. You can also set a separate SUNBRINGER_HOME and pair with the running server.`,
             );
       }
       return owner.serverVersion
@@ -255,3 +267,4 @@ export const homeOwnedMessage = (owner: Option.Option<HomeOwner>): string =>
           );
     },
   });
+};

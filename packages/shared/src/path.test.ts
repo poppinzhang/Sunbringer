@@ -46,11 +46,15 @@ describe("path helpers", () => {
     expect(resolveWorkspaceFilePath(path, root)).toBe(expected);
   });
 
-  it("normalizes a bare Windows drive root the same as one with a trailing separator", () => {
-    expect(normalizeProjectPathForDispatch("C:")).toBe("C:\\");
-    expect(normalizeProjectPathForComparison("C:")).toBe("c:\\");
-    expect(normalizeProjectPathForComparison("C:")).toBe(normalizeProjectPathForComparison("C:\\"));
-    expect(normalizeProjectPathForComparison("C:")).toBe(normalizeProjectPathForComparison("C:/"));
+  it("keeps a drive-relative Windows path distinct from its root", () => {
+    expect(normalizeProjectPathForDispatch("C:")).toBe("C:");
+    expect(normalizeProjectPathForComparison("C:")).toBe("c:");
+    expect(normalizeProjectPathForComparison("C:")).not.toBe(
+      normalizeProjectPathForComparison("C:/"),
+    );
+    expect(normalizeProjectPathForComparison("C:/")).toBe(
+      normalizeProjectPathForComparison("C:\\"),
+    );
     expect(normalizeProjectPathForDispatch("C:\\repo\\")).toBe("C:\\repo");
   });
 
@@ -82,6 +86,9 @@ describe("resolvePastedPath", () => {
       "/Users/me/\\'My\\ Folder\\'",
       "/Users/me/'My Folder'",
     ],
+    ["Bash printf %q", "", "/work/Acme\\,\\ Inc", "/work/Acme, Inc"],
+    ["Bash escaped comma after three slashes", "", "///work/Acme\\,Inc", "///work/Acme,Inc"],
+    ["Bash escaped comma after the root", "", "/\\,work/repo", "/,work/repo"],
     ["Explorer, a drive", "", '"C:\\Users\\me\\My Code"', "C:\\Users\\me\\My Code"],
     ["Explorer, a drive root", "", '"C:\\"', "C:\\"],
     ["Explorer, a share", "", '"\\\\host\\share\\My Code"', "\\\\host\\share\\My Code"],
@@ -116,6 +123,8 @@ describe("resolvePastedPath", () => {
     ["a search ending in a quoted path", "", "find '/tmp/repo'"],
     ["a quote left open", "", "'/Users/me/My Code"],
     ["a quote inside the quotes", "", "'/Users/me/it's here'"],
+    ["mixed UNC share separator", "", "//host\\share\\team\\,notes"],
+    ["mixed UNC prefix", "", "/\\host/share/team\\,notes/repo"],
     ["Windows separators", "", "C:\\Users\\me\\code"],
     ["a Windows dot folder", "", "C:\\Users\\me\\.config"],
     ["a Windows dot folder below home", "", "~/code\\.vscode"],

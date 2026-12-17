@@ -121,7 +121,7 @@ export function quoteCliBinary(binaryPath: string, windows: boolean): string {
   if (SAFE_SHELL_BINARY_PATTERN.test(binaryPath) && (windows || !binaryPath.includes("\\"))) {
     return binaryPath;
   }
-  if (windows) return `& '${binaryPath.replaceAll("'", "''")}'`;
+  if (windows) return `& '${binaryPath.replace(/['\u2018-\u201b]/g, "$&$&")}'`;
   const quote = (value: string) => `'${value.replaceAll("'", `'"'"'`)}'`;
   // A quoted `~` does not expand.
   return binaryPath.startsWith("~/") || binaryPath.startsWith("~\\")

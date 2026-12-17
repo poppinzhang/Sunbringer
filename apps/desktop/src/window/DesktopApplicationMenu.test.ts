@@ -17,6 +17,7 @@ vi.mock("electron", () => ({
 import * as ElectronApp from "../electron/ElectronApp.ts";
 import * as ElectronDialog from "../electron/ElectronDialog.ts";
 import * as ElectronMenu from "../electron/ElectronMenu.ts";
+import * as ElectronShell from "../electron/ElectronShell.ts";
 import * as DesktopApplicationMenu from "./DesktopApplicationMenu.ts";
 import * as DesktopConfig from "../app/DesktopConfig.ts";
 import * as DesktopEnvironment from "../app/DesktopEnvironment.ts";
@@ -38,11 +39,11 @@ const environmentInput = {
 
 const layerElectronApp = Layer.succeed(ElectronApp.ElectronApp, {
   metadata: Effect.die("unexpected metadata read"),
-  name: Effect.succeed("T3 Code"),
+  name: Effect.succeed("Sunbringer"),
   systemLocale: Effect.succeed("en-US"),
   preferredSystemLanguages: Effect.succeed(["en-US"]),
   whenReady: Effect.void,
-  requestSingleInstanceLock: Effect.succeed(true),
+  requestSingleInstanceLock: () => Effect.succeed(true),
   quit: Effect.void,
   exit: () => Effect.void,
   relaunch: () => Effect.void,
@@ -63,15 +64,17 @@ const layerElectronApp = Layer.succeed(ElectronApp.ElectronApp, {
 interface MenuServices {
   readonly checkResult?: DesktopUpdateCheckResult;
   readonly shownMessageBox?: Deferred.Deferred<Electron.MessageBoxOptions>;
+  readonly response?: number;
+  readonly openExternal?: ElectronShell.ElectronShell["Service"]["openExternal"];
 }
 
-const layerElectronDialog = ({ shownMessageBox }: MenuServices) =>
+const layerElectronDialog = ({ shownMessageBox, response }: MenuServices) =>
   Layer.succeed(ElectronDialog.ElectronDialog, {
     pickFolder: () => Effect.succeedNone,
     pickFiles: () => Effect.succeed([]),
     showMessageBox: (options) =>
       (shownMessageBox ? Deferred.succeed(shownMessageBox, options) : Effect.void).pipe(
-        Effect.as({ response: options.cancelId ?? 0, checkboxChecked: false }),
+        Effect.as({ response: response ?? options.cancelId ?? 0, checkboxChecked: false }),
       ),
     showMessageBoxSync: (options) => Effect.succeed(options.cancelId ?? 0),
     showErrorBox: () => Effect.void,
@@ -110,6 +113,7 @@ const layerDesktopWindow = (selectedAction: Deferred.Deferred<string>) =>
     dispatchTrayTask: () => Effect.void,
     allowThreadPopout: () => Effect.void,
     revealThreadPopout: () => Effect.void,
+    threadPopout: () => Effect.succeedNone,
     zoomMain: (direction) =>
       Deferred.succeed(selectedAction, `zoom-${direction}`).pipe(Effect.asVoid),
     runMainContentsCommand: (command) =>
@@ -153,6 +157,11 @@ const configureMenu = (
         Layer.provideMerge(layerDesktopWindow(selectedAction)),
         Layer.provideMerge(layerDesktopUpdates(services)),
         Layer.provideMerge(layerElectronDialog(services)),
+        Layer.provideMerge(
+          Layer.mock(ElectronShell.ElectronShell)({
+            openExternal: services.openExternal ?? (() => Effect.die("unexpected openExternal")),
+          }),
+        ),
         Layer.provideMerge(layerElectronApp),
         Layer.provideMerge(
           DesktopEnvironment.layer({ ...environmentInput, ...environment }).pipe(
@@ -163,7 +172,11 @@ const configureMenu = (
     ),
   );
 
-const checkForUpdatesFromMacMenu = (state: Partial<DesktopUpdateState>) =>
+const checkForUpdatesFromMenu = (
+  state: Partial<DesktopUpdateState>,
+  platform: "darwin" | "linux" = "darwin",
+  services: Pick<MenuServices, "response" | "openExternal"> = {},
+) =>
   Effect.gen(function* () {
     const applicationMenuTemplate =
       yield* Deferred.make<readonly Electron.MenuItemConstructorOptions[]>();
@@ -171,8 +184,9 @@ const checkForUpdatesFromMacMenu = (state: Partial<DesktopUpdateState>) =>
     yield* configureMenu(
       yield* Deferred.make<string>(),
       applicationMenuTemplate,
-      { platform: "darwin" },
+      { platform },
       {
+        ...services,
         checkResult: {
           checked: true,
           state: {
@@ -189,9 +203,11 @@ const checkForUpdatesFromMacMenu = (state: Partial<DesktopUpdateState>) =>
       },
     );
 
-    const appMenu = (yield* Deferred.await(applicationMenuTemplate))[0];
+    const template = yield* Deferred.await(applicationMenuTemplate);
+    const appMenu =
+      platform === "darwin" ? template[0] : template.find((item) => item.role === "help");
     if (!Array.isArray(appMenu?.submenu)) {
-      throw new Error("Expected the macOS app menu submenu to be an array.");
+      throw new Error("Expected the update menu to have a submenu.");
     }
     const checkForUpdates = appMenu.submenu.find((item) => item.label === "Check for Updates...");
     if (typeof checkForUpdates?.click !== "function") {
@@ -399,9 +415,41 @@ describe("DesktopApplicationMenu", () => {
       assert.equal(yield* Deferred.await(selectedAction), "main-reload");
     }),
   );
+
+  it.effect("never binds Ctrl+M to minimizing the window off macOS", () =>
+    Effect.gen(function* () {
+      for (const platform of ["linux", "win32"] as const) {
+        const applicationMenuTemplate =
+          yield* Deferred.make<readonly Electron.MenuItemConstructorOptions[]>();
+        yield* configureMenu(yield* Deferred.make<string>(), applicationMenuTemplate, {
+          platform,
+        });
+
+        const items: Electron.MenuItemConstructorOptions[] = [];
+        const collect = (template: readonly Electron.MenuItemConstructorOptions[]) => {
+          for (const item of template) {
+            items.push(item);
+            if (Array.isArray(item.submenu)) collect(item.submenu);
+          }
+        };
+        collect(yield* Deferred.await(applicationMenuTemplate));
+
+        // Electron's minimize role registers CmdOrCtrl+M unless told not to.
+        assert.isUndefined(
+          items.find((item) => item.role === "minimize" && item.registerAccelerator !== false),
+          platform,
+        );
+        assert.isUndefined(
+          items.find((item) => item.accelerator?.toLowerCase().endsWith("+m")),
+          platform,
+        );
+      }
+    }),
+  );
+
   it.effect("tells the user which update the menu check found", () =>
     Effect.gen(function* () {
-      const dialog = yield* checkForUpdatesFromMacMenu({
+      const dialog = yield* checkForUpdatesFromMenu({
         status: "available",
         availableVersion: "0.1.7",
       });
@@ -411,7 +459,7 @@ describe("DesktopApplicationMenu", () => {
 
   it.effect("tells the user a downloaded update is ready when the menu check runs", () =>
     Effect.gen(function* () {
-      const dialog = yield* checkForUpdatesFromMacMenu({
+      const dialog = yield* checkForUpdatesFromMenu({
         status: "downloaded",
         availableVersion: "0.1.7",
         downloadedVersion: "0.1.7",
@@ -419,6 +467,40 @@ describe("DesktopApplicationMenu", () => {
       });
       assert.include(`${dialog.title ?? ""} ${dialog.message} ${dialog.detail ?? ""}`, "0.1.7");
     }),
+  );
+
+  it.effect.each([
+    {
+      channel: "latest",
+      response: 0,
+      expected: ["https://github.com/poppinzhang/Sunbringer/releases/latest"],
+    },
+    {
+      channel: "nightly",
+      response: 0,
+      expected: ["https://github.com/poppinzhang/Sunbringer/releases"],
+    },
+    { channel: "latest", response: 1, expected: [] },
+  ] as const)(
+    "opens the $channel downloads on Linux only when confirmed (response $response)",
+    ({ channel, response, expected }) =>
+      Effect.gen(function* () {
+        const opened: unknown[] = [];
+        const dialog = yield* checkForUpdatesFromMenu(
+          { status: "manual", enabled: false, availableVersion: "0.1.7", channel },
+          "linux",
+          {
+            response,
+            openExternal: (url) =>
+              Effect.sync(() => {
+                opened.push(url);
+                return true;
+              }),
+          },
+        );
+        assert.equal(dialog.buttons?.[0], "Open downloads");
+        assert.deepEqual(opened, [...expected]);
+      }),
   );
 
   it.effect("labels every role item so the menu follows the UI language", () =>

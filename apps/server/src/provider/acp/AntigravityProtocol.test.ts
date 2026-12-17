@@ -12,7 +12,10 @@ import {
   antigravitySubagentOutput,
   antigravityToolOutlivesPrompt,
   classifyAntigravitySubagentToolCall,
+  createAntigravityPromptSteerBoundary,
+  isAntigravityForwardedChildToolUpdate,
   isAntigravityUserInputRequest,
+  makeAntigravityUpdateStepsPlans,
   makeAntigravityUserInputResponse,
   normalizeAntigravitySessionUpdate,
   normalizeAntigravityToolCall,
@@ -643,7 +646,9 @@ describe("Antigravity permissions and questions", () => {
       },
       { id: "q10", header: "Question 3", question: "Ship it?" },
     ]);
-    expect(form?.respond({ q1: "2", q2: ["1", "3"], q10: "1" })).toEqual({
+    expect(
+      form?.respond({ q1: "production", q2: ["Type checking", "Fuzzing"], q10: "Yes" }),
+    ).toEqual({
       action: "accept",
       content: { q1: "2", q2: ["1", "3"], q10: "1" },
     });
@@ -653,7 +658,7 @@ describe("Antigravity permissions and questions", () => {
       content: { q1_other: "Use canary", q2_other: "Only integration checks" },
     });
     const fileRef = 'Attached file "spec.txt": "/tmp/spec.txt"';
-    expect(form?.respond({ q2: ["1", "3", fileRef] })).toEqual({
+    expect(form?.respond({ q2: ["Type checking", "Fuzzing", fileRef] })).toEqual({
       action: "accept",
       content: { q2: ["1", "3"], q2_other: fileRef },
     });
@@ -1048,7 +1053,7 @@ describe("Antigravity tool results", () => {
     );
   });
 
-  it("keeps bounded screenshot bytes from T3 MCP tool results", () => {
+  it("keeps bounded screenshot bytes from Sunbringer MCP tool results", () => {
     const png =
       "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=";
     const tooLarge = "A".repeat(MAX_TOOL_OUTPUT_IMAGE_BASE64_LENGTH + 4);
@@ -1200,7 +1205,7 @@ describe("Antigravity served reads", () => {
       },
     }).update;
 
-  it("credits a read T3 served before the agent announced it", () => {
+  it("credits a read Sunbringer served before the agent announced it", () => {
     const reads = makeAntigravityReadRepair();
     reads.attempted("/repo/a.ts", true);
     const announced = reads.repair({
@@ -1266,7 +1271,7 @@ describe("Antigravity served reads", () => {
     });
   });
 
-  it("drops agy's toolSummary from T3 MCP call arguments only", () => {
+  it("drops agy's toolSummary from Sunbringer MCP call arguments only", () => {
     const t3Call = normalizeAntigravityToolCall(
       parseToolUpdate(
         normalizeAntigravitySessionUpdate({
@@ -1354,5 +1359,99 @@ describe("Antigravity served reads", () => {
       }).toolCall,
     );
     expect(foreignCall.data.rawInput).toEqual({ message: "Hello", toolSummary: "Send greeting" });
+  });
+});
+
+describe("Antigravity forwarded child tool updates", () => {
+  it("classifies forwarded child tool updates and ignores them in plans and steer boundaries", () => {
+    const root = "11111111-2222-4333-8444-555555555555";
+    const child = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee";
+    const nested = "ffffffff-0000-4111-8222-333333333333";
+
+    expect(
+      isAntigravityForwardedChildToolUpdate({
+        sessionId: root,
+        update: { sessionUpdate: "tool_call", toolCallId: `${child}:call_1`, title: "Read" },
+      }),
+    ).toBe(true);
+    expect(
+      isAntigravityForwardedChildToolUpdate({
+        sessionId: root,
+        update: {
+          sessionUpdate: "tool_call_update",
+          toolCallId: `${child}:${nested}:call_2`,
+          status: "completed",
+        },
+      }),
+    ).toBe(true);
+    expect(
+      isAntigravityForwardedChildToolUpdate({
+        sessionId: root,
+        update: {
+          sessionUpdate: "tool_call_content_chunk",
+          toolCallId: `${child}:call_1`,
+          content: { type: "content", content: { type: "text", text: "chunk" } },
+        },
+      }),
+    ).toBe(true);
+
+    for (const toolCallId of [
+      `${root}:call_1`,
+      `${root.toUpperCase()}:call_1`,
+      "call_1",
+      "trajectory:4",
+      `${child}:`,
+      `${child}:   `,
+    ]) {
+      expect(
+        isAntigravityForwardedChildToolUpdate({
+          sessionId: root,
+          update: { sessionUpdate: "tool_call", toolCallId, title: "Run" },
+        }),
+      ).toBe(false);
+    }
+    expect(
+      isAntigravityForwardedChildToolUpdate({
+        sessionId: root,
+        update: {
+          sessionUpdate: "agent_message_chunk",
+          content: { type: "text", text: "hello" },
+        },
+      }),
+    ).toBe(false);
+
+    const plans = makeAntigravityUpdateStepsPlans();
+    const childSteps: EffectAcpSchema.SessionNotification = {
+      sessionId: root,
+      update: {
+        sessionUpdate: "tool_call",
+        toolCallId: `${child}:steps_1`,
+        title: "Run update_steps",
+        kind: "other",
+        rawInput: { steps: [{ title: "Child step", status: "in_progress" }] },
+      },
+    };
+    expect(plans(childSteps)).toEqual(childSteps);
+
+    const boundary = createAntigravityPromptSteerBoundary();
+    expect(
+      boundary.onPermissionRequest?.({
+        request: {
+          sessionId: root,
+          toolCall: { toolCallId: `${child}:perm_1`, title: "Run cmd", kind: "execute" },
+          options: [{ optionId: "allow", name: "Allow", kind: "allow_once" }],
+        },
+        hasPendingSteers: true,
+        hasCompletedPreSteerReply: true,
+        isKnownToolCall: false,
+      }),
+    ).toBe("none");
+    expect(
+      boundary.onSteerQueued({
+        previousPromptSettled: true,
+        hasPendingSteers: false,
+        hasAssistantReply: true,
+      }),
+    ).toBe("finalize_prior_reply");
   });
 });

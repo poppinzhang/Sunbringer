@@ -200,7 +200,7 @@ describe("mobile model options", () => {
       undefined,
       null,
     );
-    expect(emptyOption?.selection).toEqual(option?.selection);
+    expect(emptyOption?.selection).toEqual({ ...option?.selection, options: [] });
 
     const [explicitOption] = buildModelOptions(
       config,
@@ -217,23 +217,36 @@ describe("mobile model options", () => {
 
   it("carries a thread's stored options onto an optionless pick of its own model", () => {
     const claude = ProviderInstanceId.make("claudeAgent");
+    const option = (selection: ModelSelection): ModelOption => ({
+      key: `${selection.instanceId}:${selection.model}`,
+      slug: selection.model,
+      label: selection.model,
+      subtitle: "",
+      providerKey: selection.instanceId,
+      providerLabel: "Claude",
+      providerDriver: "claudeAgent",
+      isDefault: false,
+      isLegacy: false,
+      capabilities: null,
+      selection,
+    });
     const stored: ModelSelection = {
       instanceId: claude,
       model: "claude-opus-5-5",
       options: [{ id: "effort", value: "high" }],
     };
     expect(
-      withStoredThreadModelOptions({ instanceId: claude, model: stored.model }, stored),
+      withStoredThreadModelOptions(option({ instanceId: claude, model: stored.model }), stored),
     ).toEqual(stored);
     const remembered: ModelSelection = { ...stored, options: [{ id: "effort", value: "low" }] };
-    expect(withStoredThreadModelOptions(remembered, stored)).toBe(remembered);
+    expect(withStoredThreadModelOptions(option(remembered), stored)).toBe(remembered);
     const otherInstance: ModelSelection = {
       instanceId: ProviderInstanceId.make("claude_work"),
       model: stored.model,
     };
-    expect(withStoredThreadModelOptions(otherInstance, stored)).toBe(otherInstance);
+    expect(withStoredThreadModelOptions(option(otherInstance), stored)).toBe(otherInstance);
     const otherModel: ModelSelection = { instanceId: claude, model: "claude-sonnet-5-5" };
-    expect(withStoredThreadModelOptions(otherModel, stored)).toBe(otherModel);
+    expect(withStoredThreadModelOptions(option(otherModel), stored)).toBe(otherModel);
   });
 
   it("limits existing threads to their provider while new tasks keep every provider", () => {
@@ -256,6 +269,25 @@ describe("mobile model options", () => {
         (option) => option.providerKey === "codex",
       ),
     );
+  });
+
+  it("names two accounts of one provider apart when the server gives both the driver's name", () => {
+    const config = {
+      providers: ["antigravity", "antigravity_2"].map((instanceId) => ({
+        instanceId,
+        driver: "antigravity",
+        displayName: "Antigravity",
+        enabled: true,
+        installed: true,
+        availability: "available",
+        auth: { status: "authenticated" },
+        models: [{ slug: "gemini", name: "Gemini", capabilities: null }],
+      })),
+    } as unknown as ServerConfig;
+    const groups = groupByProvider(buildModelOptions(config, null, undefined, null));
+
+    expect(groups.map((group) => group.providerLabel)).toEqual(["Antigravity", "Antigravity 2"]);
+    expect(groups.map((group) => group.models[0]?.providerBadge?.showBadge)).toEqual([true, true]);
   });
 
   it("keeps accounts in the continuation group and excludes other providers", () => {
@@ -322,9 +354,14 @@ describe("mobile model options", () => {
     } as unknown as ServerConfig;
     const selection = { instanceId: ProviderInstanceId.make("codex_work"), model: "saved" };
     const options = buildModelOptions(config, selection, undefined, null);
-    expect(options[0]?.providerBadge).toEqual({ displayName: "Personal", showBadge: true });
+    expect(options[0]?.providerBadge).toEqual({
+      displayName: "Personal",
+      initials: "PE",
+      showBadge: true,
+    });
     expect(options[1]?.providerBadge).toEqual({
       displayName: "Work",
+      initials: "WO",
       accentColor: "#123456",
       showBadge: true,
     });

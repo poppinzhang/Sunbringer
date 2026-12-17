@@ -1,6 +1,6 @@
+import packageJson from "../../package.json" with { type: "json" };
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
-import { expect, it } from "@effect/vitest";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as NetService from "@t3tools/shared/Net";
 import * as Cause from "effect/Cause";
@@ -13,13 +13,12 @@ import * as Option from "effect/Option";
 import * as Queue from "effect/Queue";
 import * as Terminal from "effect/Terminal";
 import * as TestConsole from "effect/testing/TestConsole";
-import { Command } from "effect/cli";
-import { afterEach, vi } from "vite-plus/test";
-
-import packageJson from "../../package.json" with { type: "json" };
 import * as BootService from "../cloud/bootService.ts";
+import { expect, it } from "@effect/vitest";
+import { Command } from "effect/cli";
 import { upsertServiceEnv } from "./service.ts";
-import { planLan, statusCommand, upCommand } from "./up.ts";
+import { statusCommand, upCommand, planLan } from "./up.ts";
+import { vi } from "vite-plus/test";
 
 it.each([
   {
@@ -42,8 +41,8 @@ const SERVICE = {
   supported: true,
   installed: true,
   current: true,
-  unitPath: "/home/me/.config/systemd/user/t3code.service",
-  logPath: "/home/me/.t3/userdata/logs/boot-service.log",
+  unitPath: "/home/me/.config/systemd/user/sunbringer.service",
+  logPath: "/home/me/.sunbringer/userdata/logs/boot-service.log",
 } as const;
 
 // Prompts run only when both streams are terminals.
@@ -83,9 +82,7 @@ const answering = (text: string) =>
 
 it.layer(
   Layer.mergeAll(NodeServices.layer, NodeCrypto.layer, NetService.layer, FetchHttpClient.layer),
-)("t3 up", (it) => {
-  afterEach(() => vi.restoreAllMocks());
-
+)("sunbringer up", (it) => {
   it.effect.each<{
     readonly label: string;
     readonly installed: boolean;
@@ -155,6 +152,16 @@ it.layer(
       envAfter: "SUNBRINGER_LAN=false\n",
     },
     {
+      label: "preserves multiline values under keys with punctuation",
+      installed: false,
+      env: 'build.profile="local\nSUNBRINGER_LAN=false\n"\napp:mode="dev\nSUNBRINGER_LAN=false\n"\n',
+      args: ["--lan"],
+      installs: 1,
+      restarts: 0,
+      envAfter:
+        'build.profile="local\nSUNBRINGER_LAN=false\n"\napp:mode="dev\nSUNBRINGER_LAN=false\n"\nSUNBRINGER_LAN=true\n',
+    },
+    {
       label: "a failed update keeps service.env matching the old service",
       // The old service still runs, so no foreground server is offered.
       prints: ["Fix that, then run `sunbringer up --base-dir <baseDir>` again."],
@@ -191,7 +198,7 @@ it.layer(
     {
       label: "a service for another home is refused without a restart",
       installed: true,
-      status: { current: false, otherBaseDir: "/srv/t3 home" },
+      status: { current: false, otherBaseDir: "/srv/sunbringer home" },
       fails: true,
       answer: "y",
       env: "SUNBRINGER_LAN=false\n",
@@ -203,10 +210,10 @@ it.layer(
     {
       label: "another home's service supplies no local network default",
       installed: true,
-      status: { current: false, otherBaseDir: "/srv/t3 home" },
+      status: { current: false, otherBaseDir: "/srv/sunbringer home" },
       reportStatus: true,
       json: {
-        service: { otherBaseDir: "/srv/t3 home" },
+        service: { otherBaseDir: "/srv/sunbringer home" },
         lan: { enabled: false, inheritedDefault: false },
       },
       env: "",
@@ -326,7 +333,7 @@ it.layer(
   ])("keeps service changes and access settings consistent: $label", (input) =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
-      const baseDir = yield* fs.makeTempDirectoryScoped({ prefix: "t3-up-test-" });
+      const baseDir = yield* fs.makeTempDirectoryScoped({ prefix: "sunbringer-up-test-" });
       yield* fs.writeFileString(`${baseDir}/service.env`, input.env);
       let installs = 0;
       let restarts = 0;
@@ -336,50 +343,46 @@ it.layer(
         current: input.installed,
         ...input.status,
       };
-      vi.spyOn(BootService, "layer").mockReturnValue(
-        Layer.succeed(
-          BootService.BootService,
-          BootService.BootService.of({
-            status: Effect.succeed(status),
-            withStopped: (operation) => operation,
-            restart: Effect.sync(() => restarts++).pipe(
-              Effect.andThen(
-                input.restartFails === true
-                  ? Effect.fail(new BootService.BootServiceCommandError({ step: "restart" }))
-                  : Effect.succeed("restarted" as const),
-              ),
-            ),
-            install: () =>
-              status.otherBaseDir !== undefined
-                ? Effect.fail(
-                    new BootService.BootServiceOtherBaseDirError({
-                      installedBaseDir: status.otherBaseDir,
-                      baseDir,
-                    }),
-                  )
-                : input.installFails === true
-                  ? Effect.fail(
-                      new BootService.BootServicePrerequisiteError({ problem: "linger-disabled" }),
-                    )
-                  : Effect.sync(() => {
-                      installs++;
-                      return {
-                        program: ["t3"],
-                        baseDir,
-                        unitPath: status.unitPath,
-                        logPath: status.logPath,
-                      };
-                    }),
-            uninstall: Effect.succeed(false),
-          }),
+      const bootService = BootService.BootService.of({
+        status: Effect.succeed(status),
+        withStopped: (operation) => operation,
+        restart: Effect.sync(() => restarts++).pipe(
+          Effect.andThen(
+            input.restartFails === true
+              ? Effect.fail(new BootService.BootServiceCommandError({ step: "restart" }))
+              : Effect.succeed("restarted" as const),
+          ),
         ),
-      );
+        install: () =>
+          status.otherBaseDir !== undefined
+            ? Effect.fail(
+                new BootService.BootServiceOtherBaseDirError({
+                  installedBaseDir: status.otherBaseDir,
+                  baseDir,
+                }),
+              )
+            : input.installFails === true
+              ? Effect.fail(
+                  new BootService.BootServicePrerequisiteError({ problem: "linger-disabled" }),
+                )
+              : Effect.sync(() => {
+                  installs++;
+                  return {
+                    program: ["sunbringer"],
+                    baseDir,
+                    unitPath: status.unitPath,
+                    logPath: status.logPath,
+                  };
+                }),
+        uninstall: Effect.succeed(false),
+      });
 
       if (input.answer !== undefined) yield* asTerminal;
       const run = input.reportStatus
         ? Command.runWith(statusCommand, { version: packageJson.version })
         : Command.runWith(upCommand, { version: packageJson.version });
       const { exit, lines } = yield* run(["--base-dir", baseDir, ...input.args]).pipe(
+        Effect.provideService(BootService.BootService, bootService),
         Effect.provideService(HostProcess.Environment, {}),
         input.answer === undefined
           ? (effect) => effect
@@ -421,7 +424,7 @@ it.layer(
     () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
-        const baseDir = yield* fs.makeTempDirectoryScoped({ prefix: "t3-up-policy-" });
+        const baseDir = yield* fs.makeTempDirectoryScoped({ prefix: "sunbringer-up-policy-" });
         const initialEnv = "SUNBRINGER_LAN=false\nSUNBRINGER_TAILNET=true\n";
         yield* fs.writeFileString(`${baseDir}/service.env`, initialEnv);
         vi.spyOn(BootService, "layer").mockReturnValue(

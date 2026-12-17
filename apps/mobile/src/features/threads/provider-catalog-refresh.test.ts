@@ -1,3 +1,4 @@
+import { mSource } from "gt-react-native";
 import { EnvironmentId } from "@t3tools/contracts";
 import * as Cause from "effect/Cause";
 import { AsyncResult } from "effect/reactivity";
@@ -42,8 +43,10 @@ describe("mobile provider catalog refresh", () => {
     const refresh = createProviderCatalogRefreshRunner(refreshProviders);
     const environmentId = EnvironmentId.make("environment-mobile");
 
-    expect(providerCatalogRefreshError(await refresh(environmentId))).toBe("discovery failed");
-    expect(providerCatalogRefreshError(await refresh(environmentId))).toBeNull();
+    expect(providerCatalogRefreshError(await refresh(environmentId), mSource)).toBe(
+      "discovery failed",
+    );
+    expect(providerCatalogRefreshError(await refresh(environmentId), mSource)).toBeNull();
     expect(refreshProviders).toHaveBeenCalledTimes(2);
   });
 });

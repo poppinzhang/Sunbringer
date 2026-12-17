@@ -1,10 +1,8 @@
-import { type OrchestrationV2ProviderCapabilities } from "@t3tools/contracts";
-import type * as AcpSessionRuntime from "@t3tools/provider-acp/server/AcpSessionRuntime";
+import * as AcpSessionRuntime from "@t3tools/provider-acp/server/AcpSessionRuntime";
 import {
-  AcpProviderCapabilitiesV2,
-  makeAcpAdapterV2,
-  type AcpAdapterV2Flavor,
-  type AcpAdapterV2RuntimeInput,
+  makeAcpAdapter,
+  type AcpAdapterFlavor,
+  type AcpAdapterRuntimeInput,
 } from "@t3tools/provider-acp/server/adapter";
 import { makeAcpNativeLoggerFactory } from "@t3tools/provider-acp/server/nativeLogging";
 import {
@@ -24,12 +22,12 @@ import * as EffectAcpErrors from "effect-acp/errors";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
-import * as Schema from "effect/Schema";
 import type * as Scope from "effect/Scope";
 import type * as SecureRandom from "effect/crypto/SecureRandom";
 import type * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
-import { DeepSeekHarnessSettings } from "../settings.ts";
+import { DeepSeekHarnessProviderCapabilities } from "./capabilities.ts";
+import type { DeepSeekHarnessSettings } from "../settings.ts";
 import {
   DEEPSEEK_HARNESS_DRIVER_KIND,
   analyzeDeepSeekHarnessModelOptions,
@@ -40,7 +38,7 @@ import {
   deepSeekHarnessPermissionPatchYaml,
   deepSeekHarnessPromptFailure,
   isDeepSeekHarnessSignInRequiredError,
-  makeDeepSeekHarnessAcpRuntime,
+  buildDeepSeekHarnessAcpSpawnInput,
   makeDeepSeekHarnessSessionUpdateNormalizer,
   parseDeepSeekHarnessModelValue,
   withDeepSeekHarnessMcpFallback,
@@ -48,63 +46,17 @@ import {
   type DeepSeekHarnessSessionConfigOption,
 } from "./acpSupport.ts";
 
+export { DeepSeekHarnessProviderCapabilities };
 export { DEEPSEEK_HARNESS_DRIVER_KIND } from "./acpSupport.ts";
 
-const DEFAULT_DEEPSEEK_HARNESS_SETTINGS = Schema.decodeSync(DeepSeekHarnessSettings)({});
-
-/**
- * Capabilities `dsh --profile acp` genuinely supports: in-session model/reasoning switching,
- * HTTP MCP servers, one-shot permission prompts, and start-time native sandbox enforcement.
- * Forking, compaction, plan mode, structured questions, and subagent streams are absent over ACP.
- */
-export const DeepSeekHarnessProviderCapabilitiesV2 = {
-  ...AcpProviderCapabilitiesV2,
-  sessions: {
-    ...AcpProviderCapabilitiesV2.sessions,
-    supportsModelSwitchInSession: true,
-    supportsRuntimeModeSwitchInSession: false,
-    supportsRuntimeModeSwitchOnResume: false,
-  },
-  threads: {
-    ...AcpProviderCapabilitiesV2.threads,
-    canForkThread: false,
-    canForkFromTurn: false,
-    canForkFromSubagentThread: false,
-    canReadThreadSnapshot: false,
-  },
-  tools: {
-    ...AcpProviderCapabilitiesV2.tools,
-    supportsMcpTools: true,
-  },
-  planning: {
-    ...AcpProviderCapabilitiesV2.planning,
-    emitsPlanUpdated: false,
-    emitsTodoList: false,
-    emitsProposedPlan: false,
-    supportsStructuredQuestions: false,
-  },
-  subagents: {
-    ...AcpProviderCapabilitiesV2.subagents,
-    supportsSubagents: false,
-    exposesSubagentThreadIds: false,
-    emitsSubagentLifecycle: false,
-    canWaitForSubagents: false,
-    canCloseSubagents: false,
-    canForkSubagentThread: false,
-  },
-  runtimePolicy: {
-    enforcement: "native",
-  },
-} satisfies OrchestrationV2ProviderCapabilities;
-
-export interface DeepSeekHarnessAdapterV2Options {
-  readonly instanceId: Parameters<typeof makeAcpAdapterV2>[0]["instanceId"];
+export interface DeepSeekHarnessAdapterOptions {
+  readonly instanceId: Parameters<typeof makeAcpAdapter>[0]["instanceId"];
   readonly settings: DeepSeekHarnessSettings;
   readonly environment: NodeJS.ProcessEnv;
   readonly homeDirectory?: string;
   readonly selfInvocation: SelfInvocation;
-  readonly nativeLogging?: Parameters<typeof makeAcpAdapterV2>[0]["nativeLogging"];
-  readonly testHooks?: Parameters<typeof makeAcpAdapterV2>[0]["testHooks"];
+  readonly nativeLogging?: Parameters<typeof makeAcpAdapter>[0]["nativeLogging"];
+  readonly testHooks?: Parameters<typeof makeAcpAdapter>[0]["testHooks"];
   readonly onSessionStarted?:
     | ((
         configOptions: ReadonlyArray<DeepSeekHarnessSessionConfigOption> | null | undefined,
@@ -117,7 +69,7 @@ export interface DeepSeekHarnessAdapterV2Options {
   readonly onAuthRequired?: Effect.Effect<void> | undefined;
   /** Replaces the `dsh --profile acp` launch (replay tests). Session setup and fallbacks still apply. */
   readonly makeRuntime?: (
-    input: AcpAdapterV2RuntimeInput,
+    input: AcpAdapterRuntimeInput,
   ) => Effect.Effect<
     AcpSessionRuntime.AcpSessionRuntime["Service"],
     EffectAcpErrors.AcpError,
@@ -127,49 +79,37 @@ export interface DeepSeekHarnessAdapterV2Options {
 }
 
 function makeDeepSeekHarnessAcpAdapterFlavor(
-  options: DeepSeekHarnessAdapterV2Options & {
+  options: DeepSeekHarnessAdapterOptions & {
     readonly homeDirectory: string;
     readonly ensurePermissionPatchFile: (
       mode: DeepSeekHarnessPermissionMode,
     ) => Effect.Effect<string, EffectAcpErrors.AcpError>;
   },
-): AcpAdapterV2Flavor {
+): AcpAdapterFlavor {
   const baseMakeRuntime =
     options.makeRuntime ??
-    ((input: AcpAdapterV2RuntimeInput) =>
+    ((input: AcpAdapterRuntimeInput) =>
       Effect.gen(function* () {
-        const { processEnvironment, ...runtimeInput } = input;
-        const mode = deepSeekHarnessPermissionMode(input.runtimePolicy);
+        const { processEnvironment, runtimePolicy, ...runtimeInput } = input;
+        const mode = deepSeekHarnessPermissionMode(runtimePolicy);
         const permissionPatchPath = yield* options.ensurePermissionPatchFile(mode);
-        return yield* makeDeepSeekHarnessAcpRuntime({
+        return yield* AcpSessionRuntime.make({
           ...runtimeInput,
-          instanceId: options.instanceId,
-          settings: options.settings,
-          environment: { ...options.environment, ...processEnvironment },
-          homeDirectory: options.homeDirectory,
-          permissionPatchPath,
+          spawn: buildDeepSeekHarnessAcpSpawnInput({
+            settings: options.settings,
+            cwd: input.cwd,
+            runtimePolicy,
+            environment: { ...options.environment, ...processEnvironment },
+            homeDirectory: options.homeDirectory,
+            permissionPatchPath,
+          }),
         });
       }));
 
-  const makeRuntime: AcpAdapterV2Flavor["makeRuntime"] = (input) =>
+  const makeRuntime: AcpAdapterFlavor["makeRuntime"] = (input) =>
     baseMakeRuntime(input).pipe(
       Effect.map((rawRuntime) => {
-        const runtime =
-          options.makeRuntime === undefined
-            ? rawRuntime
-            : withDeepSeekHarnessMcpFallback(
-                rawRuntime,
-                {
-                  mcpServers: input.mcpServers,
-                  ...(input.acpMcpServers === undefined
-                    ? {}
-                    : { acpMcpServers: input.acpMcpServers }),
-                  ...(input.httpMcpServers === undefined
-                    ? {}
-                    : { httpMcpServers: input.httpMcpServers }),
-                },
-                options.instanceId,
-              );
+        const runtime = withDeepSeekHarnessMcpFallback(rawRuntime, input, options.instanceId);
         return {
           ...runtime,
           start: (activationOptions) =>
@@ -231,7 +171,7 @@ function makeDeepSeekHarnessAcpAdapterFlavor(
   return {
     driver: DEEPSEEK_HARNESS_DRIVER_KIND,
     runtimeHarness: "DeepSeek Harness",
-    capabilities: DeepSeekHarnessProviderCapabilitiesV2,
+    capabilities: DeepSeekHarnessProviderCapabilities,
     mcpOverHttp: true,
     deferMcpTools: "proxy",
     makeRuntime,
@@ -252,8 +192,8 @@ function makeDeepSeekHarnessAcpAdapterFlavor(
   };
 }
 
-export const makeDeepSeekHarnessAdapterV2 = Effect.fn("makeDeepSeekHarnessAdapterV2")(function* (
-  options: DeepSeekHarnessAdapterV2Options,
+export const makeDeepSeekHarnessAdapter = Effect.fn("makeDeepSeekHarnessAdapter")(function* (
+  options: DeepSeekHarnessAdapterOptions,
 ) {
   const homeDirectory = options.homeDirectory ?? (yield* HostProcess.HomeDirectory);
   const fileSystem = yield* FileSystem.FileSystem;
@@ -283,7 +223,7 @@ export const makeDeepSeekHarnessAdapterV2 = Effect.fn("makeDeepSeekHarnessAdapte
         ),
       ),
   );
-  return yield* makeAcpAdapterV2({
+  return yield* makeAcpAdapter({
     instanceId: options.instanceId,
     flavor: makeDeepSeekHarnessAcpAdapterFlavor({
       ...options,
@@ -296,7 +236,7 @@ export const makeDeepSeekHarnessAdapterV2 = Effect.fn("makeDeepSeekHarnessAdapte
   });
 });
 
-export type DeepSeekHarnessAdapterV2DriverEnv =
+export type DeepSeekHarnessAdapterDriverEnv =
   | ChildProcessSpawner.ChildProcessSpawner
   | SecureRandom.SecureRandom
   | FileSystem.FileSystem
@@ -306,27 +246,24 @@ export type DeepSeekHarnessAdapterV2DriverEnv =
   | ProviderEventLoggers.ProviderEventLoggers
   | ProviderHost.ProviderHost;
 
-export interface DeepSeekHarnessAdapterV2DriverHooks {
-  readonly onSessionStarted?: DeepSeekHarnessAdapterV2Options["onSessionStarted"];
-  readonly onConfigOptionsUpdated?: DeepSeekHarnessAdapterV2Options["onConfigOptionsUpdated"];
-  readonly onTurnCompleted?: DeepSeekHarnessAdapterV2Options["onTurnCompleted"];
-  readonly onAuthRequired?: DeepSeekHarnessAdapterV2Options["onAuthRequired"];
+export interface DeepSeekHarnessAdapterDriverHooks {
+  readonly onSessionStarted?: DeepSeekHarnessAdapterOptions["onSessionStarted"];
+  readonly onConfigOptionsUpdated?: DeepSeekHarnessAdapterOptions["onConfigOptionsUpdated"];
+  readonly onTurnCompleted?: DeepSeekHarnessAdapterOptions["onTurnCompleted"];
+  readonly onAuthRequired?: DeepSeekHarnessAdapterOptions["onAuthRequired"];
 }
 
-export const makeDeepSeekHarnessAdapterV2Driver = (
-  hooks: DeepSeekHarnessAdapterV2DriverHooks = {},
-): ProviderAdapterDriver<DeepSeekHarnessSettings, DeepSeekHarnessAdapterV2DriverEnv> => ({
-  driverKind: DEEPSEEK_HARNESS_DRIVER_KIND,
-  configSchema: DeepSeekHarnessSettings,
-  defaultConfig: (): DeepSeekHarnessSettings => DEFAULT_DEEPSEEK_HARNESS_SETTINGS,
-  create: Effect.fn("DeepSeekHarnessAdapterV2Driver.create")(
+export const makeDeepSeekHarnessAdapterDriver = (
+  hooks: DeepSeekHarnessAdapterDriverHooks = {},
+): ProviderAdapterDriver<DeepSeekHarnessSettings, DeepSeekHarnessAdapterDriverEnv> => ({
+  create: Effect.fn("DeepSeekHarnessAdapterDriver.create")(
     function* (input: ProviderAdapterDriverCreateInput<DeepSeekHarnessSettings>) {
       const hostEnvironment = yield* HostProcess.Environment;
       const homeDirectory = yield* HostProcess.HomeDirectory;
       const selfInvocation = yield* resolveSelfInvocation();
       const providerEventLoggers = yield* ProviderEventLoggers.ProviderEventLoggers;
       const makeNativeLogger = yield* makeAcpNativeLoggerFactory();
-      return yield* makeDeepSeekHarnessAdapterV2({
+      return yield* makeDeepSeekHarnessAdapter({
         instanceId: input.instanceId,
         settings: { ...input.config, enabled: input.enabled },
         environment: yield* mergeProviderInstanceEnvironment(input.environment, hostEnvironment),

@@ -18,7 +18,7 @@ vi.mock("../../components/ui/AppText", () => ({
 
 // The testing entry renders this catalog with no provider and no native module.
 beforeAll(() => initializeGT({ defaultLocale: "en", locale: "ru", translations: { ru } }));
-afterAll(() => initializeGT());
+afterAll(() => initializeGT({ defaultLocale: "en" }));
 
 // Russian puts 21 in the plural category of 1, so the pill picks its wording from the count itself.
 it.each([

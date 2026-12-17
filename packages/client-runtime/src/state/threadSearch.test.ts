@@ -15,13 +15,14 @@ import { searchThreadList } from "./threadList.ts";
 import {
   claimThreadOpen,
   createThreadSearchResultsAtomFamily,
+  makeThreadOpenLedger,
   filterSearchableThreads,
   groupProjectIdsByEnvironment,
   makeThreadSearchKey,
   nextShownOrder,
-  releaseThreadOpen,
-  threadSearchMatchKey,
+  appThreadOpens,
   threadSearchSubject,
+  threadSearchMatchKey,
   visibleThreadSearch,
   threadTitleMatchesQuery,
 } from "./threadSearch.ts";
@@ -295,7 +296,7 @@ it("dedupes repeated opens of the open thread but sends a switch back within ten
   expect(claimThreadOpen(envA, "thread-open", 9 * minute)).toBe(false);
   expect(claimThreadOpen(envB, "thread-open", 9 * minute)).toBe(true);
   expect(claimThreadOpen(envA, "thread-open", 9 * minute + 1_000)).toBe(true);
-  releaseThreadOpen(envA, "thread-open");
+  appThreadOpens.release(envA, "thread-open");
   expect(claimThreadOpen(envA, "thread-open", 9 * minute + 2_000)).toBe(true);
   expect(claimThreadOpen(envA, "thread-open", 20 * minute)).toBe(true);
 });
@@ -481,17 +482,18 @@ it("marks untouched automated threads and settled/pinned flags in subjects", () 
     settledOverride: "settled" as const,
     pinnedAt: "2026-10-02T00:00:00.000Z",
   };
-  const subject = threadSearchSubject(base, "App", "Laptop");
+  const subject = makeThreadOpenLedger().subject(base, "App", "Laptop");
   expect(subject.untouchedAutomated).toBe(true);
   expect(subject.settled).toBe(true);
   expect(subject.pinned).toBe(true);
 
   // An empty brand-new thread or a human-authored thread is not marked untouched automated.
   expect(
-    threadSearchSubject({ ...base, latestUserMessageAt: null }, "App", "Laptop").untouchedAutomated,
+    makeThreadOpenLedger().subject({ ...base, latestUserMessageAt: null }, "App", "Laptop")
+      .untouchedAutomated,
   ).toBeUndefined();
   expect(
-    threadSearchSubject(
+    makeThreadOpenLedger().subject(
       { ...base, latestUserAuthoredMessageAt: "2026-10-01T00:05:00.000Z" },
       "App",
       "Laptop",

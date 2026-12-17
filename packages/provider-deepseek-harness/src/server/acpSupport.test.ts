@@ -1,6 +1,6 @@
 import { assert, describe, it } from "@effect/vitest";
 import { ProviderInstanceId, ProviderSetupError } from "@t3tools/contracts";
-import { ProviderAdapterV2RuntimePolicy } from "@t3tools/provider-core/server/ProviderAdapter";
+import { ProviderAdapterRuntimePolicy } from "@t3tools/provider-core/server/ProviderAdapter";
 import type * as EffectAcpSchema from "effect-acp/compat";
 import * as EffectAcpErrors from "effect-acp/errors";
 import * as Effect from "effect/Effect";
@@ -185,10 +185,8 @@ describe("DeepSeek Harness version parsing", () => {
 
 describe("DeepSeek Harness permission modes and approvals", () => {
   it("maps native start-time permission modes including auto-accept-edits and fails closed", () => {
-    const policy = (
-      overrides: Partial<Parameters<typeof ProviderAdapterV2RuntimePolicy.make>[0]>,
-    ) =>
-      ProviderAdapterV2RuntimePolicy.make({
+    const policy = (overrides: Partial<Parameters<typeof ProviderAdapterRuntimePolicy.make>[0]>) =>
+      ProviderAdapterRuntimePolicy.make({
         runtimeMode: "approval-required",
         interactionMode: "default",
         cwd: "/work",
@@ -247,17 +245,17 @@ describe("DeepSeek Harness permission modes and approvals", () => {
   });
 
   it("never auto-approves escalations under confined modes and offers only one-shot options", () => {
-    const supervised = ProviderAdapterV2RuntimePolicy.make({
+    const supervised = ProviderAdapterRuntimePolicy.make({
       runtimeMode: "approval-required",
       interactionMode: "default",
       cwd: "/work",
     });
-    const autoAcceptEdits = ProviderAdapterV2RuntimePolicy.make({
+    const autoAcceptEdits = ProviderAdapterRuntimePolicy.make({
       runtimeMode: "auto-accept-edits",
       interactionMode: "default",
       cwd: "/work",
     });
-    const fullAccess = ProviderAdapterV2RuntimePolicy.make({
+    const fullAccess = ProviderAdapterRuntimePolicy.make({
       runtimeMode: "full-access",
       interactionMode: "default",
       cwd: "/work",
@@ -293,7 +291,7 @@ describe("DeepSeek Harness permission modes and approvals", () => {
 
 describe("DeepSeek Harness spawn and environment", () => {
   it("launches dsh --profile acp with --patch, expanded DSH_HOME, and DSH_PERMISSION_MODE", () => {
-    const runtimePolicy = ProviderAdapterV2RuntimePolicy.make({
+    const runtimePolicy = ProviderAdapterRuntimePolicy.make({
       runtimeMode: "auto-accept-edits",
       interactionMode: "default",
       cwd: "/work",

@@ -76,7 +76,7 @@ it("counts fixes and performance changes once, outside the selected highlights",
   assert.deepStrictEqual(
     formatReleaseSummary(commits, selected),
     Option.some(
-      "- **One-time tasks.** Schedule a task for a specific time.\n\n### Plus 2 more bug fixes and performance improvements.",
+      "- **One-time tasks.** Schedule a task for a specific time.\n\n### Plus 1 more performance improvement.",
     ),
   );
   assert.deepStrictEqual(
@@ -86,7 +86,7 @@ it("counts fixes and performance changes once, outside the selected highlights",
   assert.deepStrictEqual(formatReleaseSummary(commits.slice(2), selected), Option.none());
   assert.deepStrictEqual(
     formatReleaseSummary(commits, []),
-    Option.some("**3 bug fixes and performance improvements.**"),
+    Option.some("**2 bug fixes and performance improvements.**"),
   );
   assert.deepStrictEqual(formatReleaseSummary(commits.slice(-1), []), Option.some(""));
 });
@@ -104,4 +104,24 @@ it("counts fixes beyond the seven displayed highlights in the footer", () => {
   const summary = Option.getOrThrow(formatReleaseSummary(commits, highlights));
   assert.lengthOf(summary.match(/^- /gm) ?? [], 7);
   assert.include(summary, "Plus 1 more bug fix.");
+});
+
+const commit = (subject: string) => ({ subject, authorName: "Ada" });
+
+it("leaves mobile-only fixes out of the remaining count", () => {
+  const summary = formatReleaseSummary(
+    [
+      commit("feat(web): add thing (#1)"),
+      commit("fix(mobile): mobile only (#2)"),
+      commit("perf(ios,android): mobile only (#3)"),
+      commit("fix(web,mobile): shared (#4)"),
+      commit("fix: unscoped (#5)"),
+    ],
+    [{ label: "Thing", detail: "Users can do the thing.", commits: [1] }],
+  );
+
+  assert.deepStrictEqual(
+    summary,
+    Option.some("- **Thing.** Users can do the thing.\n\n### Plus 2 more bug fixes."),
+  );
 });

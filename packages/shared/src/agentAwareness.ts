@@ -1,5 +1,6 @@
 import {
   isListedThreadLineage,
+  isProviderNativeSubagentThread,
   type EnvironmentId,
   type OrchestrationV2ThreadShell,
   type Project,
@@ -39,6 +40,53 @@ export interface SubagentRequestAwareness {
 export const turnItemCanChangeUserWait = (item: { readonly type: string }) =>
   item.type === "secret_request" || item.type === "link_request" || item.type === "user_message";
 
+/**
+ * What a Sunbringer subagent or side chat waits on the user for, keyed so each wait alerts once. The
+ * coordinator answers child questions, but not user-only cards. A wait only the user can end
+ * has no card and outlives the run, so it skips the live-run gate; it is all a side chat sends.
+ */
+export function subagentUserWait(
+  thread: Pick<
+    OrchestrationV2ThreadShell,
+    | "activityRunStatus"
+    | "creationSource"
+    | "lineage"
+    | "pendingBackgroundTasks"
+    | "pendingRuntimeRequest"
+  >,
+): { readonly id: string; readonly waitsForInput: boolean } | null {
+  const subagent =
+    thread.lineage.relationshipToParent === "subagent" && !isProviderNativeSubagentThread(thread);
+  if (!subagent && thread.lineage.sideChat !== true) return null;
+  const request = thread.pendingRuntimeRequest;
+  if (
+    subagent &&
+    request !== null &&
+    request.kind !== "auth_refresh" &&
+    (request.kind !== "user_input" || request.userOnly === true) &&
+    // The activity run stays set when a follow-up is queued behind a blocked run.
+    // A link card still asks the user after the run that posted it ends.
+    (thread.activityRunStatus != null || request.kind === "user_input")
+  ) {
+    return { id: request.id, waitsForInput: request.kind === "user_input" };
+  }
+  // The newest mark wins, ties by task id, so roster order never changes the wait. The mark time
+  // is in the id so a re-mark alerts again; undated marks keep their older id.
+  let task: { readonly taskId: string; readonly at: string } | null = null;
+  for (const candidate of thread.pendingBackgroundTasks ?? []) {
+    if (candidate.needsUserAction !== true) continue;
+    const at = candidate.needsUserActionAt ?? "";
+    if (task === null || at > task.at || (at === task.at && candidate.taskId > task.taskId)) {
+      task = { taskId: candidate.taskId, at };
+    }
+  }
+  if (task === null) return null;
+  return {
+    id: task.at === "" ? `background:${task.taskId}` : `background:${task.taskId}@${task.at}`,
+    waitsForInput: true,
+  };
+}
+
 export interface AgentAwarenessState {
   readonly environmentId: EnvironmentId;
   readonly threadId: ThreadId;
@@ -69,6 +117,7 @@ export interface ProjectThreadAwarenessV2Input {
     | "id"
     | "lineage"
     | "latestRunBackgroundWake"
+    | "latestRunQuiet"
     | "latestRunStopRequested"
     | "modelSelection"
     | "pendingBackgroundTasks"
@@ -92,7 +141,13 @@ export function projectThreadAwarenessV2(
   if (phase === null) {
     return null;
   }
-  if (phase === "completed" && thread.latestRunStopRequested === true) return null;
+  // A stopped run, or a scheduled check that said nothing, has no result to announce.
+  if (
+    phase === "completed" &&
+    (thread.latestRunStopRequested === true || thread.latestRunQuiet === true)
+  ) {
+    return null;
+  }
   // Like a local subagent's, a linked environment's task outcome reaches the user through its parent.
   if (thread.delegatedFrom != null && (phase === "completed" || phase === "failed")) {
     return null;

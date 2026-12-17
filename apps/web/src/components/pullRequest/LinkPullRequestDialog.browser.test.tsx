@@ -19,7 +19,6 @@ vi.mock(import("~/hooks/usePullRequestLinking"), async (original) => ({
 vi.mock(import("~/state/entities"), async (original) => ({
   ...(await original()),
   useProjects: () => [],
-  useThreadShell: () => null,
 }));
 
 import { RegistryContext } from "@effect/atom-react";
@@ -99,7 +98,7 @@ it("clears the submit error when editing the reference after a failed link", asy
   await expect.element(page.getByText("link failed")).toBeVisible();
 
   await dialog.input.fill("https://github.com/acme/demo-app/pull/42");
-  await expect.element(page.getByText("github.com/acme/demo-app #42")).toBeVisible();
+  await expect.element(page.getByText("github.com/acme/demo-app#42")).toBeVisible();
   await expect.element(page.getByText("link failed")).not.toBeInTheDocument();
 });
 
@@ -109,9 +108,10 @@ it.each([{ isComposing: true }, { keyCode: 229 }, { repeat: true }])(
     await using dialog = await openDialog();
 
     await act(() => dialog.input.element().dispatchEvent(enterEvent(ignoredEnter)));
-    await expect
-      .element(page.getByText("Paste a pull request URL or enter 123 / #123."))
-      .not.toBeInTheDocument();
+    // The same copy appears in the dialog introduction and the empty-input validation error.
+    expect(page.getByText("Paste a pull request URL or enter 123 / #123.").elements()).toHaveLength(
+      1,
+    );
     expect(linking.changeLink).not.toHaveBeenCalled();
 
     await dialog.input.fill(PR_URL);

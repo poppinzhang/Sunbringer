@@ -1,8 +1,8 @@
 import { type EmbeddedTailnetConfigureInput, type EmbeddedTailnetStatus } from "@t3tools/contracts";
 import { parseUrl } from "@t3tools/shared/url";
-import { msg } from "gt-react";
+import { msg, mSource } from "gt-react";
 
-import { m, type MessageResolver } from "../../i18n/messages";
+import type { MessageResolver } from "../../i18n/messages";
 
 export const HEADSCALE_CONTROL_URL_EXAMPLE = "https://headscale.example.com";
 
@@ -104,7 +104,7 @@ function primaryTailnetIp(tailscaleIps: ReadonlyArray<string>): string | null {
 
 function formatRunningEmbeddedTailnetSummary(
   status: Pick<EmbeddedTailnetStatus, "magicDnsName" | "tailscaleIps" | "hostname" | "port">,
-  resolve: MessageResolver = m,
+  resolve: MessageResolver = mSource,
 ): string {
   const ip = primaryTailnetIp(status.tailscaleIps);
   const port = String(status.port);
@@ -128,7 +128,7 @@ function formatRunningEmbeddedTailnetSummary(
 
 export function embeddedTailnetStatusDescription(
   status: EmbeddedTailnetStatus | null,
-  resolve: MessageResolver = m,
+  resolve: MessageResolver = mSource,
 ): string {
   if (status === null) {
     return resolve(msg("Loading built-in Tailscale status…"));

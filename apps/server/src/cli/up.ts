@@ -23,6 +23,7 @@ import {
 import { projectLocationFlags, resolveCliAuthConfig } from "./config.ts";
 import { resolveHostCliCommand } from "./invocation.ts";
 import * as CliService from "./service.ts";
+import { createUpdateProgress } from "./updateProgress.ts";
 
 /** How other devices reach this machine now. */
 interface Setup {
@@ -57,7 +58,7 @@ const readSetup = Effect.fn("cli.up.read_setup")(function* () {
   } satisfies Setup;
 });
 
-/** LAN access `t3 up` starts from. With no flag it asks; with one it asks nothing. */
+/** LAN access `sunbringer up` starts from. With no flag it asks; with one it asks nothing. */
 export const planLan = (setup: { readonly lan: boolean }, flag: Option.Option<boolean>) => ({
   lan: Option.getOrElse(flag, () => setup.lan),
   ask: Option.isNone(flag),
@@ -270,7 +271,7 @@ const setUp = Effect.fn("cli.up")(function* (flags: {
 
   const previous = (yield* CliService.readServiceEnv(baseDir)).entries;
   const nextEntries = { SUNBRINGER_LAN: String(lan), ...tailnetEntries };
-  // Also with no service manager: the file records the choice that `t3 status` shows.
+  // Also with no service manager: the file records the choice that `sunbringer status` shows.
   yield* CliService.writeServiceEnv(baseDir, nextEntries);
   // When the service step fails, an installed service still runs with the old
   // values, so the file goes back to match it.
@@ -324,9 +325,11 @@ const setUp = Effect.fn("cli.up")(function* (flags: {
     if (update && !interactive) {
       yield* Console.log("Updating Sunbringer. Running agent turns will stop.");
     }
+    const progress = createUpdateProgress();
     const result = newer
       ? ({ changed: false } as const)
-      : yield* CliService.reconcileService().pipe(
+      : yield* CliService.reconcileService({ onProgress: progress.report }).pipe(
+          Effect.ensuring(Effect.sync(progress.finish)),
           Effect.catchTags({
             BootServicePrerequisiteError: (error) => Effect.succeed({ failed: error.message }),
             BootServiceUnsupportedError: (error) => Effect.succeed({ failed: error.message }),
@@ -433,7 +436,7 @@ export const upCommand = Command.make("up", {
   ),
 );
 
-/** `t3 status --json`, for scripts and agents. */
+/** `sunbringer status --json`, for scripts and agents. */
 const setupJson = (setup: Setup) =>
   JSON.stringify(
     {

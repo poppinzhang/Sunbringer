@@ -93,6 +93,13 @@ describe("resolveOnboardingProviderLoginCommand", () => {
     ).toBe("/opt/codex-work/bin/codex login");
   });
 
+  it("escapes both straight and curly apostrophes in the PowerShell login command", () => {
+    const provider = { ...readyCodex, executablePath: "C:\\Dev’s Tools\\O'Neil\\codex.exe" };
+    expect(
+      resolveOnboardingProviderLoginCommand(provider, DEFAULT_SERVER_SETTINGS, "windows"),
+    ).toBe("& 'C:\\Dev’’s Tools\\O''Neil\\codex.exe' login");
+  });
+
   it("quotes a Codex path with spaces for PowerShell", () => {
     expect(
       resolveOnboardingProviderLoginCommand(

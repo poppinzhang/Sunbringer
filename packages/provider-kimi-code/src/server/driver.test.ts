@@ -123,6 +123,9 @@ it.live.skipIf(!liveBinary)(
         cwd: home,
       } as const;
       const threadId = ThreadId.make("cli-test-thread");
+      const capabilities = yield* instance.orchestrationAdapter.getCapabilities();
+      assert.isTrue(capabilities.sessions.supportsRuntimeModeSwitchOnResume);
+      assert.isFalse(capabilities.threads.canForkThread);
       const session = yield* instance.orchestrationAdapter.openSession({
         threadId,
         providerSessionId: ProviderSessionId.make("cli-test-session"),

@@ -2008,4 +2008,21 @@ const T3_TOOL_SENTENCES: ReadonlyMap<string, T3ToolSentence> = new Map<string, T
         )}`,
     },
   ],
+  [
+    "Search\nSearching\nSearched\nSunbringer tools",
+    {
+      detail: ({ status }: { status: string }) =>
+        msg`${select(
+          { status },
+          {
+            inProgress: "Searching Sunbringer tools",
+            completed: "Searched Sunbringer tools",
+            failed: "Failed to search Sunbringer tools",
+            declined: "Declined to search Sunbringer tools",
+            stopped: "Stopped searching Sunbringer tools",
+            other: "Searching Sunbringer tools",
+          },
+        )}`,
+    },
+  ],
 ]);

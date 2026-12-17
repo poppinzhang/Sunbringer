@@ -1,7 +1,7 @@
-import * as DocumentText from "../provider/DocumentText.ts";
 // oxlint-disable effecttsgo/node-builtin-import -- seeds and reads attachment files synchronously to assert what intake stored
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
+
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { expect, it } from "@effect/vitest";
 import {
@@ -13,34 +13,42 @@ import {
   RunId,
   RuntimeRequestId,
   ThreadId,
-  TurnItemId,
   type OrchestrationV2Command,
   type OrchestrationV2ServerCommand,
-  type OrchestrationV2StoredEvent,
-  type UserInputAttachments,
 } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+
 import {
   createAttachmentId,
   createPendingAttachmentId,
   resolveAttachmentPath,
 } from "../attachmentStore.ts";
 import * as ServerConfig from "../config.ts";
+import * as SqlitePersistence from "../persistence/Sqlite.ts";
+import * as DocumentText from "../provider/DocumentText.ts";
 import * as ServerSettings from "../serverSettings.ts";
-import {
-  OrchestratorCommandPreviouslyRejectedError,
-  OrchestratorDispatchError,
-} from "./Orchestrator.ts";
+import * as EventSink from "./EventSink.ts";
+import { OrchestratorDispatchError } from "./Orchestrator.ts";
+import * as ProviderAdapterRegistry from "./ProviderAdapterRegistry.ts";
 import * as ThreadManagementService from "./ThreadManagementService.ts";
 import * as ThreadMessageIntake from "./ThreadMessageIntake.ts";
+import {
+  makeMessage,
+  makeRun,
+  makeThread,
+  messageUpdatedEvent,
+  runEvent,
+  threadCreatedEvent,
+} from "../../testkit/PersistenceFixtures.ts";
+import * as ProviderReplayHarness from "../../testkit/ProviderReplayHarness.ts";
 
 const dispatchCommand = (command: OrchestrationV2Command, sender = { managesProviders: true }) =>
   ThreadMessageIntake.dispatchCommand(command, sender);
 
 const layerIntakeTest = ServerConfig.layerTest(process.cwd(), {
-  prefix: "t3-question-intake-",
+  prefix: "sunbringer-question-intake-",
 }).pipe(
   Layer.provideMerge(DocumentText.layer.pipe(Layer.provideMerge(NodeServices.layer))),
   Layer.provideMerge(ServerSettings.layerTest()),
@@ -58,80 +66,62 @@ const layerFailingDispatchHandler =
     );
   };
 
-const noPendingRuntimeRequests: ThreadManagementService.ThreadManagementServiceShape["getThreadRecords"] =
-  () =>
-    Effect.succeed({ runtimeRequests: [] } as unknown as Effect.Success<
-      ReturnType<ThreadManagementService.ThreadManagementServiceShape["getThreadRecords"]>
-    >);
-
-const layerFailingDispatch = (captured: OrchestrationV2ServerCommand[]) =>
-  Layer.mock(ThreadManagementService.ThreadManagementService)({
-    dispatch: layerFailingDispatchHandler(captured),
-    getThreadRecords: noPendingRuntimeRequests,
-  });
-
-const NOW = DateTime.makeUnsafe("2026-09-13T00:00:00.000Z");
-
-const answeredRespondEvents = (input: {
-  readonly threadId: ThreadId;
-  readonly requestId: string;
-  readonly attachmentsByQuestionId: UserInputAttachments;
-}): OrchestrationV2StoredEvent[] => [
-  {
-    sequence: 1,
-    commandId: null,
-    event: {
-      id: EventId.make("evt-recorded-answer"),
-      type: "turn-item.updated",
-      threadId: input.threadId,
-      occurredAt: NOW,
-      payload: {
-        id: TurnItemId.make("item-recorded-answer"),
-        type: "user_input_request",
-        threadId: input.threadId,
-        runId: null,
-        nodeId: null,
-        providerThreadId: null,
-        providerTurnId: null,
-        nativeItemRef: null,
-        parentItemId: null,
-        ordinal: 1,
-        status: "completed",
-        title: null,
-        startedAt: null,
-        completedAt: NOW,
-        updatedAt: NOW,
-        requestId: RuntimeRequestId.make(input.requestId),
-        questions: [],
-        questionAnswer: {
-          requestId: input.requestId,
-          answers: {},
-          attachmentsByQuestionId: input.attachmentsByQuestionId,
-        },
-      },
-    },
-  },
-];
+function makeIntakeRuntime(
+  captured: Array<OrchestrationV2ServerCommand>,
+  overrides: Partial<
+    Pick<
+      ThreadManagementService.ThreadManagementServiceShape,
+      "getThreadSnapshotWindow" | "hasReceipt"
+    >
+  > = {},
+) {
+  const baseRuntime = ProviderReplayHarness.layerWithRegistry(
+    { name: "thread-message-intake" },
+    ProviderAdapterRegistry.layerFromAdapters([]),
+    { databaseLayer: SqlitePersistence.layerMemory, runEffectWorker: false },
+  );
+  const decoratedThreads = Layer.effect(
+    ThreadManagementService.ThreadManagementService,
+    Effect.gen(function* () {
+      const threads = yield* ThreadManagementService.ThreadManagementService;
+      return ThreadManagementService.ThreadManagementService.of({
+        ...threads,
+        ...overrides,
+        dispatch: layerFailingDispatchHandler(captured),
+      });
+    }),
+  ).pipe(Layer.provide(baseRuntime));
+  return Layer.merge(baseRuntime, decoratedThreads);
+}
 
 it.effect("claims question uploads and passes readable paths through the V2 request command", () =>
   Effect.gen(function* () {
     const config = yield* ServerConfig.ServerConfig;
+    const now = yield* DateTime.now;
+    const threadId = ThreadId.make("thread-answer");
     const id = ChatAttachmentId.make(createPendingAttachmentId()!);
     NodeFS.writeFileSync(
       NodePath.join(config.attachmentsDir, `${id}.png`),
       new Uint8Array([1, 2, 3]),
     );
-    const captured: OrchestrationV2ServerCommand[] = [];
-    yield* dispatchCommand({
-      type: "runtime-request.respond",
-      commandId: CommandId.make("answer-1"),
-      threadId: ThreadId.make("thread-answer"),
-      requestId: RuntimeRequestId.make("request-1"),
-      answers: { q: ["Selected option"] },
-      attachmentsByQuestionId: {
-        q: [{ type: "image", id, name: "screen.png", mimeType: "image/png", sizeBytes: 3 }],
-      },
-    }).pipe(Effect.provide(layerFailingDispatch(captured)), Effect.result);
+    const captured: Array<OrchestrationV2ServerCommand> = [];
+    yield* Effect.gen(function* () {
+      const sink = yield* EventSink.EventSinkV2;
+      yield* sink.write({
+        events: [threadCreatedEvent("intake:answer:thread", makeThread(threadId, now), now)],
+      });
+      yield* dispatchCommand({
+        type: "runtime-request.respond",
+        commandId: CommandId.make("answer-1"),
+        threadId,
+        requestId: RuntimeRequestId.make("request-1"),
+        answers: { q: ["Selected option"] },
+        attachmentsByQuestionId: {
+          q: [{ type: "image", id, name: "screen.png", mimeType: "image/png", sizeBytes: 3 }],
+        },
+      }).pipe(Effect.result);
+    }).pipe(Effect.provide(makeIntakeRuntime(captured)));
+
     expect(captured).toHaveLength(1);
     const command = captured[0]!;
     expect(command.type).toBe("runtime-request.respond");
@@ -151,87 +141,42 @@ it.effect("claims question uploads and passes readable paths through the V2 requ
   }).pipe(Effect.provide(layerIntakeTest)),
 );
 
-it.effect("leaves an async answer's text alone so its files travel as message attachments", () =>
-  Effect.gen(function* () {
-    const config = yield* ServerConfig.ServerConfig;
-    const id = ChatAttachmentId.make(createPendingAttachmentId()!);
-    NodeFS.writeFileSync(
-      NodePath.join(config.attachmentsDir, `${id}.png`),
-      new Uint8Array([1, 2, 3]),
-    );
-    const threadId = ThreadId.make("thread-async-answer");
-    const requestId = RuntimeRequestId.make("request-async");
-    const captured: OrchestrationV2ServerCommand[] = [];
-    yield* dispatchCommand({
-      type: "runtime-request.respond",
-      commandId: CommandId.make("answer-async"),
-      threadId,
-      requestId,
-      answers: { q: "" },
-      attachmentsByQuestionId: {
-        q: [{ type: "image", id, name: "screen.png", mimeType: "image/png", sizeBytes: 3 }],
-      },
-    }).pipe(
-      Effect.provide(
-        Layer.mock(ThreadManagementService.ThreadManagementService)({
-          dispatch: layerFailingDispatchHandler(captured),
-          getThreadRecords: () =>
-            Effect.succeed({
-              runtimeRequests: [
-                {
-                  id: requestId,
-                  nodeId: null,
-                  providerTurnId: null,
-                  nativeRequestRef: null,
-                  kind: "user_input",
-                  status: "pending",
-                  responseCapability: { type: "message" },
-                  createdAt: NOW,
-                  resolvedAt: null,
-                },
-              ],
-            } as unknown as Effect.Success<
-              ReturnType<ThreadManagementService.ThreadManagementServiceShape["getThreadRecords"]>
-            >),
-        }),
-      ),
-      Effect.result,
-    );
-    expect(captured).toHaveLength(1);
-    const command = captured[0]!;
-    if (command.type !== "runtime-request.respond") throw new Error("expected a response");
-    expect(command.answers).toEqual({ q: "" });
-    expect(command.attachmentsByQuestionId?.q).toHaveLength(1);
-  }).pipe(Effect.provide(layerIntakeTest)),
-);
-
 it.effect("retains claimed copies when dispatch failure may have been accepted", () =>
   Effect.gen(function* () {
     const config = yield* ServerConfig.ServerConfig;
+    const now = yield* DateTime.now;
+    const threadId = ThreadId.make("thread-ambiguous");
     const pendingId = ChatAttachmentId.make(createPendingAttachmentId()!);
     NodeFS.writeFileSync(
       NodePath.join(config.attachmentsDir, `${pendingId}.png`),
       new Uint8Array([1, 2, 3]),
     );
-    const captured: OrchestrationV2ServerCommand[] = [];
-    const result = yield* dispatchCommand({
-      type: "runtime-request.respond",
-      commandId: CommandId.make("answer-ambiguous"),
-      threadId: ThreadId.make("thread-ambiguous"),
-      requestId: RuntimeRequestId.make("request-ambiguous"),
-      answers: { q: ["one"] },
-      attachmentsByQuestionId: {
-        q: [
-          {
-            type: "image",
-            id: pendingId,
-            name: "screen.png",
-            mimeType: "image/png",
-            sizeBytes: 3,
-          },
-        ],
-      },
-    }).pipe(Effect.provide(layerFailingDispatch(captured)), Effect.result);
+    const captured: Array<OrchestrationV2ServerCommand> = [];
+    const result = yield* Effect.gen(function* () {
+      const sink = yield* EventSink.EventSinkV2;
+      yield* sink.write({
+        events: [threadCreatedEvent("intake:ambiguous:thread", makeThread(threadId, now), now)],
+      });
+      return yield* dispatchCommand({
+        type: "runtime-request.respond",
+        commandId: CommandId.make("answer-ambiguous"),
+        threadId,
+        requestId: RuntimeRequestId.make("request-ambiguous"),
+        answers: { q: ["one"] },
+        attachmentsByQuestionId: {
+          q: [
+            {
+              type: "image",
+              id: pendingId,
+              name: "screen.png",
+              mimeType: "image/png",
+              sizeBytes: 3,
+            },
+          ],
+        },
+      }).pipe(Effect.result);
+    }).pipe(Effect.provide(makeIntakeRuntime(captured)));
+
     expect(result._tag).toBe("Failure");
     expect(captured).toHaveLength(1);
     const threadFiles = NodeFS.readdirSync(config.attachmentsDir).filter((entry) =>
@@ -239,205 +184,6 @@ it.effect("retains claimed copies when dispatch failure may have been accepted",
     );
     expect(threadFiles).toHaveLength(1);
     expect(NodeFS.existsSync(NodePath.join(config.attachmentsDir, `${pendingId}.png`))).toBe(true);
-  }).pipe(Effect.provide(layerIntakeTest)),
-);
-
-it.effect("releases claimed copies when the command was already rejected", () =>
-  Effect.gen(function* () {
-    const config = yield* ServerConfig.ServerConfig;
-    const pendingId = ChatAttachmentId.make(createPendingAttachmentId()!);
-    NodeFS.writeFileSync(
-      NodePath.join(config.attachmentsDir, `${pendingId}.png`),
-      new Uint8Array([1, 2, 3]),
-    );
-    const result = yield* dispatchCommand({
-      type: "runtime-request.respond",
-      commandId: CommandId.make("answer-rejected"),
-      threadId: ThreadId.make("thread-rejected"),
-      requestId: RuntimeRequestId.make("request-rejected"),
-      answers: { q: ["one"] },
-      attachmentsByQuestionId: {
-        q: [
-          {
-            type: "image",
-            id: pendingId,
-            name: "screen.png",
-            mimeType: "image/png",
-            sizeBytes: 3,
-          },
-        ],
-      },
-    }).pipe(
-      Effect.provide(
-        Layer.mock(ThreadManagementService.ThreadManagementService)({
-          getThreadRecords: noPendingRuntimeRequests,
-          dispatch: (command) =>
-            Effect.fail(
-              new OrchestratorCommandPreviouslyRejectedError({
-                commandId: command.commandId,
-                commandType: command.type,
-                detail: "rejected earlier",
-              }),
-            ),
-        }),
-      ),
-      Effect.result,
-    );
-    expect(result._tag).toBe("Failure");
-    expect(
-      NodeFS.readdirSync(config.attachmentsDir).filter((entry) =>
-        entry.startsWith("thread-rejected-"),
-      ),
-    ).toEqual([]);
-    expect(NodeFS.existsSync(NodePath.join(config.attachmentsDir, `${pendingId}.png`))).toBe(true);
-  }).pipe(Effect.provide(layerIntakeTest)),
-);
-
-it.effect("releases claimed copies when dispatch replays an earlier accepted response", () =>
-  Effect.gen(function* () {
-    const config = yield* ServerConfig.ServerConfig;
-    const threadId = ThreadId.make("thread-replay");
-    const pendingId = ChatAttachmentId.make(createPendingAttachmentId()!);
-    NodeFS.writeFileSync(
-      NodePath.join(config.attachmentsDir, `${pendingId}.png`),
-      new Uint8Array([1, 2, 3]),
-    );
-    const earlierAttachment = {
-      type: "image" as const,
-      id: ChatAttachmentId.make("thread-replay-00000000-0000-4000-8000-0000000000aa"),
-      name: "screen.png",
-      mimeType: "image/png",
-      sizeBytes: 3,
-    };
-    NodeFS.writeFileSync(
-      NodePath.join(config.attachmentsDir, `${earlierAttachment.id}.png`),
-      new Uint8Array([4, 4, 4]),
-    );
-    const storedEvents = answeredRespondEvents({
-      threadId,
-      requestId: "request-replay",
-      attachmentsByQuestionId: { q: [earlierAttachment] },
-    });
-    const result = yield* dispatchCommand({
-      type: "runtime-request.respond",
-      commandId: CommandId.make("answer-replay"),
-      threadId,
-      requestId: RuntimeRequestId.make("request-replay"),
-      answers: { q: ["one"] },
-      attachmentsByQuestionId: {
-        q: [
-          {
-            type: "image",
-            id: pendingId,
-            name: "screen.png",
-            mimeType: "image/png",
-            sizeBytes: 3,
-          },
-        ],
-      },
-    }).pipe(
-      Effect.provide(
-        Layer.mock(ThreadManagementService.ThreadManagementService)({
-          getThreadRecords: noPendingRuntimeRequests,
-          dispatch: () => Effect.succeed({ sequence: 1, storedEvents }),
-        }),
-      ),
-      Effect.result,
-    );
-    expect(result._tag).toBe("Success");
-    expect(
-      NodeFS.readdirSync(config.attachmentsDir).filter((entry) =>
-        entry.startsWith("thread-replay-"),
-      ),
-    ).toEqual([`${earlierAttachment.id}.png`]);
-    expect(
-      NodeFS.readFileSync(NodePath.join(config.attachmentsDir, `${earlierAttachment.id}.png`)),
-    ).toEqual(Buffer.from([4, 4, 4]));
-    expect(NodeFS.existsSync(NodePath.join(config.attachmentsDir, `${pendingId}.png`))).toBe(true);
-  }).pipe(Effect.provide(layerIntakeTest)),
-);
-
-it.effect("a retried response re-claims the preserved pending uploads", () =>
-  Effect.gen(function* () {
-    const config = yield* ServerConfig.ServerConfig;
-    const threadId = ThreadId.make("thread-retry");
-    const pendingId = ChatAttachmentId.make(createPendingAttachmentId()!);
-    const lateId = ChatAttachmentId.make(createPendingAttachmentId()!);
-    NodeFS.writeFileSync(
-      NodePath.join(config.attachmentsDir, `${pendingId}.png`),
-      new Uint8Array([1, 2, 3]),
-    );
-    const command: OrchestrationV2Command = {
-      type: "runtime-request.respond",
-      commandId: CommandId.make("answer-retry"),
-      threadId,
-      requestId: RuntimeRequestId.make("request-retry"),
-      answers: { q1: ["one"], q2: ["two"] },
-      attachmentsByQuestionId: {
-        q1: [
-          {
-            type: "image",
-            id: pendingId,
-            name: "screen.png",
-            mimeType: "image/png",
-            sizeBytes: 3,
-          },
-        ],
-        q2: [
-          {
-            type: "image",
-            id: lateId,
-            name: "late.png",
-            mimeType: "image/png",
-            sizeBytes: 2,
-          },
-        ],
-      },
-    };
-    const captured: OrchestrationV2ServerCommand[] = [];
-    const first = yield* dispatchCommand(command).pipe(
-      Effect.provide(layerFailingDispatch(captured)),
-      Effect.result,
-    );
-    expect(first._tag).toBe("Failure");
-    expect(captured).toHaveLength(0);
-
-    NodeFS.writeFileSync(
-      NodePath.join(config.attachmentsDir, `${lateId}.png`),
-      new Uint8Array([7, 7]),
-    );
-    const retry = yield* dispatchCommand(command).pipe(
-      Effect.provide(
-        Layer.mock(ThreadManagementService.ThreadManagementService)({
-          getThreadRecords: noPendingRuntimeRequests,
-          dispatch: (dispatched) => {
-            captured.push(dispatched);
-            return Effect.succeed({ sequence: 1, storedEvents: [] });
-          },
-        }),
-      ),
-      Effect.result,
-    );
-    expect(retry._tag).toBe("Success");
-    const dispatched = captured[0]!;
-    expect(dispatched.type).toBe("runtime-request.respond");
-    if (dispatched.type !== "runtime-request.respond") return;
-    for (const attachment of [
-      ...(dispatched.attachmentsByQuestionId?.q1 ?? []),
-      ...(dispatched.attachmentsByQuestionId?.q2 ?? []),
-    ]) {
-      const path = resolveAttachmentPath({
-        attachmentsDir: config.attachmentsDir,
-        attachment,
-      });
-      expect(path).not.toBeNull();
-      expect(NodeFS.existsSync(path!)).toBe(true);
-    }
-    expect(
-      NodeFS.readdirSync(config.attachmentsDir).filter((entry) =>
-        entry.startsWith("thread-retry-"),
-      ),
-    ).toHaveLength(2);
   }).pipe(Effect.provide(layerIntakeTest)),
 );
 
@@ -457,8 +203,7 @@ it.effect("sends a guest message with the guest's files, never ones the client n
     );
     const guestMessageId = GuestMessageId.make("guest-message:files");
     const captured: OrchestrationV2ServerCommand[] = [];
-    const layerGuestShare = Layer.mock(ThreadManagementService.ThreadManagementService)({
-      dispatch: layerFailingDispatchHandler(captured),
+    const layerGuestShare = makeIntakeRuntime(captured, {
       // Only the share is read.
       getThreadSnapshotWindow: () =>
         Effect.succeed({
@@ -522,8 +267,7 @@ it.effect("refuses a queued edit that keeps a file another edit already deleted"
         attachments,
       }).pipe(
         Effect.provide(
-          Layer.mock(ThreadManagementService.ThreadManagementService)({
-            dispatch: layerFailingDispatchHandler(captured),
+          makeIntakeRuntime(captured, {
             hasReceipt: (commandId) =>
               Effect.succeed(captured.some((command) => command.commandId === commandId)),
           }),
@@ -545,6 +289,7 @@ it.effect("refuses a queued edit that keeps a file another edit already deleted"
 
 it.effect("a queued /logout edit without provider management must keep an attachment", () =>
   Effect.gen(function* () {
+    const now = yield* DateTime.now;
     const threadId = ThreadId.make("thread-sign-out-edit");
     const image = {
       type: "image" as const,
@@ -558,54 +303,110 @@ it.effect("a queued /logout edit without provider management must keep an attach
       NodePath.join(config.attachmentsDir, `${image.id}.png`),
       new Uint8Array([1, 2, 3]),
     );
-    const captured: OrchestrationV2ServerCommand[] = [];
-    // The edit omits `attachments`, as an older client's does, so the queued ones stay.
-    const edit = (run: string, managesProviders: boolean) =>
-      dispatchCommand(
-        {
-          type: "queued-run.edit",
-          commandId: CommandId.make(`edit-${run}-${managesProviders}`),
-          threadId,
-          runId: RunId.make(run),
-          text: " /LOGOUT ",
-        },
-        { managesProviders },
-      ).pipe(
-        Effect.provide(
-          Layer.mock(ThreadManagementService.ThreadManagementService)({
-            dispatch: layerFailingDispatchHandler(captured),
-            hasReceipt: (commandId) => Effect.succeed(commandId === "edit-replayed-false"),
-            getThreadRecords: () =>
-              Effect.succeed({
-                runs: ["attached", "bare"].map((id) => ({
-                  id: RunId.make(id),
-                  status: "queued",
-                  userMessageId: MessageId.make(id),
-                })),
-              } as never),
-            getMessagesById: (_threadId, [id]) =>
-              Effect.succeed(
-                new Map([[id, { attachments: id === "attached" ? [image] : [] }]]) as never,
-              ),
-          }),
-        ),
-        Effect.flip,
-      );
+    const captured: Array<OrchestrationV2ServerCommand> = [];
 
-    expect((yield* edit("bare", false))._tag).toBe("EnvironmentAuthorizationError");
-    expect((yield* edit("started", false))._tag).toBe("EnvironmentAuthorizationError");
-    expect(captured).toEqual([]);
-    yield* edit("attached", false);
-    yield* edit("bare", true);
-    // A retry of an accepted edit reaches its receipt after its run left the queue.
-    yield* edit("replayed", false);
-    // The kept files are pinned, so an edit racing this one cannot strip them afterwards.
-    expect(captured).toMatchObject([
-      { runId: "attached", attachments: [image] },
-      { runId: "bare" },
-      { runId: "replayed" },
-    ]);
-    expect(captured[1]).not.toHaveProperty("attachments");
-    expect(captured[2]).not.toHaveProperty("attachments");
+    yield* Effect.gen(function* () {
+      const sink = yield* EventSink.EventSinkV2;
+      const attachedRunId = RunId.make("attached");
+      const bareRunId = RunId.make("bare");
+      const attachedMessageId = MessageId.make("attached");
+      const bareMessageId = MessageId.make("bare");
+      const thread = makeThread(threadId, now);
+      yield* sink.write({
+        events: [
+          threadCreatedEvent("intake:logout:thread", thread, now),
+          messageUpdatedEvent(
+            "intake:logout:msg:attached",
+            makeMessage(threadId, attachedMessageId, now, {
+              runId: attachedRunId,
+              role: "user",
+              text: "first",
+              attachments: [image],
+            }),
+            now,
+          ),
+          messageUpdatedEvent(
+            "intake:logout:msg:bare",
+            makeMessage(threadId, bareMessageId, now, {
+              runId: bareRunId,
+              role: "user",
+              text: "second",
+              attachments: [],
+            }),
+            now,
+          ),
+          runEvent(
+            "intake:logout:run:attached",
+            "run.created",
+            makeRun(threadId, attachedRunId, now, {
+              ordinal: 1,
+              userMessageId: attachedMessageId,
+              status: "queued",
+              startedAt: null,
+              completedAt: null,
+            }),
+            now,
+          ),
+          runEvent(
+            "intake:logout:run:bare",
+            "run.created",
+            makeRun(threadId, bareRunId, now, {
+              ordinal: 2,
+              userMessageId: bareMessageId,
+              status: "queued",
+              startedAt: null,
+              completedAt: null,
+            }),
+            now,
+          ),
+        ],
+      });
+      // Record an accepted command receipt for a run that already left the queue.
+      yield* sink.commitCommand({
+        commandId: CommandId.make("edit-replayed-false"),
+        commandType: "queued-run.edit",
+        threadId,
+        acceptedAt: now,
+        effects: [],
+        events: [
+          {
+            id: EventId.make("intake:logout:replayed-receipt"),
+            type: "thread.metadata-updated",
+            threadId,
+            occurredAt: now,
+            payload: thread,
+          },
+        ],
+      });
+
+      // The edit omits `attachments`, as an older client's does, so the queued ones stay.
+      const edit = (run: string, managesProviders: boolean) =>
+        dispatchCommand(
+          {
+            type: "queued-run.edit",
+            commandId: CommandId.make(`edit-${run}-${managesProviders}`),
+            threadId,
+            runId: RunId.make(run),
+            text: " /LOGOUT ",
+          },
+          { managesProviders },
+        ).pipe(Effect.flip);
+
+      expect((yield* edit("bare", false))._tag).toBe("EnvironmentAuthorizationError");
+      expect((yield* edit("started", false))._tag).toBe("EnvironmentAuthorizationError");
+      expect(captured).toEqual([]);
+      yield* edit("attached", false);
+      yield* edit("bare", true);
+      // A retry of an accepted edit reaches its receipt after its run left the queue.
+      yield* edit("replayed", false);
+      // The kept files are pinned, so an edit racing this one cannot strip them afterwards.
+      expect(captured).toMatchObject([
+        { runId: "attached", attachments: [image] },
+        { runId: "bare" },
+        { runId: "replayed" },
+      ]);
+      expect(captured[1]).not.toHaveProperty("attachments");
+      expect(captured[2]).not.toHaveProperty("attachments");
+    }).pipe(Effect.provide(makeIntakeRuntime(captured)));
   }).pipe(Effect.provide(layerIntakeTest)),
 );

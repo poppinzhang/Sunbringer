@@ -117,6 +117,9 @@ it.layer(layerTest)("DeepSeekHarnessDriver", (it) => {
           `deepseekHarness:home:${path.resolve(path.join("/test-home", ".dsh-work"))}`,
         );
 
+        const capabilities = yield* instance.orchestrationAdapter.getCapabilities();
+        assert.isFalse(capabilities.sessions.supportsRuntimeModeSwitchOnResume);
+        assert.isFalse(capabilities.threads.canForkThread);
         const snapshot = yield* instance.snapshot.refresh;
         const expectedBinary = path.join("/test-home", ".local", "bin", "dsh");
         const dshLaunches = launches.filter((entry) => entry.command === expectedBinary);
