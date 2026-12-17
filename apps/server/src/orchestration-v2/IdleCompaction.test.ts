@@ -381,12 +381,25 @@ describe("IdleCompactionService", () => {
     { mode: "beforeCacheExpires", driver: "codex", instance: "codex", reads: 0 },
     { mode: "beforeCacheExpires", driver: "codex", instance: "custom-codex", reads: 0 },
     { mode: "beforeCacheExpires", driver: "claudeAgent", instance: "custom-claude", reads: 1 },
-    { mode: "beforeCacheExpires", unconfigured: true, reads: 1 },
+    {
+      mode: "beforeCacheExpires",
+      unconfigured: true,
+      explicitProviderRegistration: false,
+      reads: 1,
+    },
+    {
+      mode: "beforeCacheExpires",
+      unconfigured: true,
+      explicitProviderRegistration: true,
+      reads: 0,
+    },
   ] as const)(
-    "loads history only for eligible idle compaction: $mode/$override/$projectDisabled/$instance/$unconfigured",
+    "loads history only for eligible idle compaction: $mode/$override/$enabled/$projectDisabled/$instance/$explicitProviderRegistration",
     (scenario) => {
       const test = {
         override: "default",
+        enabled: true,
+        explicitProviderRegistration: true,
         projectDisabled: false,
         ...scenario,
       } as const;
@@ -434,13 +447,14 @@ describe("IdleCompactionService", () => {
         const runtimeLayer = makeIdleCompactionRuntime({
           settings: {
             idleCompaction: test.mode,
+            explicitProviderRegistration: test.explicitProviderRegistration,
             providerInstances:
               "unconfigured" in test
                 ? {}
                 : {
                     [selectedInstance]: {
                       driver,
-                      enabled: true,
+                      enabled: test.enabled,
                       config: { idleCompaction: test.override },
                     },
                   },

@@ -130,7 +130,7 @@ it("starts a keyboard-sourced menu on its first action when the opener was focus
   await userEvent.click(fixture.origin);
   expect(fixture.origin.matches(":focus-visible")).toBe(false);
   void createLocalApi().contextMenu.show(items, { x: 0, y: 0 }, "keyboard");
-  expect(label()).toBe("Rename");
+  await expect.element(page.getByRole("menuitem", { name: "Rename", exact: true })).toHaveFocus();
 });
 
 it("keeps focus on the parent menu when leaving a submenu onto a non-action area", async () => {

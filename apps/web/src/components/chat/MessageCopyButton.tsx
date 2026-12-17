@@ -42,7 +42,8 @@ export const MessageCopyButton = memo(function MessageCopyButton({
       render={
         <Button
           aria-label={label}
-          onClick={() => copyToClipboard(text)}
+          aria-disabled={isCopied || undefined}
+          onClick={isCopied ? undefined : () => copyToClipboard(text)}
           ref={ref}
           type="button"
           size={size}

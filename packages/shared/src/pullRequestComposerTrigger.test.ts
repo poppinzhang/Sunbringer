@@ -157,7 +157,7 @@ describe("narrowPullRequestReferences", () => {
 });
 
 describe("pullRequestCompletions", () => {
-  it("treats medial, final and capital sigma as the same letter", () => {
+  it("matches all forms of sigma while preserving Greek accents", () => {
     const options = {
       authors: [{ login: "alex", name: "Νίκος", avatarUrl: null }],
       references: [
@@ -171,10 +171,12 @@ describe("pullRequestCompletions", () => {
         5,
       ).map((completion) => completion.token);
     expect(tokens("@Σ")).toEqual(["@alex"]);
+    expect(tokens("@Νίκος")).toEqual(["@alex"]);
+    expect(tokens("@Νικος")).toEqual([]);
     expect(tokens("!ος")).toEqual(["!23"]);
   });
 
-  it("matches precomposed and decomposed accents alike, but not unaccented letters", () => {
+  it("matches Latin names and titles with composed, decomposed or omitted accents", () => {
     const options = {
       authors: [{ login: "contributor", name: "Jos\u00e9", avatarUrl: null }],
       references: [
@@ -191,7 +193,10 @@ describe("pullRequestCompletions", () => {
     expect(tokens("@Jose\u0301")).toEqual(["@contributor"]);
     expect(tokens("#Caf\u00e9")).toEqual(["#7"]);
     expect(tokens("#Cafe\u0301")).toEqual(["#7"]);
-    expect(tokens("@Jose")).toEqual([]);
+    expect(tokens("@Jose")).toEqual(["@contributor"]);
+    expect(tokens("#Cafe")).toEqual(["#7"]);
+    expect(tokens("@Josue")).toEqual([]);
+    expect(tokens("#Cave")).toEqual([]);
   });
 
   it("matches dotted capital I with a plain lowercase i", () => {

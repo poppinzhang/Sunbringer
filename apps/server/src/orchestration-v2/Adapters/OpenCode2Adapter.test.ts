@@ -111,9 +111,10 @@ const ev = (
   ...(label === undefined ? {} : { label }),
 });
 
+const MCP_SERVER = "t3-code-c26f2f1fb6fb";
 const mcpRules = [
   rule("t3-code-*", "*", "deny"),
-  rule("t3-code-c26f2f1fb6fbbcc2_*", "*", "allow"),
+  rule(`${MCP_SERVER}_*`, "*", "allow"),
   rule("t3u-*", "*", "deny"),
 ];
 const t3Rules = [rule("*", "*", "allow"), ...mcpRules];
@@ -976,6 +977,7 @@ it.layer(testLayer)("OpenCode2 adapter", (it) => {
       ]);
       assert.deepEqual((yield* thread.turn("hi")).terminal.failure, {
         class: "usage_limit",
+        quotaExhausted: true,
         code: "provider.unknown",
         message: weekly,
         retryable: null,
@@ -2690,7 +2692,6 @@ it.layer(testLayer)("OpenCode2 adapter", (it) => {
       Effect.gen(function* () {
         const mcp = yield* McpProviderSessions.McpProviderSessions;
         yield* Effect.addFinalizer(() => mcp.clear(threadId));
-        const server = "t3-code-c26f2f1fb6fbbcc2";
         const pages = [
           { html: "<p>orbits</p>", title: "Orbits", height: 480 },
           { html: "<p>scale</p>", title: "Scale", height: 1490 },
@@ -2765,10 +2766,10 @@ it.layer(testLayer)("OpenCode2 adapter", (it) => {
             {
               toolCalls: [
                 tc("search", { query: "html" }),
-                tc(`${server}.html_preview`, { html: pages[0]!.html, width: 728 }),
-                tc(`${server}.html_render`, pages[0]!),
+                tc(`${MCP_SERVER}.html_preview`, { html: pages[0]!.html, width: 728 }),
+                tc(`${MCP_SERVER}.html_render`, pages[0]!),
                 tc("t3-code-thread_other.html_render", pages[1]!),
-                tc(`${server}.html_render`, pages[1]!),
+                tc(`${MCP_SERVER}.html_render`, pages[1]!),
               ],
               truncated: false,
             },
@@ -2791,7 +2792,7 @@ it.layer(testLayer)("OpenCode2 adapter", (it) => {
               { type: "file", uri: "data:image/png;base64,iVBORw0KGgo=", mime: "image/png" },
             ],
             {
-              toolCalls: msgs.map((m) => tc(`${server}.send_to_user`, { message: m })),
+              toolCalls: msgs.map((m) => tc(`${MCP_SERVER}.send_to_user`, { message: m })),
               truncated: false,
             },
             true,
@@ -2907,9 +2908,8 @@ it.layer(testLayer)("OpenCode2 adapter", (it) => {
         const mcp = yield* McpProviderSessions.McpProviderSessions;
         yield* Effect.addFinalizer(() => mcp.clear(threadId));
         yield* setMcpSession(mcp);
-        const server = "t3-code-c26f2f1fb6fbbcc2";
         const addT3 = out("mcp.add", {
-          server,
+          server: MCP_SERVER,
           "location[directory]": WORK,
           config: {
             type: "remote",
@@ -2934,7 +2934,7 @@ it.layer(testLayer)("OpenCode2 adapter", (it) => {
             }),
             ...promptSeq(),
             execOk(),
-            ...req("mcp.remove", { server, "location[directory]": WORK }),
+            ...req("mcp.remove", { server: MCP_SERVER, "location[directory]": WORK }),
           ],
           { onPrompt: (i) => prompts.push(i) },
         );
@@ -2954,12 +2954,12 @@ it.layer(testLayer)("OpenCode2 adapter", (it) => {
         ];
         const names = yield* Effect.forEach(ids, t3McpServerName);
         for (const name of names) {
-          assert.match(name, /^t3-code-[0-9a-f]{16}$/);
+          assert.match(name, /^t3-code-[0-9a-f]{12}$/);
           for (const tool of T3_MCP_TOOL_NAMES) assert.isAtMost(`${name}_${tool}`.length, 64);
         }
         assert.equal(new Set(names).size, ids.length);
-        assert.equal(names[0], "t3-code-63abb5df2b188bdd");
-        assert.equal(yield* t3McpServerName(threadId), server);
+        assert.equal(names[0], "t3-code-63abb5df2b18");
+        assert.equal(yield* t3McpServerName(threadId), MCP_SERVER);
       }),
   );
 
@@ -3818,7 +3818,7 @@ it.layer(testLayer)("OpenCode2 adapter", (it) => {
             permissions: [
               rule("*", "*", "allow"),
               rule("t3-code-*", "*", "deny"),
-              rule("t3-code-7c81f4ba96860743_*", "*", "allow"),
+              rule("t3-code-7c81f4ba9686_*", "*", "allow"),
               rule("t3u-*", "*", "deny"),
             ],
           }),
