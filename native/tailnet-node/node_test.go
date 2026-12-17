@@ -16,6 +16,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"tailscale.com/ipn"
@@ -80,6 +81,8 @@ func TestSanitizeHostname(t *testing.T) {
 type fakeNode struct {
 	mu         sync.Mutex
 	state      ipnstate.Status
+	statusErr  error
+	loginErr   error
 	notes      chan string
 	logins     atomic.Int32
 	closed     atomic.Bool
@@ -101,15 +104,26 @@ func (f *fakeNode) Listen(network, addr string) (net.Listener, error) {
 func (f *fakeNode) StatusWithoutPeers(context.Context) (*ipnstate.Status, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if f.statusErr != nil {
+		return nil, f.statusErr
+	}
 	st := f.state
 	return &st, nil
 }
 
-func (f *fakeNode) StartLoginInteractive(context.Context) error { f.logins.Add(1); return nil }
-func (f *fakeNode) Close() error                                { f.closed.Store(true); return nil }
+func (f *fakeNode) StartLoginInteractive(context.Context) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.logins.Add(1)
+	return f.loginErr
+}
+
+func (f *fakeNode) Close() error { f.closed.Store(true); return nil }
 
 func (f *fakeNode) watch(ctx context.Context, changed func(errMsg string)) error {
-	changed("")
+	if f.notes != nil {
+		changed("")
+	}
 	for {
 		select {
 		case <-ctx.Done():
@@ -298,17 +312,21 @@ func TestControlProtocol(t *testing.T) {
 		t.Fatalf("untagged %+v", st)
 	}
 
-	for _, bad := range []string{"http://headscale.example/register", "https://user@headscale.example/register", "javascript:alert(1)"} {
-		f.set(func(st *ipnstate.Status) { st.BackendState, st.AuthURL = ipn.NeedsLogin.String(), bad })
-		resp, _ := h.request(map[string]any{"id": "login", "type": "status"})
-		if resp.Status.State != "needsLogin" || resp.Status.LoginURL != "" {
-			t.Fatalf("exposed %q: %+v", bad, resp.Status)
-		}
-	}
-
 	resp, _ = h.request(startCommand("3", stateDir))
 	if !resp.OK || len(h.nodes) != 0 {
 		t.Fatalf("identical start restarted the node: %+v", resp)
+	}
+
+	for _, bad := range []string{
+		"http://headscale.example/register", "https://user@headscale.example/register", "javascript:alert(1)",
+		"https://.", "https://..", "https://headscale.example:0/register", "https://headscale.example:65536/register",
+		"https://headscale.example/register/invalid path",
+	} {
+		f.set(func(st *ipnstate.Status) { st.BackendState, st.AuthURL = ipn.NeedsLogin.String(), bad })
+		resp, _ := h.request(map[string]any{"id": "login", "type": "status"})
+		if resp.Status.State != "needsLogin" || resp.Status.LoginURL != "" || resp.Status.Error == "" {
+			t.Fatalf("expected an error for %q: %+v", bad, resp.Status)
+		}
 	}
 
 	restart := startCommand("4", stateDir)
@@ -368,33 +386,124 @@ func TestStartValidation(t *testing.T) {
 	}
 }
 
+func silentLogin(t *testing.T, authKey string, publish func(Status)) (*session, *fakeNode) {
+	f := &fakeNode{state: ipnstate.Status{
+		BackendState: ipn.NeedsLogin.String(),
+		Health:       []string{"failed to reach https://control.example/register/secret"},
+	}}
+	s := &session{ctx: t.Context(), node: f, authKey: authKey, publish: publish}
+	s.startWatch()
+	s.refresh()
+	return s, f
+}
+
 func TestLoginFallbackAfterGrace(t *testing.T) {
-	grace := loginGrace
-	loginGrace = 0
-	t.Cleanup(func() { loginGrace = grace })
-
-	h := newHarness(t, ipnstate.Status{BackendState: ipn.NeedsLogin.String()})
-	cmd := startCommand("1", t.TempDir())
-	delete(cmd, "authKey")
-	h.request(cmd)
-	f := h.node()
-	for i := range 3 {
-		if resp, _ := h.request(map[string]any{"id": "s", "type": "status"}); resp.Status.State != "needsLogin" {
-			t.Fatalf("status %d: %+v", i, resp)
+	synctest.Test(t, func(t *testing.T) {
+		s, f := silentLogin(t, "", func(Status) {})
+		keyed, keyNode := silentLogin(t, "tskey-auth-secret", func(Status) {})
+		rejected, rejectedNode := silentLogin(t, "", func(Status) {})
+		rejected.recordError("login denied")
+		time.Sleep(loginGrace)
+		synctest.Wait()
+		if st := keyed.refresh(); st.Error != "" || keyNode.logins.Load() != 0 {
+			t.Fatalf("interrupted auth key enrollment: %+v, logins=%d", st, keyNode.logins.Load())
 		}
-	}
-	if got := f.logins.Load(); got != 1 {
-		t.Fatalf("%d interactive logins, want 1", got)
-	}
+		for range 3 {
+			if st := s.refresh(); st.State != "needsLogin" || st.Error != "" || f.logins.Load() != 1 {
+				t.Fatalf("login after grace: %+v, logins=%d", st, f.logins.Load())
+			}
+		}
+		time.Sleep(time.Minute)
+		synctest.Wait()
+		if !s.hasError() {
+			t.Fatal("refresh prevented login timeout")
+		}
+		f.state.BackendState = ipn.Running.String()
+		if st := s.refresh(); st.Error != "" || s.hasError() {
+			t.Fatalf("timeout after login: %+v", st)
+		}
+		if !keyed.hasError() || keyNode.logins.Load() != 0 {
+			t.Fatal("auth key enrollment should time out without requesting an interactive login")
+		}
+		keyNode.state.BackendState = ipn.Running.String()
+		if st := keyed.refresh(); st.Error != "" || keyed.hasError() {
+			t.Fatalf("timeout after auth key enrollment: %+v", st)
+		}
+		if st := rejected.refresh(); st.Error != "login denied" || rejectedNode.logins.Load() != 0 {
+			t.Fatalf("overrode backend error: %+v, logins=%d", st, rejectedNode.logins.Load())
+		}
+	})
+}
 
-	// An auth key enrolls headlessly; a browser login would interrupt it.
-	h.request(map[string]any{"id": "stop", "type": "stop"})
-	h.request(startCommand("2", t.TempDir()))
-	keyed := h.node()
-	h.request(map[string]any{"id": "s", "type": "status"})
-	if got := keyed.logins.Load(); got != 0 {
-		t.Fatalf("%d interactive logins during auth key enrollment", got)
-	}
+func TestBrowserLoginWithoutNotifications(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var published atomic.Pointer[Status]
+		s, f := silentLogin(t, "", func(st Status) { published.Store(&st) })
+
+		time.Sleep(loginTimeout - time.Second)
+		synctest.Wait()
+		if st := published.Load(); st.Error != "" || f.logins.Load() != 1 {
+			t.Fatalf("before timeout: %+v, logins=%d", st, f.logins.Load())
+		}
+		time.Sleep(time.Second)
+		synctest.Wait()
+		if st := published.Load(); st.State != "needsLogin" || st.LoginURL != "" ||
+			!strings.Contains(st.Error, "network") || strings.Contains(st.Error, "secret") || !s.hasError() {
+			t.Fatalf("missing safe, retryable timeout: %+v", st)
+		}
+		if st := s.refresh(); st.Error == "" || f.logins.Load() != 1 {
+			t.Fatalf("status after timeout: %+v, logins=%d", st, f.logins.Load())
+		}
+
+		f.state.AuthURL = "https://control.example/register/late"
+		if st := s.refresh(); st.LoginURL != f.state.AuthURL || st.Error != "" || s.hasError() {
+			t.Fatalf("late login URL: %+v", st)
+		}
+		// Registration clears the link before the node reaches Running.
+		f.state.AuthURL = ""
+		s.refresh()
+		time.Sleep(time.Minute)
+		synctest.Wait()
+		if st := published.Load(); st.Error != "" || f.logins.Load() != 1 {
+			t.Fatalf("waiting for approval: %+v, logins=%d", st, f.logins.Load())
+		}
+	})
+}
+
+func TestLoginBackendFailureAllowsRetry(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		failure := errors.New("failed to request https://control.example/register/secret")
+		start, first := silentLogin(t, "", func(Status) {})
+		read, second := silentLogin(t, "", func(Status) {})
+		invalid, third := silentLogin(t, "", func(Status) {})
+		third.mu.Lock()
+		third.state.AuthURL = "http://control.example/register/secret"
+		third.mu.Unlock()
+		if st := invalid.refresh(); st.Error == "" || st.LoginURL != "" {
+			t.Errorf("invalid link left no retry option: %+v", st)
+		}
+		first.mu.Lock()
+		first.loginErr = failure
+		first.mu.Unlock()
+		time.Sleep(loginGrace)
+		synctest.Wait()
+		if !start.hasError() {
+			t.Error("failed login request left no retry option")
+		}
+		second.mu.Lock()
+		second.statusErr = failure
+		second.mu.Unlock()
+		time.Sleep(loginTimeout - loginGrace)
+		synctest.Wait()
+		if !read.hasError() {
+			t.Error("status read failure at the deadline left no retry option")
+		}
+		for _, s := range []*session{start, read, invalid} {
+			if st := s.refresh(); st.Error == "" || strings.Contains(st.Error, "secret") {
+				t.Fatalf("expected a safe sign-in error: %+v", st)
+			}
+		}
+	})
 }
 
 func TestForceLoginAndAuthKeyErrors(t *testing.T) {

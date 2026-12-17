@@ -88,6 +88,10 @@ const makeFakeSidecar = Effect.gen(function* () {
   const behavior = {
     state: "running" as SidecarState,
     loginUrl: true,
+    onStart: (
+      response: Effect.Effect<void>,
+      _publish: (state: SidecarState) => Effect.Effect<void>,
+    ) => response,
     protocolVersion: 1,
     error: undefined as string | undefined,
   };
@@ -111,7 +115,15 @@ const makeFakeSidecar = Effect.gen(function* () {
                 ? sidecarStatus(behavior.state, command, behavior.error)
                 : sidecarStatus("stopped");
             if (status.state === "needsLogin" && !behavior.loginUrl) delete status.loginUrl;
-            yield* push({ type: "response", id: command.id, ok: true, status });
+            const response = push({ type: "response", id: command.id, ok: true, status });
+            if (command.type === "start") {
+              yield* behavior.onStart(response, (state) =>
+                push({ type: "status", status: sidecarStatus(state, command) }),
+              );
+            } else {
+              yield* push({ type: "status", status });
+              yield* response;
+            }
           }
         }),
       );
@@ -330,6 +342,36 @@ describe("EmbeddedTailnet", () => {
         assert.lengthOf(fake.commands, 3);
       }),
     ),
+  );
+
+  it.effect.each(["before", "after"] as const)(
+    "keeps a login URL published just %s the stale start response",
+    (order) =>
+      withFake({}, (fake) =>
+        Effect.gen(function* () {
+          const tailnet = yield* EmbeddedTailnet.EmbeddedTailnet;
+          yield* tailnet.start(TARGET_URL);
+          fake.behavior.state = "needsLogin";
+          fake.behavior.loginUrl = false;
+          fake.behavior.onStart = (response, publish) =>
+            Effect.gen(function* () {
+              if (order === "before") yield* publish("needsLogin");
+              yield* response;
+              if (order === "after") yield* publish("needsLogin");
+              // Keep the stdin write in flight until the reader has published the URL.
+              yield* tailnet.subscribeStatus.pipe(
+                Stream.filter((status) => status.loginUrl === LOGIN_URL),
+                Stream.runHead,
+              );
+            });
+
+          const first = yield* tailnet.configure({ enabled: true });
+          assert.equal(first.loginUrl, LOGIN_URL);
+          const unchanged = yield* tailnet.configure({ enabled: true });
+          assert.equal(unchanged.loginUrl, LOGIN_URL);
+          assert.lengthOf(fake.commands, 1);
+        }),
+      ),
   );
 
   it.effect("retries a login that has no URL by starting over without the old key", () =>

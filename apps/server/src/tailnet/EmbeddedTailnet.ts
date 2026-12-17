@@ -441,9 +441,15 @@ const make = Effect.gen(function* () {
   );
   const desiredRef = yield* Ref.make(initialDesired);
 
-  const publish = Effect.fnUntraced(function* (next: EmbeddedTailnetStatus) {
-    const previous = yield* Ref.getAndSet(statusRef, next);
-    if (sameStatus(previous, next)) return;
+  const publish = Effect.fnUntraced(function* (
+    next: EmbeddedTailnetStatus,
+    expected?: EmbeddedTailnetStatus,
+  ) {
+    const changed = yield* Ref.modify(statusRef, (previous) => {
+      if (expected !== undefined && previous !== expected) return [false, previous];
+      return [!sameStatus(previous, next), next];
+    });
+    if (!changed) return;
     if (next.phase === "running") yield* Ref.set(restartAttempt, 0);
     yield* PubSub.publish(changes, next);
   });
@@ -767,6 +773,9 @@ const make = Effect.gen(function* () {
       yield* Ref.set(pendingAuthKey, Option.none());
       const explicitAuthKey = Option.getOrUndefined(transientKey);
       const authKey = explicitAuthKey ?? config.embeddedTailnetAuthKey;
+      // A watcher can publish a newer status on either side of the start response.
+      // Sample after stop so its final event can't suppress the new session's snapshot.
+      const beforeStart = yield* Ref.get(statusRef);
       const status = yield* proc.request(command, {
         authKey,
         // Force interactive re-enrollment only for an explicit one-time key so an untagged
@@ -774,11 +783,10 @@ const make = Effect.gen(function* () {
         forceLogin: explicitAuthKey !== undefined,
       });
       yield* Ref.set(appliedRef, command);
-      return status;
+      yield* cancelRetry;
+      yield* publish(fromSidecarStatus(desired, status), beforeStart);
     }).pipe(Effect.result);
     if (Result.isFailure(outcome)) return yield* failNode(outcome.failure);
-    yield* cancelRetry;
-    yield* publish(fromSidecarStatus(desired, outcome.success));
   });
 
   // The retry path above calls this; it runs only after `make` returns.

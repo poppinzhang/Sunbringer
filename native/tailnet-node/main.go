@@ -16,6 +16,8 @@ import (
 	"strings"
 	"sync"
 	"syscall"
+
+	"tailscale.com/net/netns"
 )
 
 const (
@@ -27,6 +29,12 @@ const (
 var ambientEnv = []string{
 	"TS_AUTHKEY", "TS_AUTH_KEY", "TS_CLIENT_SECRET", "TS_CLIENT_ID", "TS_ID_TOKEN", "TS_AUDIENCE",
 	"TS_CONTROL_URL", "TSNET_FORCE_LOGIN",
+}
+
+func init() {
+	// This userspace-only sidecar installs no host routes that could loop back into tsnet.
+	// Binding to the default interface can bypass VPN routes to the control server.
+	netns.SetEnabled(false)
 }
 
 func main() {

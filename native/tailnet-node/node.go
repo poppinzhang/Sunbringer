@@ -14,6 +14,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode"
 
 	"golang.org/x/net/idna"
 	"tailscale.com/client/local"
@@ -26,12 +27,11 @@ import (
 )
 
 const (
-	serviceTag  = "tag:sunbringer"
-	servicePort = 3773
+	serviceTag   = "tag:sunbringer"
+	servicePort  = 3773
+	loginGrace   = 5 * time.Second // Give tsnet time to publish its own login URL first.
+	loginTimeout = 30 * time.Second
 )
-
-// tsnet requests a login URL while starting; give it time to publish one first.
-var loginGrace = 5 * time.Second
 
 // Status is the normalized node state reported to the parent process.
 type Status struct {
@@ -217,8 +217,19 @@ func sanitizeHostname(raw string) string {
 }
 
 func validLoginURL(raw string) bool {
+	// A link the settings page cannot open must not end the wait for a usable URL.
+	if strings.Contains(raw, "\\") || strings.ContainsFunc(raw, unicode.IsSpace) {
+		return false
+	}
 	u, err := url.Parse(raw)
-	return err == nil && u.Scheme == "https" && u.Hostname() != "" && u.User == nil
+	if err != nil || u.Scheme != "https" || strings.TrimRight(u.Hostname(), ".") == "" || u.User != nil {
+		return false
+	}
+	if port := u.Port(); port != "" {
+		n, err := strconv.ParseUint(port, 10, 16)
+		return err == nil && n != 0
+	}
+	return true
 }
 
 func snapshot(cfg config, st *ipnstate.Status) Status {
@@ -257,7 +268,7 @@ func snapshot(cfg config, st *ipnstate.Status) Status {
 
 type session struct {
 	cfg      config
-	authKey  string // Used only to redact backend error messages and detect auth changes.
+	authKey  string
 	node     backend
 	listener net.Listener
 	proxy    *tailnetProxy
@@ -266,12 +277,14 @@ type session struct {
 	cancel   context.CancelFunc
 	work     sync.WaitGroup
 
-	mu           sync.Mutex
-	last         Status
-	lastErr      string
-	enrolling    bool // An auth key enrolls without a browser; don't interrupt it.
-	loginPending bool
-	loginAfter   time.Time
+	mu             sync.Mutex
+	last           Status
+	lastErr        string
+	loginRequested bool
+	loginURLIssued bool
+	loginAfter     time.Time
+	loginDeadline  time.Time
+	loginTimer     *time.Timer
 }
 
 func startSession(cfg config, authKey string, forceLogin bool, open openFunc, publish func(Status)) (*session, error) {
@@ -301,12 +314,18 @@ func startSession(cfg config, authKey string, forceLogin bool, open openFunc, pu
 	ctx, cancel := context.WithCancel(context.Background())
 	s := &session{
 		cfg: cfg, authKey: authKey, node: node, listener: listener, proxy: newTailnetProxy(cfg.target), publish: publish,
-		ctx: ctx, cancel: cancel, enrolling: authKey != "", loginAfter: time.Now().Add(loginGrace),
+		ctx: ctx, cancel: cancel,
 	}
 	s.last = snapshot(cfg, &ipnstate.Status{})
 	s.work.Go(func() { _ = s.proxy.serve(listener) })
-	s.work.Go(s.watch)
+	s.startWatch()
 	return s, nil
+}
+
+func (s *session) startWatch() {
+	s.loginAfter = time.Now().Add(loginGrace)
+	s.loginTimer = time.NewTimer(loginGrace)
+	s.work.Go(s.watch)
 }
 
 func (s *session) recordError(errMsg string) {
@@ -315,14 +334,13 @@ func (s *session) recordError(errMsg string) {
 	}
 	s.mu.Lock()
 	s.lastErr = errMsg
-	s.enrolling = false
 	s.mu.Unlock()
 }
 
 func (s *session) hasError() bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.lastErr != ""
+	return s.lastErr != "" || s.last.Error != ""
 }
 
 func (s *session) watch() {
@@ -344,14 +362,13 @@ func (s *session) watch() {
 			}
 		}
 	})
-	grace := time.NewTimer(time.Until(s.loginAfter))
-	defer grace.Stop()
+	defer s.loginTimer.Stop()
 	for {
 		select {
 		case <-s.ctx.Done():
 			return
 		case <-changed:
-		case <-grace.C:
+		case <-s.loginTimer.C:
 		}
 		s.refresh()
 	}
@@ -364,30 +381,57 @@ func (s *session) refresh() Status {
 	ctx, cancel := context.WithTimeout(s.ctx, 5*time.Second)
 	defer cancel()
 	st, err := s.node.StatusWithoutPeers(ctx)
-	if err != nil {
+	// A failed status read must not consume the only timer that can end a pending wait.
+	next := s.last
+	if err == nil {
+		next = snapshot(s.cfg, st)
+	} else if s.loginDeadline.IsZero() || s.ctx.Err() != nil {
 		return s.last
 	}
-	next := snapshot(s.cfg, st)
-	switch {
-	case next.State == "running":
-		s.loginPending, s.enrolling, s.lastErr = false, false, ""
-	case next.State != "needsLogin":
-	case st.AuthURL != "":
+	if next.State == "running" {
+		s.loginRequested, s.loginURLIssued, s.lastErr = false, false, ""
+	}
+	if next.LoginURL != "" {
 		// The URL clears when registration succeeds, before the first netmap
 		// saves the node key. A second interactive login would rotate that key.
-		s.loginPending = true
-	case s.authKey == "" && !s.loginPending && !s.enrolling && !time.Now().Before(s.loginAfter):
-		s.loginPending = true
-		if s.node.StartLoginInteractive(ctx) != nil {
-			s.loginPending = false
-		}
+		s.loginURLIssued = true
 	}
-	if next.State != "running" {
-		next.Error = s.lastErr
+	next.Error = s.lastErr
+	switch {
+	case next.State != "needsLogin" || s.loginURLIssued || next.Error != "":
+		s.loginDeadline = time.Time{}
+	case s.last.Error != "":
+		next.Error = s.last.Error
+	case err == nil && st.AuthURL != "":
+		next.Error = "The control server returned an invalid sign-in link."
+	default:
+		next.Error = s.waitForLogin(ctx, err == nil)
 	}
 	s.last = next
 	s.publish(next)
 	return next
+}
+
+func (s *session) waitForLogin(ctx context.Context, statusAvailable bool) string {
+	now := time.Now()
+	if s.loginDeadline.IsZero() {
+		s.loginDeadline = now.Add(loginTimeout)
+	}
+	if !now.Before(s.loginDeadline) {
+		return "Tailscale sign-in timed out. Check network access to the control server and retry."
+	}
+	if now.Before(s.loginAfter) {
+		return ""
+	}
+	// An unreachable control server may send no further IPN notifications.
+	s.loginTimer.Reset(time.Until(s.loginDeadline))
+	if statusAvailable && s.authKey == "" && !s.loginRequested {
+		s.loginRequested = true
+		if s.node.StartLoginInteractive(ctx) != nil {
+			return "Could not request a sign-in link. Try again."
+		}
+	}
+	return ""
 }
 
 // close stops serving and shuts the node down, keeping its persisted identity.
