@@ -16,6 +16,7 @@ import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
 
 import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
+import type { OrchestratorV2Error } from "../orchestration-v2/Orchestrator.ts";
 import * as ThreadManagementService from "../orchestration-v2/ThreadManagementService.ts";
 import * as Settings from "../serverSettings.ts";
 
@@ -100,10 +101,13 @@ const base32Tag = (bytes: Uint8Array) => {
   return tag;
 };
 
-const make = Effect.gen(function* () {
+type ProjectLookup = (
+  threadId: ThreadId,
+) => Effect.Effect<ProjectId | undefined, OrchestratorV2Error>;
+
+export const make = Effect.fn("MessageSecrets.make")(function* (lookupProject: ProjectLookup) {
   const store = yield* ServerSecretStore.ServerSecretStore;
   const settings = yield* Settings.ServerSettingsService;
-  const threads = yield* ThreadManagementService.ThreadManagementService;
   const fileSystem = yield* FileSystem.FileSystem;
   const mac = yield* Mac.Mac;
   const storeFailed = (cause: unknown) => new MessageSecretError({ reason: "store_failed", cause });
@@ -173,8 +177,7 @@ const make = Effect.gen(function* () {
       const projectId =
         "projectId" in scope
           ? scope.projectId
-          : (yield* threads.getThreadShell(scope.threadId).pipe(Effect.mapError(storeFailed)))
-              ?.projectId;
+          : yield* lookupProject(scope.threadId).pipe(Effect.mapError(storeFailed));
       if (projectId === undefined) return yield* storeFailed("thread not found");
       let protectedText = "";
       let protectedTitle: string | undefined = title;
@@ -245,7 +248,16 @@ const make = Effect.gen(function* () {
   return MessageSecrets.of({ protect, read });
 });
 
-export const layer = Layer.effect(MessageSecrets, make);
+export const layer = Layer.effect(
+  MessageSecrets,
+  ThreadManagementService.ThreadManagementService.pipe(
+    Effect.flatMap((threads) =>
+      make((threadId) =>
+        threads.getThreadShell(threadId).pipe(Effect.map((shell) => shell?.projectId)),
+      ),
+    ),
+  ),
+);
 
 /** For tests of code that sends messages: protection off, and no secret stored. */
 export const layerOff = Layer.succeed(

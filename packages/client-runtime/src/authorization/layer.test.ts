@@ -9,12 +9,11 @@ import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
-import * as Ref from "effect/Ref";
 import * as TestClock from "effect/testing/TestClock";
 
-import * as Dpop from "../dpop/signer.ts";
+import { makeFakeDpopSigner } from "../../testkit/FakeDpopSigner.ts";
+import { makeFakePlatform } from "../../testkit/FakePlatform.ts";
 import * as RpcHttp from "../rpc/http.ts";
-import * as ClientCapabilities from "../platform/capabilities.ts";
 import * as RemoteEnvironmentAuthorization from "./service.ts";
 import {
   BearerConnectionCredential,
@@ -25,7 +24,6 @@ import {
 import * as ConnectionCredentialStore from "../connection/credentialStore.ts";
 import { OpenTailnetRoute, tailnetRouteOrigin } from "../connection/embeddedTailnet.ts";
 import { BearerConnectionTarget, ConnectionTransientError } from "../connection/model.ts";
-import * as ConnectionProfileStore from "../connection/profileStore.ts";
 import * as ConnectionResolver from "../connection/resolver.ts";
 
 const ENVIRONMENT_ID = EnvironmentId.make("environment-1");
@@ -87,23 +85,14 @@ const makeHarness = Effect.fn("TestRemoteAuthorization.makeHarness")(function* (
   readonly credentials?: ReadonlyArray<readonly [string, ConnectionCredential]>;
   readonly directWebSocketHeaders?: boolean;
 }) {
-  const thumbprint = yield* Ref.make("thumbprint-1");
-  const proofInputs = yield* Ref.make<
-    ReadonlyArray<{
-      readonly method: string;
-      readonly url: string;
-      readonly accessToken?: string;
-    }>
-  >([]);
-  const fetch = recordedFetch(input.responses, input.descriptor);
-
-  const signer = Dpop.DpopSigner.of({
-    thumbprint: Ref.get(thumbprint),
-    createProof: (proofInput) =>
-      Ref.update(proofInputs, (current) => [...current, proofInput]).pipe(
-        Effect.as(`proof:${proofInput.url}`),
-      ),
+  const platform = yield* makeFakePlatform({
+    clientMetadata: { label: "Sunbringer Test", deviceType: "mobile", os: "test" },
   });
+  for (const [id, credential] of input.credentials ?? []) {
+    platform.storage.credentials.set(id, credential);
+  }
+  const signer = makeFakeDpopSigner();
+  const fetch = recordedFetch(input.responses, input.descriptor);
   const authLayer =
     input.directWebSocketHeaders === true
       ? RemoteEnvironmentAuthorization.layerWithOptions({ directWebSocketHeaders: true })
@@ -111,28 +100,13 @@ const makeHarness = Effect.fn("TestRemoteAuthorization.makeHarness")(function* (
   const layer = authLayer.pipe(
     Layer.provideMerge(
       Layer.mergeAll(
+        platform.makeLayer(),
+        signer.layer,
         RpcHttp.layerRemoteHttpClient(fetch.fetchFn),
-        Layer.succeed(Dpop.DpopSigner, signer),
-        ConnectionCredentialStore.layerMemory(input.credentials),
-        Layer.succeed(
-          ClientCapabilities.ClientPresentation,
-          ClientCapabilities.ClientPresentation.of({
-            metadata: {
-              label: "Sunbringer Test",
-              deviceType: "mobile",
-              os: "test",
-            },
-          }),
-        ),
       ),
     ),
   );
-  return {
-    layer,
-    proofInputs,
-    fetch,
-    thumbprint,
-  };
+  return { layer, platform, proofInputs: signer.proofs, fetch };
 });
 
 const prepareDirectBearer = Effect.fn("TestRemoteAuthorization.prepareDirectBearer")(function* (
@@ -159,33 +133,8 @@ const prepareDirectBearer = Effect.fn("TestRemoteAuthorization.prepareDirectBear
     ),
     enabled: true,
   };
-  const unused = () => Effect.die("unused");
-  const layer = ConnectionResolver.layer.pipe(
-    Layer.provide(
-      Layer.mergeAll(
-        harness.layer,
-        Layer.succeed(ConnectionProfileStore.ConnectionProfileStore, {
-          get: unused,
-          put: unused,
-          remove: unused,
-        }),
-        Layer.succeed(ConnectionCredentialStore.ConnectionCredentialStore, {
-          get: () => Effect.succeedSome(credential),
-          put: unused,
-          remove: unused,
-        }),
-        Layer.succeed(ClientCapabilities.PrimaryEnvironmentAuth, {
-          bearerToken: Effect.succeedNone,
-        }),
-        Layer.succeed(ClientCapabilities.SshEnvironmentGateway, {
-          provision: unused,
-          prepare: unused,
-          disconnect: unused,
-        }),
-      ),
-    ),
-  );
-  const resolver = yield* ConnectionResolver.ConnectionResolver.pipe(Effect.provide(layer));
+  harness.platform.storage.credentials.set(target.connectionId, credential);
+  const resolver = yield* ConnectionResolver.make.pipe(Effect.provide(harness.layer));
   return yield* Effect.forEach(Array.from({ length: times }), () =>
     resolver.prepare(entry).pipe(Effect.result),
   );
@@ -207,7 +156,6 @@ describe("RemoteEnvironmentAuthorization", () => {
             orchestrationProtocolVersion: ORCHESTRATION_PROTOCOL_VERSION,
           },
           responses: [websocketTicket("first"), websocketTicket("second")],
-          credentials: [["direct-1", credential]],
         });
         const ports = [4011, 4022];
         const prepared = yield* prepareDirectBearer(
@@ -256,9 +204,12 @@ describe("RemoteEnvironmentAuthorization", () => {
           "4022",
           "4022",
         ]);
-        expect(
-          (yield* Ref.get(harness.proofInputs)).map((proof) => new URL(proof.url).port),
-        ).toEqual(["4011", "4011", "4022", "4022"]);
+        expect(harness.proofInputs.map((proof) => new URL(proof.url).port)).toEqual([
+          "4011",
+          "4011",
+          "4022",
+          "4022",
+        ]);
       }),
   );
 
@@ -351,7 +302,7 @@ describe("RemoteEnvironmentAuthorization", () => {
         _tag: "DpopConnectionCredential",
         accessToken: "renewed-direct-token",
       });
-      expect((yield* Ref.get(harness.proofInputs)).map((proof) => proof.url)).toEqual([
+      expect(harness.proofInputs.map((proof) => proof.url)).toEqual([
         `${ENDPOINT.httpBaseUrl}/oauth/token`,
         `${ENDPOINT.httpBaseUrl}/api/auth/websocket-ticket/rpc`,
         `${ENDPOINT.httpBaseUrl}/ws`,

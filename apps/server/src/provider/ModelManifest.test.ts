@@ -58,6 +58,7 @@ describe("resolveProviderCatalog", () => {
   it.effect("expires badges when rereading a cached manifest without a refresh", () => {
     const manifest: ModelManifest.ModelManifestData = {
       version: 1,
+      updatedAt: REMOTE_UPDATED_AT,
       currentModels: {},
       providers: {
         synthetic: {
@@ -73,22 +74,27 @@ describe("resolveProviderCatalog", () => {
         },
       },
     };
+    let requests = 0;
     return Effect.gen(function* () {
+      const source = yield* ModelManifest.ModelManifest;
+      yield* source.refresh;
       const service = yield* ModelCatalog.ModelCatalog;
       const readCatalog = service.current(ProviderDriverKind.make("synthetic"));
       assert.strictEqual((yield* readCatalog)?.models[0]?.badge, "new");
       yield* TestClock.adjust("7 days");
       assert.strictEqual((yield* readCatalog)?.models[0]?.badge, undefined);
+      assert.strictEqual(requests, 1);
     }).pipe(
       Effect.provide(
         ModelManifest.layerModelCatalog.pipe(
+          Layer.provideMerge(ModelManifest.layer),
           Layer.provide(
-            Layer.succeed(ModelManifest.ModelManifest, {
-              current: Effect.succeed(manifest),
-              refresh: Effect.die("Catalog reads must not refresh the manifest"),
-              forceRefresh: Effect.die("Catalog reads must not refresh the manifest"),
-              refreshOnDemand: Effect.die("Catalog reads must not refresh the manifest"),
-              refreshInBackground: Effect.die("Catalog reads must not refresh the manifest"),
+            layerService({
+              prefix: "model-badge-expiry-test",
+              response: () => {
+                requests++;
+                return Response.json(manifest);
+              },
             }),
           ),
         ),

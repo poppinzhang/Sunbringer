@@ -1,5 +1,7 @@
 import { describe, expect, it } from "@effect/vitest";
 import {
+  AuthAccessTokenType,
+  AuthStandardClientScopes,
   EnvironmentId,
   ORCHESTRATION_PROTOCOL_HEADER,
   ORCHESTRATION_PROTOCOL_VERSION_TEXT,
@@ -27,9 +29,11 @@ import * as TestClock from "effect/testing/TestClock";
 import type { HttpClient } from "effect/http";
 import { AsyncResult } from "effect/reactivity";
 
+import { layerPendingConnectionDriver, makeFakePlatform } from "../../testkit/FakePlatform.ts";
 import * as RemoteEnvironmentAuthorization from "../authorization/service.ts";
+import { DpopConnectionCredential } from "../connection/catalog.ts";
+import * as ConnectionCredentialStore from "../connection/credentialStore.ts";
 import {
-  AVAILABLE_CONNECTION_STATE,
   BearerConnectionTarget,
   ConnectionBlockedError,
   ConnectionTransientError,
@@ -39,7 +43,6 @@ import {
 } from "../connection/model.ts";
 import * as EnvironmentRegistry from "../connection/registry.ts";
 import * as EnvironmentSupervisor from "../connection/supervisor.ts";
-import type * as RpcSession from "../rpc/session.ts";
 import {
   executeAuthenticatedEnvironmentHttpRequest,
   executeConnectedEnvironmentHttpRequest,
@@ -142,32 +145,16 @@ function credentialRejectedResponse(reason = "invalid_credential") {
   );
 }
 
-function makeHarness(reply: (requestNumber: number) => Response | Promise<Response>) {
+const makeHarness = Effect.fn("TestEnvironmentHttpAuth.makeHarness")(function* (
+  reply: (requestNumber: number) => Response | Promise<Response>,
+  direct: DirectDpopConnection = DIRECT,
+) {
   const calls: Array<{ readonly url: string; readonly init: RequestInit }> = [];
   const authorizations: Array<{
     readonly connection: DirectDpopConnection;
     readonly rejectedAccessToken?: string;
   }> = [];
   const proofs: Array<Dpop.DpopProofInput> = [];
-  const remoteAuthorization = RemoteEnvironmentAuthorization.RemoteEnvironmentAuthorization.of({
-    authorizeBearer: () => Effect.die("Unexpected bearer connection preparation."),
-    authorizeDirectDpop: () => Effect.die("HTTP requests must not prepare a WebSocket connection."),
-    authorizeDirectDpopHttp: (connection, rejectedAccessToken) =>
-      Effect.sync(() => {
-        authorizations.push({
-          connection,
-          ...(rejectedAccessToken === undefined ? {} : { rejectedAccessToken }),
-        });
-        return {
-          _tag: "Dpop" as const,
-          accessToken: rejectedAccessToken === undefined ? "current-token" : "renewed-token",
-          expiresAtEpochMs: 3_600_000,
-          directConnection: connection,
-        };
-      }),
-    rememberCheckedDescriptor: () => Effect.void,
-    renewDpopBeforeExpiry: () => Effect.die("HTTP requests must not renew a socket's token."),
-  });
   const signer = Dpop.DpopSigner.of({
     thumbprint: Effect.succeed("test-thumbprint"),
     createProof: (input) =>
@@ -176,12 +163,51 @@ function makeHarness(reply: (requestNumber: number) => Response | Promise<Respon
         return `proof-${proofs.length}`;
       }),
   });
-  const fetchFn: typeof fetch = async (request, init) => {
+  const exchanges: RequestInit[] = [];
+  const httpLayer = RpcHttp.layerRemoteHttpClient(async (request, init) => {
+    if (String(request) === `${direct.httpBaseUrl}/oauth/token`) {
+      exchanges.push(init ?? {});
+      return Response.json({
+        access_token: "renewed-token",
+        issued_token_type: AuthAccessTokenType,
+        token_type: "DPoP",
+        expires_in: 3_600,
+        scope: AuthStandardClientScopes.join(" "),
+      });
+    }
     calls.push({ url: String(request), init: init ?? {} });
     return reply(calls.length);
-  };
+  });
+  const current = new DpopConnectionCredential({
+    accessToken: "current-token",
+    expiresAtEpochMs: 3_600_000,
+  });
+  const authLayer = RemoteEnvironmentAuthorization.layer.pipe(
+    Layer.provide(
+      Layer.mergeAll(
+        ConnectionCredentialStore.layerMemory([[direct.connectionId, current]]),
+        Layer.succeed(Dpop.DpopSigner, signer),
+        httpLayer,
+      ),
+    ),
+  );
+  const auth = yield* RemoteEnvironmentAuthorization.RemoteEnvironmentAuthorization.pipe(
+    Effect.provide(authLayer),
+  );
+  const remoteAuthorization = RemoteEnvironmentAuthorization.RemoteEnvironmentAuthorization.of({
+    ...auth,
+    authorizeDirectDpopHttp: (connection, rejectedAccessToken) =>
+      Effect.suspend(() => {
+        authorizations.push({
+          connection,
+          ...(rejectedAccessToken === undefined ? {} : { rejectedAccessToken }),
+        });
+        return auth.authorizeDirectDpopHttp(connection, rejectedAccessToken);
+      }),
+  });
   return {
     calls,
+    exchanges,
     authorizations,
     proofs,
     remoteAuthorization,
@@ -190,9 +216,9 @@ function makeHarness(reply: (requestNumber: number) => Response | Promise<Respon
       signer: Option.some(signer),
       remoteAuthorization: Option.some(remoteAuthorization),
     },
-    httpLayer: RpcHttp.layerRemoteHttpClient(fetchFn),
+    httpLayer,
   };
-}
+});
 
 // Resolves "settled" instead of hanging when the load finishes without sending another request.
 function nextRequestOrSettled(requests: Queue.Queue<number>, load: Fiber.Fiber<unknown, unknown>) {
@@ -202,7 +228,7 @@ function nextRequestOrSettled(requests: Queue.Queue<number>, load: Fiber.Fiber<u
   );
 }
 
-type HttpInput = ReturnType<typeof makeHarness>["input"];
+type HttpInput = Effect.Success<ReturnType<typeof makeHarness>>["input"];
 const LOADERS: ReadonlyArray<{
   readonly name: string;
   readonly method: string;
@@ -278,7 +304,7 @@ const LOADERS: ReadonlyArray<{
 describe("authenticated environment HTTP requests", () => {
   it.effect.each(LOADERS)("rejects an invalid $name response", (loader) =>
     Effect.gen(function* () {
-      const harness = makeHarness(() => Response.json({}));
+      const harness = yield* makeHarness(() => Response.json({}));
       const result = yield* loader
         .load(harness.input)
         .pipe(Effect.provide(harness.httpLayer), Effect.asVoid, Effect.flip);
@@ -289,7 +315,9 @@ describe("authenticated environment HTTP requests", () => {
 
   it.effect("keeps the status of a shell snapshot error that is not a declared error", () =>
     Effect.gen(function* () {
-      const harness = makeHarness(() => Response.json({ error: "bad_gateway" }, { status: 502 }));
+      const harness = yield* makeHarness(() =>
+        Response.json({ error: "bad_gateway" }, { status: 502 }),
+      );
       const error = yield* fetchEnvironmentShellSnapshot(harness.input).pipe(
         Effect.provide(harness.httpLayer),
         Effect.flip,
@@ -303,7 +331,7 @@ describe("authenticated environment HTTP requests", () => {
 
   it.effect.each(LOADERS)("uses the current DPoP token for $name", (loader) =>
     Effect.gen(function* () {
-      const harness = makeHarness(() => Response.json(loader.response));
+      const harness = yield* makeHarness(() => Response.json(loader.response));
       const result = yield* loader.load(harness.input).pipe(Effect.provide(harness.httpLayer));
 
       expect(result).toEqual(loader.expected);
@@ -367,7 +395,7 @@ describe("authenticated environment HTTP requests", () => {
     "signs the sent URL for a $name of a thread id that needs encoding",
     (loader) =>
       Effect.gen(function* () {
-        const harness = makeHarness(() => Response.json(loader.response));
+        const harness = yield* makeHarness(() => Response.json(loader.response));
         yield* loader.load(harness.input).pipe(Effect.provide(harness.httpLayer));
 
         const sent = harness.calls[0]!.url;
@@ -378,7 +406,7 @@ describe("authenticated environment HTTP requests", () => {
 
   it.effect("retries a rejected diff once with a new token and proof", () =>
     Effect.gen(function* () {
-      const harness = makeHarness((requestNumber) =>
+      const harness = yield* makeHarness((requestNumber) =>
         requestNumber === 1 ? credentialRejectedResponse() : Response.json(DIFF_RESULT),
       );
       const result = yield* PullRequestDiffLoader.fetchEnvironmentPullRequestDiff({
@@ -400,9 +428,12 @@ describe("authenticated environment HTTP requests", () => {
       ).toEqual(["DPoP current-token", "DPoP renewed-token"]);
       expect(harness.calls.map((call) => new Headers(call.init.headers).get("dpop"))).toEqual([
         "proof-1",
-        "proof-2",
+        "proof-3",
       ]);
-      expect(harness.proofs[1]).toEqual({
+      expect(harness.exchanges).toHaveLength(1);
+      expect(new Headers(harness.exchanges[0]!.headers).get("dpop")).toBe("proof-2");
+      expect(harness.proofs[1]).toEqual({ method: "POST", url: `${ORIGIN}/oauth/token` });
+      expect(harness.proofs[2]).toEqual({
         method: "POST",
         url: `${ORIGIN}/api/pull-requests/diff`,
         accessToken: "renewed-token",
@@ -413,7 +444,7 @@ describe("authenticated environment HTTP requests", () => {
 
   it.effect("renews credentials captured by the bounded snapshot loader", () =>
     Effect.gen(function* () {
-      const harness = makeHarness((requestNumber) =>
+      const harness = yield* makeHarness((requestNumber) =>
         requestNumber === 1
           ? credentialRejectedResponse()
           : Response.json(encodeBoundedSnapshot(BOUNDED_THREAD)),
@@ -452,7 +483,7 @@ describe("authenticated environment HTTP requests", () => {
 
   it.effect("preserves the credential rejection after the one recovery attempt fails", () =>
     Effect.gen(function* () {
-      const harness = makeHarness(() => credentialRejectedResponse());
+      const harness = yield* makeHarness(() => credentialRejectedResponse());
       const error = yield* PullRequestDiffLoader.fetchEnvironmentPullRequestDiff({
         ...harness.input,
         diff: DIFF,
@@ -464,6 +495,7 @@ describe("authenticated environment HTTP requests", () => {
       });
       expect(harness.calls).toHaveLength(2);
       expect(harness.authorizations).toHaveLength(2);
+      expect(harness.exchanges).toHaveLength(1);
     }),
   );
 
@@ -499,7 +531,7 @@ describe("authenticated environment HTTP requests", () => {
     },
   ])("does not renew or retry on $name", ({ reply, errorTag }) =>
     Effect.gen(function* () {
-      const harness = makeHarness(reply);
+      const harness = yield* makeHarness(reply);
       const error = yield* PullRequestDiffLoader.fetchEnvironmentPullRequestDiff({
         ...harness.input,
         diff: DIFF,
@@ -508,17 +540,18 @@ describe("authenticated environment HTTP requests", () => {
       expect(error._tag).toBe(errorTag);
       expect(harness.calls).toHaveLength(1);
       expect(harness.authorizations).toEqual([{ connection: DIRECT }]);
+      expect(harness.exchanges).toHaveLength(0);
     }),
   );
 
   it.effect.each([
-    { direct: true, failure: { credentialFailureReason: "session_revoked" }, retry: false },
-    { direct: true, failure: { dpopFailureReason: "key_mismatch" }, retry: false },
-    { direct: true, failure: { reason: "missing_credential" }, retry: false },
-    { direct: true, failure: { credentialFailureReason: "session_expired" }, retry: true },
+    { failure: { credentialFailureReason: "session_revoked" }, retry: false },
+    { failure: { dpopFailureReason: "key_mismatch" }, retry: false },
+    { failure: { reason: "missing_credential" }, retry: false },
+    { failure: { credentialFailureReason: "session_expired" }, retry: true },
   ] as const)(
-    "preserves HTTP auth diagnosis or renews once: direct=$direct, failure=$failure",
-    ({ direct, failure, retry }) =>
+    "preserves direct HTTP auth diagnosis or renews once for $failure",
+    ({ failure, retry }) =>
       Effect.gen(function* () {
         const rejection = {
           _tag: "EnvironmentAuthInvalidError",
@@ -527,56 +560,35 @@ describe("authenticated environment HTTP requests", () => {
           traceId: "trace-rejected",
           ...failure,
         };
-        const harness = makeHarness((requestNumber) =>
-          requestNumber === 1 ? Response.json(rejection, { status: 401 }) : Response.json(SHELL),
-        );
         const connection = { connectionId: "dpop:direct-1", httpBaseUrl: PREPARED.httpBaseUrl };
-        const directAuthorizations: Array<string | undefined> = [];
-        const remoteAuthorization =
-          RemoteEnvironmentAuthorization.RemoteEnvironmentAuthorization.of({
-            ...harness.remoteAuthorization,
-            authorizeDirectDpopHttp: (input, rejectedAccessToken) =>
-              Effect.gen(function* () {
-                directAuthorizations.push(rejectedAccessToken);
-                if (rejectedAccessToken !== undefined && !retry) {
-                  return yield* new ConnectionBlockedError({
-                    reason: "authentication",
-                    detail: "The environment credential is invalid.",
-                    hop: "server",
-                  });
-                }
-                return {
-                  _tag: "Dpop" as const,
-                  accessToken:
-                    rejectedAccessToken === undefined ? "current-token" : "renewed-token",
-                  expiresAtEpochMs: 3_600_000,
-                  directConnection: input,
-                };
-              }),
-          });
+        const harness = yield* makeHarness(
+          (requestNumber) =>
+            requestNumber === 1 ? Response.json(rejection, { status: 401 }) : Response.json(SHELL),
+          connection,
+        );
         const result = yield* fetchEnvironmentShellSnapshot({
           ...harness.input,
-          prepared: direct
-            ? {
-                ...PREPARED,
-                httpAuthorization: {
-                  _tag: "Dpop",
-                  accessToken: "expired-direct-token",
-                  expiresAtEpochMs: 0,
-                  directConnection: connection,
-                },
-              }
-            : PREPARED,
-          remoteAuthorization: Option.some(remoteAuthorization),
+          prepared: {
+            ...PREPARED,
+            httpAuthorization: {
+              _tag: "Dpop",
+              accessToken: "expired-direct-token",
+              expiresAtEpochMs: 0,
+              directConnection: connection,
+            },
+          },
         }).pipe(Effect.provide(harness.httpLayer), Effect.result);
 
         expect(result).toMatchObject(
           retry ? { _tag: "Success", success: SHELL } : { _tag: "Failure", failure: rejection },
         );
         expect(harness.calls).toHaveLength(retry ? 2 : 1);
-        expect(directAuthorizations).toEqual(
-          direct ? (retry ? [undefined, "current-token"] : [undefined]) : [],
+        expect(harness.authorizations).toEqual(
+          retry
+            ? [{ connection }, { connection, rejectedAccessToken: "current-token" }]
+            : [{ connection }],
         );
+        expect(harness.exchanges).toHaveLength(retry ? 1 : 0);
         if (retry) {
           expect(new Headers(harness.calls[1]!.init.headers).get("authorization")).toBe(
             "DPoP renewed-token",
@@ -587,7 +599,7 @@ describe("authenticated environment HTTP requests", () => {
 
   it.effect("recovers a session's unauthenticated 200 response before checking permissions", () =>
     Effect.gen(function* () {
-      const harness = makeHarness((requestNumber) =>
+      const harness = yield* makeHarness((requestNumber) =>
         Response.json(requestNumber === 1 ? UNAUTHENTICATED_SESSION : SESSION),
       );
       const result = yield* fetchEnvironmentSessionState(harness.input).pipe(
@@ -612,7 +624,7 @@ describe("authenticated environment HTTP requests", () => {
         const answered = new Promise<void>((resolve) => {
           answer = resolve;
         });
-        const harness = makeHarness((requestNumber) => {
+        const harness = yield* makeHarness((requestNumber) => {
           Queue.offerUnsafe(requests, requestNumber);
           return requestNumber === 1
             ? new Promise<Response>(() => {})
@@ -638,7 +650,7 @@ describe("authenticated environment HTTP requests", () => {
   it.effect("gives up on session permissions once a 60 second wait also times out", () =>
     Effect.gen(function* () {
       const requests = yield* Queue.unbounded<number>();
-      const harness = makeHarness((requestNumber) => {
+      const harness = yield* makeHarness((requestNumber) => {
         Queue.offerUnsafe(requests, requestNumber);
         return new Promise<Response>(() => {});
       });
@@ -668,7 +680,7 @@ describe("authenticated environment HTTP requests", () => {
 
   it.effect("reports persistent session rejection instead of showing missing permissions", () =>
     Effect.gen(function* () {
-      const harness = makeHarness(() => Response.json(UNAUTHENTICATED_SESSION));
+      const harness = yield* makeHarness(() => Response.json(UNAUTHENTICATED_SESSION));
       const error = yield* fetchEnvironmentSessionState(harness.input).pipe(
         Effect.provide(harness.httpLayer),
         Effect.flip,
@@ -691,7 +703,7 @@ describe("authenticated environment HTTP requests", () => {
     "leaves $name sessions unchanged without an authorization service",
     ({ authorization }) =>
       Effect.gen(function* () {
-        const harness = makeHarness(() => Response.json(UNAUTHENTICATED_SESSION));
+        const harness = yield* makeHarness(() => Response.json(UNAUTHENTICATED_SESSION));
         const result = yield* fetchEnvironmentSessionState({
           prepared: { ...PREPARED, httpAuthorization: authorization },
           signer: Option.none(),
@@ -734,7 +746,7 @@ describe("authenticated environment HTTP requests", () => {
     "falls back to the bare ticket path for $name media streams on a host without the audience route",
     ({ authorization, origin }) =>
       Effect.gen(function* () {
-        const harness = makeHarness((requestNumber) =>
+        const harness = yield* makeHarness((requestNumber) =>
           requestNumber === 1
             ? Response.json({ message: "Not Found" }, { status: 404 })
             : Response.json({ ticket: "bare-ticket", expiresAt: "2026-05-01T12:05:00.000Z" }),
@@ -767,7 +779,7 @@ describe("authenticated environment HTTP requests", () => {
 
   it.effect("reports renewal failure without sending the expired prepared token", () =>
     Effect.gen(function* () {
-      const harness = makeHarness(() => Response.json(SESSION));
+      const harness = yield* makeHarness(() => Response.json(SESSION));
       const failure = new ConnectionTransientError({
         reason: "transport",
         detail: "Host unavailable",
@@ -793,7 +805,7 @@ describe("authenticated environment HTTP requests", () => {
 
   it.effect("does not fall back to a captured DPoP token when authorization is unavailable", () =>
     Effect.gen(function* () {
-      const harness = makeHarness(() => Response.json(SESSION));
+      const harness = yield* makeHarness(() => Response.json(SESSION));
       const error = yield* fetchEnvironmentSessionState({
         prepared: PREPARED,
         signer: harness.input.signer,
@@ -816,15 +828,19 @@ describe("authenticated environment HTTP requests", () => {
           ...PREPARED,
           httpAuthorization: { _tag: "Bearer", token: "bearer-token" },
         };
-        const preparedRef = yield* SubscriptionRef.make(Option.some(prepared));
+        const platform = yield* makeFakePlatform();
+        platform.storage.targetsByEnv.set(TARGET.environmentId, [TARGET]);
+        platform.storage.disabledEnvs.add(TARGET.environmentId);
+        const registry = yield* EnvironmentRegistry.make.pipe(
+          Effect.provide(Layer.merge(platform.makeLayer(), layerPendingConnectionDriver)),
+        );
+        const managed = yield* registry.run(
+          TARGET.environmentId,
+          EnvironmentSupervisor.EnvironmentSupervisor,
+        );
         const supervisor = EnvironmentSupervisor.EnvironmentSupervisor.of({
-          target: PREPARED.target,
-          state: yield* SubscriptionRef.make(AVAILABLE_CONNECTION_STATE),
-          session: yield* SubscriptionRef.make<Option.Option<RpcSession.RpcSession>>(Option.none()),
-          prepared: preparedRef,
-          connect: Effect.void,
-          disconnect: Effect.void,
-          retryNow: Effect.void,
+          ...managed,
+          prepared: yield* SubscriptionRef.make(Option.some(prepared)),
           checkHttpOrigin: Ref.update(checks, (count) => count + 1),
         });
         const runSession = (respond: () => Response | Promise<Response>) =>
@@ -846,7 +862,7 @@ describe("authenticated environment HTTP requests", () => {
         yield* runSession(() => Promise.reject(new TypeError("Failed to fetch")));
         expect(yield* Ref.get(checks)).toBe(1);
 
-        const renewalHarness = makeHarness(() => Response.json(SESSION));
+        const renewalHarness = yield* makeHarness(() => Response.json(SESSION));
 
         // A failed credential renewal belongs to the HTTP operation and must never replace the socket.
         const directPrepared: PreparedConnection = {
@@ -923,12 +939,13 @@ describe("authenticated environment HTTP requests", () => {
         const lookupStarted = yield* Deferred.make<void>();
         const lookupInterrupted = yield* Deferred.make<void>();
         const blockedRegistry = EnvironmentRegistry.EnvironmentRegistry.of({
+          ...registry,
           run: () =>
             Deferred.succeed(lookupStarted, undefined).pipe(
               Effect.andThen(Effect.never),
               Effect.onInterrupt(() => Deferred.succeed(lookupInterrupted, undefined)),
             ),
-        } as unknown as EnvironmentRegistry.EnvironmentRegistry["Service"]);
+        });
         const blockedTimeoutFiber = yield* executeAuthenticatedEnvironmentHttpRequest({
           prepared,
           signer: Option.none(),

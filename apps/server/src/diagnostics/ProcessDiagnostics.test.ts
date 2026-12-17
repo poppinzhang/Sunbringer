@@ -7,7 +7,6 @@ import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
-import * as Stream from "effect/Stream";
 
 import * as DesktopTelemetryReceiver from "../resourceTelemetry/DesktopTelemetryReceiver.ts";
 import * as NativeTelemetryClient from "../resourceTelemetry/NativeTelemetryClient.ts";
@@ -115,38 +114,32 @@ describe("ProcessDiagnostics", () => {
           ioSemantics: "storage",
         },
       ]);
-      const staleTelemetry = yield* Effect.service(ResourceTelemetry.ResourceTelemetry).pipe(
-        Effect.flatMap((telemetry) => telemetry.latest),
-        Effect.provide(layerTelemetryFor(snapshot)),
-      );
-      const layerTelemetry = Layer.succeed(
-        ResourceTelemetry.ResourceTelemetry,
-        ResourceTelemetry.ResourceTelemetry.of({
-          latest: Effect.succeed(staleTelemetry),
-          changes: Stream.empty,
-          subscribe: Effect.die("unused"),
-          readHistory: () => Effect.die("unused"),
+      const layer = ProcessDiagnostics.layer.pipe(
+        Layer.updateService(ResourceTelemetry.ResourceTelemetry, (telemetry) => ({
+          ...telemetry,
           refresh: Effect.fail(
             new ResourceTelemetry.ResourceTelemetryRefreshFailed({
               operation: "refresh",
               cause: new Error("collector unavailable"),
             }),
           ),
-          retry: Effect.die("unused"),
-        }),
+        })),
       );
-      const layer = ProcessDiagnostics.layer.pipe(Layer.provide(layerTelemetry));
 
-      const result = yield* Effect.service(ProcessDiagnostics.ProcessDiagnostics).pipe(
-        Effect.flatMap((processDiagnostics) =>
-          processDiagnostics.signal({
-            pid: CHILD_PID,
-            startTimeMs: 2_000,
-            signal: "SIGINT",
-          }),
-        ),
-        Effect.provide(layer),
-      );
+      const result = yield* Effect.gen(function* () {
+        const telemetry = yield* ResourceTelemetry.ResourceTelemetry;
+        yield* telemetry.refresh;
+        const cached = yield* telemetry.latest;
+        expect(
+          cached.processes.some(
+            ({ identity }) => identity.pid === CHILD_PID && identity.startTimeMs === 2_000,
+          ),
+        ).toBe(true);
+        const diagnostics = yield* ProcessDiagnostics.ProcessDiagnostics.pipe(
+          Effect.provide(layer),
+        );
+        return yield* diagnostics.signal({ pid: CHILD_PID, startTimeMs: 2_000, signal: "SIGINT" });
+      }).pipe(Effect.provide(layerTelemetryFor(snapshot)));
 
       expect(result).toEqual({
         pid: CHILD_PID,

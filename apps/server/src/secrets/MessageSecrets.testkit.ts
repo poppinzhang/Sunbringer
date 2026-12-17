@@ -1,12 +1,11 @@
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
-import { type ProjectId, type ThreadId } from "@t3tools/contracts";
+import { type ProjectId } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 
 import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
 import * as ServerConfig from "../config.ts";
-import * as ThreadManagementService from "../orchestration-v2/ThreadManagementService.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as MessageSecrets from "./MessageSecrets.ts";
 
@@ -19,20 +18,11 @@ export const layerMessageSecrets = (options: {
   readonly protect: boolean;
   readonly projects?: Readonly<Record<string, ProjectId>>;
 }) =>
-  MessageSecrets.layer.pipe(
-    Layer.provide(
-      Layer.mergeAll(
-        ServerSettings.layerTest({ protectMessageSecrets: options.protect }),
-        Layer.mock(ThreadManagementService.ThreadManagementService)({
-          getThreadShell: (threadId: ThreadId) =>
-            Effect.succeed(
-              options.projects?.[threadId] === undefined
-                ? null
-                : ({ id: threadId, projectId: options.projects[threadId] } as never),
-            ),
-        }),
-      ),
-    ),
+  Layer.effect(
+    MessageSecrets.MessageSecrets,
+    MessageSecrets.make((threadId) => Effect.succeed(options.projects?.[threadId])),
+  ).pipe(
+    Layer.provide(ServerSettings.layerTest({ protectMessageSecrets: options.protect })),
     Layer.provideMerge(ServerSecretStore.layer),
     Layer.provideMerge(
       ServerConfig.layerTest(process.cwd(), { prefix: "sunbringer-message-secrets-" }),
