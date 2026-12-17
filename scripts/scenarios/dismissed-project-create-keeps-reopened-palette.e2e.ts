@@ -38,15 +38,14 @@ test(
           (event: Event) => {
             const { data } = event as MessageEvent;
             const wire = typeof data === "string" ? [JSON.parse(data)].flat() : [];
-            if (
-              wire.some(
-                (message) =>
-                  message?._tag === "Exit" &&
-                  message.exit?._tag === "Success" &&
-                  String(message.requestId) === starts.get(this),
-              )
-            ) {
-              document.documentElement.dataset.scenarioCreateReply = "ready";
+            const reply = wire.find(
+              (message) =>
+                message?._tag === "Exit" &&
+                message.exit?._tag === "Success" &&
+                String(message.requestId) === starts.get(this),
+            );
+            if (reply) {
+              document.documentElement.dataset.scenarioProjectId = reply.exit.value.projectId;
               document.addEventListener(
                 "release-palette-create-project",
                 () => listener.call(this, event),
@@ -71,7 +70,9 @@ test(
     await palette.getByText("New project", { exact: true }).tap();
     await palette.getByRole("combobox").fill("new-scenario-project");
     await palette.getByRole("button", /^Create \(/).tap();
-    await browser.locator("html[data-scenario-create-reply=ready]").waitFor();
+    const created = browser.locator("html[data-scenario-project-id]");
+    await created.waitFor();
+    t3.trackProject((await created.getAttribute("data-scenario-project-id"))!);
     await browser.keyboard.press("Escape");
     await palette.getByText("New project", { exact: true }).waitFor();
     await browser.keyboard.press("Escape");
