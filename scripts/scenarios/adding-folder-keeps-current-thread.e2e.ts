@@ -80,7 +80,7 @@ test(
     await palette.getByRole("combobox").fill("> Add project");
     await palette.getByText("Add project", { exact: true }).tap();
     await palette.getByText("Local folder", { exact: true }).tap();
-    await palette.getByRole("combobox").fill(`${project}/next`);
+    await palette.getByRole("combobox", /^Enter path/).fill(`${project}/next`);
     await browser.keyboard.press("Enter");
     const reply = browser.locator("html[data-scenario-create-reply=ready]");
     await reply.waitFor();
