@@ -4275,7 +4275,53 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))(
   },
 );
 
-it.live("reloads a symlinked settings file after its target directory is replaced", () =>
+// macOS may coalesce renames or deliver the initial symlink event after registration.
+// Keep real file operations and control when each directory watch receives its event.
+const linkedSettingsWatch = (dotfiles: string, active: string) =>
+  Effect.gen(function* () {
+    const replaced = yield* Deferred.make<void>();
+    const registering = yield* Deferred.make<void>();
+    const allowRegistration = yield* Deferred.make<void>();
+    const edited = yield* Deferred.make<void>();
+    const notify = (signal: Deferred.Deferred<void>, event: FileSystem.WatchEvent) =>
+      Stream.fromEffect(Deferred.await(signal)).pipe(Stream.as(event), Stream.concat(Stream.never));
+    const backend = FileSystem.WatchBackend.of({
+      register: (directory, _info, options) =>
+        Option.some(
+          Stream.unwrap(
+            Effect.gen(function* () {
+              if (directory === active && (yield* Deferred.isDone(replaced))) {
+                yield* Deferred.succeed(registering, undefined);
+                yield* Deferred.await(allowRegistration);
+                options?.onReady?.();
+                return notify(edited, { _tag: "Update", path: "settings.json" });
+              }
+              options?.onReady?.();
+              if (directory !== dotfiles) return Stream.never;
+              return notify(replaced, { _tag: "Create", path: "active" });
+            }),
+          ),
+        ),
+    });
+
+    // Deliver on the test clock so the watcher and its debounce run in the same advance.
+    const deliver = (event: Deferred.Deferred<void>) =>
+      Effect.gen(function* () {
+        yield* Deferred.succeed(event, undefined).pipe(
+          Effect.delay(1),
+          Effect.forkScoped({ startImmediately: true }),
+        );
+        yield* TestClock.adjust("1 second");
+      });
+    return {
+      backend,
+      replace: deliver(replaced).pipe(Effect.andThen(Deferred.await(registering))),
+      register: deliver(allowRegistration),
+      edit: deliver(edited),
+    };
+  });
+
+it.effect("reloads a symlinked settings file after its target directory is replaced", () =>
   Effect.gen(function* () {
     const config = yield* ServerConfig.ServerConfig;
     const fs = yield* FileSystem.FileSystem;
@@ -4296,7 +4342,8 @@ it.live("reloads a symlinked settings file after its target directory is replace
     );
     yield* fs.remove(config.settingsPath, { force: true });
     yield* fs.symlink(path.join(active, "settings.json"), config.settingsPath);
-    yield* service.start;
+    const watch = yield* linkedSettingsWatch(dotfiles, active);
+    yield* service.start.pipe(Effect.provideService(FileSystem.WatchBackend, watch.backend));
     const changes = yield* service.subscribeChanges;
 
     yield* fs.writeFileString(
@@ -4305,6 +4352,8 @@ it.live("reloads a symlinked settings file after its target directory is replace
     );
     yield* fs.rename(active, path.join(dotfiles, "previous"));
     yield* fs.rename(restored, active);
+    yield* watch.replace;
+    yield* watch.register;
 
     const restoredSettings = yield* changes.pipe(
       Stream.filter((settings) => settings.defaultAutoPull),
@@ -4317,6 +4366,7 @@ it.live("reloads a symlinked settings file after its target directory is replace
       `{ "responseStreamingMode": "paragraph" }`,
     );
 
+    yield* watch.edit;
     const reloaded = yield* changes.pipe(
       Stream.filter((settings) => settings.responseStreamingMode === "paragraph"),
       Stream.runHead,
@@ -4384,65 +4434,23 @@ it.effect("publishes edits made before the restored settings watch is registered
       `{ "responseStreamingMode": "turn" }`,
     );
 
-    const replaced = yield* Deferred.make<void>();
-    const registering = yield* Deferred.make<void>();
-    const allowRegistration = yield* Deferred.make<void>();
-    const settingsLayer = layerServerSettings().pipe(
-      Layer.provide(
-        Layer.succeed(
-          FileSystem.FileSystem,
-          FileSystem.FileSystem.of({
-            ...fs,
-            watch: (directory, options) =>
-              Stream.unwrap(
-                Effect.gen(function* () {
-                  if (directory === dotfiles) {
-                    options?.onReady?.();
-                    return Stream.fromEffect(Deferred.await(replaced)).pipe(
-                      Stream.as({ _tag: "Create", path: "active" } as const),
-                      Stream.concat(Stream.never),
-                    );
-                  }
-                  if (directory !== active) return fs.watch(directory, options);
-                  if (yield* Deferred.isDone(replaced)) {
-                    yield* Deferred.succeed(registering, undefined);
-                    yield* Deferred.await(allowRegistration);
-                  }
-                  options?.onReady?.();
-                  return Stream.never;
-                }),
-              ),
-          }),
-        ),
-      ),
-    );
-
+    const watch = yield* linkedSettingsWatch(dotfiles, active);
     yield* Effect.gen(function* () {
       const config = yield* ServerConfig.ServerConfig;
       const service = yield* ServerSettingsModule.ServerSettingsService;
       yield* fs.symlink(target, config.settingsPath);
-      yield* service.start;
+      yield* service.start.pipe(Effect.provideService(FileSystem.WatchBackend, watch.backend));
       const changes = yield* service.subscribeChanges;
 
       yield* fs.rename(active, path.join(dotfiles, "previous"));
       yield* fs.rename(restored, active);
-      // Deliver the event on the test clock so it drains the watcher and any eager debounce.
-      yield* Deferred.succeed(replaced, undefined).pipe(
-        Effect.delay(1),
-        Effect.forkScoped({ startImmediately: true }),
-      );
-      yield* TestClock.adjust("1 second");
-      yield* Deferred.await(registering);
+      yield* watch.replace;
       yield* service.withSettingsSnapshot(() => Effect.void);
       yield* fs.writeFileString(target, `{ "responseStreamingMode": "paragraph" }`);
-      yield* Deferred.succeed(allowRegistration, undefined).pipe(
-        Effect.delay(1),
-        Effect.forkScoped({ startImmediately: true }),
-      );
-      yield* TestClock.adjust("1 second");
+      yield* watch.register;
 
       const published = yield* changes.pipe(Stream.runHead);
       assert.equal(Option.getOrThrow(published).responseStreamingMode, "paragraph");
-    }).pipe(Effect.provide(settingsLayer));
+    }).pipe(Effect.provide(layerServerSettings()));
   }).pipe(Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
 );
