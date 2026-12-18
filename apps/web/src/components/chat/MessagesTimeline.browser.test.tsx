@@ -799,7 +799,11 @@ describe("MessagesTimeline work rows", () => {
     const viewport = props.listRef.current!.getScrollableNode()!;
     const distanceFromEnd = () =>
       viewport.scrollHeight - viewport.clientHeight - viewport.scrollTop;
-    await vi.waitFor(() => expect(distanceFromEnd()).toBeLessThan(2));
+    // Legend can be at the estimated end while its initial instant scroll still owns the list.
+    await vi.waitFor(() => {
+      expect(props.listRef.current!.getState().isFollowingEnd).toBe(true);
+      expect(distanceFromEnd()).toBeLessThan(2);
+    });
     using scrollTo = vi.spyOn(viewport, "scrollTo");
     const pinnedEnd = (behavior: ScrollBehavior) =>
       vi.waitFor(() => {

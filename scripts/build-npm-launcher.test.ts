@@ -121,7 +121,7 @@ it.layer(NodeServices.layer)("build-npm-launcher", (it) => {
         // macOS temp directories sit under /var, a link to /private/var, and the launcher
         // reports the resolved path it runs from.
         const root = yield* fs.realPath(
-          yield* fs.makeTempDirectoryScoped({ prefix: "t3-npm-launcher-test-" }),
+          yield* fs.makeTempDirectoryScoped({ prefix: "sunbringer-npm-launcher-test-" }),
         );
         const output = yield* buildNpmLauncher({
           version: VERSION,
@@ -190,7 +190,7 @@ it.layer(NodeServices.layer)("build-npm-launcher", (it) => {
 
         yield* fs.writeFileString(
           path.join(versionDir, "sunbringer"),
-          "#!/t3-test-missing-loader\n",
+          "#!/sunbringer-test-missing-loader\n",
         );
         for (const _attempt of [1, 2]) {
           const cached = yield* run(process.execPath, [launcher, "serve"], { cwd: root, env });
@@ -376,13 +376,18 @@ fs.readFileSync = (file, ...rest) => {
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
         const path = yield* Path.Path;
-        for (const executable of [
-          "#!/t3-test-missing-loader\n",
-          '#!/bin/sh\necho "runtime loader failed" >&2\nexit 42\n',
-          "#!/bin/sh\nkill -TERM $$\n",
-          '#!/bin/sh\ntrap \'echo caught > "$SUNBRINGER_TEST_TERM"; exit 42\' TERM\necho ready > "$SUNBRINGER_TEST_READY"\nwhile :; do :; done\n',
-        ]) {
-          const root = yield* fs.makeTempDirectoryScoped({ prefix: "t3-npm-validation-test-" });
+        for (const [executable, reason] of [
+          ["#!/sunbringer-test-missing-loader\n", "ENOENT"],
+          ['#!/bin/sh\necho "runtime loader failed" >&2\nexit 42\n', "runtime loader failed"],
+          ["#!/bin/sh\nkill -TERM $$\n", "SIGTERM"],
+          [
+            '#!/bin/sh\ntrap \'echo caught > "$SUNBRINGER_TEST_TERM"; exit 42\' TERM\necho ready > "$SUNBRINGER_TEST_READY"\nwhile :; do :; done\n',
+            "ETIMEDOUT",
+          ],
+        ] as const) {
+          const root = yield* fs.makeTempDirectoryScoped({
+            prefix: "sunbringer-npm-validation-test-",
+          });
           const output = yield* buildNpmLauncher({
             version: VERSION,
             outputDir: path.join(root, "out"),
@@ -394,10 +399,19 @@ fs.readFileSync = (file, ...rest) => {
           yield* fs.writeFileString(
             probeTimeoutHook,
             `import childProcess from "node:child_process";
+import fs from "node:fs";
 import { syncBuiltinESMExports } from "node:module";
 const { spawnSync } = childProcess;
-childProcess.spawnSync = (command, args, options) => spawnSync(command, args,
-  options?.timeout === undefined ? options : { ...options, timeout: 500 });
+childProcess.spawnSync = (command, args, options) => {
+  if (args?.[0] !== "--version" || options?.timeout === undefined) return spawnSync(command, args, options);
+  const probe = { ...options, timeout: 500 };
+  // macOS can spend the entire probe timeout assessing a freshly extracted script.
+  if (process.platform === "darwin" && fs.readFileSync(command, "utf8").startsWith("#!/bin/sh\\n")) {
+    fs.accessSync(command, fs.constants.X_OK);
+    return spawnSync("/bin/sh", [command, ...args], probe);
+  }
+  return spawnSync(command, args, probe);
+};
 syncBuiltinESMExports();
 `,
           );
@@ -417,10 +431,8 @@ syncBuiltinESMExports();
           assert.equal(failed.exitCode, 1, failed.stderr);
           assert.deepStrictEqual(yield* fs.readDirectory(path.dirname(dir)), [], failed.stderr);
           assert.include(failed.stderr, "could not run");
-          if (executable.includes("runtime loader failed")) {
-            assert.include(failed.stderr, "runtime loader failed");
-          }
-          if (executable.includes("trap")) {
+          assert.include(failed.stderr, reason);
+          if (reason === "ETIMEDOUT") {
             assert.isTrue(yield* fs.exists(env.SUNBRINGER_TEST_READY));
             assert.isFalse(yield* fs.exists(env.SUNBRINGER_TEST_TERM));
           }
@@ -438,7 +450,7 @@ syncBuiltinESMExports();
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
         const path = yield* Path.Path;
-        const root = yield* fs.makeTempDirectoryScoped({ prefix: "t3-npm-launcher-test-" });
+        const root = yield* fs.makeTempDirectoryScoped({ prefix: "sunbringer-npm-launcher-test-" });
         const output = yield* buildNpmLauncher({
           version: VERSION,
           outputDir: path.join(root, "out"),
