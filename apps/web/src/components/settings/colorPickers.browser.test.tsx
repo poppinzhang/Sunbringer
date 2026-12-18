@@ -3,6 +3,7 @@ import { page, userEvent } from "vite-plus/test/browser";
 
 import { useState, type ReactNode } from "react";
 
+import "~/index.css";
 import { act, render } from "../../../test/render";
 import { ProviderAccentColorPicker } from "./ProviderAccentColorPicker";
 import { ThemeColorField } from "./ThemeColorPicker";
@@ -241,14 +242,14 @@ describe("provider accent color picker", () => {
     await using screen = await renderAccentPicker("#ff0000");
 
     await act(async () => {
-      pointer(HUE, "pointerdown", 0.5);
+      pointer(HUE, "pointerdown", 0.25);
       pointer(HUE, "pointermove", 0.5);
     });
+    expect(byLabel<HTMLInputElement>("Custom hex accent color").value).toBe("#00ffff");
     expect(screen.onCommit).not.toHaveBeenCalled();
 
     await userEvent.keyboard("{Escape}");
-    expect(screen.onCommit).toHaveBeenCalledTimes(1);
-    expect(screen.onCommit.mock.calls[0]?.[0]).not.toBe("#ff0000");
+    expect(screen.onCommit).toHaveBeenCalledExactlyOnceWith("#00ffff");
   });
 
   it("saves a change back to the saved color while the first change is still saving", async () => {
