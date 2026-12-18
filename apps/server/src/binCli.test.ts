@@ -11,6 +11,7 @@ import * as Stream from "effect/Stream";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import * as SqlClient from "effect/sql/SqlClient";
 
+import packageJson from "../package.json" with { type: "json" };
 import { runMigrations } from "./persistence/Migrations.ts";
 import {
   makePersistedServerRuntimeState,
@@ -73,6 +74,17 @@ it.effect("runCliWith renders full subcommand help for `sunbringer --help true s
     assert.include(output, "install");
     assert.include(output, "status");
   }).pipe(Effect.provide(Layer.merge(CliTestLayer, Layer.fresh(TestConsole.layer)))),
+);
+
+it.live("prints the exact version that SSH checks before reusing an installed CLI", () =>
+  Effect.gen(function* () {
+    const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+    const entrypoint = NodeURL.fileURLToPath(new URL("./bin.ts", import.meta.url));
+    const version = yield* spawner.string(
+      ChildProcess.make(process.execPath, [entrypoint, "--version"], { env: { NO_COLOR: "1" } }),
+    );
+    assert.strictEqual(version, `sunbringer v${packageJson.version}\n`);
+  }).pipe(Effect.provide(NodeServices.layer)),
 );
 
 it.live("keeps migration warnings out of JSON thread output", () =>
