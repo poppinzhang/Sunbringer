@@ -671,6 +671,10 @@ test("a release publishes only after every check, test, desktop build and Androi
   const gates = ["quality", "test", "test_web", "test_server"];
   const desktop = Object.keys(releaseJobs).filter((name) => name.startsWith("desktop_"));
   assert.equal(desktop.length, 6);
+  for (const name of desktop) {
+    const archive = name !== "desktop_mac_x64";
+    assert.ok(releaseJobs[name].includes(`      cli_archive: ${archive}\n`), name);
+  }
   const needs = /^ {4}needs:\n {6}\[\n((?: {8}\w+,\n)+) {6}\]$/m.exec(release)[1].match(/\w+/g);
   assert.deepEqual(needs, ["preflight", ...gates, ...desktop, "mobile_android"]);
   const gate = jobIf(release);
@@ -727,30 +731,57 @@ test("only the read-only Android job's final signing command receives keystore s
   );
 });
 
-test("every release channel checksums and publishes the locally built Android APK", (t) => {
+test("every release channel checksums and publishes the Android APK and all CLI archives", (t) => {
   assert.doesNotMatch(releaseWorkflow, /mirror-play-apk\.cjs|com\.t3tools\.t3code|android-apk\//);
   const publish = steps(releaseJobs.release);
-  const download = publish.find((step) => step.includes("name: mobile-android"));
-  assert.match(download, /uses: actions\/download-artifact@/);
-  assert.match(download, /path: release-assets/);
-  assert.doesNotMatch(download, /\bif:|continue-on-error:/);
   const checksums = publish.find((step) => step.startsWith("name: Write release checksums\n"));
-  assert.ok(publish.indexOf(download) < publish.indexOf(checksums));
-  assert.match(checksums, /files=\([^\n]*\*\.apk\)/);
-  assert.match(checksums, /sha256sum "\$\{sorted\[@\]\}" > SHA256SUMS/);
-  const cwd = mkdtempSync(join(tmpdir(), "android-release-assets-"));
+  assert.ok(checksums.includes("RELEASE_VERSION: ${{ needs.preflight.outputs.version }}"));
+  for (const artifact of ["name: mobile-android", "pattern: cli-*"]) {
+    const download = publish.find((step) => step.includes(artifact));
+    assert.match(download, /uses: actions\/download-artifact@/);
+    assert.match(download, /path: release-assets/);
+    assert.doesNotMatch(download, /\bif:|continue-on-error:/);
+    assert.ok(publish.indexOf(download) < publish.indexOf(checksums));
+  }
+  const cwd = mkdtempSync(join(tmpdir(), "sunbringer-release-assets-"));
   t.after(() => rmSync(cwd, { recursive: true, force: true }));
-  mkdirSync(join(cwd, "release-assets"));
-  writeFileSync(join(cwd, "release-assets/desktop.zip"), "");
+  const assets = join(cwd, "release-assets");
+  mkdirSync(assets);
+  writeFileSync(join(assets, "desktop.zip"), "desktop");
   const run = (step) => step.split(/^ {8}run: \|\n/m)[1].replace(/^ {10}/gm, "");
   const env = {
     PATH: process.env.PATH,
-    RELEASE_CLI_ARCHIVES: "false",
+    RELEASE_VERSION: "1.2.3-nightly.20261218.1",
     GITHUB_OUTPUT: join(cwd, "output"),
   };
-  const missing = spawnSync("bash", ["-ec", run(checksums)], { cwd, env, encoding: "utf8" });
+  const checksum = () => spawnSync("bash", ["-ec", run(checksums)], { cwd, env, encoding: "utf8" });
+  const missing = checksum();
   assert.equal(missing.status, 1);
   assert.match(missing.stderr, /No Android APK/);
+  writeFileSync(join(assets, "android.apk"), "android");
+  const archives = [
+    "darwin-arm64.tar.gz",
+    "linux-arm64.tar.gz",
+    "linux-x64.tar.gz",
+    "win32-arm64.zip",
+    "win32-x64.zip",
+  ].map((suffix) => `sunbringer-${env.RELEASE_VERSION}-${suffix}`);
+  for (const archive of archives) writeFileSync(join(assets, archive), archive);
+  for (const archive of archives) {
+    rmSync(join(assets, archive));
+    const partial = checksum();
+    assert.equal(partial.status, 1, archive);
+    assert.ok(partial.stderr.includes(archive), partial.stderr);
+    writeFileSync(join(assets, archive), archive);
+  }
+  const complete = checksum();
+  assert.equal(complete.status, 0, complete.stderr);
+  const names = readFileSync(join(assets, "SHA256SUMS"), "utf8")
+    .trim()
+    .split("\n")
+    .map((line) => line.split("  ")[1]);
+  assert.deepEqual(names, ["android.apk", "desktop.zip", ...archives]);
+  execFileSync("sha256sum", ["-c", "SHA256SUMS"], { cwd: assets });
   const files = run(publish.find((step) => step.startsWith("id: release_files\n")));
   for (const channel of ["stable", "nightly", "preview"]) {
     writeFileSync(env.GITHUB_OUTPUT, "");
@@ -758,11 +789,13 @@ test("every release channel checksums and publishes the locally built Android AP
     execFileSync("bash", ["-ec", command], { cwd, env });
     const entries = readFileSync(env.GITHUB_OUTPUT, "utf8").split("\n");
     assert.ok(entries.includes("release-assets/*.apk"), channel);
+    assert.ok(entries.includes("release-assets/*.tar.gz"), channel);
+    assert.ok(entries.includes("release-assets/*.zip"), channel);
     assert.ok(entries.includes("release-assets/SHA256SUMS"), channel);
   }
 });
 
-test("only a stable release is finalized, and only a published nightly moves the update feed", () => {
+test("published releases gate npm, finalization and feed updates by channel", () => {
   const published = (release_channel) => ({
     vars: { RELEASE_FINALIZE: "true" },
     needs: {
@@ -772,13 +805,18 @@ test("only a stable release is finalized, and only a published nightly moves the
   });
   const finalize = jobIf(releaseJobs.finalize);
   const updateFeed = jobIf(releaseJobs.update_feed);
+  const npm = jobIf(releaseJobs.publish_cli);
   for (const [channel, finalized] of [
     ["stable", true],
     ["nightly", false],
     ["preview", false],
   ]) {
-    assert.equal(evaluate(finalize, published(channel)), finalized, channel);
-    assert.equal(evaluate(updateFeed, published(channel)), channel === "nightly", channel);
+    const run = published(channel);
+    assert.equal(evaluate(finalize, run), finalized, channel);
+    assert.equal(evaluate(updateFeed, run), channel === "nightly", channel);
+    assert.equal(evaluate(npm, { needs: run.needs }), false, channel);
+    const optedIn = { needs: run.needs, vars: { RELEASE_NPM: "true" } };
+    assert.equal(evaluate(npm, optedIn), channel !== "preview", channel);
   }
   const failed = published("nightly");
   failed.needs.release.result = "failure";

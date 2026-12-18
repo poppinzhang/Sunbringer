@@ -14,22 +14,21 @@ Unified release workflow: `.github/workflows/release.yml`. Beta is a product lab
 
 ## Critical release invariants
 
-- **Server self-update ordering:** Connected servers update to the exact client version by downloading the GitHub Release CLI archive (or `npx sunbringer@<version>`). Keep the release graph order strictly: `release` (CLI archives + `SHA256SUMS` + desktop installers + Android APK) → `publish_cli` (`sunbringer` npm launcher). Never publish clients before the archives exist.
+- **CLI archive availability:** SSH setup, installers, background service updates and the npm launcher download the CLI archive for an exact version and verify it against `SHA256SUMS`. A client must never ship before its archives exist, so `release` fails when any of the five archives is missing. The optional `publish_cli` job runs only after `release` succeeds.
 - **Standalone CLI archives & Node pin:** `engines.node` in root `package.json` must stay exact (Node SEA builds reject mismatches). There is no macOS x64 CLI archive (SEA is unsupported there; x64 desktop uses Electron).
 - **Smoke fixture:** `scripts/fixtures/desktop-launch` is intentionally an old SQLite snapshot to verify forward migrations on packaged builds—never regenerate it on schema changes.
 
 ## Channel switches
 
-Only the GitHub release (desktop installers, `Sunbringer-<version>-android.apk`, checksums, and desktop update manifests) ships by default. Every other channel is off until its repository variable is `true`, so a release needs no secrets to start with. Set the variable once the channel's credentials exist:
+The GitHub release ships desktop installers, standalone CLI archives, `Sunbringer-<version>-android.apk` and `SHA256SUMS` by default. Stable and nightly releases also include desktop update manifests. Enable each optional channel by setting its repository variable to `true` once its credentials are ready.
 
-- `RELEASE_CLI_ARCHIVES`: attach standalone CLI archives (`sunbringer-*.tar.gz` / `sunbringer-*.zip`) to the GitHub release (Linux CLI archives are always built internally for the Windows WSL runtime).
-- `RELEASE_NPM`: the npm launcher (`publish_cli`). Requires `RELEASE_CLI_ARCHIVES=true` and npm Trusted Publishing.
+- `RELEASE_NPM` publishes the `sunbringer` launcher to npm using Trusted Publishing.
 - `RELEASE_AUR`: the AUR package. Needs `AUR_SSH_PRIVATE_KEY`.
 - `RELEASE_FINALIZE`: commit stable version bumps back to `main` (`finalize`). Needs `RELEASE_APP_ID` and `RELEASE_APP_PRIVATE_KEY`.
 - `RELEASE_DISCORD`: the release announcement. Needs the Discord webhook secrets.
 - `MOBILE_RELEASE`: optional legacy/store mobile workflows (EAS preview and production, Google Play APK mirror, showcase screenshots). Those workflows still target Blacksmith runners and a Blacksmith sticky disk; move them to runners this repository has before turning the variable on.
 
-Desktop and Android signing are separate: without the Apple or Azure secrets, the macOS or Windows build ships unsigned; without the Android keystore secrets, the APK falls back to debug signing (installing works, but switching to a release keystore later requires users to uninstall and reinstall). Partial Android secret configuration fails the build loudly so a misconfigured secret never silently ships debug-signed.
+Without Apple credentials, the macOS CLI is signed ad hoc and skips notarization. Without Azure credentials, the Windows CLI ships unsigned. Desktop signing is also optional on both platforms. With no Android keystore secrets, the APK uses debug signing. Switching to a release keystore later requires users to uninstall and reinstall. Partial Android secret configuration fails the build.
 
 ## Update feed
 
@@ -38,7 +37,7 @@ The desktop updater takes the higher version from GitHub's `releases.atom` and t
 - **Retrying a release.** Once a higher nightly ships, start a fresh run on `main`. Retrying an older run can use an old workflow that predates the rollback check.
 - **Pointer failure.** Each successful nightly run verifies and repairs `nightly.json` against the highest published nightly version and checks it at the public download URL. If verification fails, check the download and the GitHub release assets, then rerun `update_feed` or trigger the next nightly (next push to `main` or manual `channel=nightly`).
 - **Atom warning.** Older installs rely on the first nightly among GitHub's ten most recent tags. GitHub can lag just after publication. If the warning persists, inspect the tags in the job log. Only remove confirmed stray tags. Converting a release to a draft leaves its tag in place.
-- **To pull a bad nightly:** delete its release and tag, run `gh release delete-asset update-feed nightly.json` (so installs fall back until `update_feed` is rerun or the next nightly—via a push to `main` or manual `channel=nightly`—rewrites it), and move npm's `nightly` dist-tag back with `npm dist-tag add sunbringer@<last-good> nightly`.
+- **To pull a bad nightly**, delete its release and tag, then run `gh release delete-asset update-feed nightly.json` so installs fall back until `update_feed` or the next nightly rewrites it. If the launcher was published to npm, move its `nightly` dist-tag back with `npm dist-tag add sunbringer@<last-good> nightly`.
 
 ## Mobile releases
 
@@ -79,7 +78,7 @@ Set secrets `AZURE_TENANT_ID`, `AZURE_CLIENT_ID`, `AZURE_CLIENT_SECRET`, `AZURE_
 
 ## Ongoing stable release checklist
 
-1. Verify the latest nightly (desktop launch, Android APK install, `npm view sunbringer@<version> version`, remote server update + DB migration smoke test).
+1. Verify the latest nightly with a desktop launch, Android APK install, remote server update and database migration smoke test. If npm publishing is enabled, also run `npm view sunbringer@<version> version`.
 2. Dispatch **Release** on `main` with `channel=stable` (leave `version` blank unless overriding the nightly's base version).
-3. Confirm `Resolve release commit` matches the verified nightly, then verify `release` → `publish_cli` succeed.
+3. Confirm `Resolve release commit` matches the verified nightly, then verify `release` succeeds and `publish_cli` succeeds when enabled.
 4. Smoke-test the published artifacts.
