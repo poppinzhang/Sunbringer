@@ -46,7 +46,11 @@ The **Model** line downloads the selected model. To pick another, open **Advance
 
 - **Language & translation**: Pick a language or **Auto** (plus **Translate to English** where supported).
 - **Personal & project dictionaries**: Add custom terms and common misspelling aliases in **Settings → Voice** (device-level) or scoped to a project/environment under **Advanced → Dictionary** (up to 100 combined entries; project entries take priority).
-- **Silence filtering & filler removal**: Skip silence (on by default) and strip hesitation words.
+- **Silence filtering** skips silence before transcription. It’s on by default.
+- **Remove filler words** drops hesitations such as “um” and “uh” by default. On web and desktop, turn it off in **Settings → Voice → Advanced → Recognition**. Apple Speech and on-device mobile dictation handle speech separately.
+
+  For English output from an installed transcription model, supported servers automatically download a cleanup model (about 27 MB) from GitHub on first use. It runs locally on the server and can also fix punctuation, numbers, and false starts. While it downloads or if it’s unavailable, the server uses a word list. Multilingual auto-detection also uses the word list unless you select **Translate to English**.
+
 - **Transcript cleanup** (off by default): Sends the finished transcript and surrounding draft text (never audio) to your [text generation model](./text-generation.md) (or a dedicated **Cleanup model**) to fix punctuation, numbers, and spoken self-corrections (optionally using a custom **Correction cue** like "scratch that"). Press **Skip** during cleanup to insert raw text.
 
 ## Microphones and testing

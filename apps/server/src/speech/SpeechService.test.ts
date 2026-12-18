@@ -15,6 +15,7 @@ import * as TestClock from "effect/testing/TestClock";
 import { expect, vi } from "vite-plus/test";
 
 import * as ServerSettings from "../serverSettings.ts";
+import * as SpeechCleanupTagger from "./cleanup/CleanupTagger.ts";
 import { getSpeechModel } from "./model.ts";
 import type { listNativeSpeechGpuDevices, loadNativeSpeechModel } from "./native.ts";
 import { SILERO_VAD } from "./silero.ts";
@@ -74,6 +75,16 @@ const makeHarness = (initialModelId = PRIMARY_MODEL_ID) => {
         }),
     }),
   );
+  const clean = vi.fn<SpeechCleanupTagger.SpeechCleanupTagger["Service"]["clean"]>(
+    () => Effect.undefined,
+  );
+  const cleanupTagger = Layer.succeed(
+    SpeechCleanupTagger.SpeechCleanupTagger,
+    SpeechCleanupTagger.SpeechCleanupTagger.of({
+      clean,
+      release: Effect.void,
+    }),
+  );
   const discover = vi.fn<typeof listNativeSpeechGpuDevices>(async () => [
     { id: '["vulkan","gpu-1"]', name: "Test GPU" },
   ]);
@@ -84,10 +95,11 @@ const makeHarness = (initialModelId = PRIMARY_MODEL_ID) => {
   const layer = SpeechService.layer.pipe(
     Layer.provide(nativeRuntime),
     Layer.provide(store),
+    Layer.provide(cleanupTagger),
     Layer.provideMerge(ServerSettings.layerTest({ speechModelId: initialModelId })),
     Layer.provide(NodeServices.layer),
   );
-  return { native, loadNative, discover, download, readyModels, layer };
+  return { native, loadNative, discover, download, readyModels, clean, layer };
 };
 
 const pcm = () => new Uint8Array(new Float32Array([0.25]).buffer);
@@ -804,6 +816,13 @@ it.effect.each([
   {
     cue: undefined,
     remove: true,
+    text: "Uh, send it at four.",
+    tagged: "Send it at 4.",
+    expected: "Send it at 4.",
+  },
+  {
+    cue: undefined,
+    remove: true,
     language: "de",
     text: "Hm, Dr. " + "Böhm".normalize("NFD"),
     expected: "Dr. " + "Böhm".normalize("NFD"),
@@ -837,6 +856,7 @@ it.effect.each([
     cue: "uh no",
     remove: true,
     text: "Uh, Make it red, UH  NO, blue. Uh nope.",
+    tagged: "Make it blue. Nope.",
     expected: "Make it red, UH NO, blue. nope.",
   },
   {
@@ -859,8 +879,8 @@ it.effect.each([
   },
 ])(
   "batch and stream filler removal: $text (cue: $cue, remove: $remove)",
-  ({ cue, remove, language = "en", text, expected }) => {
-    const { native, layer } = makeHarness(MULTILINGUAL_STREAMING_MODEL_ID);
+  ({ cue, remove, language = "en", text, tagged, expected }) => {
+    const { native, clean, layer } = makeHarness(MULTILINGUAL_STREAMING_MODEL_ID);
     return Effect.gen(function* () {
       const speech = yield* SpeechService.SpeechService;
       const options = {
@@ -870,11 +890,16 @@ it.effect.each([
         speechCustomWords: [{ term: "um", aliases: [] }],
         ...(cue === undefined ? {} : { speechCorrectionWord: cue }),
       };
+      clean.mockReturnValue(Effect.succeed(tagged));
       native.transcribe.mockResolvedValueOnce({ text });
       native.finish.mockResolvedValueOnce(text);
       expect(yield* speech.transcribe(pcm(), options)).toBe(expected);
       const stream = yield* speech.startStream(options);
+      yield* stream.feed(pcm());
       expect(yield* stream.finish).toBe(expected);
+      expect(clean.mock.calls.map(([input]) => input.text)).toEqual(
+        remove && language === "en" ? [text, text] : [],
+      );
     }).pipe(Effect.scoped, Effect.provide(layer));
   },
 );
