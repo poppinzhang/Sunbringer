@@ -354,8 +354,11 @@ function ConnectionsSettingsContent({
     ReadonlyMap<string, string>
   >(() => new Map());
   const [newestPairingLinkId, setNewestPairingLinkId] = useState<string | null>(null);
-  const handlePairingLinkCreated = (created: AuthPairingCredentialResult) => {
+  const recordPairingCredential = (created: AuthPairingCredentialResult) => {
     setCreatedPairingCredentials((current) => new Map(current).set(created.id, created.credential));
+  };
+  const handlePairingLinkCreated = (created: AuthPairingCredentialResult) => {
+    recordPairingCredential(created);
     setNewestPairingLinkId(created.id);
   };
   const [revokingDesktopPairingLinkId, setRevokingDesktopPairingLinkId] = useState<string | null>(
@@ -1383,6 +1386,16 @@ This forgets its pairing, credentials, and cached threads here. Switch it off in
                 savedSettings={accessServerConfig.settings.embeddedTailnet}
                 managedPolicy={accessPolicy}
                 remoteClientsDenial={accessRemoteClientsDenial}
+                canWriteAccess={canWriteAccess}
+                delegatableScopes={currentSessionScopes ?? []}
+                activePairingLinkIds={
+                  canReadAccess &&
+                  authAccessChanges.error === null &&
+                  authAccessChanges.data?.type === "snapshot"
+                    ? new Set(desktopPairingLinks.map((link) => link.id))
+                    : null
+                }
+                onPairingLinkCreated={recordPairingCredential}
               />
             ) : null}
             {canManageLocalBackend && desktopBridge ? renderWslRow() : null}

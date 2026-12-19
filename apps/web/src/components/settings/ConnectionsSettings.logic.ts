@@ -26,6 +26,8 @@ import {
   type DesktopUpdateState,
   type DesktopWslState,
   type EnvironmentId,
+  PAIRING_CODE_ALPHABET,
+  PAIRING_CODE_LENGTH,
   type ServerAuthPolicy,
   type ServerDirectEndpoint,
 } from "@t3tools/contracts";
@@ -33,6 +35,17 @@ import {
   getDesktopUpdateDownloadedVersion,
   resolveDesktopUpdateButtonAction,
 } from "../desktopUpdate.logic";
+
+const PAIRING_CODE_PATTERN = new RegExp(
+  `^[${PAIRING_CODE_ALPHABET}]{${PAIRING_CODE_LENGTH}}$`,
+  "i",
+);
+
+/** Formats standard 12-character pairing codes as XXXX-XXXX-XXXX for display; leaves other tokens unchanged. */
+export function formatPairingCode(credential: string): string {
+  if (!PAIRING_CODE_PATTERN.test(credential)) return credential;
+  return credential.toUpperCase().replace(/(.{4})(?=.)/gu, "$1-");
+}
 
 /** Keep terminal:read with terminal:operate to avoid creating unseen shells on every script run. */
 export function togglePairingScopeSelection(

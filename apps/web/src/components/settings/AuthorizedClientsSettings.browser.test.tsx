@@ -147,7 +147,7 @@ describe("PairingClientsList", () => {
         defaultEndpointKey={null}
         isLoading={false}
         pairingLinks={[pairingLink]}
-        createdPairingCredentials={new Map([[pairingLink.id, "PAIRCODE"]])}
+        createdPairingCredentials={new Map([[pairingLink.id, "Q8RZ3NWD5KTC"]])}
         sharedPairingLinkId={options.shareOpen ? pairingLink.id : null}
         clientSessions={[]}
         revokingPairingLinkId={null}
@@ -158,26 +158,31 @@ describe("PairingClientsList", () => {
       />,
     );
 
-  it("confirms a copied pairing code on the button", async () => {
+  it("displays the formatted pairing code and confirms a raw copy on the button", async () => {
     using write = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue(undefined);
     await using screen = await renderList({ endpointUrl: null, shareOpen: false });
 
+    await expect.element(screen.getByText("Q8RZ-3NWD-5KTC")).toBeVisible();
     await screen.getByRole("button", { name: "Copy code" }).click();
 
     await expect.element(screen.getByRole("button", { name: "Copied" })).toBeVisible();
-    expect(write).toHaveBeenCalledWith("PAIRCODE");
+    expect(write).toHaveBeenCalledWith("Q8RZ3NWD5KTC");
   });
 
-  it("confirms only the button whose value was copied", async () => {
-    using _write = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue(undefined);
+  it("confirms only the button whose value was copied and shows the formatted code in Share", async () => {
+    using write = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue(undefined);
     await using screen = await renderList({
       endpointUrl: "http://192.168.1.5:3773",
       shareOpen: true,
     });
 
+    await expect.element(screen.getByText("Q8RZ-3NWD-5KTC")).toBeVisible();
     await screen.getByRole("button", { name: "Copy link" }).click();
 
     await expect.element(screen.getByRole("button", { name: "Copied" })).toBeVisible();
     await expect.element(screen.getByRole("button", { name: "Copy code only" })).toBeVisible();
+
+    await screen.getByRole("button", { name: "Copy code only" }).click();
+    expect(write).toHaveBeenLastCalledWith("Q8RZ3NWD5KTC");
   });
 });

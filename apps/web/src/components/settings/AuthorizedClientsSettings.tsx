@@ -67,6 +67,7 @@ import { ConnectionStatusDot } from "../ConnectionStatusDot";
 import { ITEM_ROW_CLASSNAME, ITEM_ROW_INNER_CLASSNAME } from "./itemRows";
 import {
   formatAccessTimestamp,
+  formatPairingCode,
   selectPairingEndpoint,
   isTailscaleHttpsEndpoint,
   endpointDefaultPreferenceKey,
@@ -259,6 +260,7 @@ const PairingLinkListRow = memo(function PairingLinkListRow({
     if (credential) copyPairingValue(credential, "code");
   };
   const isCodeCopied = isCopied && copiedValue === credential;
+  const formattedCredential = credential ? formatPairingCode(credential) : null;
 
   const expiresAbsolute = formatAccessTimestamp(pairingLink.expiresAt, timestampFormat);
 
@@ -298,12 +300,16 @@ const PairingLinkListRow = memo(function PairingLinkListRow({
               <T>Create a new link to share from this client.</T>
             </p>
           ) : shareablePairingUrl === null ? (
-            <p className="text-2xs text-muted-foreground/70">
-              <T>
-                Copy the token and pair from another client using this backend&apos;s reachable
-                host.
-              </T>
-            </p>
+            <div className="space-y-1 pt-0.5">
+              <div className="inline-flex max-w-full items-center rounded-md border border-border/60 bg-muted/30 px-2 py-1">
+                <code className="break-all font-mono text-xs font-medium tracking-wider text-foreground select-all">
+                  {formattedCredential}
+                </code>
+              </div>
+              <p className="text-2xs text-muted-foreground/70">
+                <T>Enter this code on another client using this backend&apos;s reachable host.</T>
+              </p>
+            </div>
           ) : null}
         </div>
         <div className="flex w-full shrink-0 items-center gap-2 sm:w-auto sm:justify-end">
@@ -355,6 +361,18 @@ const PairingLinkListRow = memo(function PairingLinkListRow({
                   onFocus={(event) => event.currentTarget.select()}
                   onClick={(event) => event.currentTarget.select()}
                 />
+                {isRevealValueUrl && formattedCredential !== null ? (
+                  <div className="space-y-1">
+                    <p className="text-xs font-medium text-muted-foreground">
+                      <T>One-time pairing code</T>
+                    </p>
+                    <div className="inline-flex max-w-full items-center rounded-md border border-border/60 bg-muted/30 px-2.5 py-1.5">
+                      <code className="break-all font-mono text-xs font-medium tracking-wider text-foreground select-all">
+                        {formattedCredential}
+                      </code>
+                    </div>
+                  </div>
+                ) : null}
                 {isRevealValueUrl && isRevealValueQrShareable ? (
                   <div className="flex justify-center rounded-xl border border-border/60 bg-muted/30 p-4">
                     <QRCodeSvg
@@ -456,10 +474,17 @@ const PairingLinkListRow = memo(function PairingLinkListRow({
                 {isLinkCopied ? gt`Copied` : gt`Copy link`}
               </Button>
             </div>
-            <Button size="xs" variant="ghost" onClick={handleCopyCode}>
-              {isCodeCopied ? <CheckIcon aria-hidden /> : null}
-              {isCodeCopied ? gt`Copied` : gt`Copy code only`}
-            </Button>
+            {formattedCredential !== null ? (
+              <div className="flex items-center justify-between gap-2 rounded-lg border border-border/60 bg-muted/30 px-2.5 py-1.5">
+                <code className="min-w-0 break-all font-mono text-xs font-medium tracking-wider text-foreground select-all">
+                  {formattedCredential}
+                </code>
+                <Button size="xs" variant="ghost" onClick={handleCopyCode}>
+                  {isCodeCopied ? <CheckIcon aria-hidden /> : null}
+                  {isCodeCopied ? gt`Copied` : gt`Copy code only`}
+                </Button>
+              </div>
+            ) : null}
           </div>
           {canRenderQrForSelection ? (
             <div className="w-fit shrink-0 self-center rounded-xl bg-white p-3 sm:self-start">

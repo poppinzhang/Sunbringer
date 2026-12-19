@@ -6,7 +6,11 @@ import {
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
 import {
+  AuthStandardClientScopes,
   EMBEDDED_TAILNET_SERVICE_TAG,
+  type AuthEnvironmentScope,
+  type AuthGrantScope,
+  type AuthPairingCredentialResult,
   type EmbeddedTailnetConfigureInput,
   type EmbeddedTailnetSettings as EmbeddedTailnetSettingsConfig,
   type EnvironmentId,
@@ -14,6 +18,7 @@ import {
   isManagedSettingPath,
 } from "@t3tools/contracts";
 import * as Cause from "effect/Cause";
+import * as DateTime from "effect/DateTime";
 import { T, Var, msg, useGT, useMessages } from "gt-react";
 import {
   AlertTriangleIcon,
@@ -22,14 +27,17 @@ import {
   CopyIcon,
   ExternalLinkIcon,
 } from "lucide-react";
-import { useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 
 import { useCopyToClipboard } from "../../hooks/useCopyToClipboard";
+import { useNowSecond } from "../../hooks/useNowSecond";
 import { cn } from "../../lib/utils";
 import { ensureLocalApi } from "../../localApi";
+import { authEnvironment } from "../../state/auth";
 import { useEnvironmentQuery } from "../../state/query";
 import { serverEnvironment } from "../../state/server";
 import { useAtomCommand } from "../../state/use-atom-command";
+import { formatExpiresInLabel } from "../../timestampFormat";
 import {
   AlertDialog,
   AlertDialogClose,
@@ -44,6 +52,7 @@ import { Input } from "../ui/input";
 import { Spinner } from "../ui/spinner";
 import { Switch } from "../ui/switch";
 import { stackedThreadToast, toastManager } from "../ui/toast";
+import { formatPairingCode } from "./ConnectionsSettings.logic";
 import {
   HEADSCALE_CONTROL_URL_EXAMPLE,
   buildEmbeddedTailnetConfigureInput,
@@ -67,16 +76,262 @@ interface EmbeddedTailnetDraft {
 
 const AUTH_KEY_PLACEHOLDER = "tskey-auth-…";
 
+interface IssuedPairingCode {
+  readonly id: string;
+  readonly environmentId: EnvironmentId;
+  readonly credential: string;
+  readonly expiresAt: string;
+  readonly seenInSnapshot: boolean;
+}
+
+function EmbeddedTailnetPairingCode({
+  environmentId,
+  defaultPairingScopes,
+  activeIssuedCode,
+  nowMs,
+  onIssuedCodeChange,
+  onPairingLinkCreated,
+}: {
+  readonly environmentId: EnvironmentId;
+  readonly defaultPairingScopes: ReadonlyArray<AuthGrantScope>;
+  readonly activeIssuedCode: IssuedPairingCode | null;
+  readonly nowMs: number;
+  readonly onIssuedCodeChange: (
+    next:
+      | IssuedPairingCode
+      | null
+      | ((current: IssuedPairingCode | null) => IssuedPairingCode | null),
+  ) => void;
+  readonly onPairingLinkCreated: (created: AuthPairingCredentialResult) => void;
+}) {
+  const gt = useGT();
+  const m = useMessages();
+  const createPairingCredential = useAtomCommand(authEnvironment.createPairingCredential, {
+    reportFailure: false,
+  });
+  const revokePairingLink = useAtomCommand(authEnvironment.revokePairingLink, {
+    reportFailure: false,
+  });
+
+  const [isCreatingPairingCode, setIsCreatingPairingCode] = useState(false);
+  const [isRevokingPairingCode, setIsRevokingPairingCode] = useState(false);
+  const [copiedCredential, setCopiedCredential] = useState<string | null>(null);
+  const mountedRef = useRef(true);
+  const pendingFocusRef = useRef<"copy" | "create" | null>(null);
+
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- tracks mount lifetime so in-flight pairing mutations do not update state or toast after unmount
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+
+  const copyButtonRef = (node: HTMLButtonElement | null) => {
+    if (node !== null && pendingFocusRef.current === "copy") {
+      pendingFocusRef.current = null;
+      node.focus();
+    }
+  };
+
+  const createButtonRef = (node: HTMLButtonElement | null) => {
+    if (node !== null && pendingFocusRef.current === "create") {
+      pendingFocusRef.current = null;
+      node.focus();
+    }
+  };
+
+  const { copyToClipboard: copyPairingCode, isCopied: isPairingCodeCopied } =
+    useCopyToClipboard<string>({
+      target: {
+        target: "pairing code",
+        unavailableMessage: msg("Clipboard API is unavailable while copying pairing code."),
+        failureMessage: msg("Failed to copy pairing code to the clipboard."),
+      },
+      onCopy: (credential) => setCopiedCredential(credential),
+      onError: (error) => {
+        toastManager.add(
+          stackedThreadToast({
+            type: "error",
+            title: gt`Could not copy pairing code`,
+            description: thrownErrorMessage(error, m) ?? error.message,
+          }),
+        );
+      },
+    });
+
+  const handleCreatePairingCode = async () => {
+    if (defaultPairingScopes.length === 0 || isCreatingPairingCode || isRevokingPairingCode) return;
+    const previousId = activeIssuedCode?.id ?? null;
+    setIsCreatingPairingCode(true);
+    const result = await createPairingCredential({
+      environmentId,
+      input: { scopes: defaultPairingScopes },
+    });
+    if (!mountedRef.current) return;
+    setIsCreatingPairingCode(false);
+    if (result._tag === "Success") {
+      if (previousId === null) {
+        pendingFocusRef.current = "copy";
+      }
+      onPairingLinkCreated(result.value);
+      onIssuedCodeChange({
+        id: result.value.id,
+        environmentId,
+        credential: result.value.credential,
+        expiresAt: DateTime.formatIso(result.value.expiresAt),
+        seenInSnapshot: false,
+      });
+      // Best-effort revoke the replaced code so rotating doesn't leave an unseen code valid.
+      if (previousId !== null && previousId !== result.value.id) {
+        void revokePairingLink({ environmentId, input: { id: previousId } });
+      }
+      return;
+    }
+    if (isAtomCommandInterrupted(result)) return;
+    const error = squashAtomCommandFailure(result);
+    const message =
+      error instanceof Error
+        ? (thrownErrorMessage(error, m) ?? error.message)
+        : gt`Failed to create pairing code.`;
+    toastManager.add(
+      stackedThreadToast({
+        type: "error",
+        title: gt`Could not create pairing code`,
+        description: message,
+      }),
+    );
+  };
+
+  const handleRevokePairingCode = async () => {
+    if (activeIssuedCode === null || isCreatingPairingCode || isRevokingPairingCode) return;
+    const targetId = activeIssuedCode.id;
+    pendingFocusRef.current = "create";
+    setIsRevokingPairingCode(true);
+    const result = await revokePairingLink({ environmentId, input: { id: targetId } });
+    if (!mountedRef.current) return;
+    setIsRevokingPairingCode(false);
+    if (result._tag === "Success") {
+      onIssuedCodeChange((current) => (current?.id === targetId ? null : current));
+      return;
+    }
+    pendingFocusRef.current = null;
+    if (isAtomCommandInterrupted(result)) return;
+    const error = squashAtomCommandFailure(result);
+    const message =
+      error instanceof Error
+        ? (thrownErrorMessage(error, m) ?? error.message)
+        : gt`Failed to revoke pairing code.`;
+    toastManager.add(
+      stackedThreadToast({
+        type: "error",
+        title: gt`Could not revoke pairing code`,
+        description: message,
+      }),
+    );
+  };
+
+  if (activeIssuedCode === null) {
+    return (
+      <div>
+        <Button
+          ref={createButtonRef}
+          size="xs"
+          variant="outline"
+          disabled={isCreatingPairingCode}
+          onClick={() => void handleCreatePairingCode()}
+        >
+          {isCreatingPairingCode ? (
+            <>
+              <Spinner size="sm" />
+              <T>Creating…</T>
+            </>
+          ) : (
+            <T>Create pairing code</T>
+          )}
+        </Button>
+      </div>
+    );
+  }
+
+  const formattedCode = formatPairingCode(activeIssuedCode.credential);
+  const isCodeCopied = isPairingCodeCopied && copiedCredential === activeIssuedCode.credential;
+  const isBusy = isCreatingPairingCode || isRevokingPairingCode;
+
+  return (
+    <div className="space-y-2 rounded-lg border border-border/60 bg-muted/20 p-3">
+      <p className="text-xs text-muted-foreground">
+        <T>One-time pairing code</T> <span aria-hidden>·</span>{" "}
+        <span>{formatExpiresInLabel(activeIssuedCode.expiresAt, nowMs, m)}</span>
+      </p>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <code className="font-mono text-base font-semibold tracking-wider text-foreground select-all">
+          {formattedCode}
+        </code>
+        <div className="flex flex-wrap items-center gap-1.5">
+          <Button
+            ref={copyButtonRef}
+            size="xs"
+            variant="outline"
+            disabled={isBusy}
+            onClick={() =>
+              copyPairingCode(activeIssuedCode.credential, activeIssuedCode.credential)
+            }
+          >
+            {isCodeCopied ? <CheckIcon aria-hidden /> : <CopyIcon aria-hidden />}
+            {isCodeCopied
+              ? gt`Copied`
+              : gt({ context: "verb, copies a one-time pairing code" })`Copy`}
+          </Button>
+          <Button
+            size="xs"
+            variant="outline"
+            disabled={isBusy}
+            onClick={() => void handleCreatePairingCode()}
+          >
+            {isCreatingPairingCode ? (
+              <>
+                <Spinner size="sm" />
+                <T>Creating…</T>
+              </>
+            ) : (
+              <T context="button, generates a new one-time pairing code">New code</T>
+            )}
+          </Button>
+          <Button
+            size="xs"
+            variant="destructive-outline"
+            disabled={isBusy}
+            onClick={() => void handleRevokePairingCode()}
+          >
+            {isRevokingPairingCode
+              ? gt`Revoking…`
+              : gt({ context: "verb, revokes a one-time pairing code" })`Revoke`}
+          </Button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export function EmbeddedTailnetSettings({
   environmentId,
   savedSettings,
   managedPolicy,
   remoteClientsDenial,
+  canWriteAccess,
+  delegatableScopes,
+  activePairingLinkIds,
+  onPairingLinkCreated,
 }: {
   readonly environmentId: EnvironmentId;
   readonly savedSettings: EmbeddedTailnetSettingsConfig | undefined;
   readonly managedPolicy: ManagedPolicySummary | undefined;
   readonly remoteClientsDenial: string | undefined;
+  readonly canWriteAccess: boolean;
+  readonly delegatableScopes: ReadonlyArray<AuthEnvironmentScope>;
+  readonly activePairingLinkIds: ReadonlySet<string> | null;
+  readonly onPairingLinkCreated: (created: AuthPairingCredentialResult) => void;
 }) {
   const searchableSetting = useSearchableSetting();
   const gt = useGT();
@@ -116,6 +371,7 @@ export function EmbeddedTailnetSettings({
   const [isConfiguring, setIsConfiguring] = useState(false);
   const [isResetting, setIsResetting] = useState(false);
   const [resetDialogOpen, setResetDialogOpen] = useState(false);
+  const [issuedPairingCode, setIssuedPairingCode] = useState<IssuedPairingCode | null>(null);
 
   const { copyToClipboard: copyLoginUrl, isCopied: isLoginUrlCopied } = useCopyToClipboard<void>({
     target: {
@@ -199,6 +455,41 @@ export function EmbeddedTailnetSettings({
       ? status.loginUrl
       : null;
   const running = status?.phase === "running";
+  const defaultPairingScopes = AuthStandardClientScopes.filter((scope) =>
+    delegatableScopes.includes(scope),
+  );
+  const canCreatePairingCode =
+    canWriteAccess && defaultPairingScopes.length > 0 && !blockedByRemoteClientsPolicy;
+  const scopedIssuedCode =
+    issuedPairingCode !== null && issuedPairingCode.environmentId === environmentId
+      ? issuedPairingCode
+      : null;
+  const pairingCodeNowMs = useNowSecond(
+    running && canCreatePairingCode && scopedIssuedCode !== null,
+  );
+  // Wait for the new link id to appear in the snapshot before treating its absence as redeemed or revoked.
+  const isIssuedCodeExpired =
+    scopedIssuedCode !== null && new Date(scopedIssuedCode.expiresAt).getTime() <= pairingCodeNowMs;
+  if (issuedPairingCode !== null && (scopedIssuedCode === null || isIssuedCodeExpired)) {
+    setIssuedPairingCode(null);
+  } else if (scopedIssuedCode !== null && activePairingLinkIds !== null) {
+    const presentInSnapshot = activePairingLinkIds.has(scopedIssuedCode.id);
+    if (!scopedIssuedCode.seenInSnapshot && presentInSnapshot) {
+      setIssuedPairingCode({ ...scopedIssuedCode, seenInSnapshot: true });
+    } else if (scopedIssuedCode.seenInSnapshot && !presentInSnapshot) {
+      setIssuedPairingCode(null);
+    }
+  }
+  const activeIssuedPairingCode =
+    scopedIssuedCode !== null &&
+    !isIssuedCodeExpired &&
+    !(
+      scopedIssuedCode.seenInSnapshot &&
+      activePairingLinkIds !== null &&
+      !activePairingLinkIds.has(scopedIssuedCode.id)
+    )
+      ? scopedIssuedCode
+      : null;
   const directUrl = running ? embeddedTailnetDirectUrl(status) : null;
   const discoveryMode = running ? embeddedTailnetDiscoveryMode(status) : null;
   const displayError =
@@ -558,6 +849,18 @@ export function EmbeddedTailnetSettings({
                 </T>
               </p>
             </div>
+          ) : null}
+
+          {running && canCreatePairingCode ? (
+            <EmbeddedTailnetPairingCode
+              key={environmentId}
+              environmentId={environmentId}
+              defaultPairingScopes={defaultPairingScopes}
+              activeIssuedCode={activeIssuedPairingCode}
+              nowMs={pairingCodeNowMs}
+              onIssuedCodeChange={setIssuedPairingCode}
+              onPairingLinkCreated={onPairingLinkCreated}
+            />
           ) : null}
 
           {showStartNodeButton ? (

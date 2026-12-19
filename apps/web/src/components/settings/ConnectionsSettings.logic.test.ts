@@ -5,6 +5,7 @@ import {
   applyWslEnableSelection,
   endpointDefaultPreferenceKey,
   formatAccessTimestamp,
+  formatPairingCode,
   isServerNetworkAccessible,
   parseManualDesktopSshTarget,
   resolveAccessEnvironmentId,
@@ -15,6 +16,35 @@ import {
   togglePairingScopeSelection,
 } from "./ConnectionsSettings.logic";
 import { formatDesktopSshTarget } from "./EnvironmentRow";
+
+describe("formatPairingCode", () => {
+  it.each([
+    {
+      label: "groups 12-character alphabet codes",
+      input: "Q8RZ3NWD5KTC",
+      expected: "Q8RZ-3NWD-5KTC",
+    },
+    { label: "uppercases lowercase codes", input: "q8rz3nwd5ktc", expected: "Q8RZ-3NWD-5KTC" },
+    { label: "leaves shorter test stubs unchanged", input: "PAIRCODE", expected: "PAIRCODE" },
+    {
+      label: "leaves codes with excluded alphabet characters unchanged",
+      input: "01IO23456789",
+      expected: "01IO23456789",
+    },
+    {
+      label: "leaves already-hyphenated or prefixed codes unchanged",
+      input: "AUTO-Q8RZ3NWD5KTC",
+      expected: "AUTO-Q8RZ3NWD5KTC",
+    },
+    {
+      label: "leaves legacy longer tokens unchanged",
+      input: "legacy-pairing-token-1234",
+      expected: "legacy-pairing-token-1234",
+    },
+  ])("$label", ({ input, expected }) => {
+    expect(formatPairingCode(input)).toBe(expected);
+  });
+});
 
 describe("togglePairingScopeSelection", () => {
   it.each([
