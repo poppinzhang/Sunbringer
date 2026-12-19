@@ -108,11 +108,15 @@ function fixture({
   pages = [releases],
   comparisonStatus = "ahead",
   payload = { head_commit: { message: "fix: a change" }, commits: [] },
+  commitFiles = [],
+  commitHeaders = {},
 } = {}) {
   const calls = [];
+  const commitCalls = [];
   const cursors = [];
   return {
     calls,
+    commitCalls,
     cursors,
     options: {
       context: { payload, repo: { owner: "example", repo: "app" }, sha: "new" },
@@ -123,6 +127,10 @@ function fixture({
             async compareCommitsWithBasehead(params) {
               calls.push(params);
               return { data: { status: comparisonStatus } };
+            },
+            async getCommit(params) {
+              commitCalls.push(params);
+              return { data: { sha: params.ref, files: commitFiles }, headers: commitHeaders };
             },
           },
         },
@@ -153,6 +161,8 @@ const prepareCommit = (overrides = {}) => ({
   removed: [],
   ...overrides,
 });
+const manifestCommitFiles = (files = RELEASE_PACKAGE_FILES) =>
+  files.map((filename) => ({ filename, status: "modified", previous_filename: null }));
 
 for (const [name, releases] of [
   ["no release is published", []],
@@ -218,11 +228,134 @@ for (const [name, commit] of [
   ],
 ]) {
   test(`skips ${name} without asking GitHub`, async () => {
-    const { options, calls, cursors } = fixture({ payload: pushOf(commit) });
+    const { options, calls, commitCalls, cursors } = fixture({ payload: pushOf(commit) });
     assert.equal(await shouldReleaseNightly(options), false);
+    assert.deepEqual([calls, commitCalls, cursors], [[], [], []]);
+  });
+}
+
+for (const [name, payload, commitFiles, expectedRef] of [
+  [
+    "a GitHub Actions push without commit file lists",
+    pushOf({ id: "0cdb5b8cdc", message: "chore(release): prepare v0.1.12" }),
+    manifestCommitFiles(),
+    "0cdb5b8cdc",
+  ],
+  [
+    "a GitHub Actions push with CRLF commit body and no commit id",
+    pushOf({ message: "chore(release): prepare v0.1.12\r\n\r\nAutomated version bump." }),
+    manifestCommitFiles([RELEASE_PACKAGE_FILES[0]]),
+    "new",
+  ],
+  [
+    "a push whose payload has empty commit file arrays",
+    pushOf(prepareCommit({ id: "9636123aa8", modified: [] })),
+    manifestCommitFiles(),
+    "9636123aa8",
+  ],
+]) {
+  test(`skips ${name} after verifying changed files via getCommit`, async () => {
+    const { options, calls, commitCalls, cursors } = fixture({ payload, commitFiles });
+    assert.equal(await shouldReleaseNightly(options), false);
+    assert.deepEqual(commitCalls, [
+      {
+        owner: "example",
+        repo: "app",
+        ref: expectedRef,
+        per_page: RELEASE_PACKAGE_FILES.length + 1,
+      },
+    ]);
     assert.deepEqual([calls, cursors], [[], []]);
   });
 }
+
+for (const [name, { payload, commitFiles = [], commitHeaders = {}, expectedCommitCalls = 1 }] of [
+  [
+    "a GitHub Actions release-prepare push that also changes another file",
+    {
+      payload: pushOf({ id: "0cdb5b8cdc", message: "chore(release): prepare v0.1.12" }),
+      commitFiles: manifestCommitFiles([...RELEASE_PACKAGE_FILES, "README.md"]),
+    },
+  ],
+  [
+    "a multi-commit GitHub Actions push ending with a release-prepare commit",
+    {
+      payload: pushOf(
+        { id: "aaa111", message: "fix: a change" },
+        { id: "0cdb5b8cdc", message: "chore(release): prepare v0.1.12" },
+      ),
+      commitFiles: manifestCommitFiles(),
+      expectedCommitCalls: 0,
+    },
+  ],
+  [
+    "a GitHub Actions release-prepare push with a file renamed from outside the manifests",
+    {
+      payload: pushOf({ id: "0cdb5b8cdc", message: "chore(release): prepare v0.1.12" }),
+      commitFiles: [
+        {
+          filename: RELEASE_PACKAGE_FILES[0],
+          previous_filename: "old-package.json",
+          status: "renamed",
+        },
+      ],
+    },
+  ],
+  [
+    "a GitHub Actions release-prepare push with a manifest renamed to another path",
+    {
+      payload: pushOf({ id: "0cdb5b8cdc", message: "chore(release): prepare v0.1.12" }),
+      commitFiles: [
+        {
+          filename: "apps/other/package.json",
+          previous_filename: RELEASE_PACKAGE_FILES[0],
+          status: "renamed",
+        },
+      ],
+    },
+  ],
+  [
+    "a GitHub Actions release-prepare push with a renamed file missing previous_filename",
+    {
+      payload: pushOf({ id: "0cdb5b8cdc", message: "chore(release): prepare v0.1.12" }),
+      commitFiles: [{ filename: RELEASE_PACKAGE_FILES[0], status: "renamed" }],
+    },
+  ],
+  [
+    "a GitHub Actions release-prepare push whose commit has no changed files",
+    {
+      payload: pushOf({ id: "0cdb5b8cdc", message: "chore(release): prepare v0.1.12" }),
+      commitFiles: [],
+    },
+  ],
+  [
+    "a GitHub Actions release-prepare push whose commit file list is paginated",
+    {
+      payload: pushOf({ id: "0cdb5b8cdc", message: "chore(release): prepare v0.1.12" }),
+      commitFiles: manifestCommitFiles([RELEASE_PACKAGE_FILES[0]]),
+      commitHeaders: {
+        link: '<https://api.github.com/repos/example/app/commits/0cdb5b8cdc?page=2>; rel="next"',
+      },
+    },
+  ],
+]) {
+  test(`releases ${name}`, async () => {
+    const { options, calls, commitCalls } = fixture({ payload, commitFiles, commitHeaders });
+    assert.equal(await shouldReleaseNightly(options), true);
+    assert.equal(commitCalls.length, expectedCommitCalls);
+    assert.equal(calls.length, 1);
+  });
+}
+
+test("fails instead of releasing when GitHub cannot supply commit files for a release-prepare push", async () => {
+  const { options } = fixture({
+    payload: pushOf({ id: "0cdb5b8cdc", message: "chore(release): prepare v0.1.12" }),
+  });
+  options.github.rest.repos.getCommit = async () => {
+    throw new Error("GitHub commit API unavailable");
+  };
+  await assert.rejects(shouldReleaseNightly(options), /GitHub commit API unavailable/);
+});
 
 for (const [name, payload] of [
   [

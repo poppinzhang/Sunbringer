@@ -122,15 +122,52 @@ async function assertNightlyOrder({ github, context, tag }) {
   }
 }
 
+function isManifestCommitFile(file) {
+  if (!RELEASE_PACKAGE_FILES.includes(file?.filename)) return false;
+  if (file.previous_filename != null && !RELEASE_PACKAGE_FILES.includes(file.previous_filename)) {
+    return false;
+  }
+  if ((file.status === "renamed" || file.status === "copied") && !file.previous_filename) {
+    return false;
+  }
+  return true;
+}
+
 // A push that only bumps the release manifests ships no new code: `finalize`
 // pushes it after a stable release, or a maintainer pushes it just before the tag.
-function isReleasePreparePush(commits) {
+// GitHub Actions omits commit file lists from push payloads, so fall back to the
+// commit API when the payload lists none.
+async function isReleasePreparePush({ github, context }) {
+  const commits = context.payload?.commits;
   if (commits?.length !== 1) return false;
   const [commit] = commits;
-  const subject = commit.message?.split("\n", 1)[0] ?? "";
+  const subject = commit?.message?.split(/\r?\n/, 1)[0] ?? "";
   if (!RELEASE_PREPARE_MESSAGE.test(subject)) return false;
-  const files = [...(commit.added ?? []), ...(commit.modified ?? []), ...(commit.removed ?? [])];
-  return files.length > 0 && files.every((file) => RELEASE_PACKAGE_FILES.includes(file));
+
+  const payloadFiles = [
+    ...(commit.added ?? []),
+    ...(commit.modified ?? []),
+    ...(commit.removed ?? []),
+  ];
+  if (payloadFiles.length > 0) {
+    return payloadFiles.every((file) => RELEASE_PACKAGE_FILES.includes(file));
+  }
+
+  const ref = commit.id || context.sha;
+  if (!ref) return false;
+  const { data, headers } = await github.rest.repos.getCommit({
+    ...context.repo,
+    ref,
+    per_page: RELEASE_PACKAGE_FILES.length + 1,
+  });
+  const linkHeader = headers?.link ?? headers?.Link ?? "";
+  if (/\brel="next"/i.test(linkHeader)) return false;
+  const files = Array.isArray(data?.files) ? data.files : [];
+  return (
+    files.length > 0 &&
+    files.length <= RELEASE_PACKAGE_FILES.length &&
+    files.every(isManifestCommitFile)
+  );
 }
 
 async function shouldReleaseNightly({ github, context, core }) {
@@ -140,7 +177,7 @@ async function shouldReleaseNightly({ github, context, core }) {
     core.info("The head commit asks to [skip nightly]. Skipping.");
     return false;
   }
-  if (isReleasePreparePush(context.payload?.commits)) {
+  if (await isReleasePreparePush({ github, context })) {
     core.info(
       "This push only prepares a release version. Its tag publishes the release. Skipping.",
     );
