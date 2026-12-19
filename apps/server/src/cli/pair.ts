@@ -1,6 +1,8 @@
 import {
   type AuthEnvironmentScope,
   AuthStandardClientScopes,
+  EMBEDDED_TAILNET_SERVICE_PORT,
+  EMBEDDED_TAILNET_SERVICE_TAG,
   ExecutionEnvironmentDescriptor,
   ORCHESTRATION_PROTOCOL_VERSION,
   PortSchema,
@@ -607,8 +609,10 @@ export const pairCommand = Command.make("pair", {
         Effect.orElseSucceed(() => false),
       );
       if (tailnetOn) {
+        const statusCommand = yield* resolveHostCliHint("tailnet status", flags.baseDir);
         notes.push(
-          "Built-in Tailscale is on. On your phone, choose Add environment → Tailscale and paste the token.",
+          `On your phone, open Add environment → Tailscale in Sunbringer and join this tailnet. Untagged servers require the same Tailscale account. Tagged servers and access from other accounts require ${EMBEDDED_TAILNET_SERVICE_TAG}. Shared devices won't appear. Select and verify this environment, then use the token above as your one-time pairing code.`,
+          `Your tailnet policy must allow TCP port ${EMBEDDED_TAILNET_SERVICE_PORT}. A device already on this tailnet can also connect directly using the address and port from \`${statusCommand}\`.`,
         );
       }
       const issued = yield* mintPairingLink({

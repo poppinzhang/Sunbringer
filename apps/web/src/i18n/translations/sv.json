@@ -16239,28 +16239,11 @@
     },
     "."
   ],
-  "fd5a3ee5c60ceb0a": [
-    "Upptäckbar som ",
-    {
-      "t": "code",
-      "i": 1,
-      "c": {
-        "i": 2,
-        "v": "v"
-      }
-    },
-    " på port ",
-    {
-      "i": 3,
-      "v": "v"
-    },
-    "."
-  ],
   "180fc7c08d78a8e9": "Logga in på tailnet",
   "32cf555031621669": "Förbereder inloggningslänk…",
   "d11c822905e078c1": "Godkänn den här datorn i din Tailscale- eller Headscale-adminkonsol för att slutföra anslutningen.",
-  "9f3c5af41f033718": [
-    "Klienter upptäcker automatiskt servrar märkta med ",
+  "e4243f3872ce6294": [
+    "Öppna ”Lägg till miljö” på mobilen och logga in med samma Tailscale-konto för att hitta den här värden. Ge värden taggen ",
     {
       "t": "code",
       "i": 1,
@@ -16269,21 +16252,51 @@
         "v": "v"
       }
     },
-    " på TCP-port ",
-    {
-      "i": 3,
-      "v": "v"
-    },
-    ", men den här servern saknar den taggen. Definiera ",
+    " om även andra konton i samma tailnet ska kunna hitta den."
+  ],
+  "a5326302b65800d7": [
+    "Med taggen ",
     {
       "t": "code",
-      "i": 4,
+      "i": 1,
       "c": {
-        "i": 5,
+        "i": 2,
         "v": "v"
       }
     },
-    " i din Tailscale- eller Headscale-policy, eller återställ och registrera på nytt med en taggad autentiseringsnyckel."
+    " kan andra konton i samma tailnet hitta den här värden om nätverkets policy tillåter det."
+  ],
+  "3539469e5878990b": [
+    "Den här värden har andra taggar. Lägg till ",
+    {
+      "t": "code",
+      "i": 1,
+      "c": {
+        "i": 2,
+        "v": "v"
+      }
+    },
+    " så att mobilappen kan hitta den."
+  ],
+  "3942e5ad239573cf": [
+    "Öppna ",
+    {
+      "t": "code",
+      "i": 1,
+      "c": {
+        "i": 2,
+        "v": "v"
+      }
+    },
+    " i webbläsaren på en enhet i samma tailnet."
+  ],
+  "a0b198eb06a11422": [
+    "Tillåt åtkomst till TCP-port ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    ". Kontrollera värdens identitet innan du anger engångskoden för parkoppling."
   ],
   "cedff1caaf65f7bb": "Starta nod",
   "c86cbdf8889a91b9": "Konfigurera",

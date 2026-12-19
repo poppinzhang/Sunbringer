@@ -1,4 +1,4 @@
-// Package tailnet connects Sunbringer Mobile to tagged servers using an embedded Tailscale node.
+// Package tailnet connects Sunbringer Mobile to personal and tagged servers using an embedded Tailscale node.
 package tailnet
 
 import (
@@ -32,7 +32,7 @@ var (
 	lifecycle  sync.Mutex
 	active     atomic.Pointer[session]
 	errStopped = errors.New("tailnet node is stopped")
-	errPeer    = errors.New("tagged Sunbringer peer is unavailable")
+	errPeer    = errors.New("Sunbringer peer is unavailable")
 )
 
 type backend interface {

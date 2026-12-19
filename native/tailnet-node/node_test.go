@@ -12,6 +12,7 @@ import (
 	"net/netip"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -22,6 +23,7 @@ import (
 	"tailscale.com/ipn"
 	"tailscale.com/ipn/ipnstate"
 	"tailscale.com/tailcfg"
+	"tailscale.com/types/persist"
 	"tailscale.com/types/views"
 )
 
@@ -76,6 +78,54 @@ func TestSanitizeHostname(t *testing.T) {
 			t.Errorf("%q: got %q, want %q", input, got, want)
 		}
 	}
+}
+
+func TestEmbeddedRegistrationTags(t *testing.T) {
+	cfg := config{dir: t.TempDir(), control: "https://control.example", hostname: "build-box"}
+	check := func(key string, forceLogin, wantReenroll bool, want ...string) ipn.StateStore {
+		t.Helper()
+		server, reenroll, err := newEmbeddedServer(cfg, key, forceLogin)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if reenroll != wantReenroll {
+			t.Errorf("explicit re-enrollment = %t, want %t", reenroll, wantReenroll)
+		}
+		if !slices.Equal(server.AdvertiseTags, want) {
+			t.Errorf("registration requested tags %v, want %v", server.AdvertiseTags, want)
+		}
+		if server.AuthKey != key || server.Dir != cfg.dir || server.ControlURL != cfg.control {
+			t.Error("registration changed the auth key, state directory or control server")
+		}
+		return server.Store
+	}
+	state := check("", false, false)
+	check("tskey-auth-test", true, false)
+	check("tskey-client-test", true, false, serviceTag)
+
+	// Earlier releases asked for the tag even when enrollment never finished.
+	const profile = "profile-test"
+	if err := state.WriteState(ipn.CurrentProfileStateKey, []byte(profile)); err != nil {
+		t.Fatal(err)
+	}
+	prefs := &ipn.Prefs{AdvertiseTags: []string{serviceTag}}
+	if err := state.WriteState(profile, prefs.ToBytes()); err != nil {
+		t.Fatal(err)
+	}
+	check("", false, false)
+	prefs.Persist = &persist.Persist{NodeID: "registered"}
+	if err := state.WriteState(profile, prefs.ToBytes()); err != nil {
+		t.Fatal(err)
+	}
+	check("", false, false, serviceTag)
+	// tsnet applies the preferences before it knows if a replacement key works.
+	check("tskey-auth-replace", true, true, serviceTag)
+	check("tskey-auth-ambient", false, false, serviceTag)
+	prefs.LoggedOut = true
+	if err := state.WriteState(profile, prefs.ToBytes()); err != nil {
+		t.Fatal(err)
+	}
+	check("", false, false)
 }
 
 type fakeNode struct {
@@ -517,13 +567,13 @@ func TestForceLoginAndAuthKeyErrors(t *testing.T) {
 		t.Fatalf("ambient start triggered login: %+v, logins=%d", resp, first.logins.Load())
 	}
 
-	// Explicit forceLogin with an authKey restarts even on identical config and triggers interactive login.
+	// An explicit key must reach the backend even if the configuration is identical.
 	forced := startCommand("2", stateDir)
 	forced["forceLogin"] = true
 	resp, _ = h.request(forced)
 	second := h.node()
-	if !resp.OK || !first.closed.Load() || !second.forceLogin || second.logins.Load() != 1 {
-		t.Fatalf("forceLogin start: resp=%+v closed=%v logins=%d", resp, first.closed.Load(), second.logins.Load())
+	if !resp.OK || !first.closed.Load() || !second.forceLogin || second.authKey != forced["authKey"] {
+		t.Fatalf("forceLogin start: ok=%v closed=%v forced=%v", resp.OK, first.closed.Load(), second.forceLogin)
 	}
 
 	// Control-plane rejection surfaces on status with the auth key redacted.

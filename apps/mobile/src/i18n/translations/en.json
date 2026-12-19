@@ -6943,13 +6943,13 @@
   "5bd4a765dd666cb3": "Looking for environments…",
   "b2384f02b1e8ae1a": "This environment was not found on your tailnet.",
   "4c3796917a8ee580": "No environments found on your tailnet.",
-  "7a405a1b9d68e661": [
-    "A machine shows up here when its Tailscale node has the tag ",
-    ["tag"],
-    " and ",
+  "0ff07be1a9a1f018": [
+    "Untagged machines on the same account appear when ",
     ["appName"],
-    " listens on TCP port ",
+    " is reachable on TCP port ",
     ["port"],
+    ". For other accounts or tagged machines, add ",
+    ["tag"],
     "."
   ],
   "6709f3d2bb833134": "Reconnecting",

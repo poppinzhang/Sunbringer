@@ -7933,13 +7933,13 @@
   "5bd4a765dd666cb3": "Szukanie środowisk…",
   "b2384f02b1e8ae1a": "Nie znaleziono tego środowiska w Twoim tailnecie.",
   "4c3796917a8ee580": "Nie znaleziono środowisk w Twoim tailnecie.",
-  "7a405a1b9d68e661": [
-    "Maszyna pojawia się tutaj, gdy jej węzeł Tailscale ma tag ",
-    ["tag"],
-    ", a ",
+  "0ff07be1a9a1f018": [
+    "Maszyny bez tagów na tym samym koncie pojawiają się, gdy ",
     ["appName"],
-    " nasłuchuje na porcie TCP ",
+    " jest dostępny na porcie TCP ",
     ["port"],
+    ". Dla innych kont lub maszyn z tagami dodaj ",
+    ["tag"],
     "."
   ],
   "6709f3d2bb833134": "Łączenie ponownie",

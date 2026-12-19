@@ -7020,13 +7020,13 @@
   "5bd4a765dd666cb3": "Söker efter miljöer…",
   "b2384f02b1e8ae1a": "Miljön hittades inte i ditt tailnet.",
   "4c3796917a8ee580": "Inga miljöer hittades i ditt tailnet.",
-  "7a405a1b9d68e661": [
-    "En dator visas här när dess Tailscale-nod har taggen ",
-    ["tag"],
-    " och ",
+  "0ff07be1a9a1f018": [
+    "Otaggade datorer på samma konto visas när ",
     ["appName"],
-    " lyssnar på TCP-port ",
+    " går att nå på TCP-port ",
     ["port"],
+    ". För andra konton eller taggade datorer, lägg till ",
+    ["tag"],
     "."
   ],
   "6709f3d2bb833134": "Återansluter",

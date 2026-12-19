@@ -7089,13 +7089,13 @@
   "5bd4a765dd666cb3": "Recherche d’environnements…",
   "b2384f02b1e8ae1a": "Cet environnement est introuvable sur votre tailnet.",
   "4c3796917a8ee580": "Aucun environnement trouvé sur votre tailnet.",
-  "7a405a1b9d68e661": [
-    "Une machine apparaît ici lorsque son nœud Tailscale porte le tag ",
-    ["tag"],
-    " et que ",
+  "0ff07be1a9a1f018": [
+    "Les machines sans tag du même compte apparaissent lorsque ",
     ["appName"],
-    " écoute sur le port TCP ",
+    " est joignable sur le port TCP ",
     ["port"],
+    ". Pour d’autres comptes ou des machines avec tags, ajoutez ",
+    ["tag"],
     "."
   ],
   "6709f3d2bb833134": "Reconnexion",

@@ -566,20 +566,29 @@ describe("EmbeddedTailnet", () => {
     ),
   );
 
-  it.effect("passes forceLogin for explicit auth keys and surfaces sidecar errors", () =>
+  it.effect("forces key login and retries a registration error despite a stale login URL", () =>
     withFake({}, (fake) =>
       Effect.gen(function* () {
         const tailnet = yield* EmbeddedTailnet.EmbeddedTailnet;
         yield* tailnet.start(TARGET_URL);
         fake.behavior.state = "needsLogin";
-        fake.behavior.loginUrl = false;
-        fake.behavior.error = "requested tags [tag:sunbringer] are not permitted";
+        fake.behavior.error = "requested tags [tag:sunbringer] are invalid or not permitted";
 
         const status = yield* tailnet.configure({ enabled: true, authKey: SECRET_KEY });
         assert.equal(status.phase, "needsLogin");
-        assert.equal(status.error, "requested tags [tag:sunbringer] are not permitted");
+        assert.equal(status.error, fake.behavior.error);
+        assert.notProperty(status, "loginUrl");
         assert.equal(fake.commands[0]?.authKey, SECRET_KEY);
         assert.equal(fake.commands[0]?.forceLogin, true);
+
+        fake.behavior.error = undefined;
+        const retried = yield* tailnet.configure({ enabled: true });
+        assert.equal(retried.loginUrl, LOGIN_URL);
+        assert.notProperty(retried, "error");
+        assert.deepEqual(
+          fake.commands.map((command) => command.type),
+          ["start", "stop", "start"],
+        );
       }),
     ),
   );

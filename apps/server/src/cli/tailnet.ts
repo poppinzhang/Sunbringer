@@ -49,7 +49,7 @@ import {
   publicEmbeddedTailnetControlUrl,
 } from "../tailnet/controlUrl.ts";
 import { authLocationFlags, type CliAuthLocationFlags, resolveCliAuthConfig } from "./config.ts";
-import { resolveHostCliCommand } from "./invocation.ts";
+import { resolveHostCliHint } from "./invocation.ts";
 import * as CliService from "./service.ts";
 import { readSettingsObject, updateSettingsFile } from "./theme.ts";
 
@@ -269,8 +269,17 @@ const controlLabel = (controlUrl: string) => controlUrl || "tailscale.com";
 const formatRows = (rows: ReadonlyArray<readonly [string, string | undefined]>) =>
   rows.flatMap(([label, value]) => (value ? [`  ${label.padEnd(14)}${value}`] : []));
 
-const formatStatus = (status: EmbeddedTailnetStatus, pairCommand: string) => {
-  const running = status.phase === "running";
+const serviceHint = Effect.fn("cli.tailnet.service_hint")(function* (
+  baseDir: Option.Option<string>,
+) {
+  const up = yield* resolveHostCliHint("up", baseDir);
+  return `For the background service, run \`${up} --tailnet\` or \`${up} --no-tailnet\`.`;
+});
+
+const printStatus = Effect.fn("cli.tailnet.print_status")(function* (
+  status: EmbeddedTailnetStatus,
+  baseDir: Option.Option<string>,
+) {
   const rows = formatRows([
     ["Status", PHASE_LABELS[status.phase]],
     ["Machine", status.magicDnsName ?? status.hostname],
@@ -281,28 +290,51 @@ const formatStatus = (status: EmbeddedTailnetStatus, pairCommand: string) => {
     ["Sign in", status.loginUrl],
     ["Error", status.error],
   ]);
-  const notes = [
-    ...(status.phase === "needsLogin" && status.loginUrl !== undefined
-      ? ["Open the sign-in link to add this machine to your tailnet."]
-      : []),
-    ...(running && !status.tagged
-      ? [
-          `This machine is not tagged ${EMBEDDED_TAILNET_SERVICE_TAG}, so the mobile app will not list it. Sign in with an auth key for that tag: \`sunbringer tailnet up --auth-key-stdin\`.`,
-        ]
-      : []),
-    ...(running
-      ? [
-          `Pair a phone: run \`${pairCommand}\`, then paste the token in the mobile app under Add environment → Tailscale.`,
-        ]
-      : []),
-    ...(status.managedByEnv
-      ? [
-          "Startup flags or SUNBRINGER_TAILNET variables set this. Change them, for the background service with `sunbringer up --tailnet` or `--no-tailnet`.",
-        ]
-      : []),
-  ];
-  return ["Built-in Tailscale", ...rows, ...(notes.length > 0 ? ["", ...notes] : [])].join("\n");
-};
+  const notes: Array<string> = [];
+  if (status.phase === "needsLogin") {
+    if (status.loginUrl !== undefined) {
+      notes.push("Open the sign-in link to add this machine to your tailnet.");
+    } else if (status.error !== undefined && !status.managedByEnv) {
+      const retry = yield* resolveHostCliHint("tailnet up", baseDir);
+      const check = yield* resolveHostCliHint("tailnet status", baseDir);
+      notes.push(
+        `Run \`${retry}\` to retry. If the sign-in link is still pending, run \`${check}\`.`,
+      );
+    }
+  }
+  if (status.phase === "running") {
+    const pair = yield* resolveHostCliHint("pair", baseDir);
+    notes.push(`Run \`${pair}\` for a one-time pairing code.`);
+    if (status.tagged || status.tags.length === 0) {
+      const signIn = status.tagged
+        ? "Sign in with an account on this tailnet that can reach this server."
+        : "Sign in to this tailnet with the same Tailscale account as this server.";
+      notes.push(
+        `On your phone, open Add environment → Tailscale in Sunbringer. ${signIn} Select and verify this environment, then enter the code.`,
+      );
+      if (!status.tagged) {
+        notes.push(
+          `To use a different account on this tailnet, assign ${EMBEDDED_TAILNET_SERVICE_TAG} to this server.`,
+        );
+      }
+    } else {
+      notes.push(
+        `The mobile app can't discover this server with its current tags. Add ${EMBEDDED_TAILNET_SERVICE_TAG} to enable discovery.`,
+      );
+    }
+    notes.push(
+      `Your tailnet policy must allow TCP port ${status.port}. A device already on this tailnet can connect directly to this machine's Tailscale address on that port.`,
+    );
+  }
+  if (status.managedByEnv) {
+    notes.push(
+      `Startup flags or SUNBRINGER_TAILNET variables control this setting. ${yield* serviceHint(baseDir)}`,
+    );
+  }
+  yield* Console.log(
+    ["Built-in Tailscale", ...rows, ...(notes.length > 0 ? ["", ...notes] : [])].join("\n"),
+  );
+});
 
 const formatSaved = (saved: SavedTailnet, pins: ReadonlyArray<string>) =>
   [
@@ -322,16 +354,13 @@ const liveJson = (status: EmbeddedTailnetStatus) =>
   JSON.stringify({ running: true, status }, null, 2);
 const savedJson = (saved: SavedTailnet) => JSON.stringify({ running: false, saved }, null, 2);
 
-const pairHint = Effect.fn("cli.tailnet.pair_hint")(function* (baseDir: Option.Option<string>) {
-  const args = Option.match(baseDir, { onNone: () => [], onSome: (dir) => ["--base-dir", dir] });
-  return (yield* resolveHostCliCommand("pair", args)).command;
-});
-
-const warnServicePins = Effect.fn("cli.tailnet.warn_service_pins")(function* () {
+const warnServicePins = Effect.fn("cli.tailnet.warn_service_pins")(function* (
+  baseDir: Option.Option<string>,
+) {
   const pins = yield* readServicePins();
   if (pins.length > 0) {
     yield* Console.warn(
-      `service.env sets ${pins.join(", ")}, which overrides this setting for the background service. Change it with \`sunbringer up --tailnet\` or \`--no-tailnet\`.`,
+      `service.env overrides this setting with ${pins.join(", ")}. ${yield* serviceHint(baseDir)}`,
     );
   }
 });
@@ -355,12 +384,16 @@ const runTailnet = Effect.fn("cli.tailnet.run")(function* <A, E, R>(
   );
 });
 
+const hasSettled = (status: EmbeddedTailnetStatus) =>
+  status.phase !== "starting" &&
+  (status.phase !== "needsLogin" || status.loginUrl !== undefined || status.error !== undefined);
+
 /** Waits briefly for a sign-in link or the tailnet address after a change. */
 const settle = (client: TailnetClient, status: EmbeddedTailnetStatus) =>
-  status.phase !== "starting"
+  hasSettled(status)
     ? Effect.succeed(status)
     : client[WS_METHODS.serverSubscribeEmbeddedTailnet]({}).pipe(
-        Stream.filter((next) => next.phase !== "starting"),
+        Stream.filter(hasSettled),
         Stream.runHead,
         Effect.timeoutOption(SETTLE_TIMEOUT),
         Effect.map((next) => Option.getOrElse(Option.flatten(next), () => status)),
@@ -386,7 +419,7 @@ const configure = Effect.fn("cli.tailnet.configure")(function* (
     ),
   );
   if (Option.isSome(viaServer)) {
-    return yield* Console.log(formatStatus(viaServer.value, yield* pairHint(baseDir)));
+    return yield* printStatus(viaServer.value, baseDir);
   }
 
   if (input.authKey !== undefined) return yield* new TailnetAuthKeyNeedsServerError();
@@ -414,10 +447,10 @@ const configure = Effect.fn("cli.tailnet.configure")(function* (
       },
     })),
   );
-  yield* warnServicePins();
+  yield* warnServicePins(baseDir);
   yield* Console.log(
     input.enabled
-      ? "Saved. Sunbringer joins the tailnet when it starts. Then run `sunbringer tailnet status` for the sign-in link."
+      ? `Saved. Sunbringer joins the tailnet when it starts. Then run \`${yield* resolveHostCliHint("tailnet status", baseDir)}\` for the sign-in link.`
       : "Saved. Built-in Tailscale stays off.",
   );
 });
@@ -452,11 +485,8 @@ const statusCommand = Command.make("status", {
           client[WS_METHODS.serverGetEmbeddedTailnetStatus]({}),
         );
         if (Option.isSome(live)) {
-          return yield* Console.log(
-            flags.json
-              ? liveJson(live.value)
-              : formatStatus(live.value, yield* pairHint(flags.baseDir)),
-          );
+          if (flags.json) return yield* Console.log(liveJson(live.value));
+          return yield* printStatus(live.value, flags.baseDir);
         }
         const saved = yield* readSaved();
         if (flags.json) {
@@ -485,7 +515,7 @@ const upCommand = Command.make("up", {
   ),
   authKeyStdin: Flag.Boolean("auth-key-stdin").pipe(
     Flag.withDescription(
-      `Read a Tailscale or Headscale auth key from standard input, for a machine with no browser. Use a key tagged ${EMBEDDED_TAILNET_SERVICE_TAG}. The key is used once and never saved.`,
+      `Read a Tailscale or Headscale auth key from standard input. The key is used once and never saved. For built-in mobile pairing, use an untagged key for the same account or a key with ${EMBEDDED_TAILNET_SERVICE_TAG} for access across accounts.`,
     ),
     Flag.withDefault(false),
   ),
@@ -546,7 +576,7 @@ const resetCommand = Command.make("reset", { ...authLocationFlags }).pipe(
           client[WS_METHODS.serverResetEmbeddedTailnet]({}),
         );
         if (Option.isSome(viaServer)) {
-          return yield* Console.log(formatStatus(viaServer.value, yield* pairHint(flags.baseDir)));
+          return yield* printStatus(viaServer.value, flags.baseDir);
         }
         const config = yield* ServerConfig.ServerConfig;
         const { baseDir } = config;

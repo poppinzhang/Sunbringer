@@ -7110,14 +7110,14 @@
   "5bd4a765dd666cb3": "Umgebungen werden gesucht…",
   "b2384f02b1e8ae1a": "Diese Umgebung wurde in deinem Tailnet nicht gefunden.",
   "4c3796917a8ee580": "In deinem Tailnet wurden keine Umgebungen gefunden.",
-  "7a405a1b9d68e661": [
-    "Ein Rechner erscheint hier, wenn sein Tailscale-Knoten das Tag ",
-    ["tag"],
-    " hat und ",
+  "0ff07be1a9a1f018": [
+    "Rechner ohne Tags im selben Konto erscheinen, wenn ",
     ["appName"],
-    " auf dem TCP-Port ",
+    " über TCP-Port ",
     ["port"],
-    " lauscht."
+    " erreichbar ist. Füge für andere Konten oder Rechner mit Tags ",
+    ["tag"],
+    " hinzu."
   ],
   "6709f3d2bb833134": "Verbindung wird wiederhergestellt",
   "6ab64ac5ef3524e8": "Der gescannte QR-Code enthielt keine Kopplungs-URL.",

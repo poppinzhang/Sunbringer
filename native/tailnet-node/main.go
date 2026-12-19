@@ -1,5 +1,5 @@
-// Command sunbringer-tailnet joins a Sunbringer server host to a tailnet as a
-// tagged node and forwards tailnet port 3773 to the local Sunbringer server.
+// Command sunbringer-tailnet joins a tailnet and forwards tailnet port 3773
+// to the local Sunbringer server. The control server assigns any node tags.
 // Its parent drives it with newline-delimited JSON on stdin and stdout.
 package main
 

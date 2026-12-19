@@ -16339,28 +16339,11 @@
     },
     "."
   ],
-  "fd5a3ee5c60ceb0a": [
-    "Detectável como ",
-    {
-      "t": "code",
-      "i": 1,
-      "c": {
-        "i": 2,
-        "v": "v"
-      }
-    },
-    " na porta ",
-    {
-      "i": 3,
-      "v": "v"
-    },
-    "."
-  ],
   "180fc7c08d78a8e9": "Entrar na tailnet",
   "32cf555031621669": "Preparando link de login…",
   "d11c822905e078c1": "Aprove esta máquina no console de administração do Tailscale ou Headscale para concluir a conexão.",
-  "9f3c5af41f033718": [
-    "Os clientes descobrem automaticamente servidores com a tag ",
+  "e4243f3872ce6294": [
+    "No celular, abra “Adicionar ambiente” e entre com a mesma conta do Tailscale para encontrar este host. Para que outras contas desta tailnet possam encontrá-lo, atribua a ele a tag ",
     {
       "t": "code",
       "i": 1,
@@ -16369,21 +16352,51 @@
         "v": "v"
       }
     },
-    " na porta TCP ",
-    {
-      "i": 3,
-      "v": "v"
-    },
-    ", mas este servidor não possui essa tag. Defina ",
+    "."
+  ],
+  "a5326302b65800d7": [
+    "Com a tag ",
     {
       "t": "code",
-      "i": 4,
+      "i": 1,
       "c": {
-        "i": 5,
+        "i": 2,
         "v": "v"
       }
     },
-    " na sua política do Tailscale ou Headscale, ou redefina e registre novamente com uma chave de autenticação com tag."
+    ", outras contas desta tailnet podem encontrar este host se a política da rede permitir."
+  ],
+  "3539469e5878990b": [
+    "Este host tem outras tags. Adicione ",
+    {
+      "t": "code",
+      "i": 1,
+      "c": {
+        "i": 2,
+        "v": "v"
+      }
+    },
+    " para que o app móvel possa detectá-lo."
+  ],
+  "3942e5ad239573cf": [
+    "Em um dispositivo desta tailnet, abra ",
+    {
+      "t": "code",
+      "i": 1,
+      "c": {
+        "i": 2,
+        "v": "v"
+      }
+    },
+    " no navegador."
+  ],
+  "a0b198eb06a11422": [
+    "Permita o acesso à porta TCP ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    ". Confirme a identidade do host antes de inserir o código de pareamento de uso único."
   ],
   "cedff1caaf65f7bb": "Iniciar nó",
   "c86cbdf8889a91b9": "Configurar",

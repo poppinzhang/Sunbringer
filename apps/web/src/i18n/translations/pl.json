@@ -17688,28 +17688,11 @@
     },
     "."
   ],
-  "fd5a3ee5c60ceb0a": [
-    "Wykrywalny jako ",
-    {
-      "t": "code",
-      "i": 1,
-      "c": {
-        "i": 2,
-        "v": "v"
-      }
-    },
-    " na porcie ",
-    {
-      "i": 3,
-      "v": "v"
-    },
-    "."
-  ],
   "180fc7c08d78a8e9": "Zaloguj się do tailnetu",
   "32cf555031621669": "Przygotowywanie linku logowania…",
   "d11c822905e078c1": "Zatwierdź tę maszynę w konsoli administracyjnej Tailscale lub Headscale, aby dokończyć łączenie.",
-  "9f3c5af41f033718": [
-    "Klienci automatycznie wykrywają serwery z tagiem ",
+  "e4243f3872ce6294": [
+    "Na telefonie otwórz „Dodaj środowisko” i zaloguj się na to samo konto Tailscale, aby znaleźć ten host. Aby mogły go znaleźć inne konta w tej sieci tailnet, przypisz mu tag ",
     {
       "t": "code",
       "i": 1,
@@ -17718,21 +17701,51 @@
         "v": "v"
       }
     },
-    " na porcie TCP ",
-    {
-      "i": 3,
-      "v": "v"
-    },
-    ", ale ten serwer nie ma tego tagu. Zdefiniuj ",
+    "."
+  ],
+  "a5326302b65800d7": [
+    "Dzięki tagowi ",
     {
       "t": "code",
-      "i": 4,
+      "i": 1,
       "c": {
-        "i": 5,
+        "i": 2,
         "v": "v"
       }
     },
-    " w polityce Tailscale lub Headscale albo zresetuj węzeł i zarejestruj go ponownie przy użyciu otagowanego klucza uwierzytelniania."
+    " inne konta w tej sieci tailnet mogą wykryć ten host, jeśli pozwalają na to zasady sieci."
+  ],
+  "3539469e5878990b": [
+    "Ten host ma inne tagi. Dodaj ",
+    {
+      "t": "code",
+      "i": 1,
+      "c": {
+        "i": 2,
+        "v": "v"
+      }
+    },
+    ", aby aplikacja mobilna mogła go wykryć."
+  ],
+  "3942e5ad239573cf": [
+    "Na urządzeniu w tej sieci tailnet otwórz w przeglądarce adres ",
+    {
+      "t": "code",
+      "i": 1,
+      "c": {
+        "i": 2,
+        "v": "v"
+      }
+    },
+    "."
+  ],
+  "a0b198eb06a11422": [
+    "Zezwól na dostęp do portu TCP ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    ". Potwierdź tożsamość hosta przed wpisaniem jednorazowego kodu parowania."
   ],
   "cedff1caaf65f7bb": "Uruchom węzeł",
   "c86cbdf8889a91b9": "Konfiguruj",

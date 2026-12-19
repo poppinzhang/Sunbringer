@@ -7063,13 +7063,13 @@
   "5bd4a765dd666cb3": "Procurando ambientes…",
   "b2384f02b1e8ae1a": "Este ambiente não foi encontrado na sua tailnet.",
   "4c3796917a8ee580": "Nenhum ambiente encontrado na sua tailnet.",
-  "7a405a1b9d68e661": [
-    "Uma máquina aparece aqui quando o nó Tailscale dela tem a tag ",
-    ["tag"],
-    " e o ",
+  "0ff07be1a9a1f018": [
+    "Máquinas sem tags na mesma conta aparecem quando o ",
     ["appName"],
-    " escuta na porta TCP ",
+    " está acessível na porta TCP ",
     ["port"],
+    ". Para outras contas ou máquinas com tags, adicione ",
+    ["tag"],
     "."
   ],
   "6709f3d2bb833134": "Reconectando",

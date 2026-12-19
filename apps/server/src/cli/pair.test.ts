@@ -422,7 +422,7 @@ describe("sunbringer pair", () => {
             port: Number(new URL(origin).port),
           }),
         });
-        const note = "On your phone, choose Add environment → Tailscale and paste the token.";
+        const note = "Add environment → Tailscale";
 
         assert.notInclude(yield* captureStdout(runCli(["pair", "--base-dir", baseDir])), note);
 
@@ -430,7 +430,12 @@ describe("sunbringer pair", () => {
           NodePath.join(baseDir, "userdata", "settings.json"),
           JSON.stringify({ embeddedTailnet: { enabled: true } }),
         );
-        assert.include(yield* captureStdout(runCli(["pair", "--base-dir", baseDir])), note);
+        const output = yield* captureStdout(runCli(["pair", "--base-dir", baseDir]));
+        assert.include(output, note);
+        assert.include(output, "same Tailscale account");
+        assert.include(output, "tag:sunbringer");
+        const status = yield* resolveHostCliCommand("tailnet status", ["--base-dir", baseDir]);
+        assert.include(output, status.command);
 
         // The background service's pin wins over the saved setting.
         NodeFS.writeFileSync(NodePath.join(baseDir, "service.env"), "SUNBRINGER_TAILNET=false\n");

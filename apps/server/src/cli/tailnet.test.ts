@@ -41,6 +41,7 @@ import {
   persistServerRuntimeState,
 } from "../serverRuntimeState.ts";
 import { resolveCliAuthConfig } from "./config.ts";
+import { resolveHostCliCommand } from "./invocation.ts";
 
 const TAILNET_METHODS = [
   WS_METHODS.serverGetEmbeddedTailnetStatus,
@@ -128,6 +129,12 @@ const withTailnetServer = Effect.fn(function* (
 ) {
   const configured: Array<EmbeddedTailnetConfigureInput> = [];
   const authorizations: Array<string | undefined> = [];
+  const state = {
+    configured,
+    authorizations,
+    status: NEEDS_LOGIN,
+    updates: Array<EmbeddedTailnetStatus>(),
+  };
   const localEnvironmentId = "env-local-tailnet-test";
   const advertisedEnvironmentId = options?.advertisedEnvironmentId ?? localEnvironmentId;
   // A real server migrates its SQLite state before holding the ownership lock.
@@ -143,12 +150,12 @@ const withTailnetServer = Effect.fn(function* (
     Effect.provide(EnvironmentAuth.layerRuntime.pipe(Layer.provide(ServerConfig.layer(cliConfig)))),
   );
   const handlers = TailnetRpcs.toLayer({
-    [WS_METHODS.serverGetEmbeddedTailnetStatus]: () => Effect.succeed(NEEDS_LOGIN),
-    [WS_METHODS.serverSubscribeEmbeddedTailnet]: () => Stream.make(NEEDS_LOGIN),
+    [WS_METHODS.serverGetEmbeddedTailnetStatus]: () => Effect.succeed(state.status),
+    [WS_METHODS.serverSubscribeEmbeddedTailnet]: () => Stream.make(state.status, ...state.updates),
     [WS_METHODS.serverConfigureEmbeddedTailnet]: (input) =>
       Effect.sync(() => {
         configured.push(input);
-        return { ...NEEDS_LOGIN, enabled: input.enabled };
+        return { ...state.status, enabled: input.enabled };
       }),
     [WS_METHODS.serverResetEmbeddedTailnet]: () => Effect.succeed(NEEDS_LOGIN),
   });
@@ -208,7 +215,7 @@ const withTailnetServer = Effect.fn(function* (
       port: address.port,
     }),
   });
-  return { configured, authorizations };
+  return state;
 });
 
 it.layer(
@@ -243,6 +250,8 @@ it.layer(
         Exit.isFailure(up.exit) ? String(up.exit.cause) : up.output,
       );
       assert.include(up.output, "Saved. Sunbringer joins the tailnet when it starts.");
+      const check = yield* resolveHostCliCommand("tailnet status", ["--base-dir", home.baseDir]);
+      assert.include(up.output, check.command);
       assert.deepEqual(yield* home.readSettings, {
         defaultTheme: "dusk",
         embeddedTailnet: {
@@ -400,6 +409,51 @@ it.live(
 
       const status = yield* runCli(["tailnet", "status", "--base-dir", home.baseDir, "--json"]);
       assert.deepEqual(JSON.parse(status.output), { running: true, status: NEEDS_LOGIN });
+
+      const { loginUrl: _loginUrl, ...node } = NEEDS_LOGIN;
+      const error = "requested tags [tag:sunbringer] are invalid or not permitted";
+      server.status = { ...node, error };
+      const rejected = yield* runCli(["tailnet", "status", "--base-dir", home.baseDir]);
+      assert.include(rejected.output, error);
+      assert.include(rejected.output, "tailnet up --base-dir");
+      assert.include(rejected.output, "tailnet status --base-dir");
+      assert.include(rejected.output, home.baseDir);
+      assert.notInclude(rejected.output, LOGIN_URL);
+
+      server.status = node;
+      server.updates.push(NEEDS_LOGIN);
+      const retried = yield* runCli(["tailnet", "up", "--base-dir", home.baseDir]);
+      assert.include(retried.output, LOGIN_URL);
+
+      server.status = { ...node, phase: "running", tailscaleIps: ["100.64.0.7"] };
+      const pair = yield* resolveHostCliCommand("pair", ["--base-dir", home.baseDir]);
+      const untagged = yield* runCli(["tailnet", "status", "--base-dir", home.baseDir]);
+      assert.include(untagged.output, "100.64.0.7");
+      assert.include(untagged.output, String(server.status.port));
+      assert.include(untagged.output, pair.command);
+      assert.include(untagged.output, "Add environment → Tailscale");
+      assert.include(untagged.output, "same Tailscale account");
+      assert.include(untagged.output, "tag:sunbringer");
+
+      server.status = { ...server.status, tags: ["tag:build"] };
+      const other = yield* runCli(["tailnet", "status", "--base-dir", home.baseDir]);
+      assert.notInclude(other.output, "same Tailscale account");
+      assert.notInclude(other.output, "Add environment → Tailscale");
+      assert.include(other.output, "tag:sunbringer");
+      assert.include(other.output, String(server.status.port));
+
+      server.status = {
+        ...server.status,
+        tagged: true,
+        tags: ["tag:build", "tag:sunbringer"],
+        managedByEnv: true,
+      };
+      const tagged = yield* runCli(["tailnet", "status", "--base-dir", home.baseDir]);
+      assert.include(tagged.output, "Add environment → Tailscale");
+      assert.notInclude(tagged.output, "same Tailscale account");
+      assert.include(tagged.output, pair.command);
+      const service = yield* resolveHostCliCommand("up", ["--base-dir", home.baseDir]);
+      assert.include(tagged.output, service.command);
 
       const down = yield* runCli(["tailnet", "down", "--base-dir", home.baseDir]);
       assert.isTrue(Exit.isSuccess(down.exit), down.output);

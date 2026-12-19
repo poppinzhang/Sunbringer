@@ -47,6 +47,8 @@ import { stackedThreadToast, toastManager } from "../ui/toast";
 import {
   HEADSCALE_CONTROL_URL_EXAMPLE,
   buildEmbeddedTailnetConfigureInput,
+  embeddedTailnetDirectUrl,
+  embeddedTailnetDiscoveryMode,
   embeddedTailnetStatusDescription,
   embeddedTailnetStatusTone,
   hasEmbeddedTailnetEnrollment,
@@ -196,7 +198,9 @@ export function EmbeddedTailnetSettings({
     status?.phase === "needsLogin" && isSafeTailnetLoginUrl(status.loginUrl)
       ? status.loginUrl
       : null;
-  const tone = embeddedTailnetStatusTone(status);
+  const running = status?.phase === "running";
+  const directUrl = running ? embeddedTailnetDirectUrl(status) : null;
+  const discoveryMode = running ? embeddedTailnetDiscoveryMode(status) : null;
   const displayError =
     mutationError ??
     tailnetQuery.error ??
@@ -371,32 +375,20 @@ export function EmbeddedTailnetSettings({
     .filter((item): item is string => item !== null)
     .join(" · ");
 
-  const statusLine = managedByEnv ? (
+  const connectedDot =
+    embeddedTailnetStatusTone(status) === "success" ? (
+      <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-success" />
+    ) : null;
+  const statusLine = displayError ? (
+    <span className="block text-destructive" role="alert">
+      {displayError}
+    </span>
+  ) : managedByEnv ? (
     <span className="block">
       <T>
         Controlled by startup flags or the{" "}
         <code className="font-mono text-foreground">SUNBRINGER_TAILNET</code> environment variable.
       </T>
-    </span>
-  ) : displayError ? (
-    <span className="block text-destructive" role="alert">
-      {displayError}
-    </span>
-  ) : status?.phase === "running" && status.tagged ? (
-    <span className="inline-flex items-center gap-1.5 text-foreground">
-      <span
-        aria-hidden
-        className={cn("size-1.5 shrink-0 rounded-full", tone === "success" && "bg-success")}
-      />
-      <span>
-        <T>
-          Discoverable as{" "}
-          <code className="font-mono">
-            <Var>{EMBEDDED_TAILNET_SERVICE_TAG}</Var>
-          </code>{" "}
-          on port <Var>{status.port}</Var>.
-        </T>
-      </span>
     </span>
   ) : null;
 
@@ -409,7 +401,7 @@ export function EmbeddedTailnetSettings({
     (status === null && tailnetQuery.error !== null) ||
     showNeedsLoginBox ||
     status?.phase === "needsApproval" ||
-    (status?.phase === "running" && !status.tagged) ||
+    running ||
     showStartNodeButton ||
     (!managedByEnv && !binaryUnavailable && hasConfigurePermission);
 
@@ -512,25 +504,57 @@ export function EmbeddedTailnetSettings({
             </div>
           ) : null}
 
-          {status?.phase === "running" && !status.tagged ? (
-            <div
-              className="flex items-start gap-2 rounded-lg border border-warning/30 bg-warning/10 px-3 py-2.5 text-xs leading-relaxed text-warning-foreground"
-              role="status"
-            >
-              <AlertTriangleIcon aria-hidden className="mt-0.5 size-3.5 shrink-0" />
+          {running ? (
+            <div className="space-y-1 text-xs leading-relaxed text-muted-foreground" role="status">
+              <p className="flex items-center gap-1.5 text-foreground">
+                {connectedDot}
+                <T>Connected</T>
+              </p>
+              <p>
+                {discoveryMode === "sameAccount" ? (
+                  <T>
+                    On your phone, open “Add environment” and sign in with the same Tailscale
+                    account to find this host. For discovery by other accounts on this tailnet,
+                    assign{" "}
+                    <code className="font-mono">
+                      <Var>{EMBEDDED_TAILNET_SERVICE_TAG}</Var>
+                    </code>{" "}
+                    to this host.
+                  </T>
+                ) : discoveryMode === "serviceTag" ? (
+                  <T>
+                    With{" "}
+                    <code className="font-mono">
+                      <Var>{EMBEDDED_TAILNET_SERVICE_TAG}</Var>
+                    </code>
+                    , other accounts on this tailnet can discover this host if the tailnet policy
+                    allows it.
+                  </T>
+                ) : (
+                  <T>
+                    This host has other tags. Add{" "}
+                    <code className="font-mono">
+                      <Var>{EMBEDDED_TAILNET_SERVICE_TAG}</Var>
+                    </code>{" "}
+                    for mobile discovery.
+                  </T>
+                )}
+              </p>
+              {directUrl ? (
+                <p>
+                  <T>
+                    For browser access on this tailnet, open{" "}
+                    <code className="font-mono break-all text-foreground select-all">
+                      <Var>{directUrl}</Var>
+                    </code>
+                    .
+                  </T>
+                </p>
+              ) : null}
               <p>
                 <T>
-                  Clients auto-discover servers tagged{" "}
-                  <code className="font-mono">
-                    <Var>{EMBEDDED_TAILNET_SERVICE_TAG}</Var>
-                  </code>{" "}
-                  on TCP port <Var>{status.port}</Var>, but this server does not hold that tag.
-                  Define{" "}
-                  <code className="font-mono">
-                    <Var>{EMBEDDED_TAILNET_SERVICE_TAG}</Var>
-                  </code>{" "}
-                  in your Tailscale or Headscale policy, or reset and re-enroll with a tagged auth
-                  key.
+                  Allow access to TCP port <Var>{String(status.port)}</Var>. Verify the host before
+                  entering your one-time pairing code.
                 </T>
               </p>
             </div>

@@ -16384,30 +16384,11 @@
     },
     " environment variable."
   ],
-  "fd5a3ee5c60ceb0a": [
-    "Discoverable as",
-    " ",
-    {
-      "t": "code",
-      "i": 1,
-      "c": {
-        "i": 2,
-        "v": "v"
-      }
-    },
-    " ",
-    "on port ",
-    {
-      "i": 3,
-      "v": "v"
-    },
-    "."
-  ],
   "180fc7c08d78a8e9": "Sign in to tailnet",
   "32cf555031621669": "Preparing sign-in link…",
   "d11c822905e078c1": "Approve this machine in your Tailscale or Headscale admin console to finish connecting.",
-  "9f3c5af41f033718": [
-    "Clients auto-discover servers tagged",
+  "e4243f3872ce6294": [
+    "On your phone, open “Add environment” and sign in with the same Tailscale account to find this host. For discovery by other accounts on this tailnet, assign",
     " ",
     {
       "t": "code",
@@ -16418,23 +16399,55 @@
       }
     },
     " ",
-    "on TCP port ",
-    {
-      "i": 3,
-      "v": "v"
-    },
-    ", but this server does not hold that tag. Define",
+    "to this host."
+  ],
+  "a5326302b65800d7": [
+    "With",
     " ",
     {
       "t": "code",
-      "i": 4,
+      "i": 1,
       "c": {
-        "i": 5,
+        "i": 2,
+        "v": "v"
+      }
+    },
+    ", other accounts on this tailnet can discover this host if the tailnet policy allows it."
+  ],
+  "3539469e5878990b": [
+    "This host has other tags. Add",
+    " ",
+    {
+      "t": "code",
+      "i": 1,
+      "c": {
+        "i": 2,
         "v": "v"
       }
     },
     " ",
-    "in your Tailscale or Headscale policy, or reset and re-enroll with a tagged auth key."
+    "for mobile discovery."
+  ],
+  "3942e5ad239573cf": [
+    "For browser access on this tailnet, open",
+    " ",
+    {
+      "t": "code",
+      "i": 1,
+      "c": {
+        "i": 2,
+        "v": "v"
+      }
+    },
+    "."
+  ],
+  "a0b198eb06a11422": [
+    "Allow access to TCP port ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    ". Verify the host before entering your one-time pairing code."
   ],
   "cedff1caaf65f7bb": "Start node",
   "c86cbdf8889a91b9": "Configure",

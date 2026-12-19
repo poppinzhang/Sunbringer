@@ -279,10 +279,12 @@ const baseStatus = (
 
 const fromSidecarStatus = (desired: Desired, sidecar: SidecarStatus): EmbeddedTailnetStatus => {
   const hostname = nonEmpty(sidecar.hostname) ?? desired.hostname;
-  const loginUrl = nonEmpty(sidecar.loginUrl);
+  const error = nonEmpty(sidecar.error);
+  // A failed registration can leave the previous login URL in the sidecar's status.
+  const loginUrl =
+    sidecar.state === "needsLogin" && error !== undefined ? undefined : nonEmpty(sidecar.loginUrl);
   const magicDnsName = nonEmpty(sidecar.magicDnsName);
   const tailnetName = nonEmpty(sidecar.tailnetName);
-  const error = nonEmpty(sidecar.error);
   return {
     enabled: desired.enabled,
     phase: sidecar.state,
@@ -843,7 +845,7 @@ const make = Effect.gen(function* () {
       return yield* lock.withPermits(1)(
         Effect.gen(function* () {
           const before = yield* Ref.get(statusRef);
-          // A failed key leaves the node waiting with no URL; starting over asks for one.
+          // Restart a failed registration to request a fresh login URL.
           const restart =
             authKey !== undefined ||
             (before.phase === "needsLogin" && before.loginUrl === undefined) ||

@@ -7074,13 +7074,13 @@
   "5bd4a765dd666cb3": "Buscando entornos…",
   "b2384f02b1e8ae1a": "No se encontró este entorno en tu tailnet.",
   "4c3796917a8ee580": "No se encontraron entornos en tu tailnet.",
-  "7a405a1b9d68e661": [
-    "Una máquina aparece aquí cuando su nodo de Tailscale tiene la etiqueta ",
-    ["tag"],
-    " y ",
+  "0ff07be1a9a1f018": [
+    "Las máquinas sin etiquetas de la misma cuenta aparecen cuando ",
     ["appName"],
-    " escucha en el puerto TCP ",
+    " es accesible en el puerto TCP ",
     ["port"],
+    ". Para otras cuentas o máquinas con etiquetas, añade ",
+    ["tag"],
     "."
   ],
   "6709f3d2bb833134": "Reconectando",

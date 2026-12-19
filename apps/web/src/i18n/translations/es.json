@@ -16306,28 +16306,11 @@
     },
     "."
   ],
-  "fd5a3ee5c60ceb0a": [
-    "Visible como ",
-    {
-      "t": "code",
-      "i": 1,
-      "c": {
-        "i": 2,
-        "v": "v"
-      }
-    },
-    " en el puerto ",
-    {
-      "i": 3,
-      "v": "v"
-    },
-    "."
-  ],
   "180fc7c08d78a8e9": "Iniciar sesión en la tailnet",
   "32cf555031621669": "Preparando enlace de inicio de sesión…",
   "d11c822905e078c1": "Aprueba esta máquina en tu consola de administración de Tailscale o Headscale para terminar la conexión.",
-  "9f3c5af41f033718": [
-    "Los clientes detectan automáticamente los servidores con la etiqueta ",
+  "e4243f3872ce6294": [
+    "En el teléfono, abre «Añadir entorno» e inicia sesión con la misma cuenta de Tailscale para encontrar este host. Para que otras cuentas de esta tailnet puedan encontrarlo, asígnale la etiqueta ",
     {
       "t": "code",
       "i": 1,
@@ -16336,21 +16319,51 @@
         "v": "v"
       }
     },
-    " en el puerto TCP ",
-    {
-      "i": 3,
-      "v": "v"
-    },
-    ", pero este servidor no tiene esa etiqueta. Define ",
+    "."
+  ],
+  "a5326302b65800d7": [
+    "Con la etiqueta ",
     {
       "t": "code",
-      "i": 4,
+      "i": 1,
       "c": {
-        "i": 5,
+        "i": 2,
         "v": "v"
       }
     },
-    " en tu política de Tailscale o Headscale, o restablece y vuelve a registrar el nodo con una clave de autenticación etiquetada."
+    ", otras cuentas de esta tailnet pueden encontrar este host si la política de la red lo permite."
+  ],
+  "3539469e5878990b": [
+    "Este host tiene otras etiquetas. Añade ",
+    {
+      "t": "code",
+      "i": 1,
+      "c": {
+        "i": 2,
+        "v": "v"
+      }
+    },
+    " para que la aplicación móvil pueda detectarlo."
+  ],
+  "3942e5ad239573cf": [
+    "Desde esta tailnet, abre ",
+    {
+      "t": "code",
+      "i": 1,
+      "c": {
+        "i": 2,
+        "v": "v"
+      }
+    },
+    " en el navegador."
+  ],
+  "a0b198eb06a11422": [
+    "Permite el acceso al puerto TCP ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    ". Verifica la identidad del host antes de introducir el código de vinculación de un solo uso."
   ],
   "cedff1caaf65f7bb": "Iniciar nodo",
   "c86cbdf8889a91b9": "Configurar",

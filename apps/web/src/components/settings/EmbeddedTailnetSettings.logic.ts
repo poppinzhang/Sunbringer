@@ -1,4 +1,5 @@
 import { type EmbeddedTailnetConfigureInput, type EmbeddedTailnetStatus } from "@t3tools/contracts";
+import { formatHostForUrl } from "@t3tools/shared/hostClassification";
 import { parseUrl } from "@t3tools/shared/url";
 import { msg, mSource } from "gt-react";
 
@@ -102,6 +103,16 @@ function primaryTailnetIp(tailscaleIps: ReadonlyArray<string>): string | null {
   return ipv4 ?? tailscaleIps[0] ?? null;
 }
 
+export function embeddedTailnetDirectUrl(status: EmbeddedTailnetStatus): string | null {
+  const host = primaryTailnetIp(status.tailscaleIps) ?? status.magicDnsName;
+  return host ? `http://${formatHostForUrl(host)}:${status.port}` : null;
+}
+
+export function embeddedTailnetDiscoveryMode(status: EmbeddedTailnetStatus) {
+  if (status.tagged) return "serviceTag";
+  return status.tags.length === 0 ? "sameAccount" : "needsServiceTag";
+}
+
 function formatRunningEmbeddedTailnetSummary(
   status: Pick<EmbeddedTailnetStatus, "magicDnsName" | "tailscaleIps" | "hostname" | "port">,
   resolve: MessageResolver = mSource,
@@ -163,7 +174,7 @@ export function embeddedTailnetStatusTone(
   if (status === null) return "muted";
   switch (status.phase) {
     case "running":
-      return status.tagged ? "success" : "warning";
+      return "success";
     case "starting":
     case "needsLogin":
     case "needsApproval":

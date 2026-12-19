@@ -22,6 +22,7 @@ import (
 
 	"golang.org/x/sync/errgroup"
 	"tailscale.com/atomicfile"
+	"tailscale.com/client/tailscale/apitype"
 	"tailscale.com/ipn"
 	"tailscale.com/ipn/ipnstate"
 	"tailscale.com/net/tsaddr"
@@ -43,6 +44,9 @@ type routeIdentity struct {
 	Tailnet     tailcfg.StableTailnetID
 	Self, Peer  tailcfg.StableNodeID
 	Environment string
+	// Owner is 0 for tag:sunbringer routes (preserving legacy pin IDs) and the
+	// verified user ID for untagged personal routes.
+	Owner tailcfg.UserID `json:",omitempty"`
 }
 
 func (r routeIdentity) id() string {
@@ -66,8 +70,19 @@ func (s *session) snapshot(ctx context.Context) (*ipnstate.Status, routeIdentity
 	return st, r, nil
 }
 
-func eligible(p *ipnstate.PeerStatus) bool {
-	return p != nil && p.ID != "" && p.InNetworkMap && !p.ShareeNode && p.AltSharerUserID == 0 && !p.Expired && p.Tags != nil && views.SliceContains(*p.Tags, serviceTag)
+// A zero owner is reserved for tagged routes, including pins from older clients.
+func peerOwner(self, p *ipnstate.PeerStatus) (tailcfg.UserID, bool) {
+	if p == nil || p.ID == "" || p.ID == self.ID || !p.InNetworkMap || p.ShareeNode || p.AltSharerUserID != 0 || p.Expired {
+		return 0, false
+	}
+	if p.IsTagged() {
+		return 0, views.SliceContains(*p.Tags, serviceTag)
+	}
+	return p.UserID, isPersonalOwner(self, p.UserID)
+}
+
+func isPersonalOwner(self *ipnstate.PeerStatus, id tailcfg.UserID) bool {
+	return id > 0 && self.UserID == id && !self.IsTagged() && !self.Expired && !self.ShareeNode && self.AltSharerUserID == 0
 }
 
 type discovered struct {
@@ -76,7 +91,7 @@ type discovered struct {
 	Route       string `json:"routeId"`
 }
 
-// Discover returns tagged peers that served a valid Sunbringer descriptor through the tailnet.
+// Discover returns eligible personal and tagged peers that served a valid Sunbringer descriptor through the tailnet.
 func Discover() (string, error) {
 	s := active.Load()
 	if !s.acquire() {
@@ -92,7 +107,8 @@ func Discover() (string, error) {
 	results := []discovered{}
 	var mu sync.Mutex
 	for _, p := range st.Peer {
-		if !eligible(p) || p.ID == base.Self {
+		owner, ok := peerOwner(st.Self, p)
+		if !ok {
 			continue
 		}
 		if ctx.Err() != nil {
@@ -101,6 +117,7 @@ func Discover() (string, error) {
 		group.Go(func() error {
 			r := base
 			r.Peer = p.ID
+			r.Owner = owner
 			conn, desc, err := s.probe(ctx, r, p, false)
 			if err != nil {
 				return nil
@@ -147,7 +164,8 @@ func (s *session) readPin(id string) (routeIdentity, error) {
 	if err != nil {
 		return r, errors.New("unknown tailnet route")
 	}
-	if json.Unmarshal(data, &r) != nil || r.Control != s.control || r.Environment == "" || r.id() != id {
+	if json.Unmarshal(data, &r) != nil || r.Control != s.control || r.Self == "" || r.Peer == "" ||
+		r.Peer == r.Self || r.Owner < 0 || r.Environment == "" || r.id() != id {
 		return r, errors.New("invalid tailnet route metadata")
 	}
 	return r, nil
@@ -165,7 +183,10 @@ func (s *session) connect(ctx context.Context, r routeIdentity, reuse bool) (net
 	// both stable node IDs still pin those routes when a controller is upgraded.
 	r.Tailnet = current.Tailnet
 	for _, p := range st.Peer {
-		if eligible(p) && p.ID == r.Peer {
+		if p == nil || p.ID != r.Peer {
+			continue
+		}
+		if owner, ok := peerOwner(st.Self, p); ok && owner == r.Owner {
 			c, _, err := s.probe(ctx, r, p, reuse)
 			return c, err
 		}
@@ -184,19 +205,45 @@ func (n *embeddedNode) dialPeer(ctx context.Context, dst netip.AddrPort, r route
 	if err != nil {
 		return nil, err
 	}
-	owner, err := n.WhoIs(ctx, dst.Addr().String())
-	if err != nil || owner == nil || owner.Node == nil {
+	who, err := n.WhoIs(ctx, dst.Addr().String())
+	if err != nil {
 		conn.Close()
 		return nil, errPeer
 	}
-	node := owner.Node
-	if node.StableID != r.Peer || node.Expired || !slices.Contains(node.Tags, serviceTag) ||
-		(node.StableTailnetID != "" && r.Tailnet != "" && node.StableTailnetID != r.Tailnet) ||
-		!slices.Contains(node.Addresses, netip.PrefixFrom(dst.Addr(), dst.Addr().BitLen())) {
+	var self *ipnstate.Status
+	if r.Owner > 0 {
+		self, err = n.StatusWithoutPeers(ctx)
+		if err != nil {
+			conn.Close()
+			return nil, errPeer
+		}
+	}
+	if !verifyWhoIsPeer(self, who, dst.Addr(), r) {
 		conn.Close()
 		return nil, errPeer
 	}
 	return conn, nil
+}
+
+func verifyWhoIsPeer(self *ipnstate.Status, who *apitype.WhoIsResponse, addr netip.Addr, r routeIdentity) bool {
+	if who == nil || who.Node == nil {
+		return false
+	}
+	node := who.Node
+	if node.StableID != r.Peer || node.Expired || node.Sharer != 0 ||
+		(node.Hostinfo.Valid() && node.Hostinfo.ShareeNode()) ||
+		(node.StableTailnetID != "" && r.Tailnet != "" && node.StableTailnetID != r.Tailnet) ||
+		!slices.Contains(node.Addresses, netip.PrefixFrom(addr, addr.BitLen())) {
+		return false
+	}
+	if r.Owner == 0 {
+		return slices.Contains(node.Tags, serviceTag)
+	}
+	// Login may have changed while the TCP dial was pending.
+	return self != nil && self.BackendState == ipn.Running.String() && self.Self != nil && self.Self.ID == r.Self &&
+		(r.Tailnet == "" || self.CurrentTailnet != nil && self.CurrentTailnet.StableID == r.Tailnet) &&
+		isPersonalOwner(self.Self, r.Owner) && !node.IsTagged() && node.User == r.Owner &&
+		who.UserProfile != nil && who.UserProfile.ID == r.Owner
 }
 
 type descriptor struct {

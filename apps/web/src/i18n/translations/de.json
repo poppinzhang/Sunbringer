@@ -16360,28 +16360,11 @@
     },
     " gesteuert."
   ],
-  "fd5a3ee5c60ceb0a": [
-    "Auffindbar als ",
-    {
-      "t": "code",
-      "i": 1,
-      "c": {
-        "i": 2,
-        "v": "v"
-      }
-    },
-    " auf Port ",
-    {
-      "i": 3,
-      "v": "v"
-    },
-    "."
-  ],
   "180fc7c08d78a8e9": "Beim Tailnet anmelden",
   "32cf555031621669": "Anmeldelink wird vorbereitet…",
   "d11c822905e078c1": "Gib dieses Gerät in deiner Tailscale- oder Headscale-Admin-Konsole frei, um die Verbindung abzuschließen.",
-  "9f3c5af41f033718": [
-    "Clients erkennen Server mit dem Tag ",
+  "e4243f3872ce6294": [
+    "Öffne auf deinem Smartphone „Umgebung hinzufügen“ und melde dich mit demselben Tailscale-Konto an, um diesen Host zu finden. Damit ihn auch andere Konten im selben Tailnet finden, weise ihm ",
     {
       "t": "code",
       "i": 1,
@@ -16390,21 +16373,51 @@
         "v": "v"
       }
     },
-    " auf TCP-Port ",
-    {
-      "i": 3,
-      "v": "v"
-    },
-    " automatisch, aber dieser Server besitzt dieses Tag nicht. Definiere ",
+    " zu."
+  ],
+  "a5326302b65800d7": [
+    "Dank ",
     {
       "t": "code",
-      "i": 4,
+      "i": 1,
       "c": {
-        "i": 5,
+        "i": 2,
         "v": "v"
       }
     },
-    " in deiner Tailscale- oder Headscale-Richtlinie oder setze die Identität zurück und registriere den Knoten mit einem getaggten Auth-Key neu."
+    " können andere Konten in diesem Tailnet den Host finden, sofern die Tailnet-Richtlinie es zulässt."
+  ],
+  "3539469e5878990b": [
+    "Dieser Host hat andere Tags. Füge ",
+    {
+      "t": "code",
+      "i": 1,
+      "c": {
+        "i": 2,
+        "v": "v"
+      }
+    },
+    " hinzu, damit die mobile App ihn findet."
+  ],
+  "3942e5ad239573cf": [
+    "Öffne auf einem Gerät in diesem Tailnet die Adresse ",
+    {
+      "t": "code",
+      "i": 1,
+      "c": {
+        "i": 2,
+        "v": "v"
+      }
+    },
+    " im Browser."
+  ],
+  "a0b198eb06a11422": [
+    "Erlaube den Zugriff auf TCP-Port ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    ". Überprüfe den Host, bevor du den einmaligen Kopplungscode eingibst."
   ],
   "cedff1caaf65f7bb": "Knoten starten",
   "c86cbdf8889a91b9": "Konfigurieren",

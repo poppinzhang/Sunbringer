@@ -3,6 +3,8 @@ import { describe, expect, it } from "vite-plus/test";
 
 import {
   buildEmbeddedTailnetConfigureInput,
+  embeddedTailnetDirectUrl,
+  embeddedTailnetDiscoveryMode,
   embeddedTailnetStatusDescription,
   embeddedTailnetStatusTone,
   hasEmbeddedTailnetEnrollment,
@@ -123,18 +125,27 @@ describe("sanitizeTailnetHostnamePreview", () => {
 
 describe("embeddedTailnetStatusDescription and tone", () => {
   it("formats running states with MagicDNS, IPv4 preference, hostname, and port", () => {
+    const running = makeStatus({
+      enabled: true,
+      phase: "running",
+      magicDnsName: "studio.tail.ts.net",
+      tailscaleIps: ["fd7a:115c:a1e0::1", "100.64.0.12"],
+      hostname: "studio",
+    });
+    expect(embeddedTailnetStatusDescription({ ...running, tagged: true })).toBe(
+      "studio.tail.ts.net · 100.64.0.12",
+    );
+    expect(embeddedTailnetDirectUrl(running)).toBe("http://100.64.0.12:3773");
     expect(
-      embeddedTailnetStatusDescription(
-        makeStatus({
-          enabled: true,
-          phase: "running",
-          magicDnsName: "studio.tail.ts.net",
-          tailscaleIps: ["fd7a:115c:a1e0::1", "100.64.0.12"],
-          hostname: "studio",
-          tagged: true,
-        }),
-      ),
-    ).toBe("studio.tail.ts.net · 100.64.0.12");
+      embeddedTailnetDirectUrl({ ...running, tailscaleIps: ["fd7a:115c:a1e0::1"], port: 8443 }),
+    ).toBe("http://[fd7a:115c:a1e0::1]:8443");
+    expect(embeddedTailnetDirectUrl({ ...running, tailscaleIps: [] })).toBe(
+      "http://studio.tail.ts.net:3773",
+    );
+    expect(
+      embeddedTailnetDirectUrl(makeStatus({ phase: "running", hostname: "localhost" })),
+    ).toBeNull();
+    expect(embeddedTailnetDirectUrl(makeStatus({ phase: "running" }))).toBeNull();
 
     expect(
       embeddedTailnetStatusDescription(
@@ -160,7 +171,22 @@ describe("embeddedTailnetStatusDescription and tone", () => {
     ).toBe("100.64.0.12 · port 3773");
   });
 
-  it("uses status error message when in error phase and flags untagged running nodes as warning", () => {
+  it("offers same-account discovery only for untagged hosts and honors the service tag alongside other tags", () => {
+    const running = makeStatus({ enabled: true, phase: "running" });
+    expect(embeddedTailnetDiscoveryMode(running)).toBe("sameAccount");
+    expect(embeddedTailnetDiscoveryMode({ ...running, tags: ["tag:work"] })).toBe(
+      "needsServiceTag",
+    );
+    expect(
+      embeddedTailnetDiscoveryMode({
+        ...running,
+        tags: ["tag:work", "tag:sunbringer"],
+        tagged: true,
+      }),
+    ).toBe("serviceTag");
+  });
+
+  it("preserves error messages and treats running nodes as connected regardless of tags", () => {
     const errored = makeStatus({
       enabled: true,
       phase: "error",
@@ -184,7 +210,7 @@ describe("embeddedTailnetStatusDescription and tone", () => {
     ).toBe("success");
     expect(
       embeddedTailnetStatusTone(makeStatus({ enabled: true, phase: "running", tagged: false })),
-    ).toBe("warning");
+    ).toBe("success");
     expect(embeddedTailnetStatusTone(makeStatus({ enabled: true, phase: "needsLogin" }))).toBe(
       "warning",
     );

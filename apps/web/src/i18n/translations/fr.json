@@ -16369,28 +16369,11 @@
     },
     "."
   ],
-  "fd5a3ee5c60ceb0a": [
-    "Découvrable en tant que ",
-    {
-      "t": "code",
-      "i": 1,
-      "c": {
-        "i": 2,
-        "v": "v"
-      }
-    },
-    " sur le port ",
-    {
-      "i": 3,
-      "v": "v"
-    },
-    "."
-  ],
   "180fc7c08d78a8e9": "Se connecter au tailnet",
   "32cf555031621669": "Préparation du lien de connexion…",
   "d11c822905e078c1": "Approuvez cette machine dans votre console d'administration Tailscale ou Headscale pour terminer la connexion.",
-  "9f3c5af41f033718": [
-    "Les clients découvrent automatiquement les serveurs portant le tag ",
+  "e4243f3872ce6294": [
+    "Sur votre téléphone, ouvrez « Ajouter un environnement » et connectez-vous avec le même compte Tailscale pour trouver cet hôte. Pour le rendre visible aux autres comptes de ce tailnet, attribuez-lui le tag ",
     {
       "t": "code",
       "i": 1,
@@ -16399,21 +16382,51 @@
         "v": "v"
       }
     },
-    " sur le port TCP ",
-    {
-      "i": 3,
-      "v": "v"
-    },
-    ", mais ce serveur ne possède pas ce tag. Définissez ",
+    "."
+  ],
+  "a5326302b65800d7": [
+    "Grâce au tag ",
     {
       "t": "code",
-      "i": 4,
+      "i": 1,
       "c": {
-        "i": 5,
+        "i": 2,
         "v": "v"
       }
     },
-    " dans votre politique Tailscale ou Headscale, ou réinitialisez et réinscrivez le nœud avec une clé d'authentification taguée."
+    ", les autres comptes de ce tailnet peuvent détecter cet hôte si la politique du réseau le permet."
+  ],
+  "3539469e5878990b": [
+    "Cet hôte porte d’autres tags. Ajoutez ",
+    {
+      "t": "code",
+      "i": 1,
+      "c": {
+        "i": 2,
+        "v": "v"
+      }
+    },
+    " pour que l’application mobile puisse le détecter."
+  ],
+  "3942e5ad239573cf": [
+    "Depuis ce tailnet, ouvrez ",
+    {
+      "t": "code",
+      "i": 1,
+      "c": {
+        "i": 2,
+        "v": "v"
+      }
+    },
+    " dans votre navigateur."
+  ],
+  "a0b198eb06a11422": [
+    "Autorisez l’accès au port TCP ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    ". Vérifiez l’identité de l’hôte avant de saisir le code d’association à usage unique."
   ],
   "cedff1caaf65f7bb": "Démarrer le nœud",
   "c86cbdf8889a91b9": "Configurer",

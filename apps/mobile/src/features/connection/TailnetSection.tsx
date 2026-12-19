@@ -10,7 +10,7 @@ import { PairingInputRow } from "./PairingInputRow";
 import type { TailnetService, TailnetSetup } from "./useTailnetSetup";
 
 const HEADSCALE_EXAMPLE = "https://headscale.example.com";
-// What the node's discovery looks for (modules/sunbringer-tailnet/go/discovery.go).
+// Cross-account discovery tag and service port (modules/sunbringer-tailnet/go/discovery.go).
 const SERVICE_TAG = "tag:sunbringer";
 const SERVICE_PORT = "3773";
 
@@ -201,7 +201,7 @@ export function TailnetSection(props: {
                 props.scoped
                   ? gt`This environment was not found on your tailnet.`
                   : gt`No environments found on your tailnet.`
-              } ${gt`A machine shows up here when its Tailscale node has the tag ${{ tag: SERVICE_TAG }} and ${{ appName: "Sunbringer" }} listens on TCP port ${{ port: SERVICE_PORT }}.`}`}
+              } ${gt`Untagged machines on the same account appear when ${{ appName: "Sunbringer" }} is reachable on TCP port ${{ port: SERVICE_PORT }}. For other accounts or tagged machines, add ${{ tag: SERVICE_TAG }}.`}`}
             </CardNote>
           ) : null}
         </View>

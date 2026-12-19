@@ -21,6 +21,7 @@ import (
 	"tailscale.com/envknob"
 	"tailscale.com/ipn"
 	"tailscale.com/ipn/ipnstate"
+	"tailscale.com/ipn/store"
 	"tailscale.com/logtail"
 	"tailscale.com/tsnet"
 	"tailscale.com/types/logger"
@@ -100,14 +101,60 @@ func (n *embeddedNode) watch(ctx context.Context, changed func(errMsg string)) e
 	}
 }
 
-func openEmbedded(cfg config, authKey string, _ bool) (backend, error) {
+func enrolledPrefs(state ipn.StateStore) *ipn.Prefs {
+	profile, err := state.ReadState(ipn.CurrentProfileStateKey)
+	if err != nil || len(profile) == 0 {
+		return nil
+	}
+	raw, err := state.ReadState(ipn.StateKey(profile))
+	var prefs ipn.Prefs
+	if err != nil || ipn.PrefsFromBytes(raw, &prefs) != nil || prefs.LoggedOut ||
+		prefs.Persist == nil || prefs.Persist.NodeID == "" {
+		return nil
+	}
+	return &prefs
+}
+
+func newEmbeddedServer(cfg config, authKey string, forceLogin bool) (*tsnet.Server, bool, error) {
+	state, err := store.New(logger.Discard, filepath.Join(cfg.dir, "tailscaled.state"))
+	if err != nil {
+		return nil, false, err
+	}
+	server := &tsnet.Server{
+		Dir:        cfg.dir,
+		Store:      state,
+		Hostname:   cfg.hostname,
+		ControlURL: cfg.control,
+		AuthKey:    authKey,
+		UserLogf:   logger.Discard,
+	}
+	// Dropping a legacy registration's tag can expire its key, even if a replacement
+	// key fails. Only OAuth client secrets require a tag for new registrations.
+	previous := enrolledPrefs(state)
+	if strings.HasPrefix(authKey, "tskey-client-") || (previous != nil && slices.Contains(previous.AdvertiseTags, serviceTag)) {
+		server.AdvertiseTags = []string{serviceTag}
+	}
+	// tsnet already starts login on new nodes. A second login can reuse a one-time key.
+	reenroll := previous != nil && forceLogin && authKey != ""
+	return server, reenroll, nil
+}
+
+func openEmbedded(cfg config, authKey string, forceLogin bool) (backend, error) {
 	logtail.Disable()
 	envknob.SetNoLogsNoSupport()
-	server := &tsnet.Server{
-		Dir: cfg.dir, Hostname: cfg.hostname, ControlURL: cfg.control, AuthKey: authKey,
-		AdvertiseTags: []string{serviceTag}, UserLogf: logger.Discard,
+	server, reenroll, err := newEmbeddedServer(cfg, authKey, forceLogin)
+	if err != nil {
+		return nil, err
 	}
 	client, err := server.LocalClient() // Starts the backend without waiting for login.
+	if err == nil && reenroll {
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		st, stErr := client.StatusWithoutPeers(ctx)
+		if stErr == nil && st.BackendState != ipn.NeedsLogin.String() {
+			err = client.StartLoginInteractive(ctx)
+		}
+		cancel()
+	}
 	if err != nil {
 		server.Close()
 		return nil, err
@@ -291,20 +338,6 @@ func startSession(cfg config, authKey string, forceLogin bool, open openFunc, pu
 	node, err := open(cfg, authKey, forceLogin)
 	if err != nil {
 		return nil, err
-	}
-	if forceLogin && authKey != "" {
-		// Re-enrolling an existing state dir starts in Starting rather than NeedsLogin,
-		// so tsnet skips StartLoginInteractive unless triggered explicitly.
-		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-		st, stErr := node.StatusWithoutPeers(ctx)
-		if stErr == nil && st.BackendState != ipn.NeedsLogin.String() {
-			err = node.StartLoginInteractive(ctx)
-		}
-		cancel()
-		if err != nil {
-			node.Close()
-			return nil, err
-		}
 	}
 	listener, err := node.Listen("tcp", ":"+strconv.Itoa(servicePort))
 	if err != nil {
