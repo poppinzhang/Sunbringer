@@ -90,6 +90,13 @@ const layerTerminalManager = Layer.effect(
   ),
 );
 
+// Keep Scheduler idle here so large TestClock jumps do not spin its 5s loop across MCP tests;
+// ScheduledTaskHarness supplies the live Scheduler for polling tests.
+const layerIdleScheduler = Layer.succeed(
+  Scheduler.Scheduler,
+  Scheduler.Scheduler.of({ register: () => Effect.void }),
+);
+
 const layerFoundation = Layer.mergeAll(
   ManagedPolicy.layerTest(),
   FeatureFlags.layer,
@@ -111,7 +118,7 @@ const layerFoundation = Layer.mergeAll(
   ThreadSearch.layer,
   ThreadImportService.layer,
   SecretResolver.layer,
-  Scheduler.layer,
+  layerIdleScheduler,
 );
 
 const layerVcsBase = Layer.mergeAll(GitVcsDriver.layer, VcsDriverRegistry.layer).pipe(
