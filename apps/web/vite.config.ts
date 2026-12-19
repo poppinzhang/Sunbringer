@@ -102,6 +102,12 @@ const browserTestProject = {
       "@base-ui/react/autocomplete",
       "@effect/vitest",
       "@pierre/diffs/ssr",
+      "@t3tools/client-runtime > three",
+      "@t3tools/client-runtime > three/addons/controls/OrbitControls.js",
+      "@t3tools/client-runtime > three/addons/environments/RoomEnvironment.js",
+      "@t3tools/client-runtime > three/addons/loaders/GLTFLoader.js",
+      "@t3tools/client-runtime > three/addons/loaders/DRACOLoader.js",
+      "@t3tools/client-runtime > three/addons/libs/meshopt_decoder.module.js",
       "@t3tools/client-runtime > unbash",
       "effect/testing",
       "saxes",
@@ -418,6 +424,12 @@ export default defineConfig(({ command, mode }) => {
         "@pierre/diffs/react",
         "@pierre/diffs/worker/worker.js",
         "@t3tools/client-runtime > @zip.js/zip.js/index-native.cjs",
+        "@t3tools/client-runtime > three",
+        "@t3tools/client-runtime > three/addons/controls/OrbitControls.js",
+        "@t3tools/client-runtime > three/addons/environments/RoomEnvironment.js",
+        "@t3tools/client-runtime > three/addons/libs/meshopt_decoder.module.js",
+        "@t3tools/client-runtime > three/addons/loaders/DRACOLoader.js",
+        "@t3tools/client-runtime > three/addons/loaders/GLTFLoader.js",
         "effect/Array",
         "effect/Order",
         "react-dom/client",
@@ -497,7 +509,7 @@ export default defineConfig(({ command, mode }) => {
       sourcemap: buildSourcemap,
       ...(builtDev ? { watch: { exclude: rolldownWatchExclude } } : {}),
       rolldownOptions: {
-        input: ["index.html", "epub-preview.html"],
+        input: ["index.html", "epub-preview.html", "model-preview.html"],
         output: {
           // PDF.js resolves decoder modules and ICC data relative to wasmUrl.
           assetFileNames: (asset) =>

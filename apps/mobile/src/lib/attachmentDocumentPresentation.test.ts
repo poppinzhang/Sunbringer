@@ -1,5 +1,6 @@
 import { expect, it } from "vite-plus/test";
 import { filePreviewKind } from "@t3tools/shared/filePreview";
+import { attachmentDocumentPresentation } from "./attachmentDocumentPresentation";
 
 it.each([
   [
@@ -23,6 +24,23 @@ it.each([
   ["chart.mermaid", "text/plain", "text"],
   ["chart.mmd", "application/octet-stream", "unsupported"],
   ["font.ttf", "font/ttf", "unsupported"],
+  ["scene.glb", "model/gltf-binary", "unsupported"],
+  ["scene.glb", "application/octet-stream", "unsupported"],
 ] as const)("preserves mobile's existing path for %s (%s)", (name, mimeType, expected) => {
   expect(filePreviewKind({ name, mimeType }, { richDocuments: false })).toBe(expected);
+});
+
+it("classifies .glb models as non-toggleable rich documents", () => {
+  expect(filePreviewKind({ name: "scene.glb", mimeType: "model/gltf-binary" })).toBe("model");
+  expect(
+    attachmentDocumentPresentation({
+      kind: "model",
+      hasTable: false,
+      hasEnvironment: true,
+      rendered: true,
+    }),
+  ).toEqual({
+    renderedMode: null,
+    activeMode: "source",
+  });
 });

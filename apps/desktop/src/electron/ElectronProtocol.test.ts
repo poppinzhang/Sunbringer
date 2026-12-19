@@ -101,7 +101,7 @@ describe("ElectronProtocol", () => {
           );
           assert.include(
             response.headers.get("content-security-policy") ?? "",
-            "connect-src 'self' blob: http: https: ws: wss:",
+            "connect-src 'self' blob: data: http: https: ws: wss:",
           );
           assert.include(
             response.headers.get("content-security-policy") ?? "",

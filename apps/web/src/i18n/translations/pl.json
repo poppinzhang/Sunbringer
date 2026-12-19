@@ -13080,6 +13080,40 @@
   "b75105bef8f564a4": "Wyświetlanie pierwszych 1024 kolumn. Opcje Źródło i Zapisz zachowują każdą kolumnę.",
   "2a6e1b1f209c3888": "Ten plik jest pusty.",
   "192fc79eb3b5b2cb": "Ten diagram zawiera adresy URL zasobów, znaczniki, metadane węzłów lub konfigurację niestandardową. Pokaż źródło Mermaid, aby bezpiecznie go obejrzeć.",
+  "7cc930c78bbd153e": "Poza spoczynkowa",
+  "3c4cec0b395c835d": ["Animacja ", ["number"]],
+  "a487b06a5af52541": [
+    [
+      "count",
+      "plural",
+      {
+        "few": [["formatted"], " siatki"],
+        "many": [["formatted"], " siatek"],
+        "one": [["formatted"], " siatka"],
+        "other": [["formatted"], " siatek"]
+      }
+    ]
+  ],
+  "6eeb0c296c4cf2bf": [
+    [
+      "count",
+      "plural",
+      {
+        "few": [["formatted"], " trójkąty"],
+        "many": [["formatted"], " trójkątów"],
+        "one": [["formatted"], " trójkąt"],
+        "other": [["formatted"], " trójkątów"]
+      }
+    ]
+  ],
+  "ffe2e223727912d5": "Wstrzymaj animację",
+  "8f9d78a52d535421": "Odtwórz animację",
+  "3cad96843727a611": "Animacja",
+  "e22ca5ee540d221a": "Widok szkieletowy",
+  "239a210a2a995ff7": "Siatka podłogi",
+  "a01fb0bed13b1944": "Resetuj widok",
+  "b4ca0dd160b5fa3e": ["Podgląd modelu 3D: ", ["name"]],
+  "5edd3714995a4729": "Przeciągnij, aby obrócić · Przewiń, aby powiększyć",
   "3de9550c8b6d41f4": [
     [
       "count",
@@ -13315,6 +13349,13 @@
   "7f44e2f331919f16": "Ta orientacja TIFF nie jest obsługiwana.",
   "77e51e090c81e25f": "Ten format kolorów TIFF nie jest obsługiwany.",
   "924699a1eb7a361b": "Dekodowanie obrazów jest niedostępne.",
+  "ddf9e6e676901ed5": "Ten plik jest uszkodzony lub nie jest prawidłowym modelem GLB.",
+  "50b02d95c23c07b0": "Obsługiwane są tylko binarne modele glTF 2.0 (.glb).",
+  "d0838f24452acc7a": "Ten model odwołuje się do plików zewnętrznych, których nie można wczytać w podglądzie.",
+  "e823ca2b30a02744": "Ten model wymaga tekstur KTX2, które nie są jeszcze obsługiwane.",
+  "4a1153a0aa9fe142": "Nie udało się wczytać dekodera geometrii 3D.",
+  "885a78eb71a4209e": "WebGL jest niedostępny, więc nie można tutaj wyświetlić podglądu modeli 3D.",
+  "98b5008a8633726f": "Utracono kontekst grafiki 3D. Spróbuj ponownie wczytać podgląd.",
   "6040bfe66c32b5d2": "Zapytanie do obszaru roboczego nie powiodło się.",
   "ba30c99f384b47e2": ["'", ["path"], "' nie istnieje."],
   "889dc706634b035f": "Nie udało się wczytać folderu.",

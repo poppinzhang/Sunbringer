@@ -12077,6 +12077,36 @@
   "b75105bef8f564a4": "Affichage des 1 024 premières colonnes. Source et Enregistrer conservent toutes les colonnes.",
   "2a6e1b1f209c3888": "Ce fichier est vide.",
   "192fc79eb3b5b2cb": "Ce diagramme contient des URL de ressources, du balisage, des métadonnées de nœuds ou une configuration personnalisée. Affichez la source Mermaid pour l’examiner en toute sécurité.",
+  "7cc930c78bbd153e": "Pose de repos",
+  "3c4cec0b395c835d": ["Animation ", ["number"]],
+  "a487b06a5af52541": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["formatted"], " maillage"],
+        "other": [["formatted"], " maillages"]
+      }
+    ]
+  ],
+  "6eeb0c296c4cf2bf": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["formatted"], " triangle"],
+        "other": [["formatted"], " triangles"]
+      }
+    ]
+  ],
+  "ffe2e223727912d5": "Mettre l’animation en pause",
+  "8f9d78a52d535421": "Lire l’animation",
+  "3cad96843727a611": "Animation",
+  "e22ca5ee540d221a": "Filaire",
+  "239a210a2a995ff7": "Grille au sol",
+  "a01fb0bed13b1944": "Réinitialiser la vue",
+  "b4ca0dd160b5fa3e": ["Aperçu du modèle 3D : ", ["name"]],
+  "5edd3714995a4729": "Faites glisser pour orbiter · Faites défiler pour zoomer",
   "3de9550c8b6d41f4": [
     [
       "count",
@@ -12302,6 +12332,13 @@
   "7f44e2f331919f16": "Cette orientation TIFF n’est pas prise en charge.",
   "77e51e090c81e25f": "Ce format de couleur TIFF n’est pas pris en charge.",
   "924699a1eb7a361b": "Le décodage d’image n’est pas disponible.",
+  "ddf9e6e676901ed5": "Ce fichier est endommagé ou n’est pas un modèle GLB valide.",
+  "50b02d95c23c07b0": "Seuls les modèles binaires glTF 2.0 (.glb) sont pris en charge.",
+  "d0838f24452acc7a": "Ce modèle fait référence à des fichiers externes qui ne peuvent pas être chargés dans l’aperçu.",
+  "e823ca2b30a02744": "Ce modèle nécessite des textures KTX2, qui ne sont pas encore prises en charge.",
+  "4a1153a0aa9fe142": "Impossible de charger le décodeur de géométrie 3D.",
+  "885a78eb71a4209e": "WebGL n’est pas disponible, les modèles 3D ne peuvent donc pas être prévisualisés ici.",
+  "98b5008a8633726f": "Le contexte graphique 3D a été perdu. Essayez de recharger l’aperçu.",
   "6040bfe66c32b5d2": "Échec de la requête sur l’espace de travail.",
   "ba30c99f384b47e2": ["'", ["path"], "' n’existe pas."],
   "889dc706634b035f": "Impossible de charger le dossier.",

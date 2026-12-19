@@ -12126,6 +12126,36 @@
   "b75105bef8f564a4": "Die ersten 1.024 Spalten werden angezeigt. Quelltext und Speichern behalten alle Spalten.",
   "2a6e1b1f209c3888": "Diese Datei ist leer.",
   "192fc79eb3b5b2cb": "Dieses Diagramm enthält Ressourcen-URLs, Markup, Knotenmetadaten oder eine benutzerdefinierte Konfiguration. Zeige den Mermaid-Quelltext an, um es sicher zu prüfen.",
+  "7cc930c78bbd153e": "Ruhepose",
+  "3c4cec0b395c835d": ["Animation ", ["number"]],
+  "a487b06a5af52541": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["formatted"], " Mesh"],
+        "other": [["formatted"], " Meshes"]
+      }
+    ]
+  ],
+  "6eeb0c296c4cf2bf": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["formatted"], " Dreieck"],
+        "other": [["formatted"], " Dreiecke"]
+      }
+    ]
+  ],
+  "ffe2e223727912d5": "Animation pausieren",
+  "8f9d78a52d535421": "Animation abspielen",
+  "3cad96843727a611": "Animation",
+  "e22ca5ee540d221a": "Drahtgitter",
+  "239a210a2a995ff7": "Bodenraster",
+  "a01fb0bed13b1944": "Ansicht zurücksetzen",
+  "b4ca0dd160b5fa3e": ["3D-Modellvorschau: ", ["name"]],
+  "5edd3714995a4729": "Ziehen zum Drehen · Scrollen zum Zoomen",
   "3de9550c8b6d41f4": [
     [
       "count",
@@ -12351,6 +12381,13 @@
   "7f44e2f331919f16": "Diese TIFF-Ausrichtung wird nicht unterstützt.",
   "77e51e090c81e25f": "Dieses TIFF-Farbformat wird nicht unterstützt.",
   "924699a1eb7a361b": "Bilddekodierung ist nicht verfügbar.",
+  "ddf9e6e676901ed5": "Diese Datei ist beschädigt oder kein gültiges GLB-Modell.",
+  "50b02d95c23c07b0": "Nur binäre Modelle im Format glTF 2.0 (.glb) werden unterstützt.",
+  "d0838f24452acc7a": "Dieses Modell verweist auf externe Dateien, die in der Vorschau nicht geladen werden können.",
+  "e823ca2b30a02744": "Dieses Modell erfordert KTX2-Texturen, die noch nicht unterstützt werden.",
+  "4a1153a0aa9fe142": "Der 3D-Geometriedecoder konnte nicht geladen werden.",
+  "885a78eb71a4209e": "WebGL ist nicht verfügbar, daher können 3D-Modelle hier nicht in der Vorschau angezeigt werden.",
+  "98b5008a8633726f": "Der 3D-Grafikkontext ist verloren gegangen. Versuche, die Vorschau neu zu laden.",
   "6040bfe66c32b5d2": "Abfrage des Arbeitsbereichs fehlgeschlagen.",
   "ba30c99f384b47e2": ["'", ["path"], "' existiert nicht."],
   "889dc706634b035f": "Ordner kann nicht geladen werden.",

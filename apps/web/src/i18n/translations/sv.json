@@ -11980,6 +11980,36 @@
   "b75105bef8f564a4": "Visar de första 1 024 kolumnerna. Källa och Spara behåller alla kolumner.",
   "2a6e1b1f209c3888": "Den här filen är tom.",
   "192fc79eb3b5b2cb": "Det här diagrammet innehåller resurs-URL:er, markup, nodmetadata eller anpassad konfiguration. Visa Mermaid-källan för att granska det säkert.",
+  "7cc930c78bbd153e": "Viloposition",
+  "3c4cec0b395c835d": ["Animering ", ["number"]],
+  "a487b06a5af52541": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["formatted"], " nät"],
+        "other": [["formatted"], " nät"]
+      }
+    ]
+  ],
+  "6eeb0c296c4cf2bf": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["formatted"], " triangel"],
+        "other": [["formatted"], " trianglar"]
+      }
+    ]
+  ],
+  "ffe2e223727912d5": "Pausa animering",
+  "8f9d78a52d535421": "Spela upp animering",
+  "3cad96843727a611": "Animering",
+  "e22ca5ee540d221a": "Trådram",
+  "239a210a2a995ff7": "Golvrutnät",
+  "a01fb0bed13b1944": "Återställ vy",
+  "b4ca0dd160b5fa3e": ["Förhandsvisning av 3D-modell: ", ["name"]],
+  "5edd3714995a4729": "Dra för att rotera · Rulla för att zooma",
   "3de9550c8b6d41f4": [
     [
       "count",
@@ -12205,6 +12235,13 @@
   "7f44e2f331919f16": "Den här TIFF-orienteringen stöds inte.",
   "77e51e090c81e25f": "Det här TIFF-färgformatet stöds inte.",
   "924699a1eb7a361b": "Bildavkodning är inte tillgänglig.",
+  "ddf9e6e676901ed5": "Den här filen är skadad eller är inte en giltig GLB-modell.",
+  "50b02d95c23c07b0": "Endast binära glTF 2.0-modeller (.glb) stöds.",
+  "d0838f24452acc7a": "Den här modellen refererar till externa filer som inte kan läsas in i förhandsvisningen.",
+  "e823ca2b30a02744": "Den här modellen kräver KTX2-texturer, som inte stöds än.",
+  "4a1153a0aa9fe142": "Kunde inte läsa in 3D-geometriavkodaren.",
+  "885a78eb71a4209e": "WebGL är inte tillgängligt, så 3D-modeller kan inte förhandsvisas här.",
+  "98b5008a8633726f": "3D-grafikkontexten gick förlorad. Försök att läsa in förhandsvisningen igen.",
   "6040bfe66c32b5d2": "Frågan mot arbetsytan misslyckades.",
   "ba30c99f384b47e2": ["'", ["path"], "' finns inte."],
   "889dc706634b035f": "Det gick inte att läsa in mappen.",

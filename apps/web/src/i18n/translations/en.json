@@ -12030,6 +12030,36 @@
   "b75105bef8f564a4": "Showing the first 1,024 columns. Source and Save retain every column.",
   "2a6e1b1f209c3888": "This file is empty.",
   "192fc79eb3b5b2cb": "This diagram contains resource URLs, markup, node metadata, or custom configuration. Show Mermaid source to inspect it safely.",
+  "7cc930c78bbd153e": "Rest pose",
+  "3c4cec0b395c835d": ["Animation ", ["number"]],
+  "a487b06a5af52541": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["formatted"], " mesh"],
+        "other": [["formatted"], " meshes"]
+      }
+    ]
+  ],
+  "6eeb0c296c4cf2bf": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["formatted"], " triangle"],
+        "other": [["formatted"], " triangles"]
+      }
+    ]
+  ],
+  "ffe2e223727912d5": "Pause animation",
+  "8f9d78a52d535421": "Play animation",
+  "3cad96843727a611": "Animation",
+  "e22ca5ee540d221a": "Wireframe",
+  "239a210a2a995ff7": "Floor grid",
+  "a01fb0bed13b1944": "Reset view",
+  "b4ca0dd160b5fa3e": ["3D model preview: ", ["name"]],
+  "5edd3714995a4729": "Drag to orbit · Scroll to zoom",
   "3de9550c8b6d41f4": [
     [
       "count",
@@ -12255,6 +12285,13 @@
   "7f44e2f331919f16": "This TIFF orientation is not supported.",
   "77e51e090c81e25f": "This TIFF color format is not supported.",
   "924699a1eb7a361b": "Image decoding is unavailable.",
+  "ddf9e6e676901ed5": "This file is damaged or is not a valid GLB model.",
+  "50b02d95c23c07b0": "Only glTF 2.0 binary (.glb) models are supported.",
+  "d0838f24452acc7a": "This model references external files that cannot be loaded in preview.",
+  "e823ca2b30a02744": "This model requires KTX2 textures, which are not supported yet.",
+  "4a1153a0aa9fe142": "The 3D geometry decoder could not be loaded.",
+  "885a78eb71a4209e": "WebGL is unavailable, so 3D models cannot be previewed here.",
+  "98b5008a8633726f": "The 3D graphics context was lost. Try reloading the preview.",
   "6040bfe66c32b5d2": "Workspace query failed.",
   "ba30c99f384b47e2": ["'", ["path"], "' does not exist."],
   "889dc706634b035f": "Unable to load folder.",

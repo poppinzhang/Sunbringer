@@ -90,6 +90,30 @@ describe("needsWorkspaceFileContents", () => {
     expect(needsWorkspaceFileContents({ ...input, metadataKind: undefined })).toBe(true);
     expect(needsWorkspaceFileContents({ ...input, metadataKind: "directory" })).toBe(false);
   });
+
+  it("never reads binary .glb model files as workspace text", () => {
+    expect(
+      needsWorkspaceFileContents({
+        relativePath: "models/scene.glb",
+        metadataKind: "file",
+        activeMode: "preview",
+      }),
+    ).toBe(false);
+    expect(
+      needsWorkspaceFileContents({
+        relativePath: "models/scene.GLB",
+        metadataKind: "file",
+        activeMode: "source",
+      }),
+    ).toBe(false);
+    expect(
+      needsWorkspaceFileContents({
+        relativePath: "models/scene#1.glb",
+        metadataKind: undefined,
+        activeMode: "source",
+      }),
+    ).toBe(false);
+  });
 });
 
 describe("workspace preview classifiers", () => {

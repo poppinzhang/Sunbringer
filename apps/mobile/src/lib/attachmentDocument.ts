@@ -108,8 +108,8 @@ export function useAttachmentDocument(input: {
   const resolve = useMessages();
   const richKind = filePreviewKind(input);
   const kind =
-    richKind === "epub" && !input.attachment && input.environmentId
-      ? "epub"
+    (richKind === "epub" || richKind === "model") && !input.attachment && input.environmentId
+      ? richKind
       : filePreviewKind(input, { richDocuments: false });
   const delimiter = filePreviewDelimiter(input);
   const shareController = useRef<AbortController | null>(null);

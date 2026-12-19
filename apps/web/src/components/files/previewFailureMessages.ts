@@ -139,6 +139,15 @@ const PREVIEW_FAILURE_MESSAGES = {
   "tiff-color-format": msg("This TIFF color format is not supported."),
   "image-decoding-unavailable": msg("Image decoding is unavailable."),
   "image-decode-failed": msg("Could not decode this image."),
+  "model-invalid": msg("This file is damaged or is not a valid GLB model."),
+  "model-unsupported-version": msg("Only glTF 2.0 binary (.glb) models are supported."),
+  "model-external-resource": msg(
+    "This model references external files that cannot be loaded in preview.",
+  ),
+  "model-unsupported-ktx2": msg("This model requires KTX2 textures, which are not supported yet."),
+  "model-decoder-unavailable": msg("The 3D geometry decoder could not be loaded."),
+  "model-webgl-unavailable": msg("WebGL is unavailable, so 3D models cannot be previewed here."),
+  "model-context-lost": msg("The 3D graphics context was lost. Try reloading the preview."),
 } as const;
 
 export type PreviewFailureCode = keyof typeof PREVIEW_FAILURE_MESSAGES;

@@ -4,7 +4,11 @@ import { createRoot } from "react-dom/client";
 import { expect, it, vi } from "vite-plus/test";
 
 const { harness, stub } = vi.hoisted(() => ({
-  harness: { appBars: [] as Array<{ menus?: Array<{ items: Array<{ id: string }> }> }> },
+  harness: {
+    appBars: [] as Array<{ menus?: Array<{ items: Array<{ id: string }> }> }>,
+    modelPreviews: [] as Array<{ readonly uri: string | null; readonly name: string }>,
+    readFileCalls: 0,
+  },
   stub: () => null,
 }));
 
@@ -45,7 +49,13 @@ vi.mock("../../state/presentation", () => ({
   useEnvironmentPresentation: () => ({ isReady: true, presentation: null }),
 }));
 vi.mock("../../state/projects", () => ({
-  projectEnvironment: { fileMetadata: () => "metadata", readFile: () => "read" },
+  projectEnvironment: {
+    fileMetadata: () => "metadata",
+    readFile: () => {
+      harness.readFileCalls += 1;
+      return "read";
+    },
+  },
 }));
 vi.mock("../../state/use-thread-selection", () => ({
   useThreadSelection: () => ({
@@ -115,6 +125,12 @@ vi.mock("../../lib/copyTextWithHaptic", () => ({ copyTextWithHaptic: () => {} })
 vi.mock("./DelimitedFilePreview", () => ({ DelimitedFilePreview: stub }));
 vi.mock("./AudioFilePreview", () => ({ AudioFilePreview: stub }));
 vi.mock("./EpubFilePreview", () => ({ EpubFilePreview: stub }));
+vi.mock("./ModelFilePreview", () => ({
+  ModelFilePreview: (props: { readonly uri: string | null; readonly name: string }) => {
+    harness.modelPreviews.push(props);
+    return null;
+  },
+}));
 vi.mock("./FilePreviewFeedback", () => ({ FilePreviewLoading: stub, FilePreviewNotice: stub }));
 vi.mock("./FileMarkdownPreview", () => ({ FileMarkdownPreview: stub }));
 vi.mock("./FileTreeBrowser", () => ({ FileTreeBrowser: stub }));
@@ -127,16 +143,22 @@ vi.mock("./WorkspaceFileWebPreview", () => ({ WorkspaceFileWebPreview: stub }));
 
 import { ThreadFileScreen } from "./ThreadFilesRouteScreen";
 
-function fileMenuIds(path: readonly string[]) {
+function renderFileScreen(path: readonly string[]) {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
   const container = document.body.appendChild(document.createElement("div"));
   const root = createRoot(container);
   harness.appBars.length = 0;
+  harness.modelPreviews.length = 0;
+  harness.readFileCalls = 0;
   try {
     const route = { params: { environmentId: "env", threadId: "thread", path: [...path] } };
     const props = { route } as unknown as Parameters<typeof ThreadFileScreen>[0];
     act(() => root.render(<ThreadFileScreen {...props} />));
-    return harness.appBars.at(-1)?.menus?.[0]?.items.map((item) => item.id) ?? [];
+    return {
+      menuIds: harness.appBars.at(-1)?.menus?.[0]?.items.map((item) => item.id) ?? [],
+      modelPreview: harness.modelPreviews.at(-1) ?? null,
+      readFileCalls: harness.readFileCalls,
+    };
   } finally {
     act(() => root.unmount());
     container.remove();
@@ -144,5 +166,17 @@ function fileMenuIds(path: readonly string[]) {
 }
 
 it("offers Open PDF for a workspace PDF with # in its name", () => {
-  expect(fileMenuIds(["docs", "Invoice #42.pdf"])).toContain("open-pdf");
+  expect(renderFileScreen(["docs", "Invoice #42.pdf"]).menuIds).toContain("open-pdf");
+});
+
+it("previews a workspace .glb model without reading UTF-8 text or offering a source toggle", () => {
+  const result = renderFileScreen(["models", "scene #1.glb"]);
+  expect(result.modelPreview).toEqual({
+    uri: "https://env.test/api/assets/token/models%2Fscene%20%231.glb",
+    name: "scene #1.glb",
+  });
+  expect(result.readFileCalls).toBe(0);
+  expect(result.menuIds).toContain("refresh");
+  expect(result.menuIds).toContain("copy-path");
+  expect(result.menuIds).not.toContain("modes");
 });

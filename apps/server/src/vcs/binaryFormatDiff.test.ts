@@ -96,4 +96,28 @@ describe("isBinaryFormat", () => {
     expect(isBinaryFormat("data/app.sqlite")).toBe(true);
     expect(isBinaryFormat("data/app.sqlite3")).toBe(true);
   });
+
+  it("treats .glb models as binary formats", () => {
+    expect(isBinaryFormat("models/scene.glb")).toBe(true);
+    expect(isBinaryFormat("models/SCENE.GLB")).toBe(true);
+    const patch = [
+      "diff --git a/models/scene.glb b/models/scene.glb",
+      "new file mode 100644",
+      "index 0000000..1111111",
+      "--- /dev/null",
+      "+++ b/models/scene.glb",
+      "@@ -0,0 +1 @@",
+      "+glTF",
+      "",
+    ].join("\n");
+    expect(collapseBinaryFormatPatches(patch)).toBe(
+      [
+        "diff --git a/models/scene.glb b/models/scene.glb",
+        "new file mode 100644",
+        "index 0000000..1111111",
+        "Binary files /dev/null and b/models/scene.glb differ",
+        "",
+      ].join("\n"),
+    );
+  });
 });

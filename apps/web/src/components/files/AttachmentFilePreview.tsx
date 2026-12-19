@@ -73,6 +73,10 @@ const FontFilePreview = lazy(() =>
   import("./FontFilePreview").then((module) => ({ default: module.FontFilePreview })),
 );
 
+const ModelFilePreview = lazy(() =>
+  import("./ModelFilePreview").then((module) => ({ default: module.ModelFilePreview })),
+);
+
 const MermaidFilePreview = lazy(() =>
   import("./MermaidFilePreview").then((module) => ({ default: module.MermaidFilePreview })),
 );
@@ -450,6 +454,16 @@ export function AttachmentFilePreview(props: {
   ) : kind === "font" ? (
     <Suspense fallback={<FileSurfaceLoading />}>
       <FontFilePreview src={url} name={props.name} />
+    </Suspense>
+  ) : kind === "model" ? (
+    <Suspense fallback={<FileSurfaceLoading />}>
+      <ModelFilePreview
+        key={revision}
+        src={url}
+        name={props.name}
+        sizeBytes={props.sizeBytes}
+        onRetry={() => setRevision((value) => value + 1)}
+      />
     </Suspense>
   ) : officeKind ? (
     <Suspense fallback={<FileSurfaceLoading />}>

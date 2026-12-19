@@ -7,6 +7,7 @@ const BINARY_FILE_KINDS: ReadonlySet<FilePreviewKind> = new Set([
   "video",
   "audio",
   "font",
+  "model",
   "archive",
   "sqlite",
   "docx",

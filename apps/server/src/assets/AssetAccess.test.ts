@@ -369,6 +369,7 @@ it.layer(layerOrchestrator, { excludeTestServices: true })("AssetAccess", (it) =
         ["data.sqlite", "application/vnd.sqlite3"],
         ["data.sqlite3", "application/vnd.sqlite3"],
         ["data.db", "application/vnd.sqlite3"],
+        ["scene.glb", "model/gltf-binary"],
       ] as const) {
         const filePath = path.join(outside, name);
         yield* fs.writeFileString(filePath, "media");
@@ -1507,6 +1508,7 @@ it.layer(layerOrchestrator, { excludeTestServices: true })("AssetAccess", (it) =
         "weba",
         "mmd",
         "mermaid",
+        "glb",
       ]) {
         const siblingName = `private.${extension}`;
         yield* fileSystem.writeFileString(path.join(root, siblingName), "private sibling");
@@ -1706,6 +1708,7 @@ it.layer(layerOrchestrator, { excludeTestServices: true })("AssetAccess", (it) =
         "otf",
         "woff",
         "woff2",
+        "glb",
         "zip",
         "jar",
         "tar",
@@ -1768,6 +1771,7 @@ it.layer(layerOrchestrator, { excludeTestServices: true })("AssetAccess", (it) =
         "specimen.otf",
         "specimen.woff",
         "specimen.woff2",
+        "scene.glb",
         "image.bmp",
         "image.heic",
         "image.tif",
@@ -1804,6 +1808,42 @@ it.layer(layerOrchestrator, { excludeTestServices: true })("AssetAccess", (it) =
         workspaceRoot: root,
       }).pipe(Effect.flip);
       expect(error).toBeInstanceOf(AssetPreviewTypeValidationError);
+    }).pipe(Effect.provide(layerTest)),
+  );
+
+  it.effect("serves .glb workspace and host media files inline as model/gltf-binary", () =>
+    Effect.gen(function* () {
+      const fileSystem = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const root = yield* fileSystem.makeTempDirectoryScoped({ prefix: "t3-glb-root-" });
+      const outside = yield* fileSystem.makeTempDirectoryScoped({ prefix: "t3-glb-outside-" });
+      const workspaceGlb = path.join(root, "scene.glb");
+      const outsideGlb = path.join(outside, "external.glb");
+      yield* fileSystem.writeFileString(workspaceGlb, "glTF");
+      yield* fileSystem.writeFileString(outsideGlb, "glTF");
+
+      for (const resource of [
+        {
+          _tag: "workspace-file" as const,
+          threadId: ThreadId.make("thread-1"),
+          path: workspaceGlb,
+        },
+        {
+          _tag: "media-file" as const,
+          threadId: ThreadId.make("thread-1"),
+          path: outsideGlb,
+        },
+      ]) {
+        const issued = yield* issueAssetUrl({ resource, workspaceRoot: root });
+        const suffix = issued.relativeUrl.slice(`${ASSET_ROUTE_PREFIX}/`.length);
+        const separator = suffix.indexOf("/");
+        const asset = yield* resolveAsset(suffix.slice(0, separator), suffix.slice(separator + 1));
+        if (asset?.kind !== "file") throw new Error("Expected resolved .glb file asset");
+        const response = HttpServerResponse.toWeb(yield* assetFileResponse(asset));
+        expect(response.status).toBe(200);
+        expect(response.headers.get("content-type")).toBe("model/gltf-binary");
+        expect(response.headers.get("content-disposition")).toBeNull();
+      }
     }).pipe(Effect.provide(layerTest)),
   );
 
@@ -1908,6 +1948,7 @@ it.layer(layerOrchestrator, { excludeTestServices: true })("AssetAccess", (it) =
         ["otf", "font/otf"],
         ["woff", "font/woff"],
         ["woff2", "font/woff2"],
+        ["glb", "model/gltf-binary"],
         ["weba", "audio/webm"],
         ["zip", "application/zip"],
         ["jar", "application/java-archive"],

@@ -663,6 +663,14 @@
       "types": "./src/device/phoneViewer.ts",
       "default": "./src/device/phoneViewer.ts"
     },
+    "./model/glb-header": {
+      "types": "./src/model/glbHeader.ts",
+      "default": "./src/model/glbHeader.ts"
+    },
+    "./model/glb-viewer": {
+      "types": "./src/model/glbViewer.ts",
+      "default": "./src/model/glbViewer.ts"
+    },
     "./device/phone-interaction": {
       "types": "./src/device/phoneInteraction.ts",
       "default": "./src/device/phoneInteraction.ts"

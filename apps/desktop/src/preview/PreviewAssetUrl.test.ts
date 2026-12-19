@@ -15,6 +15,10 @@ describe("withoutPreviewAssetToken", () => {
       `http://127.0.0.1:6497/epub-preview.html#file=%2Fapi%2Fassets%2F${TOKEN}%2Fbook.epub&name=Book`,
       "http://127.0.0.1:6497/epub-preview.html#file=%2Fapi%2Fassets%2Fbook.epub&name=Book",
     ],
+    [
+      `http://127.0.0.1:6497/model-preview.html#file=%2Fapi%2Fassets%2F${TOKEN}%2Fscene.glb&name=Scene`,
+      "http://127.0.0.1:6497/model-preview.html#file=%2Fapi%2Fassets%2Fscene.glb&name=Scene",
+    ],
     ["http://localhost:5173/docs/api/assets.html", "http://localhost:5173/docs/api/assets.html"],
     [
       `<img src="http://127.0.0.1:6497/api/assets/${TOKEN}`,

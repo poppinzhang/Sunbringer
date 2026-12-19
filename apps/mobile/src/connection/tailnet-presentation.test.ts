@@ -1,5 +1,10 @@
 import { expect, it } from "vite-plus/test";
-import { epubPreviewRequest, epubPreviewUrl } from "@t3tools/shared/filePreview";
+import {
+  epubPreviewRequest,
+  epubPreviewUrl,
+  modelPreviewRequest,
+  modelPreviewUrl,
+} from "@t3tools/shared/filePreview";
 import {
   recordTailnetListener,
   retireTailnetListeners,
@@ -49,6 +54,8 @@ it("hands native readers only binding-local URLs and fails closed after retireme
   expect(pdf).toBe(origin + "/api/assets/~file/book.pdf#page=2");
   const epub = presentationAssetUrl(origin, "/api/assets/file.signature/book.epub")!;
   expect(epubPreviewRequest(new URL(epubPreviewUrl(epub, "Book")!))?.src).toBe(epub);
+  const model = presentationAssetUrl(origin, "/api/assets/file.signature/scene.glb")!;
+  expect(modelPreviewRequest(new URL(modelPreviewUrl(model, "Scene")!))?.src).toBe(model);
   expect(presentationHubAccess(access)).toEqual({
     httpBase: origin + "/.sunbringer/media/stream",
     wsBase: wsOrigin + "/.sunbringer/media/stream",

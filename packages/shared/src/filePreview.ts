@@ -16,23 +16,40 @@ import { parseUrl } from "./url.ts";
 import { videoMimeType } from "./video.ts";
 
 const EPUB_PREVIEW_PATH = "/epub-preview.html";
+const MODEL_PREVIEW_PATH = "/model-preview.html";
 
-export function epubPreviewRequest(url: URL): { src: string; name: string } | null {
+function assetPreviewRequest(url: URL, fallbackName: string): { src: string; name: string } | null {
   const params = new URLSearchParams(url.hash.slice(1));
   const path = params.get("file");
   if (!path?.startsWith("/api/assets/")) return null;
   const asset = parseUrl(path, url.origin);
   if (asset?.origin !== url.origin || !asset.pathname.startsWith("/api/assets/")) return null;
-  return { src: asset.href, name: params.get("name")?.slice(0, 300) || "EPUB" };
+  return { src: asset.href, name: params.get("name")?.slice(0, 300) || fallbackName };
 }
 
-export function epubPreviewUrl(uri: string, name: string) {
+function assetPreviewUrl(viewerPath: string, uri: string, name: string): string | null {
   const asset = parseUrl(uri);
   if (!asset || (asset.protocol !== "https:" && asset.protocol !== "http:")) return null;
   if (!asset.pathname.startsWith("/api/assets/") || asset.username || asset.password) return null;
-  const viewer = new URL(EPUB_PREVIEW_PATH, asset.origin);
+  const viewer = new URL(viewerPath, asset.origin);
   viewer.hash = new URLSearchParams({ file: asset.pathname + asset.search, name }).toString();
   return viewer.href;
+}
+
+export function epubPreviewRequest(url: URL): { src: string; name: string } | null {
+  return assetPreviewRequest(url, "EPUB");
+}
+
+export function epubPreviewUrl(uri: string, name: string) {
+  return assetPreviewUrl(EPUB_PREVIEW_PATH, uri, name);
+}
+
+export function modelPreviewRequest(url: URL): { src: string; name: string } | null {
+  return assetPreviewRequest(url, "3D model");
+}
+
+export function modelPreviewUrl(uri: string, name: string) {
+  return assetPreviewUrl(MODEL_PREVIEW_PATH, uri, name);
 }
 
 export type FilePreviewKind =
@@ -44,6 +61,7 @@ export type FilePreviewKind =
   | "markdown"
   | "mermaid"
   | "font"
+  | "model"
   | "archive"
   | "sqlite"
   | "docx"
@@ -89,6 +107,7 @@ export function filePreviewKind(
     mime === "application/vnd.oasis.opendocument.formula-template"
   )
     return "font";
+  if (richDocuments && mime === "model/gltf-binary") return "model";
   if (mime.startsWith("image/")) return "image";
   if (mime.startsWith("video/") && !generic) return "video";
   // Linux's MIME database labels go.mod as a tracker-module song or an object file.
@@ -101,6 +120,7 @@ export function filePreviewKind(
     if (/^\.(md|markdown|mdown|mkd|mdx)$/.test(extension)) return "markdown";
     if (richDocuments && /^\.(mmd|mermaid)$/.test(extension)) return "mermaid";
     if (richDocuments && isWorkspaceFontPreviewPath(name)) return "font";
+    if (richDocuments && isWorkspaceModelPreviewPath(name)) return "model";
     if (richDocuments && extension === ".rtf") return "text";
     const media = mediaMimeTypeFromExtension(extension);
     if (media?.startsWith("image/")) return "image";
@@ -258,20 +278,28 @@ const FONT_MIME_TYPE_BY_EXTENSION = new Map([
   [".woff2", "font/woff2"],
 ]);
 
+const MODEL_MIME_TYPE_BY_EXTENSION = new Map([[".glb", "model/gltf-binary"]]);
+
 export function isWorkspaceFontPreviewPath(path: string): boolean {
   return /\.(ttf|otf|woff2?)$/i.test(path);
 }
 
+export function isWorkspaceModelPreviewPath(path: string): boolean {
+  return /\.glb$/i.test(path);
+}
+
 export function hostPreviewMimeTypeFromExtension(extension: string): string | null {
   if (!/^\.[a-z0-9-]+$/i.test(extension)) return null;
+  const lower = extension.toLowerCase();
   return (
     mediaMimeTypeFromExtension(extension) ??
     audioMimeTypeFromExtension(extension) ??
-    BROWSER_MIME_TYPE_BY_EXTENSION.get(extension.toLowerCase()) ??
-    FONT_MIME_TYPE_BY_EXTENSION.get(extension.toLowerCase()) ??
-    BINARY_MIME_TYPES.get(extension.toLowerCase()) ??
-    (Object.hasOwn(OFFICE_MIME_TYPES, extension.toLowerCase().slice(1))
-      ? OFFICE_MIME_TYPES[extension.toLowerCase().slice(1) as OfficePreviewKind]
+    BROWSER_MIME_TYPE_BY_EXTENSION.get(lower) ??
+    FONT_MIME_TYPE_BY_EXTENSION.get(lower) ??
+    MODEL_MIME_TYPE_BY_EXTENSION.get(lower) ??
+    BINARY_MIME_TYPES.get(lower) ??
+    (Object.hasOwn(OFFICE_MIME_TYPES, lower.slice(1))
+      ? OFFICE_MIME_TYPES[lower.slice(1) as OfficePreviewKind]
       : null) ??
     null
   );
@@ -296,6 +324,7 @@ export function isWorkspacePreviewEntryPath(path: string): boolean {
     isWorkspaceBrowserPreviewPath(path) ||
     isWorkspaceImagePreviewPath(path) ||
     isWorkspaceFontPreviewPath(path) ||
+    isWorkspaceModelPreviewPath(path) ||
     officePreviewKind({ name: path }) !== null ||
     binaryPreviewKind({ name: path }) !== null
   );

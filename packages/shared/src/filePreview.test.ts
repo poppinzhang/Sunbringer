@@ -9,8 +9,11 @@ import {
   hostPreviewMimeTypeFromExtension,
   isWorkspaceFontPreviewPath,
   isWorkspaceImagePreviewPath,
+  isWorkspaceModelPreviewPath,
   isWorkspacePreviewEntryPath,
   mediaKindFromPath,
+  modelPreviewRequest,
+  modelPreviewUrl,
   officePreviewKind,
 } from "./filePreview.ts";
 
@@ -24,6 +27,26 @@ describe("workspace file previews", () => {
     expect(epubPreviewUrl("file:///user/Example.epub", "Example.epub")).toBeNull();
     viewer.hash = new URLSearchParams({ file: "/api/assets/../../admin" }).toString();
     expect(epubPreviewRequest(viewer)).toBeNull();
+  });
+
+  it("passes only a same-origin signed file to the 3D model viewer", () => {
+    const source = "https://code.example/api/assets/signed/Scene.glb?version=1";
+    const viewer = new URL(modelPreviewUrl(source, "Scene #1.glb")!);
+    expect(viewer.pathname).toBe("/model-preview.html");
+    expect(viewer.search).toBe("");
+    expect(modelPreviewRequest(viewer)).toEqual({ src: source, name: "Scene #1.glb" });
+    viewer.hash = new URLSearchParams({ file: "/api/assets/signed/Scene.glb" }).toString();
+    expect(modelPreviewRequest(viewer)).toEqual({
+      src: "https://code.example/api/assets/signed/Scene.glb",
+      name: "3D model",
+    });
+    expect(modelPreviewUrl("file:///user/Scene.glb", "Scene.glb")).toBeNull();
+    expect(
+      modelPreviewUrl("https://user:pass@code.example/api/assets/signed/Scene.glb", "Scene.glb"),
+    ).toBeNull();
+    expect(modelPreviewUrl("https://code.example/other/Scene.glb", "Scene.glb")).toBeNull();
+    viewer.hash = new URLSearchParams({ file: "/api/assets/../../admin" }).toString();
+    expect(modelPreviewRequest(viewer)).toBeNull();
   });
 
   it.each([
@@ -110,6 +133,43 @@ describe("workspace file previews", () => {
       ),
     ).toBe("unsupported");
   });
+  it("previews .glb 3D models when rich documents are enabled", () => {
+    for (const genericMime of [
+      "",
+      "application/octet-stream",
+      "binary/octet-stream",
+      "application/unknown",
+      " APPLICATION/UNKNOWN ; charset=utf-8",
+      "text/plain",
+    ]) {
+      expect(filePreviewKind({ name: "models#draft/scene.GLB", mimeType: genericMime })).toBe(
+        "model",
+      );
+    }
+    expect(filePreviewKind({ name: "scene.glb", mimeType: "model/gltf-binary" })).toBe("model");
+    expect(filePreviewKind({ name: "download", mimeType: "model/gltf-binary" })).toBe("model");
+    expect(filePreviewKind({ name: "scene.glb", mimeType: "application/zip" })).toBe("archive");
+    expect(
+      filePreviewKind(
+        { name: "scene.glb", mimeType: "model/gltf-binary" },
+        { richDocuments: false },
+      ),
+    ).toBe("unsupported");
+    expect(filePreviewKind({ name: "scene.glb" }, { richDocuments: false })).toBe("unsupported");
+    expect(
+      filePreviewKind(
+        { name: "scene.GLB", mimeType: "application/octet-stream" },
+        { richDocuments: false },
+      ),
+    ).toBe("unsupported");
+    expect(isWorkspaceModelPreviewPath("/tmp/scene.GLB")).toBe(true);
+    expect(isWorkspaceModelPreviewPath("scene.glb?download=1")).toBe(false);
+    expect(isWorkspaceModelPreviewPath("scene.glb#notes.txt")).toBe(false);
+    expect(isWorkspaceModelPreviewPath("scene.gltf")).toBe(false);
+    expect(isWorkspacePreviewEntryPath("models#draft/scene.GLB")).toBe(true);
+    expect(hostPreviewMimeTypeFromExtension(".glb")).toBe("model/gltf-binary");
+    expect(hostPreviewMimeTypeFromExtension(".GLB")).toBe("model/gltf-binary");
+  });
   it.each([
     [
       "quarterly-report.DOCX",
@@ -167,6 +227,9 @@ describe("workspace file previews", () => {
     "analysis.ipynb#notes.txt",
     "report.odt.ts",
     "slides.ppt",
+    "scene.glb?download=1",
+    "scene.glb#notes.txt",
+    "scene%2Eglb",
   ])("rejects non-preview path %s", (path) => {
     expect(isWorkspacePreviewEntryPath(path)).toBe(false);
   });

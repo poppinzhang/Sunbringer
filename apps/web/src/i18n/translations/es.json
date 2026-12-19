@@ -12023,6 +12023,36 @@
   "b75105bef8f564a4": "Se muestran las primeras 1024 columnas. El código fuente y Guardar conservan todas las columnas.",
   "2a6e1b1f209c3888": "Este archivo está vacío.",
   "192fc79eb3b5b2cb": "Este diagrama contiene URL de recursos, marcado, metadatos de nodos o configuración personalizada. Muestra el código fuente de Mermaid para inspeccionarlo de forma segura.",
+  "7cc930c78bbd153e": "Pose de reposo",
+  "3c4cec0b395c835d": ["Animación ", ["number"]],
+  "a487b06a5af52541": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["formatted"], " malla"],
+        "other": [["formatted"], " mallas"]
+      }
+    ]
+  ],
+  "6eeb0c296c4cf2bf": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["formatted"], " triángulo"],
+        "other": [["formatted"], " triángulos"]
+      }
+    ]
+  ],
+  "ffe2e223727912d5": "Pausar animación",
+  "8f9d78a52d535421": "Reproducir animación",
+  "3cad96843727a611": "Animación",
+  "e22ca5ee540d221a": "Estructura alámbrica",
+  "239a210a2a995ff7": "Cuadrícula del suelo",
+  "a01fb0bed13b1944": "Restablecer vista",
+  "b4ca0dd160b5fa3e": ["Vista previa del modelo 3D: ", ["name"]],
+  "5edd3714995a4729": "Arrastra para orbitar · Desplázate para hacer zoom",
   "3de9550c8b6d41f4": [
     [
       "count",
@@ -12248,6 +12278,13 @@
   "7f44e2f331919f16": "Esta orientación TIFF no es compatible.",
   "77e51e090c81e25f": "Este formato de color TIFF no es compatible.",
   "924699a1eb7a361b": "La decodificación de imágenes no está disponible.",
+  "ddf9e6e676901ed5": "Este archivo está dañado o no es un modelo GLB válido.",
+  "50b02d95c23c07b0": "Solo se admiten modelos binarios glTF 2.0 (.glb).",
+  "d0838f24452acc7a": "Este modelo hace referencia a archivos externos que no se pueden cargar en la vista previa.",
+  "e823ca2b30a02744": "Este modelo requiere texturas KTX2, que aún no son compatibles.",
+  "4a1153a0aa9fe142": "No se pudo cargar el decodificador de geometría 3D.",
+  "885a78eb71a4209e": "WebGL no está disponible, por lo que no se pueden previsualizar modelos 3D aquí.",
+  "98b5008a8633726f": "Se perdió el contexto gráfico 3D. Intenta recargar la vista previa.",
   "6040bfe66c32b5d2": "Falló la consulta al espacio de trabajo.",
   "ba30c99f384b47e2": ["'", ["path"], "' no existe."],
   "889dc706634b035f": "No se puede cargar la carpeta.",
