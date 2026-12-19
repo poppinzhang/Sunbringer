@@ -11903,6 +11903,35 @@
   "7b05d792ad825483": "Esta carpeta está vacía.",
   "0a698dff05246810": "Esta tabla está vacía.",
   "a52678523d189f7b": "Esta base de datos no tiene tablas legibles.",
+  "809561ef7f5e2db0": "Mostrar en carpeta",
+  "eee8c0e41382706a": "Sin compresión",
+  "a492770c7f8968d6": ["Miniatura de vista previa de Blender: ", ["name"]],
+  "755d15785da704f5": ["Blender ", ["version"]],
+  "bf30a5777c6ddf8b": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["formatted"], " escena"],
+        "other": [["formatted"], " escenas"]
+      }
+    ]
+  ],
+  "abd383c64e3bffbc": "Escena sin título",
+  "7d285d8f24f5323d": ["Fotogramas ", ["start"], "–", ["end"]],
+  "09f9b0b2c91e5696": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["+", ["formatted"], " escena más"],
+        "other": ["+", ["formatted"], " escenas más"]
+      }
+    ]
+  ],
+  "0740dc4cd08c992d": "Vista previa 3D",
+  "bf35c682462e1d1f": "Borrador comprimido con zstd",
+  "3854c1ffa656f647": "Sin miniatura incrustada",
   "848822d3afa775b2": "Reducir el tamaño de lectura",
   "5d389cb6fccc8743": "Aumentar el tamaño de lectura",
   "2344a4d2b1304376": "Restablecer el tamaño de lectura",
@@ -12051,7 +12080,10 @@
   "e22ca5ee540d221a": "Estructura alámbrica",
   "239a210a2a995ff7": "Cuadrícula del suelo",
   "a01fb0bed13b1944": "Restablecer vista",
+  "447ab6ed9f968e42": "Volver al resumen",
+  "71991ba06cedf28c": "Vista previa aproximada · los modificadores y shaders pueden diferir de Blender",
   "b4ca0dd160b5fa3e": ["Vista previa del modelo 3D: ", ["name"]],
+  "aaf0488ed721729e": "Resumen",
   "5edd3714995a4729": "Arrastra para orbitar · Desplázate para hacer zoom",
   "3de9550c8b6d41f4": [
     [
@@ -12285,6 +12317,11 @@
   "4a1153a0aa9fe142": "No se pudo cargar el decodificador de geometría 3D.",
   "885a78eb71a4209e": "WebGL no está disponible, por lo que no se pueden previsualizar modelos 3D aquí.",
   "98b5008a8633726f": "Se perdió el contexto gráfico 3D. Intenta recargar la vista previa.",
+  "40170f773b2dc7b6": "Este archivo está dañado o no es un archivo Blender (.blend) válido.",
+  "797f96caabdb1614": "El archivo Blender descomprimido es demasiado grande para previsualizarlo de forma segura.",
+  "6eee3f7670c6a09e": "Este archivo Blender no contiene geometría 3D previsualizable.",
+  "639145bc188c0af6": "No se pudo analizar este archivo Blender para la vista previa 3D.",
+  "b91407e5391d0122": "No se pudieron leer los metadatos de este archivo Blender.",
   "6040bfe66c32b5d2": "Falló la consulta al espacio de trabajo.",
   "ba30c99f384b47e2": ["'", ["path"], "' no existe."],
   "889dc706634b035f": "No se puede cargar la carpeta.",

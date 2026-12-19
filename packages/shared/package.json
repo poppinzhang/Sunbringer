@@ -398,6 +398,10 @@
       "types": "./src/filePreview.ts",
       "import": "./src/filePreview.ts"
     },
+    "./blendPreview": {
+      "types": "./src/blendPreview.ts",
+      "import": "./src/blendPreview.ts"
+    },
     "./imageDimensions": {
       "types": "./src/imageDimensions.ts",
       "import": "./src/imageDimensions.ts"

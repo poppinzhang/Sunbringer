@@ -145,6 +145,8 @@ export function AttachmentFilePreview(props: {
   onAttachFile?: AttachPreviewFile | undefined;
   onRemove?: () => void;
   onClose?: () => void;
+  blendStage?: "summary" | "3d" | undefined;
+  onBlendStageChange?: ((stage: "summary" | "3d") => void) | undefined;
   /**
    * Set when a host header already names the file: the preview drops its own breadcrumb row and
    * renders its actions into this element. `null` while the host's slot is mounting.
@@ -179,19 +181,32 @@ export function AttachmentFilePreview(props: {
   // Files read from the host can be shown in its file manager when that host is this machine.
   const hostPath = props.asset && "resource" in props.asset ? props.asset.resource.path : undefined;
   const revealLabel = hostPath ? fileContextMenu.capabilities.revealLabel : undefined;
-  const reveal = () => {
-    if (!hostPath || !props.asset) return;
+  const canOpenDefault = Boolean(
+    hostPath && props.asset && fileContextMenu.capabilities.canOpenDefault,
+  );
+  const hostPathTarget = () => {
+    if (!hostPath || !props.asset) return null;
     // The resolver needs a root to accept an absolute path, so split off the parent folder.
     // A backslash separates folders only in Windows paths; on POSIX it is part of a name.
     const windows = /^(?:[a-zA-Z]:[\\/]|\\\\)/.test(hostPath);
     const separator = windows
       ? Math.max(hostPath.lastIndexOf("/"), hostPath.lastIndexOf("\\"))
       : hostPath.lastIndexOf("/");
-    void fileContextMenu.activate("reveal-in-folder", {
+    return {
       environmentId: props.asset.environmentId,
       filePath: hostPath.slice(separator + 1),
       workspaceRoot: hostPath.slice(0, separator) || hostPath.slice(0, separator + 1),
-    });
+    };
+  };
+  const reveal = () => {
+    const target = hostPathTarget();
+    if (!target) return;
+    void fileContextMenu.activate("reveal-in-folder", target);
+  };
+  const openDefault = () => {
+    const target = hostPathTarget();
+    if (!target) return;
+    void fileContextMenu.activate("open", target);
   };
   const { copyToClipboard, isCopied } = useCopyToClipboard({
     target: namedClipboardTarget(props.name),
@@ -232,6 +247,27 @@ export function AttachmentFilePreview(props: {
   const [renderedPreferred, setRendered] = useState(true);
   const rendered = renderedPreferred && props.sourceOnly !== true;
   const [revision, setRevision] = useState(0);
+  const blendDocumentKey = hostPath
+    ? `host:${props.asset?.environmentId ?? ""}:${hostPath}`
+    : attachmentId
+      ? `attachment:${props.asset?.environmentId ?? ""}:${attachmentId}`
+      : `name:${props.name}`;
+  const [localBlendStage, setLocalBlendStage] = useState<{
+    readonly key: string;
+    readonly file: Blob | null | undefined;
+    readonly stage: "summary" | "3d";
+  } | null>(null);
+  const activeBlendStage =
+    props.blendStage ??
+    (localBlendStage &&
+    localBlendStage.key === blendDocumentKey &&
+    localBlendStage.file === props.file
+      ? localBlendStage.stage
+      : "summary");
+  const handleBlendStageChange = (stage: "summary" | "3d") => {
+    setLocalBlendStage({ key: blendDocumentKey, file: props.file, stage });
+    props.onBlendStageChange?.(stage);
+  };
   const [content, setContent] = useState<{ text: string; truncated: boolean } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [contentError, setContentError] = useState<string | null>(null);
@@ -461,8 +497,14 @@ export function AttachmentFilePreview(props: {
         key={revision}
         src={url}
         name={props.name}
+        mimeType={props.mimeType}
         sizeBytes={props.sizeBytes}
+        blendStage={activeBlendStage}
+        onBlendStageChange={handleBlendStageChange}
         onRetry={() => setRevision((value) => value + 1)}
+        onOpenDefault={canOpenDefault ? openDefault : undefined}
+        onReveal={revealLabel ? reveal : undefined}
+        revealLabel={revealLabel}
       />
     </Suspense>
   ) : officeKind ? (

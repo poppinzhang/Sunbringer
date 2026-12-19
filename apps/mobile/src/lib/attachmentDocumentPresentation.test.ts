@@ -26,12 +26,18 @@ it.each([
   ["font.ttf", "font/ttf", "unsupported"],
   ["scene.glb", "model/gltf-binary", "unsupported"],
   ["scene.glb", "application/octet-stream", "unsupported"],
+  ["scene.blend", "application/x-blender", "unsupported"],
+  ["scene.blend", "application/octet-stream", "unsupported"],
 ] as const)("preserves mobile's existing path for %s (%s)", (name, mimeType, expected) => {
   expect(filePreviewKind({ name, mimeType }, { richDocuments: false })).toBe(expected);
 });
 
-it("classifies .glb models as non-toggleable rich documents", () => {
+it("classifies .glb and .blend models as non-toggleable rich documents", () => {
   expect(filePreviewKind({ name: "scene.glb", mimeType: "model/gltf-binary" })).toBe("model");
+  expect(filePreviewKind({ name: "scene.blend", mimeType: "application/x-blender" })).toBe("model");
+  expect(filePreviewKind({ name: "scene.blend", mimeType: "application/octet-stream" })).toBe(
+    "model",
+  );
   expect(
     attachmentDocumentPresentation({
       kind: "model",

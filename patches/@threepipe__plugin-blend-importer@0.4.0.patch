@@ -1,0 +1,518 @@
+diff --git a/dist/index.js b/dist/index.js
+index 178b9c79451bf1f01222c1fd2211ca58febadce3..f12f4a7828dffead3b675624977901af2a44fdd8 100644
+--- a/dist/index.js
++++ b/dist/index.js
+@@ -37,10 +37,15 @@
+ 				AB = _data;
+ 				data = new DataView(_data);
+ 				FILE = new BLENDER_FILE(AB);
+-				readFile();
+-				const file = FILE, error = ERROR;
+-				AB = data = _data = FILE = current_SDNA_template = null;
+-				struct_names = [];
++				let file = null, error = null;
++				try {
++					readFile();
++					file = FILE;
++					error = ERROR;
++				} finally {
++					AB = data = _data = FILE = current_SDNA_template = null;
++					struct_names = [];
++				}
+ 				self.postMessage(file, error);
+ 			}
+ 		}
+@@ -366,7 +371,7 @@
+ 		MASTER_SDNA_SCHEMA.prototype = { getSDNAStructureConstructor: function(name, struct) {
+ 			if (struct) {
+ 				const jsName = name === "void" ? "void_" : name;
+-				const blen_struct = Function("function " + jsName + "(){}; return " + jsName)();
++				const blen_struct = Object.defineProperty(function() {}, "name", { value: jsName });
+ 				blen_struct.prototype = new BLENDER_STRUCTURE();
+ 				blen_struct.prototype.blender_name = name;
+ 				blen_struct.prototype.__pointers = [];
+@@ -395,6 +400,7 @@
+ 						}
+ 						array_length = Blender_Array_Length * length;
+ 						length = array_length * Suparray_match;
++						if (!Number.isFinite(Blender_Array_Length) || !Number.isFinite(Suparray_match) || !Number.isFinite(length) || Blender_Array_Length < 0 || Suparray_match < 1 || Suparray_match > 1024 || Blender_Array_Length * Suparray_match > data.byteLength || length > data.byteLength) throw new RangeError("Invalid SDNA array length");
+ 					}
+ 					DNA[n] = {
+ 						type,
+@@ -461,6 +467,7 @@
+ 					struct[i + 5];
+ 					offset = this.__data_address__ + struct[i + 3];
+ 					if (Blender_Array_Length > 1) {
++						if (offset < 0 || offset + length > BLENDER_FILE.byte.byteLength) throw new RangeError("Invalid SDNA struct bounds");
+ 						this[name] = [];
+ 						j = 0;
+ 						while (j < Blender_Array_Length) {
+@@ -548,6 +555,7 @@
+ 					sdna_index = readSdna(offset2);
+ 					code = toString(_data, offset2, offset2 + 4).replace(/\u0000/g, "");
+ 					block_length = readLen(offset2);
++				if (block_length < 0 || offset2 + BLOCK_HDR + block_length > data.byteLength) { ERROR = "Invalid block length detected"; break; }
+ 					offset2 += BLOCK_HDR;
+ 					if (code === "DNA1") {
+ 						count = 0;
+diff --git a/dist/index.mjs b/dist/index.mjs
+index 73503b5d846ba4d212b383e3658cc5d82d99bb0c..e4ddb0199815661ad818c880a1b2dff9b1d2add0 100644
+--- a/dist/index.mjs
++++ b/dist/index.mjs
+@@ -34,10 +34,15 @@ function worker_code() {
+ 			AB = _data;
+ 			data = new DataView(_data);
+ 			FILE = new BLENDER_FILE(AB);
+-			readFile();
+-			const file = FILE, error = ERROR;
+-			AB = data = _data = FILE = current_SDNA_template = null;
+-			struct_names = [];
++			let file = null, error = null;
++			try {
++				readFile();
++				file = FILE;
++				error = ERROR;
++			} finally {
++				AB = data = _data = FILE = current_SDNA_template = null;
++				struct_names = [];
++			}
+ 			self.postMessage(file, error);
+ 		}
+ 	}
+@@ -363,7 +368,7 @@ function worker_code() {
+ 	MASTER_SDNA_SCHEMA.prototype = { getSDNAStructureConstructor: function(name, struct) {
+ 		if (struct) {
+ 			const jsName = name === "void" ? "void_" : name;
+-			const blen_struct = Function("function " + jsName + "(){}; return " + jsName)();
++			const blen_struct = Object.defineProperty(function() {}, "name", { value: jsName });
+ 			blen_struct.prototype = new BLENDER_STRUCTURE();
+ 			blen_struct.prototype.blender_name = name;
+ 			blen_struct.prototype.__pointers = [];
+@@ -392,6 +397,7 @@ function worker_code() {
+ 					}
+ 					array_length = Blender_Array_Length * length;
+ 					length = array_length * Suparray_match;
++					if (!Number.isFinite(Blender_Array_Length) || !Number.isFinite(Suparray_match) || !Number.isFinite(length) || Blender_Array_Length < 0 || Suparray_match < 1 || Suparray_match > 1024 || Blender_Array_Length * Suparray_match > data.byteLength || length > data.byteLength) throw new RangeError("Invalid SDNA array length");
+ 				}
+ 				DNA[n] = {
+ 					type,
+@@ -458,6 +464,7 @@ function worker_code() {
+ 				struct[i + 5];
+ 				offset = this.__data_address__ + struct[i + 3];
+ 				if (Blender_Array_Length > 1) {
++					if (offset < 0 || offset + length > BLENDER_FILE.byte.byteLength) throw new RangeError("Invalid SDNA struct bounds");
+ 					this[name] = [];
+ 					j = 0;
+ 					while (j < Blender_Array_Length) {
+@@ -545,6 +552,7 @@ function worker_code() {
+ 				sdna_index = readSdna(offset2);
+ 				code = toString(_data, offset2, offset2 + 4).replace(/\u0000/g, "");
+ 				block_length = readLen(offset2);
++				if (block_length < 0 || offset2 + BLOCK_HDR + block_length > data.byteLength) { ERROR = "Invalid block length detected"; break; }
+ 				offset2 += BLOCK_HDR;
+ 				if (code === "DNA1") {
+ 					count = 0;
+diff --git a/dist/threejs.d.ts b/dist/threejs.d.ts
+index 1084f31ad1a5fdc44c0d5a06b8de153cda75d690..e26380695829cf2c5db74ca9e661ba4249c8dab7 100644
+--- a/dist/threejs.d.ts
++++ b/dist/threejs.d.ts
+@@ -112,6 +112,7 @@ export declare class BlendLoader extends BlendLoader_base {
+ }
+ export type { BlendEvaluationMode } from './loader/ctx.js';
+ export { readBlendThumbnail, blendThumbnailImageData, BLEND_THUMBNAIL_BYTES } from './thumbnail.js';
++export declare function decompressZstdBounded(data: Uint8Array, maxBytes: number): Uint8Array;
+ export { blendScenes, blendViewSettings } from './loader/scene.js';
+ export { blendViewport } from './loader/viewport.js';
+ export type { BlendViewport } from './loader/viewport.js';
+diff --git a/dist/threejs.js b/dist/threejs.js
+index 49c7229f698f1d04141adf632daf915f3432456c..57a074b400847d5abc514ebb4f602c73e8880b2b 100644
+--- a/dist/threejs.js
++++ b/dist/threejs.js
+@@ -468,10 +468,15 @@
+ 				AB = _data;
+ 				data = new DataView(_data);
+ 				FILE = new BLENDER_FILE(AB);
+-				readFile();
+-				const file = FILE, error = ERROR;
+-				AB = data = _data = FILE = current_SDNA_template = null;
+-				struct_names = [];
++				let file = null, error = null;
++				try {
++					readFile();
++					file = FILE;
++					error = ERROR;
++				} finally {
++					AB = data = _data = FILE = current_SDNA_template = null;
++					struct_names = [];
++				}
+ 				self.postMessage(file, error);
+ 			}
+ 		}
+@@ -797,7 +802,7 @@
+ 		MASTER_SDNA_SCHEMA.prototype = { getSDNAStructureConstructor: function(name, struct) {
+ 			if (struct) {
+ 				const jsName = name === "void" ? "void_" : name;
+-				const blen_struct = Function("function " + jsName + "(){}; return " + jsName)();
++				const blen_struct = Object.defineProperty(function() {}, "name", { value: jsName });
+ 				blen_struct.prototype = new BLENDER_STRUCTURE();
+ 				blen_struct.prototype.blender_name = name;
+ 				blen_struct.prototype.__pointers = [];
+@@ -826,6 +831,7 @@
+ 						}
+ 						array_length = Blender_Array_Length * length;
+ 						length = array_length * Suparray_match;
++						if (!Number.isFinite(Blender_Array_Length) || !Number.isFinite(Suparray_match) || !Number.isFinite(length) || Blender_Array_Length < 0 || Suparray_match < 1 || Suparray_match > 1024 || Blender_Array_Length * Suparray_match > data.byteLength || length > data.byteLength) throw new RangeError("Invalid SDNA array length");
+ 					}
+ 					DNA[n] = {
+ 						type,
+@@ -892,6 +898,7 @@
+ 					struct[i + 5];
+ 					offset = this.__data_address__ + struct[i + 3];
+ 					if (Blender_Array_Length > 1) {
++						if (offset < 0 || offset + length > BLENDER_FILE.byte.byteLength) throw new RangeError("Invalid SDNA struct bounds");
+ 						this[name] = [];
+ 						j = 0;
+ 						while (j < Blender_Array_Length) {
+@@ -979,6 +986,7 @@
+ 					sdna_index = readSdna(offset2);
+ 					code = toString(_data, offset2, offset2 + 4).replace(/\u0000/g, "");
+ 					block_length = readLen(offset2);
++				if (block_length < 0 || offset2 + BLOCK_HDR + block_length > data.byteLength) { ERROR = "Invalid block length detected"; break; }
+ 					offset2 += BLOCK_HDR;
+ 					if (code === "DNA1") {
+ 						count = 0;
+@@ -4980,7 +4988,13 @@
+ 	var b4 = function(d, b) {
+ 		return (d[b] | d[b + 1] << 8 | d[b + 2] << 16 | d[b + 3] << 24) >>> 0;
+ 	};
+-	var rzfh = function(dat, w) {
++	var zstdLimitErr = function() {
++		var e = new RangeError("ZSTD_OUTPUT_LIMIT");
++		e.code = "ZSTD_OUTPUT_LIMIT";
++		throw e;
++	};
++	var rzfh = function(dat, w, maxOut, maxWin, maxStreamWin) {
++		if (dat.length < 5) err(5);
+ 		var n3 = dat[0] | dat[1] << 8 | dat[2] << 16;
+ 		if (n3 == 3126568 && dat[3] == 253) {
+ 			var flg = dat[4];
+@@ -4991,13 +5005,23 @@
+ 			var di = rb(dat, bt, db);
+ 			bt += db;
+ 			var fsb = fcf ? 1 << fcf : ss;
+-			var fss = rb(dat, bt, fsb) + (fcf == 1 && 256);
++			if (bt + fsb > dat.length) err(5);
++			if (fcf == 3 && (dat[bt + 4] | dat[bt + 5] | dat[bt + 6] | dat[bt + 7])) {
++				if (maxOut !== undefined) zstdLimitErr();
++				err(1);
++			}
++			var fss = (fsb >= 4 ? b4(dat, bt) : rb(dat, bt, fsb)) + (fcf == 1 && 256);
+ 			var ws = fss;
+ 			if (!ss) {
+-				var wb = 1 << 10 + (dat[5] >> 3);
++				var wl = 10 + (dat[5] >> 3);
++				if (wl > 30) { if (maxWin !== undefined) zstdLimitErr(); err(1); }
++				var wb = 1 << wl;
+ 				ws = wb + (wb >> 3) * (dat[5] & 7);
+ 			}
+ 			if (ws > 2145386496) err(1);
++			if (maxWin !== undefined && !ss && ws > maxWin) zstdLimitErr();
++			if (maxStreamWin !== undefined && !ss && !fsb && ws > maxStreamWin) zstdLimitErr();
++			if (maxOut !== undefined && fss > maxOut) zstdLimitErr();
+ 			var buf = new u8((w == 1 ? fss || ws : w ? 0 : ws) + 12);
+ 			buf[0] = 1, buf[4] = 4, buf[8] = 8;
+ 			return {
+@@ -5012,7 +5036,7 @@
+ 				c: cc,
+ 				m: Math.min(131072, ws)
+ 			};
+-		} else if ((n3 >> 4 | dat[3] << 20) == 25481893) return b4(dat, 4) + 8;
++		} else if ((n3 >> 4 | dat[3] << 20) == 25481893) { if (dat.length < 8) err(5); return b4(dat, 4) + 8; }
+ 		err(0);
+ 	};
+ 	var msb = function(val) {
+@@ -5457,6 +5481,48 @@
+ 	*            it will yield better performance.
+ 	* @returns The decompressed data
+ 	*/
++	function decompressZstdBounded(dat, maxBytes) {
++		var bufs = [];
++		var ol = 0;
++		var maxStreamWin = Math.min(maxBytes, 8 * 1024 * 1024);
++		var slideWork = 0;
++		var maxSlideWork = Math.min(maxBytes * 4, 256 * 1024 * 1024);
++		for (; dat.length; ) {
++			var remaining = maxBytes - ol;
++			var st = rzfh(dat, 1, remaining, maxBytes, maxStreamWin);
++			if (typeof st == "object") {
++				var buf = null;
++				if (st.w.length == st.u) {
++					if (st.u > remaining) zstdLimitErr();
++					bufs.push(buf = st.w);
++					ol += st.u;
++				}
++				for (; !st.l; ) {
++					var blk = rzb(dat, st, buf);
++					if (!blk) err(5);
++					if (buf) {
++						if (st.y > buf.length) zstdLimitErr();
++						st.e = st.y;
++					} else {
++						ol += blk.length;
++						if (ol > maxBytes) zstdLimitErr();
++						bufs.push(blk);
++						slideWork += st.w.length;
++						if (slideWork > maxSlideWork) zstdLimitErr();
++						cpw(st.w, 0, blk.length);
++						st.w.set(blk, st.w.length - blk.length);
++					}
++				}
++				var bt = st.b + st.c * 4;
++				if (bt > dat.length) err(5);
++				dat = dat.subarray(bt);
++			} else {
++				if (!(st > 0) || st > dat.length) err(5);
++				dat = dat.subarray(st);
++			}
++		}
++		return cct(bufs, ol);
++	}
+ 	function decompress(dat, buf) {
+ 		var bufs = [], nb = +!buf;
+ 		var bt = 0, ol = 0;
+@@ -6158,6 +6224,7 @@
+ 	exports.blendThumbnailImageData = blendThumbnailImageData;
+ 	exports.blendViewSettings = blendViewSettings;
+ 	exports.blendViewport = blendViewport;
++	exports.decompressZstdBounded = decompressZstdBounded;
+ 	exports.readBlendThumbnail = readBlendThumbnail;
+ });
+ 
+diff --git a/dist/threejs.mjs b/dist/threejs.mjs
+index 171699a6bd63043f61292e28b874f8cc78bc974d..e4267463b239b86547cd4595f09627956cba35d1 100644
+--- a/dist/threejs.mjs
++++ b/dist/threejs.mjs
+@@ -443,10 +443,15 @@ function worker_code() {
+ 			AB = _data;
+ 			data = new DataView(_data);
+ 			FILE = new BLENDER_FILE(AB);
+-			readFile();
+-			const file = FILE, error = ERROR;
+-			AB = data = _data = FILE = current_SDNA_template = null;
+-			struct_names = [];
++			let file = null, error = null;
++			try {
++				readFile();
++				file = FILE;
++				error = ERROR;
++			} finally {
++				AB = data = _data = FILE = current_SDNA_template = null;
++				struct_names = [];
++			}
+ 			self.postMessage(file, error);
+ 		}
+ 	}
+@@ -772,7 +777,7 @@ function worker_code() {
+ 	MASTER_SDNA_SCHEMA.prototype = { getSDNAStructureConstructor: function(name, struct) {
+ 		if (struct) {
+ 			const jsName = name === "void" ? "void_" : name;
+-			const blen_struct = Function("function " + jsName + "(){}; return " + jsName)();
++			const blen_struct = Object.defineProperty(function() {}, "name", { value: jsName });
+ 			blen_struct.prototype = new BLENDER_STRUCTURE();
+ 			blen_struct.prototype.blender_name = name;
+ 			blen_struct.prototype.__pointers = [];
+@@ -801,6 +806,7 @@ function worker_code() {
+ 					}
+ 					array_length = Blender_Array_Length * length;
+ 					length = array_length * Suparray_match;
++					if (!Number.isFinite(Blender_Array_Length) || !Number.isFinite(Suparray_match) || !Number.isFinite(length) || Blender_Array_Length < 0 || Suparray_match < 1 || Suparray_match > 1024 || Blender_Array_Length * Suparray_match > data.byteLength || length > data.byteLength) throw new RangeError("Invalid SDNA array length");
+ 				}
+ 				DNA[n] = {
+ 					type,
+@@ -867,6 +873,7 @@ function worker_code() {
+ 				struct[i + 5];
+ 				offset = this.__data_address__ + struct[i + 3];
+ 				if (Blender_Array_Length > 1) {
++					if (offset < 0 || offset + length > BLENDER_FILE.byte.byteLength) throw new RangeError("Invalid SDNA struct bounds");
+ 					this[name] = [];
+ 					j = 0;
+ 					while (j < Blender_Array_Length) {
+@@ -954,6 +961,7 @@ function worker_code() {
+ 				sdna_index = readSdna(offset2);
+ 				code = toString(_data, offset2, offset2 + 4).replace(/\u0000/g, "");
+ 				block_length = readLen(offset2);
++				if (block_length < 0 || offset2 + BLOCK_HDR + block_length > data.byteLength) { ERROR = "Invalid block length detected"; break; }
+ 				offset2 += BLOCK_HDR;
+ 				if (code === "DNA1") {
+ 					count = 0;
+@@ -4955,7 +4963,13 @@ var rb = function(d, b, n) {
+ var b4 = function(d, b) {
+ 	return (d[b] | d[b + 1] << 8 | d[b + 2] << 16 | d[b + 3] << 24) >>> 0;
+ };
+-var rzfh = function(dat, w) {
++var zstdLimitErr = function() {
++	var e = new RangeError("ZSTD_OUTPUT_LIMIT");
++	e.code = "ZSTD_OUTPUT_LIMIT";
++	throw e;
++};
++var rzfh = function(dat, w, maxOut, maxWin, maxStreamWin) {
++	if (dat.length < 5) err(5);
+ 	var n3 = dat[0] | dat[1] << 8 | dat[2] << 16;
+ 	if (n3 == 3126568 && dat[3] == 253) {
+ 		var flg = dat[4];
+@@ -4966,13 +4980,23 @@ var rzfh = function(dat, w) {
+ 		var di = rb(dat, bt, db);
+ 		bt += db;
+ 		var fsb = fcf ? 1 << fcf : ss;
+-		var fss = rb(dat, bt, fsb) + (fcf == 1 && 256);
++		if (bt + fsb > dat.length) err(5);
++		if (fcf == 3 && (dat[bt + 4] | dat[bt + 5] | dat[bt + 6] | dat[bt + 7])) {
++			if (maxOut !== undefined) zstdLimitErr();
++			err(1);
++		}
++		var fss = (fsb >= 4 ? b4(dat, bt) : rb(dat, bt, fsb)) + (fcf == 1 && 256);
+ 		var ws = fss;
+ 		if (!ss) {
+-			var wb = 1 << 10 + (dat[5] >> 3);
++			var wl = 10 + (dat[5] >> 3);
++			if (wl > 30) { if (maxWin !== undefined) zstdLimitErr(); err(1); }
++			var wb = 1 << wl;
+ 			ws = wb + (wb >> 3) * (dat[5] & 7);
+ 		}
+ 		if (ws > 2145386496) err(1);
++		if (maxWin !== undefined && !ss && ws > maxWin) zstdLimitErr();
++		if (maxStreamWin !== undefined && !ss && !fsb && ws > maxStreamWin) zstdLimitErr();
++		if (maxOut !== undefined && fss > maxOut) zstdLimitErr();
+ 		var buf = new u8((w == 1 ? fss || ws : w ? 0 : ws) + 12);
+ 		buf[0] = 1, buf[4] = 4, buf[8] = 8;
+ 		return {
+@@ -4987,7 +5011,7 @@ var rzfh = function(dat, w) {
+ 			c: cc,
+ 			m: Math.min(131072, ws)
+ 		};
+-	} else if ((n3 >> 4 | dat[3] << 20) == 25481893) return b4(dat, 4) + 8;
++	} else if ((n3 >> 4 | dat[3] << 20) == 25481893) { if (dat.length < 8) err(5); return b4(dat, 4) + 8; }
+ 	err(0);
+ };
+ var msb = function(val) {
+@@ -5432,6 +5456,48 @@ var cct = function(bufs, ol) {
+ *            it will yield better performance.
+ * @returns The decompressed data
+ */
++function decompressZstdBounded(dat, maxBytes) {
++	var bufs = [];
++	var ol = 0;
++	var maxStreamWin = Math.min(maxBytes, 8 * 1024 * 1024);
++	var slideWork = 0;
++	var maxSlideWork = Math.min(maxBytes * 4, 256 * 1024 * 1024);
++	for (; dat.length; ) {
++		var remaining = maxBytes - ol;
++		var st = rzfh(dat, 1, remaining, maxBytes, maxStreamWin);
++		if (typeof st == "object") {
++			var buf = null;
++			if (st.w.length == st.u) {
++				if (st.u > remaining) zstdLimitErr();
++				bufs.push(buf = st.w);
++				ol += st.u;
++			}
++			for (; !st.l; ) {
++				var blk = rzb(dat, st, buf);
++				if (!blk) err(5);
++				if (buf) {
++					if (st.y > buf.length) zstdLimitErr();
++					st.e = st.y;
++				} else {
++					ol += blk.length;
++					if (ol > maxBytes) zstdLimitErr();
++					bufs.push(blk);
++					slideWork += st.w.length;
++					if (slideWork > maxSlideWork) zstdLimitErr();
++					cpw(st.w, 0, blk.length);
++					st.w.set(blk, st.w.length - blk.length);
++				}
++			}
++			var bt = st.b + st.c * 4;
++			if (bt > dat.length) err(5);
++			dat = dat.subarray(bt);
++		} else {
++			if (!(st > 0) || st > dat.length) err(5);
++			dat = dat.subarray(st);
++		}
++	}
++	return cct(bufs, ol);
++}
+ function decompress(dat, buf) {
+ 	var bufs = [], nb = +!buf;
+ 	var bt = 0, ol = 0;
+@@ -6127,6 +6193,6 @@ function tgaTexture(buffer) {
+ 	texture.needsUpdate = true;
+ 	return texture;
+ }
+-export { BLEND_THUMBNAIL_BYTES, BlendLoader, blendScenes, blendThumbnailImageData, blendViewSettings, blendViewport, readBlendThumbnail };
++export { BLEND_THUMBNAIL_BYTES, BlendLoader, blendScenes, blendThumbnailImageData, blendViewSettings, blendViewport, decompressZstdBounded, readBlendThumbnail };
+ 
+ //# sourceMappingURL=threejs.mjs.map
+\ No newline at end of file
+diff --git a/src/js-blend/parser/parser.js b/src/js-blend/parser/parser.js
+index af6c93b8a959fd2e4f3db215077f29a84d17dbe7..5228a0bbcb24c594d5882452c4467369c369ccfc 100644
+--- a/src/js-blend/parser/parser.js
++++ b/src/js-blend/parser/parser.js
+@@ -81,15 +81,16 @@ function worker_code () {
+             FILE = new BLENDER_FILE(AB);
+ 
+             // start parsing
+-            readFile();
+-
+-            // export parsed data
+-            const file = FILE, error = ERROR;
+-            // Keep nothing of this file in the module: it used to stay referenced (the buffer and every
+-            // parsed block) until the next parse, so the last loaded file was never freed.
+-            AB = data = _data = FILE = working_blend_file = current_SDNA_template = null;
+-            struct_names = [];
+-            finished_objects = [];
++            let file = null, error = null;
++            try {
++                readFile();
++                file = FILE;
++                error = ERROR;
++            } finally {
++                AB = data = _data = FILE = working_blend_file = current_SDNA_template = null;
++                struct_names = [];
++                finished_objects = [];
++            }
+             self.postMessage(file, error);
+         }
+     }
+@@ -538,7 +539,7 @@ function worker_code () {
+         getSDNAStructureConstructor: function (name, struct) {
+             if (struct) {
+                 const jsName = name === 'void' ? 'void_' : name
+-                const blen_struct = Function('function ' + jsName + '(){}; return ' + jsName)();
++                const blen_struct = Object.defineProperty(function() {}, "name", { value: jsName });
+ 
+                 // if(name === 'CustomDataLayer') debugger
+ 
+@@ -599,6 +600,7 @@ function worker_code () {
+                         }
+                         array_length = Blender_Array_Length * length;
+                         length = array_length * Suparray_match;
++                        if (!Number.isFinite(Blender_Array_Length) || !Number.isFinite(Suparray_match) || !Number.isFinite(length) || Blender_Array_Length < 0 || Suparray_match < 1 || Suparray_match > 1024 || Blender_Array_Length * Suparray_match > data.byteLength || length > data.byteLength) throw new RangeError("Invalid SDNA array length");
+                     }
+ 
+                     DNA[n] = {
+@@ -726,6 +728,7 @@ function worker_code () {
+                 offset = this.__data_address__ + struct[i + 3];
+ 
+                 if (Blender_Array_Length > 1) {
++                    if (offset < 0 || offset + length > BLENDER_FILE.byte.byteLength) throw new RangeError("Invalid SDNA struct bounds");
+                     this[name] = [];
+                     j = 0;
+                     while (j < Blender_Array_Length) {
+@@ -880,6 +883,7 @@ function worker_code () {
+                 // eslint-disable-next-line no-control-regex
+                 code = toString(_data, offset2, offset2 + 4).replace(/\u0000/g, '');
+                 block_length = readLen(offset2);
++				if (block_length < 0 || offset2 + BLOCK_HDR + block_length > data.byteLength) { ERROR = "Invalid block length detected"; break; }
+                 offset2 += BLOCK_HDR;
+                 if (code === 'DNA1') {
+                     // DNA found; This is the core of the __blender_file__ and contains all the structure for the various data types used in Blender.

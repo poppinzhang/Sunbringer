@@ -620,6 +620,12 @@ function WorkspaceDocumentPreview(props: {
     : assetUrl._tag === "Failure"
       ? `failure:${props.workspaceMutationId}`
       : (resolved ?? shown);
+  const blendStageKey = `${props.environmentId}:${props.absolutePath}`;
+  const [blendStageEntry, setBlendStageEntry] = useState<{
+    readonly key: string;
+    readonly stage: "summary" | "3d";
+  } | null>(null);
+  const blendStage = blendStageEntry?.key === blendStageKey ? blendStageEntry.stage : "summary";
   // Waiting on the first revision keeps the preview from mounting twice when it opens.
   if (revisioned && revision === undefined && assetUrl._tag === "Loading") {
     return <FileSurfaceLoading />;
@@ -634,6 +640,8 @@ function WorkspaceDocumentPreview(props: {
       origin={gt({ context: "label for a file opened from the workspace" })`File`}
       sourceOnly={props.sourceOnly}
       actionsTarget={props.actionsTarget}
+      blendStage={blendStage}
+      onBlendStageChange={(stage) => setBlendStageEntry({ key: blendStageKey, stage })}
     />
   );
 }

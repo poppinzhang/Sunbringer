@@ -148,6 +148,11 @@ const PREVIEW_FAILURE_MESSAGES = {
   "model-decoder-unavailable": msg("The 3D geometry decoder could not be loaded."),
   "model-webgl-unavailable": msg("WebGL is unavailable, so 3D models cannot be previewed here."),
   "model-context-lost": msg("The 3D graphics context was lost. Try reloading the preview."),
+  "blend-invalid": msg("This file is damaged or is not a valid Blender (.blend) file."),
+  "blend-too-large-expanded": msg("The expanded Blender file is too large to preview safely."),
+  "blend-empty": msg("This Blender file has no previewable 3D geometry."),
+  "blend-parse-failed": msg("Could not parse this Blender file for 3D preview."),
+  "blend-summary-failed": msg("Could not read metadata from this Blender file."),
 } as const;
 
 export type PreviewFailureCode = keyof typeof PREVIEW_FAILURE_MESSAGES;

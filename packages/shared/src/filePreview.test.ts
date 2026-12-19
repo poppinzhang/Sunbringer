@@ -7,6 +7,7 @@ import {
   epubPreviewUrl,
   FILE_TEXT_PREVIEW_MAX_BYTES,
   hostPreviewMimeTypeFromExtension,
+  isWorkspaceBlendPreviewPath,
   isWorkspaceFontPreviewPath,
   isWorkspaceImagePreviewPath,
   isWorkspaceModelPreviewPath,
@@ -35,6 +36,18 @@ describe("workspace file previews", () => {
     expect(viewer.pathname).toBe("/model-preview.html");
     expect(viewer.search).toBe("");
     expect(modelPreviewRequest(viewer)).toEqual({ src: source, name: "Scene #1.glb" });
+    const blendMimeViewer = new URL(
+      modelPreviewUrl(
+        "https://code.example/api/assets/signed/download",
+        "download",
+        "application/x-blender",
+      )!,
+    );
+    expect(modelPreviewRequest(blendMimeViewer)).toEqual({
+      src: "https://code.example/api/assets/signed/download",
+      name: "download",
+      mimeType: "application/x-blender",
+    });
     viewer.hash = new URLSearchParams({ file: "/api/assets/signed/Scene.glb" }).toString();
     expect(modelPreviewRequest(viewer)).toEqual({
       src: "https://code.example/api/assets/signed/Scene.glb",
@@ -170,6 +183,41 @@ describe("workspace file previews", () => {
     expect(hostPreviewMimeTypeFromExtension(".glb")).toBe("model/gltf-binary");
     expect(hostPreviewMimeTypeFromExtension(".GLB")).toBe("model/gltf-binary");
   });
+  it("previews .blend 3D files when rich documents are enabled", () => {
+    for (const genericMime of [
+      "",
+      "application/octet-stream",
+      "binary/octet-stream",
+      "application/unknown",
+      " APPLICATION/UNKNOWN ; charset=utf-8",
+      "text/plain",
+    ]) {
+      expect(filePreviewKind({ name: "models#draft/scene.BLEND", mimeType: genericMime })).toBe(
+        "model",
+      );
+    }
+    expect(filePreviewKind({ name: "scene.blend", mimeType: "application/x-blender" })).toBe(
+      "model",
+    );
+    expect(filePreviewKind({ name: "download", mimeType: "application/x-blender" })).toBe("model");
+    expect(filePreviewKind({ name: "scene.blend", mimeType: "application/zip" })).toBe("archive");
+    expect(
+      filePreviewKind(
+        { name: "scene.blend", mimeType: "application/x-blender" },
+        { richDocuments: false },
+      ),
+    ).toBe("unsupported");
+    expect(filePreviewKind({ name: "scene.blend" }, { richDocuments: false })).toBe("unsupported");
+    expect(isWorkspaceBlendPreviewPath("/tmp/scene.BLEND")).toBe(true);
+    expect(isWorkspaceBlendPreviewPath("scene.glb")).toBe(false);
+    expect(isWorkspaceBlendPreviewPath("scene.blend?download=1")).toBe(false);
+    expect(isWorkspaceModelPreviewPath("/tmp/scene.BLEND")).toBe(true);
+    expect(isWorkspaceModelPreviewPath("scene.blend?download=1")).toBe(false);
+    expect(isWorkspaceModelPreviewPath("scene.blend#notes.txt")).toBe(false);
+    expect(isWorkspacePreviewEntryPath("models#draft/scene.BLEND")).toBe(true);
+    expect(hostPreviewMimeTypeFromExtension(".blend")).toBe("application/x-blender");
+    expect(hostPreviewMimeTypeFromExtension(".BLEND")).toBe("application/x-blender");
+  });
   it.each([
     [
       "quarterly-report.DOCX",
@@ -230,6 +278,9 @@ describe("workspace file previews", () => {
     "scene.glb?download=1",
     "scene.glb#notes.txt",
     "scene%2Eglb",
+    "scene.blend?download=1",
+    "scene.blend#notes.txt",
+    "scene%2Eblend",
   ])("rejects non-preview path %s", (path) => {
     expect(isWorkspacePreviewEntryPath(path)).toBe(false);
   });

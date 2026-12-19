@@ -11998,6 +11998,35 @@
   "7b05d792ad825483": "Dieser Ordner ist leer.",
   "0a698dff05246810": "Diese Tabelle ist leer.",
   "a52678523d189f7b": "Diese Datenbank hat keine lesbaren Tabellen.",
+  "809561ef7f5e2db0": "Im Ordner anzeigen",
+  "eee8c0e41382706a": "Unkomprimiert",
+  "a492770c7f8968d6": ["Blender-Vorschaubild: ", ["name"]],
+  "755d15785da704f5": ["Blender ", ["version"]],
+  "bf30a5777c6ddf8b": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["formatted"], " Szene"],
+        "other": [["formatted"], " Szenen"]
+      }
+    ]
+  ],
+  "abd383c64e3bffbc": "Unbenannte Szene",
+  "7d285d8f24f5323d": ["Frames ", ["start"], "–", ["end"]],
+  "09f9b0b2c91e5696": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["+", ["formatted"], " weitere Szene"],
+        "other": ["+", ["formatted"], " weitere Szenen"]
+      }
+    ]
+  ],
+  "0740dc4cd08c992d": "3D-Vorschau",
+  "bf35c682462e1d1f": "Mit zstd komprimierter Entwurf",
+  "3854c1ffa656f647": "Kein eingebettetes Vorschaubild",
   "848822d3afa775b2": "Lesegröße verringern",
   "5d389cb6fccc8743": "Lesegröße erhöhen",
   "2344a4d2b1304376": "Lesegröße zurücksetzen",
@@ -12154,7 +12183,10 @@
   "e22ca5ee540d221a": "Drahtgitter",
   "239a210a2a995ff7": "Bodenraster",
   "a01fb0bed13b1944": "Ansicht zurücksetzen",
+  "447ab6ed9f968e42": "Zurück zur Übersicht",
+  "71991ba06cedf28c": "Näherungsvorschau · Modifikatoren und Shader können von Blender abweichen",
   "b4ca0dd160b5fa3e": ["3D-Modellvorschau: ", ["name"]],
+  "aaf0488ed721729e": "Übersicht",
   "5edd3714995a4729": "Ziehen zum Drehen · Scrollen zum Zoomen",
   "3de9550c8b6d41f4": [
     [
@@ -12388,6 +12420,11 @@
   "4a1153a0aa9fe142": "Der 3D-Geometriedecoder konnte nicht geladen werden.",
   "885a78eb71a4209e": "WebGL ist nicht verfügbar, daher können 3D-Modelle hier nicht in der Vorschau angezeigt werden.",
   "98b5008a8633726f": "Der 3D-Grafikkontext ist verloren gegangen. Versuche, die Vorschau neu zu laden.",
+  "40170f773b2dc7b6": "Diese Datei ist beschädigt oder keine gültige Blender-Datei (.blend).",
+  "797f96caabdb1614": "Die entpackte Blender-Datei ist zu groß für eine sichere Vorschau.",
+  "6eee3f7670c6a09e": "Diese Blender-Datei enthält keine darstellbare 3D-Geometrie.",
+  "639145bc188c0af6": "Diese Blender-Datei konnte nicht für die 3D-Vorschau analysiert werden.",
+  "b91407e5391d0122": "Metadaten konnten nicht aus dieser Blender-Datei gelesen werden.",
   "6040bfe66c32b5d2": "Abfrage des Arbeitsbereichs fehlgeschlagen.",
   "ba30c99f384b47e2": ["'", ["path"], "' existiert nicht."],
   "889dc706634b035f": "Ordner kann nicht geladen werden.",

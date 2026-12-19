@@ -20,7 +20,14 @@ import {
   HTML_RENDER_ESCAPE_SCRIPT,
   HTML_RENDER_FULLSCREEN_PARAM,
 } from "@t3tools/shared/htmlRender";
-import { hostPreviewMimeTypeFromExtension } from "@t3tools/shared/filePreview";
+import {
+  BLEND_PREVIEW_SUMMARY_QUERY_PARAM,
+  BLEND_PREVIEW_SUMMARY_QUERY_VALUE,
+} from "@t3tools/shared/blendPreview";
+import {
+  hostPreviewMimeTypeFromExtension,
+  isWorkspaceBlendPreviewPath,
+} from "@t3tools/shared/filePreview";
 import {
   DESKTOP_READINESS_CHALLENGE_MAX_LENGTH,
   DESKTOP_READINESS_CHALLENGE_PARAM,
@@ -39,6 +46,7 @@ import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
+import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
 import * as Tracer from "effect/Tracer";
 import { cast, pipe } from "effect/Function";
@@ -60,6 +68,7 @@ import { OtlpTracer, OtlpSerialization } from "effect/observability";
 
 import * as ServerConfig from "./config.ts";
 import { ASSET_ROUTE_PREFIX, readMcpAppHtml, resolveAsset } from "./assets/AssetAccess.ts";
+import { makeBlendSummaryPermits, readBlendSummary } from "./assets/blendSummary.ts";
 import { sourceControlMediaResponse } from "./assets/sourceControlMediaResponse.ts";
 import { statMediaFile, streamMediaFile, type OpenMediaFile } from "./assets/MediaFile.ts";
 import {
@@ -771,86 +780,189 @@ export const withRootRequestSpans = <A, E, R>(layer: Layer.Layer<A, E, R>) =>
     ),
   );
 
-export const layerAssetRoute = HttpRouter.add(
-  "GET",
-  `${ASSET_ROUTE_PREFIX}/*`,
-  Effect.gen(function* () {
-    const request = yield* HttpServerRequest.HttpServerRequest;
-    const url = requestUrl(request);
-    if (Option.isNone(url)) {
-      return HttpServerResponse.text("Bad Request", { status: 400 });
+const blendSummaryResponse = Effect.fn("blendSummaryResponse")(function* (
+  asset: {
+    readonly path: string;
+    readonly file?: OpenMediaFile;
+  },
+  method: "GET" | "HEAD",
+  ifNoneMatch: string | undefined,
+  permits: Semaphore.Semaphore,
+) {
+  let etag: string | undefined;
+  if (asset.file) {
+    const info = yield* statMediaFile(asset.path, asset.file);
+    etag = weakFileEtag(info.size, info.mtimeMs, "blend-v1-");
+  } else {
+    const fs = yield* FileSystem.FileSystem;
+    const info = yield* fs.stat(asset.path);
+    const modifiedAt = Option.getOrUndefined(info.mtime);
+    if (modifiedAt !== undefined) {
+      etag = weakFileEtag(info.size, modifiedAt.getTime(), "blend-v1-");
     }
+  }
 
-    const suffix = url.value.pathname.slice(`${ASSET_ROUTE_PREFIX}/`.length);
-    const separatorIndex = suffix.indexOf("/");
-    if (separatorIndex <= 0) {
-      return HttpServerResponse.text("Not Found", { status: 404 });
-    }
+  const headers: Record<string, string> = {
+    "Content-Type": "application/json; charset=utf-8",
+    "Cache-Control": "private, max-age=3600",
+    "X-Content-Type-Options": "nosniff",
+    "Content-Security-Policy": "default-src 'none'",
+    ...(etag !== undefined ? { ETag: etag } : {}),
+  };
+  if (matchesIfNoneMatch(ifNoneMatch, etag)) {
+    return HttpServerResponse.empty({
+      status: 304,
+      headers: { ...headers, Vary: "Accept-Encoding" },
+    });
+  }
 
-    const asset = yield* resolveAsset(
-      suffix.slice(0, separatorIndex),
-      suffix.slice(separatorIndex + 1),
-    );
-    if (!asset) {
-      return HttpServerResponse.text("Not Found", { status: 404 });
-    }
-    if (asset.kind === "bytes") {
-      const digest = yield* Digest.Digest;
-      const hash = yield* digest.digestHex(Digest.sha256, asset.bytes);
-      const etag = `W/"b-${hash.slice(0, 32)}"`;
-      const headers = {
-        "cache-control": "private, max-age=3600",
-        "x-content-type-options": "nosniff",
-        etag,
-      };
-      if (matchesIfNoneMatch(request.headers["if-none-match"], etag)) {
-        return HttpServerResponse.empty({
-          status: 304,
-          headers: { ...headers, vary: "Accept-Encoding" },
-        });
-      }
-      return bytesOrHeadResponse(
-        asset.bytes,
-        headers,
-        request.method === "HEAD" ? "HEAD" : "GET",
-        asset.mimeType,
-      );
-    }
-    if (asset.kind === "source-control-media") {
-      return yield* sourceControlMediaResponse(asset, request.headers).pipe(
-        Effect.tapError((cause) =>
-          // The URL can carry a token in its query string, and the error keeps the request it
-          // failed on; the host and the failure kind are enough to diagnose.
-          Effect.logWarning("Failed to fetch source control media.", {
-            host: URL.canParse(asset.url) ? new URL(asset.url).host : undefined,
-            reason: cause.reason._tag,
+  return yield* readBlendSummary({
+    filePath: asset.path,
+    ...(asset.file !== undefined ? { file: asset.file } : {}),
+    permits,
+  }).pipe(
+    Effect.map((summary) =>
+      bytesOrHeadResponse(new TextEncoder().encode(JSON.stringify(summary)), headers, method),
+    ),
+    Effect.catchTags({
+      BlendSummaryError: (error) => {
+        const status = error.reason === "invalid" ? 422 : error.reason === "timeout" ? 504 : 500;
+        const code =
+          error.reason === "invalid"
+            ? "invalid-blend"
+            : error.reason === "timeout"
+              ? "blend-summary-timeout"
+              : "blend-summary-failed";
+        return Effect.succeed(
+          HttpServerResponse.uint8Array(new TextEncoder().encode(JSON.stringify({ error: code })), {
+            status,
+            headers: {
+              "Content-Type": "application/json; charset=utf-8",
+              "Cache-Control": "private, no-store",
+              "X-Content-Type-Options": "nosniff",
+              "Content-Security-Policy": "default-src 'none'",
+            },
           }),
-        ),
-        Effect.orElseSucceed(() =>
-          HttpServerResponse.empty({
-            status: 502,
-            headers: { "cache-control": "private, no-store", "x-content-type-options": "nosniff" },
-          }),
-        ),
-      );
-    }
-    return yield* assetFileResponse(
-      { ...asset, forwardHtmlEscape: url.value.searchParams.has(HTML_RENDER_FULLSCREEN_PARAM) },
-      request.method === "GET" ? request.headers.range : undefined,
-      request.headers["if-range"],
-      request.method === "HEAD" ? "HEAD" : "GET",
-      request.headers.origin === undefined &&
-        (request.headers["sec-fetch-mode"] ?? "navigate") === "navigate" &&
-        (request.headers["sec-fetch-dest"] ?? "iframe") === "iframe",
-      {
-        ifNoneMatch: request.headers["if-none-match"],
-        ifModifiedSince: request.headers["if-modified-since"],
+        );
       },
-    ).pipe(
-      Effect.orElseSucceed(() => HttpServerResponse.text("Internal Server Error", { status: 500 })),
+    }),
+  );
+});
+
+export const layerAssetRoute = Layer.unwrap(
+  Effect.gen(function* () {
+    const blendSummaryPermits = yield* makeBlendSummaryPermits();
+    return HttpRouter.add(
+      "GET",
+      `${ASSET_ROUTE_PREFIX}/*`,
+      Effect.gen(function* () {
+        const request = yield* HttpServerRequest.HttpServerRequest;
+        const url = requestUrl(request);
+        if (Option.isNone(url)) {
+          return HttpServerResponse.text("Bad Request", { status: 400 });
+        }
+
+        const suffix = url.value.pathname.slice(`${ASSET_ROUTE_PREFIX}/`.length);
+        const separatorIndex = suffix.indexOf("/");
+        if (separatorIndex <= 0) {
+          return HttpServerResponse.text("Not Found", { status: 404 });
+        }
+
+        const asset = yield* resolveAsset(
+          suffix.slice(0, separatorIndex),
+          suffix.slice(separatorIndex + 1),
+        );
+        if (!asset) {
+          return HttpServerResponse.text("Not Found", { status: 404 });
+        }
+        if (asset.kind === "bytes") {
+          const digest = yield* Digest.Digest;
+          const hash = yield* digest.digestHex(Digest.sha256, asset.bytes);
+          const etag = `W/"b-${hash.slice(0, 32)}"`;
+          const headers = {
+            "cache-control": "private, max-age=3600",
+            "x-content-type-options": "nosniff",
+            etag,
+          };
+          if (matchesIfNoneMatch(request.headers["if-none-match"], etag)) {
+            return HttpServerResponse.empty({
+              status: 304,
+              headers: { ...headers, vary: "Accept-Encoding" },
+            });
+          }
+          return bytesOrHeadResponse(
+            asset.bytes,
+            headers,
+            request.method === "HEAD" ? "HEAD" : "GET",
+            asset.mimeType,
+          );
+        }
+        if (asset.kind === "source-control-media") {
+          return yield* sourceControlMediaResponse(asset, request.headers).pipe(
+            Effect.tapError((cause) =>
+              // The URL can carry a token in its query string, and the error keeps the request it
+              // failed on; the host and the failure kind are enough to diagnose.
+              Effect.logWarning("Failed to fetch source control media.", {
+                host: URL.canParse(asset.url) ? new URL(asset.url).host : undefined,
+                reason: cause.reason._tag,
+              }),
+            ),
+            Effect.orElseSucceed(() =>
+              HttpServerResponse.empty({
+                status: 502,
+                headers: {
+                  "cache-control": "private, no-store",
+                  "x-content-type-options": "nosniff",
+                },
+              }),
+            ),
+          );
+        }
+        const assetFileName = "fileName" in asset ? asset.fileName : undefined;
+        const assetMimeType = "mimeType" in asset ? asset.mimeType : undefined;
+        const isDownload = "download" in asset && asset.download === true;
+        const isBlendAsset =
+          isWorkspaceBlendPreviewPath(asset.path) ||
+          (assetFileName !== undefined && isWorkspaceBlendPreviewPath(assetFileName)) ||
+          assetMimeType?.split(";", 1)[0]?.trim().toLowerCase() === "application/x-blender";
+        if (
+          !isDownload &&
+          isBlendAsset &&
+          url.value.searchParams.get(BLEND_PREVIEW_SUMMARY_QUERY_PARAM) ===
+            BLEND_PREVIEW_SUMMARY_QUERY_VALUE
+        ) {
+          return yield* blendSummaryResponse(
+            asset,
+            request.method === "HEAD" ? "HEAD" : "GET",
+            request.headers["if-none-match"],
+            blendSummaryPermits,
+          ).pipe(
+            Effect.orElseSucceed(() =>
+              HttpServerResponse.text("Internal Server Error", { status: 500 }),
+            ),
+          );
+        }
+        return yield* assetFileResponse(
+          { ...asset, forwardHtmlEscape: url.value.searchParams.has(HTML_RENDER_FULLSCREEN_PARAM) },
+          request.method === "GET" ? request.headers.range : undefined,
+          request.headers["if-range"],
+          request.method === "HEAD" ? "HEAD" : "GET",
+          request.headers.origin === undefined &&
+            (request.headers["sec-fetch-mode"] ?? "navigate") === "navigate" &&
+            (request.headers["sec-fetch-dest"] ?? "iframe") === "iframe",
+          {
+            ifNoneMatch: request.headers["if-none-match"],
+            ifModifiedSince: request.headers["if-modified-since"],
+          },
+        ).pipe(
+          Effect.orElseSucceed(() =>
+            HttpServerResponse.text("Internal Server Error", { status: 500 }),
+          ),
+        );
+      }),
+      SIGNED_URL_ROUTE_OPTIONS,
     );
   }),
-  SIGNED_URL_ROUTE_OPTIONS,
 );
 
 export const layerAttachmentUploadRoute = HttpRouter.add(

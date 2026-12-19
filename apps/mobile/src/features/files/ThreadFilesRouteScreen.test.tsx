@@ -169,14 +169,17 @@ it("offers Open PDF for a workspace PDF with # in its name", () => {
   expect(renderFileScreen(["docs", "Invoice #42.pdf"]).menuIds).toContain("open-pdf");
 });
 
-it("previews a workspace .glb model without reading UTF-8 text or offering a source toggle", () => {
-  const result = renderFileScreen(["models", "scene #1.glb"]);
-  expect(result.modelPreview).toEqual({
-    uri: "https://env.test/api/assets/token/models%2Fscene%20%231.glb",
-    name: "scene #1.glb",
-  });
-  expect(result.readFileCalls).toBe(0);
-  expect(result.menuIds).toContain("refresh");
-  expect(result.menuIds).toContain("copy-path");
-  expect(result.menuIds).not.toContain("modes");
-});
+it.each(["scene #1.glb", "scene #1.blend"])(
+  "previews a workspace %s model without reading UTF-8 text or offering a source toggle",
+  (fileName) => {
+    const result = renderFileScreen(["models", fileName]);
+    expect(result.modelPreview).toEqual({
+      uri: `https://env.test/api/assets/token/${encodeURIComponent(`models/${fileName}`)}`,
+      name: fileName,
+    });
+    expect(result.readFileCalls).toBe(0);
+    expect(result.menuIds).toContain("refresh");
+    expect(result.menuIds).toContain("copy-path");
+    expect(result.menuIds).not.toContain("modes");
+  },
+);

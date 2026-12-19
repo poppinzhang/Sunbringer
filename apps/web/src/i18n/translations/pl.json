@@ -12940,6 +12940,39 @@
   "7b05d792ad825483": "Ten folder jest pusty.",
   "0a698dff05246810": "Ta tabela jest pusta.",
   "a52678523d189f7b": "Ta baza danych nie ma czytelnych tabel.",
+  "809561ef7f5e2db0": "Pokaż w folderze",
+  "eee8c0e41382706a": "Bez kompresji",
+  "a492770c7f8968d6": ["Miniatura podglądu Blender: ", ["name"]],
+  "755d15785da704f5": ["Blender ", ["version"]],
+  "bf30a5777c6ddf8b": [
+    [
+      "count",
+      "plural",
+      {
+        "few": [["formatted"], " sceny"],
+        "many": [["formatted"], " scen"],
+        "one": [["formatted"], " scena"],
+        "other": [["formatted"], " scen"]
+      }
+    ]
+  ],
+  "abd383c64e3bffbc": "Scena bez tytułu",
+  "7d285d8f24f5323d": ["Klatki ", ["start"], "–", ["end"]],
+  "09f9b0b2c91e5696": [
+    [
+      "count",
+      "plural",
+      {
+        "few": ["+", ["formatted"], " kolejne sceny"],
+        "many": ["+", ["formatted"], " kolejnych scen"],
+        "one": ["+", ["formatted"], " kolejna scena"],
+        "other": ["+", ["formatted"], " kolejnych scen"]
+      }
+    ]
+  ],
+  "0740dc4cd08c992d": "Podgląd 3D",
+  "bf35c682462e1d1f": "Szkic skompresowany zstd",
+  "3854c1ffa656f647": "Brak osadzonej miniatury",
   "848822d3afa775b2": "Zmniejsz rozmiar czytania",
   "5d389cb6fccc8743": "Zwiększ rozmiar czytania",
   "2344a4d2b1304376": "Resetuj rozmiar czytania",
@@ -13112,7 +13145,10 @@
   "e22ca5ee540d221a": "Widok szkieletowy",
   "239a210a2a995ff7": "Siatka podłogi",
   "a01fb0bed13b1944": "Resetuj widok",
+  "447ab6ed9f968e42": "Powrót do podsumowania",
+  "71991ba06cedf28c": "Przybliżony podgląd · modyfikatory i shadery mogą różnić się od Blendera",
   "b4ca0dd160b5fa3e": ["Podgląd modelu 3D: ", ["name"]],
+  "aaf0488ed721729e": "Podsumowanie",
   "5edd3714995a4729": "Przeciągnij, aby obrócić · Przewiń, aby powiększyć",
   "3de9550c8b6d41f4": [
     [
@@ -13356,6 +13392,11 @@
   "4a1153a0aa9fe142": "Nie udało się wczytać dekodera geometrii 3D.",
   "885a78eb71a4209e": "WebGL jest niedostępny, więc nie można tutaj wyświetlić podglądu modeli 3D.",
   "98b5008a8633726f": "Utracono kontekst grafiki 3D. Spróbuj ponownie wczytać podgląd.",
+  "40170f773b2dc7b6": "Ten plik jest uszkodzony lub nie jest prawidłowym plikiem Blender (.blend).",
+  "797f96caabdb1614": "Rozpakowany plik Blender jest zbyt duży, aby bezpiecznie wyświetlić jego podgląd.",
+  "6eee3f7670c6a09e": "Ten plik Blender nie zawiera geometrii 3D do podglądu.",
+  "639145bc188c0af6": "Nie udało się przeanalizować tego pliku Blender do podglądu 3D.",
+  "b91407e5391d0122": "Nie udało się odczytać metadanych z tego pliku Blender.",
   "6040bfe66c32b5d2": "Zapytanie do obszaru roboczego nie powiodło się.",
   "ba30c99f384b47e2": ["'", ["path"], "' nie istnieje."],
   "889dc706634b035f": "Nie udało się wczytać folderu.",

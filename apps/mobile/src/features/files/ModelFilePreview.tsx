@@ -7,11 +7,15 @@ import { useContentBottomInset, useContentTopInset } from "../../components/ui/u
 import { tryOpenWebLink } from "../../lib/openExternalUrl";
 import { FilePreviewLoading, FilePreviewNotice } from "./FilePreviewFeedback";
 
-export function ModelFilePreview(props: { readonly uri: string | null; readonly name: string }) {
+export function ModelFilePreview(props: {
+  readonly uri: string | null;
+  readonly name: string;
+  readonly mimeType?: string | undefined;
+}) {
   const gt = useGT();
   const header = useContentTopInset();
   const bottom = useContentBottomInset();
-  const url = props.uri ? modelPreviewUrl(props.uri, props.name) : null;
+  const url = props.uri ? modelPreviewUrl(props.uri, props.name, props.mimeType) : null;
   const [failed, setFailed] = useState(false);
   if (!props.uri) return <FilePreviewLoading message={gt`Loading file...`} />;
   if (!url || failed) {

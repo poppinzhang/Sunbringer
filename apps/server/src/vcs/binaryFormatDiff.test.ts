@@ -120,4 +120,28 @@ describe("isBinaryFormat", () => {
       ].join("\n"),
     );
   });
+
+  it("treats .blend files as binary formats", () => {
+    expect(isBinaryFormat("models/scene.blend")).toBe(true);
+    expect(isBinaryFormat("models/SCENE.BLEND")).toBe(true);
+    const patch = [
+      "diff --git a/models/scene.blend b/models/scene.blend",
+      "new file mode 100644",
+      "index 0000000..1111111",
+      "--- /dev/null",
+      "+++ b/models/scene.blend",
+      "@@ -0,0 +1 @@",
+      "+BLENDER-v403",
+      "",
+    ].join("\n");
+    expect(collapseBinaryFormatPatches(patch)).toBe(
+      [
+        "diff --git a/models/scene.blend b/models/scene.blend",
+        "new file mode 100644",
+        "index 0000000..1111111",
+        "Binary files /dev/null and b/models/scene.blend differ",
+        "",
+      ].join("\n"),
+    );
+  });
 });

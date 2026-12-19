@@ -125,6 +125,7 @@ overrides:
   app-builder-lib: 26.16.1
   electron-updater: 6.8.9
   "@opencode-ai/sdk": 1.15.13
+  "@threepipe/plugin-blend-importer": 0.4.0
   expo-modules-core: 58.1.0
   # Keep jsdom's optional peer consistent so Vite+ has one test-runner instance.
   "@exodus/bytes>@noble/hashes": "1.8.0"
@@ -271,6 +272,9 @@ patchedDependencies:
   "@vitest/browser@5.1.2": patches/@vitest__browser@5.1.2.patch
   # Hermes cannot parse the computed import for optional external codecs. Built-in ZIP codecs still work.
   "@zip.js/zip.js@2.25.0": patches/@zip.js__zip.js@2.25.0.patch
+  # Remove dynamic Function() in SDNA struct creation (Electron CSP + untrusted SDNA safety),
+  # guard negative block lengths during DNA1 scan, and export bounded zstd decompression.
+  "@threepipe/plugin-blend-importer@0.4.0": patches/@threepipe__plugin-blend-importer@0.4.0.patch
   # Android: a color cache hit no longer deletes and re-adds its entry, which stalled renders of
   # SVG icons on Hermes.
   "@react-native/normalize-colors@0.88.1": patches/@react-native__normalize-colors@0.88.1.patch

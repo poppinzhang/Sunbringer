@@ -1,4 +1,9 @@
 import {
+  isBlendLoadError,
+  parseBlendModel,
+  type BlendLoadErrorCode,
+} from "@t3tools/client-runtime/model/blend-parser";
+import {
   createGlbViewer,
   isGlbLoadError,
   type GlbLoadErrorCode,
@@ -7,7 +12,15 @@ import {
   type GlbViewerOptions,
 } from "@t3tools/client-runtime/model/glb-viewer";
 import { part, plural, T, useGT, useMessages } from "gt-react";
-import { BoxIcon, Grid3x3Icon, PauseIcon, PlayIcon, RotateCcwIcon } from "lucide-react";
+import {
+  BoxIcon,
+  CornerUpLeftIcon,
+  Grid3x3Icon,
+  MoveUpRightIcon,
+  PauseIcon,
+  PlayIcon,
+  RotateCcwIcon,
+} from "lucide-react";
 import {
   useEffect,
   useEffectEvent,
@@ -16,6 +29,7 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
 } from "react";
 
+import { Button } from "~/components/ui/button";
 import {
   Select,
   SelectItem,
@@ -55,7 +69,14 @@ const NON_RETRYABLE_GLB_ERRORS = new Set<GlbLoadErrorCode>([
   "unsupported-ktx2",
 ]);
 
-function tryCreateGlbViewer(options: GlbViewerOptions): GlbViewer | null {
+const BLEND_ERROR_CODES: Record<BlendLoadErrorCode, PreviewFailureCode> = {
+  "blend-invalid": "blend-invalid",
+  "blend-too-large-expanded": "blend-too-large-expanded",
+  "blend-empty": "blend-empty",
+  "blend-parse-failed": "blend-parse-failed",
+};
+
+function tryCreateModelViewer(options: GlbViewerOptions): GlbViewer | null {
   try {
     return createGlbViewer(options);
   } catch {
@@ -74,6 +95,13 @@ function resolveModelFailure(
       retryable: !NON_RETRYABLE_GLB_ERRORS.has(cause.code),
     };
   }
+  if (isBlendLoadError(cause)) {
+    const code = BLEND_ERROR_CODES[cause.code];
+    return {
+      message: previewFailureText({ code, message: code }, resolve),
+      retryable: false,
+    };
+  }
   return {
     message: previewErrorText(
       cause,
@@ -87,10 +115,13 @@ function resolveModelFailure(
 export interface ModelViewerProps {
   readonly src: string;
   readonly name: string;
+  readonly format?: "glb" | "blend";
   readonly sizeBytes?: number | undefined;
   readonly allowLargeFile?: boolean;
   readonly onLoadAnyway?: (() => void) | undefined;
   readonly onRetry?: (() => void) | undefined;
+  readonly onBackToSummary?: (() => void) | undefined;
+  readonly onOpenDefault?: (() => void) | undefined;
 }
 
 export default function ModelViewer(props: ModelViewerProps) {
@@ -98,7 +129,7 @@ export default function ModelViewer(props: ModelViewerProps) {
   const handleRetry = props.onRetry ?? (() => setAttempt((value) => value + 1));
   return (
     <ModelViewerStage
-      key={`${attempt}:${props.src}:${props.sizeBytes ?? ""}:${props.allowLargeFile === true}`}
+      key={`${attempt}:${props.src}:${props.format ?? "glb"}:${props.sizeBytes ?? ""}:${props.allowLargeFile === true}`}
       {...props}
       retry={attempt > 0}
       onRetry={handleRetry}
@@ -177,9 +208,10 @@ function ModelViewerStage(
       viewerRef.current = null;
     };
 
-    viewer = tryCreateGlbViewer({
+    viewer = tryCreateModelViewer({
       canvas,
       theme: readTheme(),
+      ...(props.format === "blend" ? { parse: parseBlendModel } : {}),
       onContextLost: () => {
         if (!controller.signal.aborted) setContextLost(true);
       },
@@ -257,12 +289,30 @@ function ModelViewerStage(
       controller.abort();
       teardown();
     };
-  }, [knownTooLarge, props.src, props.sizeBytes, props.allowLargeFile, props.retry]);
+  }, [knownTooLarge, props.src, props.format, props.sizeBytes, props.allowLargeFile, props.retry]);
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Push theme appearance changes into the imperative WebGL viewer.
   useEffect(() => {
     viewerRef.current?.setTheme(resolvedTheme);
   }, [resolvedTheme]);
+
+  const failureExtraActions =
+    props.onBackToSummary || props.onOpenDefault ? (
+      <>
+        {props.onBackToSummary ? (
+          <Button type="button" size="xs" variant="outline" onClick={props.onBackToSummary}>
+            <CornerUpLeftIcon />
+            <T>Back to summary</T>
+          </Button>
+        ) : null}
+        {props.onOpenDefault ? (
+          <Button type="button" size="xs" variant="outline" onClick={props.onOpenDefault}>
+            <MoveUpRightIcon />
+            {gt({ context: "verb, opens a file" })`Open`}
+          </Button>
+        ) : null}
+      </>
+    ) : null;
 
   if (knownTooLarge) {
     return (
@@ -273,6 +323,7 @@ function ModelViewerStage(
         )}
         downloadSize={{ src: props.src, sizeBytes: props.sizeBytes }}
         onLoadAnyway={props.onLoadAnyway}
+        actions={failureExtraActions}
       />
     );
   }
@@ -283,6 +334,7 @@ function ModelViewerStage(
         message={failure.message}
         downloadSize={{ src: props.src, sizeBytes: downloadTooLarge.sizeBytes ?? props.sizeBytes }}
         onLoadAnyway={props.allowLargeFile ? undefined : props.onLoadAnyway}
+        actions={failureExtraActions}
       />
     );
   }
@@ -292,6 +344,7 @@ function ModelViewerStage(
       <FileSurfaceFailure
         message={failure.message}
         onRetry={failure.retryable ? props.onRetry : undefined}
+        actions={failureExtraActions}
       />
     );
   }
@@ -457,44 +510,58 @@ function ModelViewerStage(
         />
         {stats && !contextLost ? (
           <div className="pointer-events-none absolute inset-x-3 top-3 z-20 flex flex-wrap items-start justify-between gap-2 text-xs transform-gpu">
-            {hasAnimations ? (
-              <div className="pointer-events-auto flex min-w-0 max-w-full items-center gap-1 rounded-lg border border-border bg-popover/95 p-1 shadow-sm">
-                <FileSurfaceAction
-                  label={playing ? gt`Pause animation` : gt`Play animation`}
-                  onPress={togglePlaying}
-                >
-                  {playing ? <PauseIcon className="size-3.5" /> : <PlayIcon className="size-3.5" />}
-                </FileSurfaceAction>
-                {stats.animations.length > 1 ? (
-                  <div className="min-w-0 max-w-48 flex-1 sm:flex-initial">
-                    <Select
-                      value={selectedAnimation === null ? "none" : String(selectedAnimation)}
-                      onValueChange={selectAnimation}
-                    >
-                      <SelectTrigger
-                        aria-label={gt({ context: "noun, 3D animation clip picker" })`Animation`}
-                        size="xs"
+            <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
+              {props.onBackToSummary ? (
+                <div className="pointer-events-auto flex items-center rounded-lg border border-border bg-popover/95 p-1 shadow-sm">
+                  <Button type="button" size="xs" variant="ghost" onClick={props.onBackToSummary}>
+                    <CornerUpLeftIcon />
+                    {gt({ context: "button, returns from 3D preview to blend summary" })`Summary`}
+                  </Button>
+                </div>
+              ) : null}
+              {hasAnimations ? (
+                <div className="pointer-events-auto flex min-w-0 max-w-full items-center gap-1 rounded-lg border border-border bg-popover/95 p-1 shadow-sm">
+                  <FileSurfaceAction
+                    label={playing ? gt`Pause animation` : gt`Play animation`}
+                    onPress={togglePlaying}
+                  >
+                    {playing ? (
+                      <PauseIcon className="size-3.5" />
+                    ) : (
+                      <PlayIcon className="size-3.5" />
+                    )}
+                  </FileSurfaceAction>
+                  {stats.animations.length > 1 ? (
+                    <div className="min-w-0 max-w-48 flex-1 sm:flex-initial">
+                      <Select
+                        value={selectedAnimation === null ? "none" : String(selectedAnimation)}
+                        onValueChange={selectAnimation}
                       >
-                        <SelectValue>{selectedAnimationLabel}</SelectValue>
-                      </SelectTrigger>
-                      <SelectPopup>
-                        {stats.animations.map((clip) => {
-                          const label = animationLabel(clip);
-                          return (
-                            <SelectItem key={clip.index} value={String(clip.index)} label={label}>
-                              {label}
-                            </SelectItem>
-                          );
-                        })}
-                        <SelectItem value="none" label={restPoseLabel}>
-                          {restPoseLabel}
-                        </SelectItem>
-                      </SelectPopup>
-                    </Select>
-                  </div>
-                ) : null}
-              </div>
-            ) : null}
+                        <SelectTrigger
+                          aria-label={gt({ context: "noun, 3D animation clip picker" })`Animation`}
+                          size="xs"
+                        >
+                          <SelectValue>{selectedAnimationLabel}</SelectValue>
+                        </SelectTrigger>
+                        <SelectPopup>
+                          {stats.animations.map((clip) => {
+                            const label = animationLabel(clip);
+                            return (
+                              <SelectItem key={clip.index} value={String(clip.index)} label={label}>
+                                {label}
+                              </SelectItem>
+                            );
+                          })}
+                          <SelectItem value="none" label={restPoseLabel}>
+                            {restPoseLabel}
+                          </SelectItem>
+                        </SelectPopup>
+                      </Select>
+                    </div>
+                  ) : null}
+                </div>
+              ) : null}
+            </div>
             <div className="pointer-events-auto ml-auto flex items-center gap-0.5 rounded-lg border border-border bg-popover/95 p-1 shadow-sm">
               <FileSurfaceAction
                 label={gt({ context: "button, toggles 3D wireframe display" })`Wireframe`}
@@ -532,17 +599,28 @@ function ModelViewerStage(
                 messages,
               )}
               onRetry={props.onRetry}
+              actions={failureExtraActions}
             />
           </div>
         ) : null}
       </div>
 
       {stats && !contextLost ? (
-        <div className="flex shrink-0 items-center justify-between gap-3 border-t border-border/60 bg-background px-3 py-1.5 text-2xs text-muted-foreground tabular-nums">
-          <span className="truncate">
+        <div className="@container flex shrink-0 items-center justify-between gap-3 border-t border-border/60 bg-background px-3 py-1.5 text-2xs text-muted-foreground tabular-nums">
+          <span className="shrink-0">
             {meshCountText} · {triangleCountText}
           </span>
-          <span className="hidden shrink-0 select-none sm:inline">
+          {props.format === "blend" ? (
+            <span className="min-w-0 truncate text-right select-none @[36rem]:text-center">
+              <T>Approximate preview · modifiers and shaders may differ from Blender</T>
+            </span>
+          ) : null}
+          <span
+            className={cn(
+              "hidden shrink-0 select-none",
+              props.format === "blend" ? "@[36rem]:inline" : "@[20rem]:inline",
+            )}
+          >
             <T>Drag to orbit · Scroll to zoom</T>
           </span>
         </div>

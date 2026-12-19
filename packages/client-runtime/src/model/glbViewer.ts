@@ -18,13 +18,14 @@ import {
   Texture,
   Vector3,
   WebGLRenderer,
+  type AnimationClip,
   type Material,
   type Object3D,
   type WebGLRenderTarget,
 } from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
-import { GLTFLoader, type GLTF } from "three/addons/loaders/GLTFLoader.js";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { createRenderScheduler } from "../device/renderScheduler.ts";
 import { GlbLoadError, inspectGlbHeader, isGlbLoadError } from "./glbHeader.ts";
 
@@ -32,9 +33,18 @@ export { GlbLoadError, type GlbLoadErrorCode, isGlbLoadError } from "./glbHeader
 
 export type GlbViewerTheme = "dark" | "light";
 
+export interface ParsedModel {
+  readonly scene: Object3D;
+  readonly scenes: readonly Object3D[];
+  readonly animations: readonly AnimationClip[];
+}
+
+export type ModelParser = (bytes: ArrayBuffer, signal: AbortSignal) => Promise<ParsedModel>;
+
 export interface GlbViewerOptions {
   readonly canvas: HTMLCanvasElement;
   readonly theme?: GlbViewerTheme;
+  readonly parse?: ModelParser;
   readonly onContextLost?: () => void;
   readonly onContextRestored?: () => void;
 }
@@ -187,7 +197,7 @@ export function disposeModelResources(...roots: Object3D[]) {
   releaseResources(roots, "dispose");
 }
 
-function prepareModel({ scene: root, scenes, animations }: GLTF) {
+function prepareModel({ scene: root, scenes, animations }: ParsedModel) {
   const bounds = new Box3().setFromObject(root);
   const size = bounds.getSize(new Vector3());
   const radius = size.length() / 2;
@@ -422,6 +432,8 @@ export function createGlbViewer(
   canvas.addEventListener("webglcontextrestored", contextRestored);
   setTheme(options.theme ?? "dark");
 
+  const parseModel = options.parse ?? parseGlb;
+
   return {
     async load(bytes, signal) {
       signal?.throwIfAborted();
@@ -430,11 +442,11 @@ export function createGlbViewer(
       const request = new AbortController();
       loading = request;
       const active = signal ? AbortSignal.any([request.signal, signal]) : request.signal;
-      let gltf: GLTF | undefined;
+      let parsed: ParsedModel | undefined;
       try {
-        gltf = await parseGlb(bytes, active);
+        parsed = await parseModel(bytes, active);
         active.throwIfAborted();
-        const next = prepareModel(gltf);
+        const next = prepareModel(parsed);
         next.setWireframe(wireframe);
         const animated = next.select(0);
         model?.dispose();
@@ -448,9 +460,9 @@ export function createGlbViewer(
         resetCamera();
         return next.stats;
       } catch (cause) {
-        if (gltf) disposeModelResources(...gltf.scenes);
+        if (parsed) disposeModelResources(...parsed.scenes);
         active.throwIfAborted();
-        if (isGlbLoadError(cause)) throw cause;
+        if (isGlbLoadError(cause) || options.parse) throw cause;
         throw new GlbLoadError({ code: "invalid-glb", cause });
       } finally {
         if (loading === request) loading = null;

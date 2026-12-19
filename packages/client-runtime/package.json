@@ -671,6 +671,10 @@
       "types": "./src/model/glbViewer.ts",
       "default": "./src/model/glbViewer.ts"
     },
+    "./model/blend-parser": {
+      "types": "./src/model/blendParser.ts",
+      "default": "./src/model/blendParser.ts"
+    },
     "./device/phone-interaction": {
       "types": "./src/device/phoneInteraction.ts",
       "default": "./src/device/phoneInteraction.ts"
@@ -827,6 +831,7 @@
     "@t3tools/shared": "workspace:*",
     "@t3tools/source-control-core": "workspace:*",
     "@t3tools/source-control-definitions": "workspace:*",
+    "@threepipe/plugin-blend-importer": "0.4.0",
     "@zip.js/zip.js": "2.25.0",
     "effect": "catalog:",
     "emojibase-data": "18.0.0",

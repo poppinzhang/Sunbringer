@@ -11852,6 +11852,35 @@
   "7b05d792ad825483": "Den här mappen är tom.",
   "0a698dff05246810": "Den här tabellen är tom.",
   "a52678523d189f7b": "Den här databasen har inga läsbara tabeller.",
+  "809561ef7f5e2db0": "Visa i mapp",
+  "eee8c0e41382706a": "Okomprimerad",
+  "a492770c7f8968d6": ["Förhandsgranskningsbild för Blender: ", ["name"]],
+  "755d15785da704f5": ["Blender ", ["version"]],
+  "bf30a5777c6ddf8b": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["formatted"], " scen"],
+        "other": [["formatted"], " scener"]
+      }
+    ]
+  ],
+  "abd383c64e3bffbc": "Namnlös scen",
+  "7d285d8f24f5323d": ["Bildrutor ", ["start"], "–", ["end"]],
+  "09f9b0b2c91e5696": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["+", ["formatted"], " scen till"],
+        "other": ["+", ["formatted"], " scener till"]
+      }
+    ]
+  ],
+  "0740dc4cd08c992d": "3D-förhandsgranskning",
+  "bf35c682462e1d1f": "zstd-komprimerat utkast",
+  "3854c1ffa656f647": "Ingen inbäddad miniatyrbild",
   "848822d3afa775b2": "Minska textstorleken för läsning",
   "5d389cb6fccc8743": "Öka textstorleken för läsning",
   "2344a4d2b1304376": "Återställ textstorleken för läsning",
@@ -12008,7 +12037,10 @@
   "e22ca5ee540d221a": "Trådram",
   "239a210a2a995ff7": "Golvrutnät",
   "a01fb0bed13b1944": "Återställ vy",
+  "447ab6ed9f968e42": "Tillbaka till sammanfattning",
+  "71991ba06cedf28c": "Ungefärlig förhandsgranskning · modifierare och shaders kan skilja sig från Blender",
   "b4ca0dd160b5fa3e": ["Förhandsvisning av 3D-modell: ", ["name"]],
+  "aaf0488ed721729e": "Sammanfattning",
   "5edd3714995a4729": "Dra för att rotera · Rulla för att zooma",
   "3de9550c8b6d41f4": [
     [
@@ -12242,6 +12274,11 @@
   "4a1153a0aa9fe142": "Kunde inte läsa in 3D-geometriavkodaren.",
   "885a78eb71a4209e": "WebGL är inte tillgängligt, så 3D-modeller kan inte förhandsvisas här.",
   "98b5008a8633726f": "3D-grafikkontexten gick förlorad. Försök att läsa in förhandsvisningen igen.",
+  "40170f773b2dc7b6": "Filen är skadad eller är inte en giltig Blender-fil (.blend).",
+  "797f96caabdb1614": "Den uppackade Blender-filen är för stor för att förhandsgranskas säkert.",
+  "6eee3f7670c6a09e": "Den här Blender-filen har ingen 3D-geometri som kan förhandsgranskas.",
+  "639145bc188c0af6": "Det gick inte att tolka den här Blender-filen för 3D-förhandsgranskning.",
+  "b91407e5391d0122": "Det gick inte att läsa metadata från den här Blender-filen.",
   "6040bfe66c32b5d2": "Frågan mot arbetsytan misslyckades.",
   "ba30c99f384b47e2": ["'", ["path"], "' finns inte."],
   "889dc706634b035f": "Det gick inte att läsa in mappen.",

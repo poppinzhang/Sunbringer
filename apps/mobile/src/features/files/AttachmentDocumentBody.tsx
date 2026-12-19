@@ -36,6 +36,7 @@ export function AttachmentDocumentBody(props: {
     | "revision"
   >;
   readonly name: string;
+  readonly mimeType?: string | undefined;
   readonly environmentId: EnvironmentId | null;
   readonly htmlRender: boolean;
   readonly nativeViewer: "pending" | "open" | "unavailable" | null;
@@ -94,7 +95,14 @@ export function AttachmentDocumentBody(props: {
   if (document.kind === "epub")
     return <EpubFilePreview key={document.uri} uri={document.uri} name={props.name} />;
   if (document.kind === "model")
-    return <ModelFilePreview key={document.uri} uri={document.uri} name={props.name} />;
+    return (
+      <ModelFilePreview
+        key={document.uri}
+        uri={document.uri}
+        name={props.name}
+        mimeType={props.mimeType}
+      />
+    );
   if (document.kind === "audio") {
     return <AudioFilePreview key={document.revision} uri={document.uri} onRetry={document.retry} />;
   }

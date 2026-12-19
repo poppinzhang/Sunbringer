@@ -370,6 +370,7 @@ it.layer(layerOrchestrator, { excludeTestServices: true })("AssetAccess", (it) =
         ["data.sqlite3", "application/vnd.sqlite3"],
         ["data.db", "application/vnd.sqlite3"],
         ["scene.glb", "model/gltf-binary"],
+        ["scene.blend", "application/x-blender"],
       ] as const) {
         const filePath = path.join(outside, name);
         yield* fs.writeFileString(filePath, "media");
@@ -1509,6 +1510,7 @@ it.layer(layerOrchestrator, { excludeTestServices: true })("AssetAccess", (it) =
         "mmd",
         "mermaid",
         "glb",
+        "blend",
       ]) {
         const siblingName = `private.${extension}`;
         yield* fileSystem.writeFileString(path.join(root, siblingName), "private sibling");
@@ -1709,6 +1711,7 @@ it.layer(layerOrchestrator, { excludeTestServices: true })("AssetAccess", (it) =
         "woff",
         "woff2",
         "glb",
+        "blend",
         "zip",
         "jar",
         "tar",
@@ -1772,6 +1775,7 @@ it.layer(layerOrchestrator, { excludeTestServices: true })("AssetAccess", (it) =
         "specimen.woff",
         "specimen.woff2",
         "scene.glb",
+        "scene.blend",
         "image.bmp",
         "image.heic",
         "image.tif",
@@ -1949,6 +1953,7 @@ it.layer(layerOrchestrator, { excludeTestServices: true })("AssetAccess", (it) =
         ["woff", "font/woff"],
         ["woff2", "font/woff2"],
         ["glb", "model/gltf-binary"],
+        ["blend", "application/x-blender"],
         ["weba", "audio/webm"],
         ["zip", "application/zip"],
         ["jar", "application/java-archive"],
@@ -2731,6 +2736,120 @@ it.layer(layerOrchestrator, { excludeTestServices: true })("AssetAccess", (it) =
           );
           expect(updatedByMtime.status).toBe(200);
           expect(yield* Effect.promise(() => updatedByMtime.text())).toBe("body{color:tan}");
+        }),
+      ).pipe(Effect.provide(NodeServices.layer)),
+  );
+
+  it.effect(
+    "serves .blend Stage 1 summary JSON with weak ETag, 304 Not Modified, and inline raw bytes",
+    () =>
+      Effect.scoped(
+        Effect.gen(function* () {
+          const orchestrator = yield* Orchestrator.OrchestratorV2;
+          const shared = yield* Layer.build(
+            Layer.mergeAll(layerTest, Layer.succeed(Orchestrator.OrchestratorV2, orchestrator)),
+          );
+          const fs = yield* FileSystem.FileSystem;
+          const path = yield* Path.Path;
+          const root = yield* fs.makeTempDirectoryScoped({ prefix: "t3-blend-route-" });
+
+          const validBlendPath = path.join(root, "scene.blend");
+          const invalidBlendPath = path.join(root, "corrupt.blend");
+          const header = new TextEncoder().encode("BLENDER-v403");
+          const rend = new Uint8Array(24 + 72);
+          rend.set(new TextEncoder().encode("REND"), 0);
+          new DataView(rend.buffer).setInt32(4, 72, true);
+          new DataView(rend.buffer).setInt32(20, 1, true);
+          new DataView(rend.buffer).setInt32(24, 1, true);
+          new DataView(rend.buffer).setInt32(28, 250, true);
+          rend.set(new TextEncoder().encode("Main"), 32);
+          const testBlock = new Uint8Array(24 + 12);
+          testBlock.set(new TextEncoder().encode("TEST"), 0);
+          new DataView(testBlock.buffer).setInt32(4, 12, true);
+          new DataView(testBlock.buffer).setInt32(20, 1, true);
+          new DataView(testBlock.buffer).setInt32(24, 1, true);
+          new DataView(testBlock.buffer).setInt32(28, 1, true);
+          testBlock.set([12, 34, 56, 255], 32);
+          const validBlendBytes = new Uint8Array(
+            header.byteLength + rend.byteLength + testBlock.byteLength,
+          );
+          validBlendBytes.set(header, 0);
+          validBlendBytes.set(rend, header.byteLength);
+          validBlendBytes.set(testBlock, header.byteLength + rend.byteLength);
+
+          yield* fs.writeFile(validBlendPath, validBlendBytes);
+          yield* fs.writeFileString(invalidBlendPath, "not a blend");
+
+          const validIssued = yield* issueAssetUrl({
+            resource: {
+              _tag: "workspace-file",
+              threadId: ThreadId.make("thread-blend"),
+              path: validBlendPath,
+            },
+            workspaceRoot: root,
+          }).pipe(Effect.provide(shared));
+          const invalidIssued = yield* issueAssetUrl({
+            resource: {
+              _tag: "workspace-file",
+              threadId: ThreadId.make("thread-blend"),
+              path: invalidBlendPath,
+            },
+            workspaceRoot: root,
+          }).pipe(Effect.provide(shared));
+
+          const { handler, dispose } = HttpRouter.toWebHandler(
+            layerAssetRoute.pipe(Layer.provideMerge(Layer.succeedContext(shared))),
+            { disableLogger: true },
+          );
+          yield* Effect.addFinalizer(() => Effect.promise(dispose));
+
+          const summaryUrl = `http://localhost${validIssued.relativeUrl}?preview=blend-summary`;
+          const summaryRes = yield* Effect.promise(() => handler(new Request(summaryUrl)));
+          expect(summaryRes.status).toBe(200);
+          expect(summaryRes.headers.get("content-type")).toBe("application/json; charset=utf-8");
+          expect(summaryRes.headers.get("cache-control")).toBe("private, max-age=3600");
+          expect(summaryRes.headers.get("x-content-type-options")).toBe("nosniff");
+          expect(summaryRes.headers.get("content-security-policy")).toBe("default-src 'none'");
+          const etag = summaryRes.headers.get("etag");
+          expect(etag).toMatch(/^W\/"blend-v1-[0-9a-f]+-[0-9a-f]+"$/);
+          const body = (yield* Effect.promise(() => summaryRes.json())) as {
+            blenderVersion: string;
+            compression: string;
+            sizeBytes: number;
+            scenes: Array<{ name: string; startFrame: number; endFrame: number }>;
+            thumbnail: { width: number; height: number; pngBase64: string } | null;
+          };
+          expect(body.blenderVersion).toBe("4.3");
+          expect(body.compression).toBe("none");
+          expect(body.sizeBytes).toBe(validBlendBytes.byteLength);
+          expect(body.scenes).toEqual([{ name: "Main", startFrame: 1, endFrame: 250 }]);
+          expect(body.thumbnail?.width).toBe(1);
+          expect(body.thumbnail?.height).toBe(1);
+          expect(Buffer.from(body.thumbnail!.pngBase64, "base64").subarray(0, 8)).toEqual(
+            Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+          );
+
+          const cached = yield* Effect.promise(() =>
+            handler(new Request(summaryUrl, { headers: { "if-none-match": etag! } })),
+          );
+          expect(cached.status).toBe(304);
+          expect(cached.headers.get("etag")).toBe(etag);
+          expect(yield* Effect.promise(() => cached.text())).toBe("");
+
+          const rawRes = yield* Effect.promise(() =>
+            handler(new Request(`http://localhost${validIssued.relativeUrl}`)),
+          );
+          expect(rawRes.status).toBe(200);
+          expect(rawRes.headers.get("content-type")).toBe("application/x-blender");
+          expect(rawRes.headers.get("content-disposition")).toBeNull();
+
+          const invalidRes = yield* Effect.promise(() =>
+            handler(
+              new Request(`http://localhost${invalidIssued.relativeUrl}?preview=blend-summary`),
+            ),
+          );
+          expect(invalidRes.status).toBe(422);
+          expect(invalidRes.headers.get("cache-control")).toBe("private, no-store");
         }),
       ).pipe(Effect.provide(NodeServices.layer)),
   );

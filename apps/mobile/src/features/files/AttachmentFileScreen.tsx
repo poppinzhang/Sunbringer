@@ -268,6 +268,7 @@ export function AttachmentFileScreen(props: AttachmentFileScreenProps) {
       <AttachmentDocumentBody
         document={document}
         name={params.name}
+        mimeType={params.mimeType}
         environmentId={environmentId}
         htmlRender={params.htmlRender === "1"}
         nativeViewer={nativeViewer}

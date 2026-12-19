@@ -270,6 +270,27 @@
   ],
   "packageOverrides": [
     {
+      "name": "@threepipe/plugin-blend-importer",
+      "version": "0.4.0",
+      "license": "Apache-2.0 AND MIT",
+      "sourceUrl": "https://github.com/repalash/threepipe/tree/master/plugins/blend-importer",
+      "generatedNotices": [
+        {
+          "licenseId": "Apache-2.0",
+          "copyrights": ["Copyright (c) repalash <palash@shaders.app>"]
+        },
+        {
+          "licenseId": "MIT",
+          "copyrights": [
+            "Copyright (c) 2020 Anthony C, Weathersby (js.blend)",
+            "Copyright (c) 2020 Arjun Barrett (fzstd)",
+            "Copyright (c) 2026 Arjun Barrett (fflate)",
+            "Copyright (c) 2010-2024 three.js authors (TGALoader)"
+          ]
+        }
+      ]
+    },
+    {
       "name": "entities",
       "version": "8.1.0",
       "license": "BSD-2-Clause",

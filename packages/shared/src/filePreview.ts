@@ -18,38 +18,59 @@ import { videoMimeType } from "./video.ts";
 const EPUB_PREVIEW_PATH = "/epub-preview.html";
 const MODEL_PREVIEW_PATH = "/model-preview.html";
 
-function assetPreviewRequest(url: URL, fallbackName: string): { src: string; name: string } | null {
+function assetPreviewRequest(
+  url: URL,
+  fallbackName: string,
+): { src: string; name: string; mimeType?: string } | null {
   const params = new URLSearchParams(url.hash.slice(1));
   const path = params.get("file");
   if (!path?.startsWith("/api/assets/")) return null;
   const asset = parseUrl(path, url.origin);
   if (asset?.origin !== url.origin || !asset.pathname.startsWith("/api/assets/")) return null;
-  return { src: asset.href, name: params.get("name")?.slice(0, 300) || fallbackName };
+  const mimeType = params.get("mime")?.trim().slice(0, 100);
+  return {
+    src: asset.href,
+    name: params.get("name")?.slice(0, 300) || fallbackName,
+    ...(mimeType ? { mimeType } : {}),
+  };
 }
 
-function assetPreviewUrl(viewerPath: string, uri: string, name: string): string | null {
+function assetPreviewUrl(
+  viewerPath: string,
+  uri: string,
+  name: string,
+  mimeType?: string,
+): string | null {
   const asset = parseUrl(uri);
   if (!asset || (asset.protocol !== "https:" && asset.protocol !== "http:")) return null;
   if (!asset.pathname.startsWith("/api/assets/") || asset.username || asset.password) return null;
   const viewer = new URL(viewerPath, asset.origin);
-  viewer.hash = new URLSearchParams({ file: asset.pathname + asset.search, name }).toString();
+  const trimmedMime = mimeType?.trim().slice(0, 100);
+  viewer.hash = new URLSearchParams({
+    file: asset.pathname + asset.search,
+    name,
+    ...(trimmedMime ? { mime: trimmedMime } : {}),
+  }).toString();
   return viewer.href;
 }
 
 export function epubPreviewRequest(url: URL): { src: string; name: string } | null {
-  return assetPreviewRequest(url, "EPUB");
+  const parsed = assetPreviewRequest(url, "EPUB");
+  return parsed ? { src: parsed.src, name: parsed.name } : null;
 }
 
 export function epubPreviewUrl(uri: string, name: string) {
   return assetPreviewUrl(EPUB_PREVIEW_PATH, uri, name);
 }
 
-export function modelPreviewRequest(url: URL): { src: string; name: string } | null {
+export function modelPreviewRequest(
+  url: URL,
+): { src: string; name: string; mimeType?: string } | null {
   return assetPreviewRequest(url, "3D model");
 }
 
-export function modelPreviewUrl(uri: string, name: string) {
-  return assetPreviewUrl(MODEL_PREVIEW_PATH, uri, name);
+export function modelPreviewUrl(uri: string, name: string, mimeType?: string) {
+  return assetPreviewUrl(MODEL_PREVIEW_PATH, uri, name, mimeType);
 }
 
 export type FilePreviewKind =
@@ -107,7 +128,8 @@ export function filePreviewKind(
     mime === "application/vnd.oasis.opendocument.formula-template"
   )
     return "font";
-  if (richDocuments && mime === "model/gltf-binary") return "model";
+  if (richDocuments && (mime === "model/gltf-binary" || mime === "application/x-blender"))
+    return "model";
   if (mime.startsWith("image/")) return "image";
   if (mime.startsWith("video/") && !generic) return "video";
   // Linux's MIME database labels go.mod as a tracker-module song or an object file.
@@ -278,14 +300,21 @@ const FONT_MIME_TYPE_BY_EXTENSION = new Map([
   [".woff2", "font/woff2"],
 ]);
 
-const MODEL_MIME_TYPE_BY_EXTENSION = new Map([[".glb", "model/gltf-binary"]]);
+const MODEL_MIME_TYPE_BY_EXTENSION = new Map([
+  [".glb", "model/gltf-binary"],
+  [".blend", "application/x-blender"],
+]);
 
 export function isWorkspaceFontPreviewPath(path: string): boolean {
   return /\.(ttf|otf|woff2?)$/i.test(path);
 }
 
+export function isWorkspaceBlendPreviewPath(path: string): boolean {
+  return /\.blend$/i.test(path);
+}
+
 export function isWorkspaceModelPreviewPath(path: string): boolean {
-  return /\.glb$/i.test(path);
+  return /\.(?:glb|blend)$/i.test(path);
 }
 
 export function hostPreviewMimeTypeFromExtension(extension: string): string | null {
