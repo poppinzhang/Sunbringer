@@ -1,11 +1,12 @@
 # MCP servers and skills
 
-Sunbringer can add MCP servers to the agent sessions on an environment and hide skills from its
-agents. Add, edit and remove servers in **Settings → Tools**, or ask an agent to add one: it asks you
-for any key in a private card. Either way, a value marked **Secret** goes to Sunbringer's secret store,
-never into settings.json. You can also edit the environment's `<sunbringer-home>/userdata/settings.json`
-(`~/.sunbringer/userdata/settings.json` by default) yourself. Sunbringer reads the file as soon as it's saved.
-Agent sessions get the change when they next start.
+Sunbringer can add MCP servers to the agent sessions on an environment, hide skills from its agents,
+and share your skills among all of them. Add, edit and remove servers in **Settings → Tools**, or ask
+an agent to add one: it asks you for any key in a private card. Either way, a value marked **Secret**
+goes to Sunbringer's secret store, never into settings.json. You can also edit the environment's
+`<sunbringer-home>/userdata/settings.json` (`~/.sunbringer/userdata/settings.json` by default)
+yourself. Sunbringer reads the file as soon as it's saved. Agent sessions get the change when they
+next start.
 
 **Found in your agents** in Settings → Tools lists the servers Claude, Codex, Grok Build, Kiro,
 Antigravity and fx load from their own config files on that environment. **Add** copies one
@@ -85,6 +86,33 @@ supported yet.
 `"disabledSkills": ["grill-me"]` hides those skills from agents on the environment. Use each skill's
 exact name. Only Claude, Codex and OpenCode apply it; other agents have no way to hide one skill, so they
 can still use it.
+
+### Share skills with every agent
+
+Each agent keeps its own skills folder, so a skill you made for one agent is missing from the others.
+Turn on skill sharing to give every agent on the environment each of your skills:
+
+```json
+{
+  "skillSharing": { "enabled": true, "excludedSkills": ["prepare-pr"] }
+}
+```
+
+Sunbringer links each skill folder it finds in your agents' skills folders, such as
+`~/.claude/skills`, `~/.codex/skills` and `~/.cursor/skills`, into `~/.agents/skills`, which most
+agents read. Claude and Antigravity don't read that folder, so Sunbringer also links your skills into
+the `skills` folder of each Claude you've turned on and, with Antigravity on, into
+`~/.gemini/config/skills`. Your skills stay where they are: Sunbringer only adds links, and never
+replaces a folder or link that already has a skill's name. When two folders have a skill of the same
+name, the one in `~/.agents/skills` wins, then Codex's, then Claude's.
+
+Sunbringer looks for new skills when it starts, when you change these settings or your agents, and
+after each turn, so a skill an agent just wrote reaches the others. Claude picks up a new skill right
+away; other agents may need a new thread, or **Restart agent session**, to see it.
+
+List a skill's name under `excludedSkills` to keep it from being shared. Excluding a skill or turning
+sharing off removes the links Sunbringer made, and nothing else: your skills, and any link you made
+yourself, stay.
 
 ## Per project
 
