@@ -888,6 +888,7 @@ export function useComposerSend(input: ComposerSendInput) {
       await queuedRunEdit.saveEdit(
         {
           modelSelection: ctxSelectedModelSelection,
+          autoDispatch: ctxAutoDispatch,
           prompt: promptForSend,
           images: composerImages,
           files: composerFiles,

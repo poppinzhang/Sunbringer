@@ -86,7 +86,8 @@ you chose for that kind of work.
 
 Later messages in the same thread go to the orchestrator too. It sends a follow-up on earlier
 work to the subagent that did it, which still has its context, and starts a new subagent for
-new work or another kind of work.
+new work or another kind of work. The thread keeps its orchestrator when you restart Sunbringer or
+change the models under **Orchestration**. Turning auto dispatch off stops it in every thread.
 
 A subtask whose group has no model runs on the **Other tasks** model, or on the orchestrator's
 model when that group is empty too. Picking a model from another tab sends your next messages

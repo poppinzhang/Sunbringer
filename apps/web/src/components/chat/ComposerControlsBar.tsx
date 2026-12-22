@@ -93,8 +93,10 @@ export function ComposerControlsBar(props: {
   onModelPickerOpenChange: (open: boolean) => void;
   modelPickerIconClassName: string | undefined;
   getModelDisabledReason: ChatComposerProps["getModelDisabledReason"];
-  /** The auto-dispatch orchestrator's agents for this thread's project; empty while it is off. */
+  /** The agents auto dispatch offers in this thread; empty while it is off. */
   autoDispatchAgents: ReadonlyArray<ModelSelection>;
+  /** The agent the user's last message was auto dispatched to; decides until a pick is made. */
+  autoDispatchThreadAgent: ModelSelection | null;
   autoDispatchThreadId: ThreadId | null;
 }) {
   const {
@@ -178,6 +180,7 @@ export function ComposerControlsBar(props: {
   const autoDispatchPickAtomForThread = autoDispatchPickAtom(props.autoDispatchThreadId ?? "");
   const autoDispatchAgent = activeAutoDispatchAgent(
     useAtomValue(autoDispatchPickAtomForThread),
+    props.autoDispatchThreadAgent,
     props.autoDispatchAgents,
     { instanceId: selectedInstanceId, model: selectedModel },
   );

@@ -394,6 +394,7 @@ import { ComposerControlsBar } from "./ComposerControlsBar";
 import { appAtomRegistry } from "../../rpc/atomRegistry";
 import {
   activeAutoDispatchAgent,
+  autoDispatchAgentsForThread,
   autoDispatchPickAtom,
   type ProviderModelPickOptions,
 } from "./autoDispatchPick";
@@ -561,6 +562,7 @@ export interface ChatComposerProps {
   activeProjectDefaultModelSelection: ModelSelection | null | undefined;
   activeThreadModelSelection: ModelSelection | null | undefined;
   reportedModelSelection?: ModelSelection | null;
+  autoDispatchThreadAgent: ModelSelection | null;
   activeProjectId: ProjectId | null;
   projectName?: string | undefined;
 
@@ -660,8 +662,6 @@ const LazyComposerAddProviderDialog = lazy(() =>
 
 const NO_PROVIDER_SKILLS: ServerProvider["skills"] = [];
 const NO_PROVIDER_SLASH_COMMANDS: ServerProvider["slashCommands"] = [];
-
-const NO_AUTO_DISPATCH_AGENTS: ReadonlyArray<ModelSelection> = [];
 
 // Component-local cursor clamp cache: avoids re-tokenizing unchanged prompts on caret moves
 // and reuses already-bounded selections emitted by the Tiptap editor on edits.
@@ -772,6 +772,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     activeProjectDefaultModelSelection,
     activeThreadModelSelection,
     reportedModelSelection,
+    autoDispatchThreadAgent,
     activeProjectId,
     projectName,
     compactThreadUnavailable,
@@ -3334,10 +3335,10 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     : composerControlsCollapsed
       ? 0
       : expandedControlsIconOnlyBlockCount;
-  const projectSettings = resolveProjectSettings(settings, activeProjectId).settings;
-  const autoDispatchAgents = projectSettings.autoDispatchEnabled
-    ? projectSettings.autoDispatch.orchestrator
-    : NO_AUTO_DISPATCH_AGENTS;
+  const autoDispatchAgents = autoDispatchAgentsForThread(
+    resolveProjectSettings(settings, activeProjectId).settings,
+    autoDispatchThreadAgent,
+  );
   const composerControls = (
     <RuntimeModeLimitsTargetContext value={runtimeModeLimitsFor}>
       <ComposerControlsBar
@@ -3388,6 +3389,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
         modelPickerIconClassName={composerProviderState.modelPickerIconClassName}
         getModelDisabledReason={getModelDisabledReason}
         autoDispatchAgents={autoDispatchAgents}
+        autoDispatchThreadAgent={autoDispatchThreadAgent}
         autoDispatchThreadId={activeThreadId}
       />
     </RuntimeModeLimitsTargetContext>
@@ -4650,6 +4652,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
         autoDispatch:
           activeAutoDispatchAgent(
             appAtomRegistry.get(autoDispatchPickAtom(activeThreadId ?? "")),
+            autoDispatchThreadAgent,
             autoDispatchAgents,
             selectedModelSelection,
           ) !== null,
@@ -4748,6 +4751,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       reportedModelSelection,
       selectedModelSelection,
       activeThreadId,
+      autoDispatchThreadAgent,
       autoDispatchAgents,
       multipleModelSelections,
       setMultipleModelSelections,

@@ -255,6 +255,7 @@ async function beginChangedEdit(hook: { current: HookResult | null }) {
 
 const savedContent = (prompt: string) => ({
   modelSelection: { instanceId: ProviderInstanceId.make("codex"), model: "gpt-5.4" },
+  autoDispatch: false,
   prompt,
   images: [],
   files: [],
@@ -1103,3 +1104,35 @@ it.each([false, true])(
       );
   },
 );
+
+it.each([
+  { change: "only the text", model: "gpt-5.4", autoDispatch: false, sends: true },
+  { change: "to a model outside auto dispatch", model: "other", autoDispatch: false, sends: false },
+  { change: "to another orchestrator", model: "other", autoDispatch: true, sends: true },
+])("an auto dispatched message edited $change sends auto dispatch: $sends", async (edit) => {
+  const { hook } = setup();
+  mocks.editQueuedRun.mockResolvedValue({ _tag: "Success" });
+  const context = { version: 1, records: [], autoDispatch: true };
+  await using _screen = await render(
+    view(THREAD_A, "queued", hook, [{ id: MessageId.make("message-1"), context }]),
+  );
+  await beginChangedEdit(hook);
+  const content = savedContent("changed");
+  await requireHook(hook).saveEdit(
+    {
+      ...content,
+      modelSelection: { ...content.modelSelection, model: edit.model },
+      autoDispatch: edit.autoDispatch,
+    },
+    () => {},
+  );
+  expect(mocks.editQueuedRun).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({
+      input: expect.objectContaining({
+        edit: expect.objectContaining({
+          context: { version: 1, records: [], ...(edit.sends ? { autoDispatch: true } : {}) },
+        }),
+      }),
+    }),
+  );
+});

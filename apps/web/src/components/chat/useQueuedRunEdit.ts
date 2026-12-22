@@ -70,6 +70,7 @@ import {
 } from "../../state/threads";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { stackedThreadToast, toastManager } from "../ui/toast";
+import { isSameAgent } from "./autoDispatchPick";
 import type { ChatComposerHandle } from "./ChatComposer";
 import {
   environmentFileAttachmentBytes,
@@ -106,6 +107,8 @@ const queuedRunEdits = makeQueuedRunEditStore<EditingQueuedRun>({
 
 interface QueuedRunEditContent {
   readonly modelSelection: ModelSelection;
+  /** Whether the composer shows `modelSelection` as an auto dispatch pick. */
+  readonly autoDispatch: boolean;
   readonly prompt: string;
   readonly images: ReadonlyArray<ComposerImageAttachment>;
   readonly files: ReadonlyArray<ComposerFileAttachment>;
@@ -194,6 +197,11 @@ async function submitQueuedRunEdit(input: {
           attachmentId: uploads[editing.existingAttachments.length + index]?.id ?? attachment.id,
         })),
       })?.records ?? [];
+    const keepsModel =
+      input.modelSelection === undefined ||
+      editing.originalModelSelection === undefined ||
+      isSameAgent(input.modelSelection, editing.originalModelSelection);
+    const autoDispatch = keepsModel ? editing.context?.autoDispatch === true : content.autoDispatch;
     const result = await input.editQueuedRun({
       environmentId,
       input: {
@@ -206,7 +214,7 @@ async function submitQueuedRunEdit(input: {
           attachments: uploads,
           context: {
             version: 1,
-            ...(editing.context?.autoDispatch === true ? { autoDispatch: true as const } : {}),
+            ...(autoDispatch ? { autoDispatch: true as const } : {}),
             records: [
               ...new Map(
                 [...keptRecords, ...newRecords].map(
