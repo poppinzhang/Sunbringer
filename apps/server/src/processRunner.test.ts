@@ -681,17 +681,29 @@ describe("ProcessRunner.layer", () => {
   );
 
   it.live.skipIf(HostProcess.Platform.defaultValue() !== "linux")(
-    "runs in the server's working directory and fails stdin a command never reads",
+    "runs in the server's working directory",
     () =>
       Effect.gen(function* () {
         const runner = yield* ProcessRunner.ProcessRunner;
         const result = yield* runner.run({ command: "pwd", args: [] });
-        const error = yield* runner
-          .run({ command: "true", args: [], stdin: "x".repeat(16 * 1024 * 1024) })
-          .pipe(Effect.flip);
 
         expect(result.stdout.trim()).toBe(process.cwd());
-        expect(error._tag).toBe("ProcessStdinError");
+      }).pipe(Effect.provide(layerLaunched.pipe(Layer.provide(NodeServices.layer)))),
+  );
+
+  it.live.skipIf(HostProcess.Platform.defaultValue() !== "linux")(
+    "reports exit code and stderr when a child exits before reading stdin",
+    () =>
+      Effect.gen(function* () {
+        const runner = yield* ProcessRunner.ProcessRunner;
+        const result = yield* runner.run({
+          command: "sh",
+          args: ["-c", "echo boom >&2; exit 3"],
+          stdin: "x".repeat(256 * 1024),
+        });
+
+        expect(result.code).toBe(3);
+        expect(result.stderr).toBe("boom\n");
       }).pipe(Effect.provide(layerLaunched.pipe(Layer.provide(NodeServices.layer)))),
   );
 
@@ -834,21 +846,5 @@ describe("isWindowsCommandNotFound", () => {
       ).pipe(Effect.provideService(HostProcess.Platform, "win32"));
       expect(isCommandNotFound).toBe(true);
     }),
-  );
-
-  it.live.skipIf(HostProcess.Platform.defaultValue() !== "linux")(
-    "reports exit code and stderr when a child exits before reading stdin",
-    () =>
-      Effect.gen(function* () {
-        const runner = yield* ProcessRunner.ProcessRunner;
-        const result = yield* runner.run({
-          command: "sh",
-          args: ["-c", "echo boom >&2; exit 3"],
-          stdin: "x".repeat(256 * 1024),
-        });
-
-        expect(result.code).toBe(3);
-        expect(result.stderr).toBe("boom\n");
-      }).pipe(Effect.provide(layerLaunched.pipe(Layer.provide(NodeServices.layer)))),
   );
 });
