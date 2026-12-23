@@ -43,6 +43,7 @@ import {
   rejectRequestsUntilServing,
 } from "./httpResponseErrorGuard.ts";
 import { pointServicePathAtRuntime, resolveLauncherPath } from "./cloud/pinnedRuntime.ts";
+import { claimLoopback, needsLoopbackClaim } from "./loopbackClaim.ts";
 import { exemptServerHostsFromProxy, fixPath } from "./os-jank.ts";
 import * as Ws from "./ws.ts";
 import * as AgentScopeLive from "./process/agentScope.ts";
@@ -90,6 +91,7 @@ import * as DocumentText from "./provider/DocumentText.ts";
 import * as AcpRegistrySupport from "@t3tools/provider-acp-registry/server/AcpRegistrySupport";
 import * as CheckpointDiffQuery from "./checkpointing/CheckpointDiffQuery.ts";
 import * as NativeChildWorkQuery from "./orchestration-v2/NativeChildWorkQuery.ts";
+import * as ThreadCommandExecutor from "./orchestration-v2/ThreadCommandExecutor.ts";
 import * as CheckpointStore from "./checkpointing/CheckpointStore.ts";
 import * as SourceControlBuiltInDrivers from "./sourceControl/builtInDrivers.ts";
 import * as SourceControlSignIn from "./sourceControl/SourceControlSignIn.ts";
@@ -359,7 +361,8 @@ const layerHttpServer = Layer.unwrap(
     });
     yield* ManagedLimits.closeTailscaleServeTo(policy, { host: bindHost, port: config.port });
     const runSync = Effect.runSyncWith(yield* Effect.context<never>());
-    return NodeHttpServer.layer(
+    let httpServer: NodeHttp.Server | undefined;
+    const layerListen = NodeHttpServer.layer(
       () => {
         const server = rejectRequestsUntilServing(
           exemptLongUploadsFromRequestTimeout(
@@ -370,6 +373,7 @@ const layerHttpServer = Layer.unwrap(
         if (config.privateNetworkOnly) {
           runSync(closeNonPrivateNetworkConnections(server));
         }
+        httpServer = server;
         return server;
       },
       {
@@ -382,7 +386,13 @@ const layerHttpServer = Layer.unwrap(
         // `threshold` when context takeover is disabled).
         websocket: { perMessageDeflate: true },
       },
-    ).pipe(Layer.merge(layerSpawner), Layer.merge(layerFileSystem));
+    );
+    const layerServe = needsLoopbackClaim(yield* HostProcess.Platform, bindHost)
+      ? Layer.effectDiscard(Effect.suspend(() => claimLoopback(httpServer!))).pipe(
+          Layer.provideMerge(layerListen),
+        )
+      : layerListen;
+    return layerServe.pipe(Layer.merge(layerSpawner), Layer.merge(layerFileSystem));
   }),
 ).pipe(
   Layer.provide(ManagedPolicy.layer),
@@ -632,7 +642,7 @@ const layerBackgroundCompactionWorker = Layer.effectDiscard(
   Effect.gen(function* () {
     const orchestrator = yield* OrchestratorV2;
     const service = yield* BackgroundCompactionService.make;
-    yield* service.start(orchestrator.streamDomainEvents);
+    yield* service.start(orchestrator.streamReactorEvents("withTurnItems"));
   }),
 ).pipe(Layer.provide(ProjectionStoreV2.layer));
 
@@ -690,7 +700,9 @@ const layerRuntimeCoreDependenciesBase = Layer.mergeAll(
   ProviderHostPathWatcher.layer.pipe(Layer.provide(layerDesktopTelemetryReceiver)),
   layerThreadSettlementWorker,
   layerIdleCompactionWorker,
-  StorageCleanup.layer.pipe(Layer.provide(ProjectionStoreV2.layer)),
+  StorageCleanup.layer.pipe(
+    Layer.provide(Layer.merge(ProjectionStoreV2.layer, ThreadCommandExecutor.layer)),
+  ),
   DatabaseStorage.layer.pipe(
     Layer.provide(ProjectionMaintenance.layer),
     Layer.provide(layerServerRestart),
@@ -852,7 +864,7 @@ const layerRuntimeDependencies = layerRuntimeCoreDependencies.pipe(
   Layer.provideMerge(TraceDiagnostics.layer),
   Layer.provideMerge(TriageService.layer.pipe(Layer.provide(GitVcsDriver.layer))),
   Layer.provideMerge(layerExternalLauncher),
-  Layer.provideMerge(RemoteOpenTargets.layer),
+  Layer.provideMerge(RemoteOpenTargets.layer.pipe(Layer.provide(ProcessRunner.layer))),
   Layer.provideMerge(
     DirectEndpoints.layer.pipe(
       Layer.provide(layerServerEnvironment),
@@ -987,7 +999,12 @@ const layerMakeRoutes = Layer.mergeAll(
   ),
   Layer.provide(layerServerSettings),
   Layer.provide(PreviewAutomationBroker.layer),
-  Layer.provide(ServerSelfUpdate.layer.pipe(Layer.provide(layerDesktopAppUpdate))),
+  Layer.provide(
+    ServerSelfUpdate.layer.pipe(
+      Layer.provide(layerDesktopAppUpdate),
+      Layer.provide(ServerSecretStore.layer),
+    ),
+  ),
   Layer.provide(ProviderMaintenanceRunner.layer),
   Layer.provide(layerCommandReadiness),
   Layer.provide(ServerHttp.layerBrowserApiCors),
@@ -999,6 +1016,7 @@ const layerMakeServer = Layer.unwrap(
     const config = yield* ServerConfig.ServerConfig;
     // Before anything opens the database: one server per Sunbringer home.
     const ownership = yield* ServerOwnership.acquireServerOwnership(config.serverRuntimeStatePath);
+    yield* ServerOwnership.claimServerOwnerMachine(config.serverRuntimeStatePath);
     const activation = yield* Deferred.make<void>();
     const awaitActivation = Deferred.await(activation);
     const layerActivation = Layer.succeed(ServerActivation.ServerActivation, awaitActivation);
@@ -1143,11 +1161,13 @@ const layerMakeServer = Layer.unwrap(
           Layer.provideMerge(McpClientOAuth.layer.pipe(Layer.provide(ServerSecretStore.layer))),
         ),
       ),
-      Layer.provideMerge(AgentMcpServers.layer),
+      Layer.provideMerge(AgentMcpServers.layer.pipe(Layer.provide(layerServerSettings))),
       Layer.provideMerge(McpServerIcons.layer),
       Layer.provideMerge(McpSessionRegistry.layer.pipe(Layer.provide(layerServerEnvironment))),
       Layer.provide(layerActivation),
-      Layer.provideMerge(layerHttpServer),
+      Layer.provideMerge(
+        Layer.merge(layerHttpServer, ServiceLauncherClient.layerReportTrialMigrations),
+      ),
       Layer.provide(DatabaseMigrationProgress.layer),
       Layer.provide(layerApplicationObservability),
       Layer.provideMerge(FetchHttpClient.layer),

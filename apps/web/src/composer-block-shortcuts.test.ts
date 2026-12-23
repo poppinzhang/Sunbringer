@@ -13,7 +13,7 @@ import {
   ComposerTaskItemExtension,
   ComposerTaskListExtension,
   serializeEditorDoc,
-} from "./composer-rich-text-doc";
+} from "@t3tools/client-runtime/composer-editor/rich-text-doc";
 
 const mac = typeof navigator !== "undefined" && /Mac|iP(hone|[oa]d)/.test(navigator.platform);
 

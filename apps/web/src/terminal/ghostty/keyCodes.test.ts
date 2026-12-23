@@ -4,9 +4,9 @@ import ghosttyKeyHeader from "../../../../../native/libghostty-vt/include/ghostt
 import {
   ghosttyConsumedMods,
   ghosttyKeyForCode,
-  ghosttyKeyForEvent,
   ghosttyUnshiftedCodepoint,
-} from "./keyCodes";
+  ghosttyKeyForEvent,
+} from "@t3tools/terminal-ghostty/keyCodes";
 
 describe("ghosttyKeyForCode", () => {
   it("matches the pinned native key enum after the function keys", () => {

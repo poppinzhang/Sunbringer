@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { resolveThreadSyncPhase } from "./threadSync";
+import { resolveThreadSyncPhase } from "@t3tools/client-runtime/state/threads";
 
 describe("resolveThreadSyncPhase", () => {
   it("reports a failed sync instead of syncing over cached messages", () => {

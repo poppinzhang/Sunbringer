@@ -2,11 +2,13 @@ import type { ThreadStructure } from "@t3tools/client-runtime/state/models";
 import type { ThreadHistoryMeta } from "@t3tools/client-runtime/state/threads";
 import {
   isCompactionCommandMessage,
+  ModelSelection,
   parseGoalCommand,
-  type ModelSelection,
   type UnifiedSettings,
 } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
+import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
 import { Atom } from "effect/reactivity";
 
 export interface ProviderModelPickOptions {
@@ -20,14 +22,44 @@ type LoadedHistory = Pick<ThreadHistoryMeta, "gaps" | "hasMoreHistory" | "topSea
 
 const NO_AGENTS: ReadonlyArray<ModelSelection> = [];
 
+type AutoDispatchPick = ModelSelection | null | undefined;
+
+const SavedPick = Schema.fromJsonString(Schema.NullOr(ModelSelection));
+const decodeSavedPick = Schema.decodeUnknownOption(SavedPick);
+const encodeSavedPick = Schema.encodeSync(SavedPick);
+const savedPickKey = (threadId: string) => `sunbringer:auto-dispatch-pick:${threadId}`;
+
+function readSavedPick(threadId: string): AutoDispatchPick {
+  try {
+    return Option.getOrUndefined(decodeSavedPick(sessionStorage.getItem(savedPickKey(threadId))));
+  } catch {
+    return undefined;
+  }
+}
+
+function savePick(threadId: string, pick: AutoDispatchPick): void {
+  try {
+    if (pick === undefined) sessionStorage.removeItem(savedPickKey(threadId));
+    else sessionStorage.setItem(savedPickKey(threadId), encodeSavedPick(pick));
+  } catch {
+    // Without storage the pick lasts until the page reloads.
+  }
+}
+
 /**
  * What the composer last picked in this app session, by thread id: an orchestrator agent from the
  * Sunbringer tab, `null` for a model outside auto dispatch, or `undefined` before any pick, when
  * the thread's messages decide. A draft keeps its thread id when it is sent, so the pick survives
- * the first message.
+ * the first message. Drafts and unsaved message edits outlive a reload, so the pick does too.
  */
-export const autoDispatchPickAtom = Atom.family((_threadId: string) =>
-  Atom.make<ModelSelection | null | undefined>(undefined).pipe(Atom.keepAlive),
+export const autoDispatchPickAtom = Atom.family((threadId: string) =>
+  Atom.writable<AutoDispatchPick, AutoDispatchPick>(
+    () => readSavedPick(threadId),
+    (ctx, pick) => {
+      savePick(threadId, pick);
+      ctx.setSelf(pick);
+    },
+  ).pipe(Atom.keepAlive),
 );
 
 export const isSameAgent = (left: AgentModel, right: AgentModel) =>

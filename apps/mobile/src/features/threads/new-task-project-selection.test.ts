@@ -352,6 +352,7 @@ describe("newTaskDestination", () => {
         projectId: options.filtered.id,
       },
       lastProject: options.last,
+      onReadyMachine: (project) => project,
     });
   }
 

@@ -11,6 +11,10 @@ const isTurnCompletedNotification = Schema.is(CodexSchema.V2TurnCompletedNotific
 const isHookStartedNotification = Schema.is(CodexSchema.V2HookStartedNotification);
 const isHookCompletedNotification = Schema.is(CodexSchema.V2HookCompletedNotification);
 const decodeThreadResumeResponse = Schema.decodeUnknownSync(CodexSchema.V2ThreadResumeResponse);
+const decodeThreadItem = Schema.decodeUnknownSync(CodexSchema.V2ThreadItem);
+const isSubAgentActivityKind = Schema.is(CodexSchema.V2SubAgentActivityKind);
+const isCollabAgentTool = Schema.is(CodexSchema.V2CollabAgentTool);
+const isCollabAgentToolCallStatus = Schema.is(CodexSchema.V2CollabAgentToolCallStatus);
 
 it("keeps async questions in live notifications and thread history", () => {
   const item = {
@@ -24,15 +28,7 @@ it("keeps async questions in live notifications and thread history", () => {
       { title: "What should it be named?" },
     ],
   } as const;
-  for (const schema of [
-    CodexSchema.ServerNotification__ThreadItem,
-    CodexSchema.V2ItemStartedNotification__ThreadItem,
-    CodexSchema.V2ItemCompletedNotification__ThreadItem,
-    CodexSchema.V2ThreadReadResponse__ThreadItem,
-    CodexSchema.V2ThreadResumeResponse__ThreadItem,
-  ]) {
-    assert.deepEqual(Schema.decodeSync(schema)(item), item);
-  }
+  assert.deepEqual(decodeThreadItem(item), item);
 });
 
 it("accepts generated images identified by fileId without inline result", () => {
@@ -44,17 +40,7 @@ it("accepts generated images identified by fileId without inline result", () => 
     savedPath: "/tmp/generated.png",
     revisedPrompt: null,
   } as const;
-  for (const schema of [
-    CodexSchema.ServerNotification__ThreadItem,
-    CodexSchema.V2ItemStartedNotification__ThreadItem,
-    CodexSchema.V2ItemCompletedNotification__ThreadItem,
-    CodexSchema.V2ThreadReadResponse__ThreadItem,
-    CodexSchema.V2ThreadResumeResponse__ThreadItem,
-    CodexSchema.V2ThreadForkResponse__ThreadItem,
-    CodexSchema.V2TurnCompletedNotification__ThreadItem,
-  ]) {
-    assert.deepEqual(Schema.decodeSync(schema)(item), item);
-  }
+  assert.deepEqual(decodeThreadItem(item), item);
 });
 
 it("keeps partial answers in notifications and persisted thread histories", () => {
@@ -64,17 +50,7 @@ it("keeps partial answers in notifications and persisted thread histories", () =
     text: "A stable answer before more tool work.",
     phase: "partial_answer",
   } as const;
-  for (const schema of [
-    CodexSchema.ServerNotification__ThreadItem,
-    CodexSchema.V2ItemStartedNotification__ThreadItem,
-    CodexSchema.V2ItemCompletedNotification__ThreadItem,
-    CodexSchema.V2ThreadReadResponse__ThreadItem,
-    CodexSchema.V2ThreadResumeResponse__ThreadItem,
-    CodexSchema.V2ThreadForkResponse__ThreadItem,
-    CodexSchema.V2TurnCompletedNotification__ThreadItem,
-  ]) {
-    assert.deepEqual(Schema.decodeSync(schema)(item), item);
-  }
+  assert.deepEqual(decodeThreadItem(item), item);
   const response = {
     approvalPolicy: "never",
     approvalsReviewer: "user",
@@ -104,39 +80,11 @@ it("keeps partial answers in notifications and persisted thread histories", () =
 });
 
 it("accepts Codex 0.150 multi-agent values", () => {
-  const schemas = [
-    CodexSchema.ServerNotification__SubAgentActivityKind,
-    CodexSchema.V2ItemStartedNotification__SubAgentActivityKind,
-    CodexSchema.V2ItemCompletedNotification__SubAgentActivityKind,
-    CodexSchema.V2ThreadReadResponse__SubAgentActivityKind,
-    CodexSchema.V2ThreadResumeResponse__SubAgentActivityKind,
-  ];
-
-  for (const schema of schemas) {
-    assert.equal(Schema.is(schema)("completed"), true);
-  }
-  const isServerNotificationCollabAgentTool = Schema.is(
-    CodexSchema.ServerNotification__CollabAgentTool,
-  );
-
-  const isV2ThreadResumeResponseCollabAgentTool = Schema.is(
-    CodexSchema.V2ThreadResumeResponse__CollabAgentTool,
-  );
-
+  assert.equal(isSubAgentActivityKind("completed"), true);
   for (const tool of ["sendMessage", "followupTask", "interruptAgent", "listAgents"]) {
-    assert.equal(isServerNotificationCollabAgentTool(tool), true);
-    assert.equal(isV2ThreadResumeResponseCollabAgentTool(tool), true);
+    assert.equal(isCollabAgentTool(tool), true);
   }
-  const isServerNotificationCollabAgentToolCallStatus = Schema.is(
-    CodexSchema.ServerNotification__CollabAgentToolCallStatus,
-  );
-
-  assert.equal(isServerNotificationCollabAgentToolCallStatus("interrupted"), true);
-  const isV2ThreadResumeResponseCollabAgentToolCallStatus = Schema.is(
-    CodexSchema.V2ThreadResumeResponse__CollabAgentToolCallStatus,
-  );
-
-  assert.equal(isV2ThreadResumeResponseCollabAgentToolCallStatus("interrupted"), true);
+  assert.equal(isCollabAgentToolCallStatus("interrupted"), true);
 
   const resumeResponse = {
     approvalPolicy: "never",

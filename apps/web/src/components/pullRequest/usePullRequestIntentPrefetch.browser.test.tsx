@@ -13,11 +13,11 @@ vi.mock(import("~/state/pullRequests"), async (original) => {
     },
   };
 });
-vi.mock(import("~/state/query"), async (original) => ({
+vi.mock(import("@effect/atom-react"), async (original) => ({
   ...(await original()),
-  useEnvironmentQuery: ((target: unknown) => {
+  useAtomMount: ((atom: object) => {
+    const target = "environmentId" in atom || "activity" in atom ? atom : null;
     if (target !== null || state.reads.length > 0) state.reads.push(target);
-    return {};
   }) as never,
 }));
 

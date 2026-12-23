@@ -5,8 +5,8 @@ import { expect, it, vi } from "vite-plus/test";
 
 import {
   ARCHIVE_ENTRY_MAX_BYTES,
-  compareArchiveRows,
   createArchiveModifiedDateFormatter,
+  listArchiveFolderRows,
   type BinaryWorkerRequest,
   type BinaryWorkerResult,
 } from "./binaryPreviewProtocol";
@@ -163,8 +163,10 @@ it("sorts archive folders first, then numbered names in natural order", () => {
   const rows = ["page10.txt", "vol10", "page2.txt", "vol2", "page1.txt", "vol1"].map((path) => ({
     path,
     directory: path.startsWith("vol"),
+    size: 0,
+    modified: null,
   }));
-  expect(rows.sort(compareArchiveRows).map(({ path }) => path)).toEqual([
+  expect(listArchiveFolderRows(rows, "").map(({ path }) => path)).toEqual([
     "vol1",
     "vol2",
     "vol10",
@@ -174,7 +176,7 @@ it("sorts archive folders first, then numbered names in natural order", () => {
   ]);
 });
 
-it("formats singular and plural byte labels for SQLite BLOB cells", async () => {
+it("sends SQLite BLOB cells as their byte counts", async () => {
   const { default: initSqlJs } = await import("sql.js");
   const SQL = await initSqlJs();
   const db = new SQL.Database();
@@ -192,7 +194,7 @@ it("formats singular and plural byte labels for SQLite BLOB cells", async () => 
       table: "blobs",
       page: 0,
       columns: ["empty", "one", "four"],
-      rows: [["[blob: 0 bytes]", "[blob: 1 byte]", "[blob: 4 bytes]"]],
+      rows: [[{ blob: 0 }, { blob: 1 }, { blob: 4 }]],
     });
   } finally {
     vi.unstubAllGlobals();

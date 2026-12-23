@@ -2,11 +2,7 @@
   "c3508668cd016ed4": "Sunbringer failed to start",
   "47178d8d055fa12c": "This Sunbringer home is unavailable",
   "a296e790f9a214aa": ["Switch to ", ["requestedApp"], "?"],
-  "0ce4afa127b42905": [
-    "Switching will close ",
-    ["runningApp"],
-    ". Commands in local terminals will stop, and running agents may be interrupted."
-  ],
+  "0ce4afa127b42905": ["Switching will close ", ["runningApp"], ". Commands in local terminals will stop, and running agents may be interrupted."],
   "ca6445ddae9080f7": ["Switch to ", ["requestedApp"]],
   "0d4569fb5cff90e0": "Checking for a newer version…",
   "be924a534cb8ecc5": ["Version ", ["version"], " is available. It can contain a fix."],
@@ -22,12 +18,7 @@
   "36376190a4b2e0fa": "Quit",
   "8ac85f6f6b935f15": "The server wrote no output.",
   "ddc923796af81aa0": "This version of Sunbringer does not support the database’s migration history. Use the build that last wrote to the database or install a compatible update.",
-  "bb720b9d8d62c87f": [
-    "Version ",
-    ["version"],
-    ". Sunbringer tries again in the background. Logs: ",
-    ["logDir"]
-  ],
+  "bb720b9d8d62c87f": ["Version ", ["version"], ". Sunbringer tries again in the background. Logs: ", ["logDir"]],
   "4f12f349194f1c68": "WSL backend is still unavailable",
   "b0b1993d1546c698": "Sunbringer will use the Windows backend for this launch and retry WSL the next time the app starts.",
   "1d2cdba7f33a334f": "WSL backend couldn't start",
@@ -38,26 +29,8 @@
     ["flag"],
     "` to each command. Then reopen Sunbringer. You can also set a separate SUNBRINGER_HOME and pair with the running server."
   ],
-  "5a36c7c657cd03aa": [
-    "The Sunbringer background service is using this Sunbringer home (PID ",
-    ["pid"],
-    ", port ",
-    ["port"],
-    ", version ",
-    ["version"],
-    "). Stop it with `",
-    ["command"],
-    "` and reopen Sunbringer. You can also set a separate SUNBRINGER_HOME and pair with the running server."
-  ],
-  "5db37962a747e3ec": [
-    "The Sunbringer background service is using this Sunbringer home (PID ",
-    ["pid"],
-    ", port ",
-    ["port"],
-    "). Stop it with `",
-    ["command"],
-    "` and reopen Sunbringer. You can also set a separate SUNBRINGER_HOME and pair with the running server."
-  ],
+  "5a36c7c657cd03aa": ["The Sunbringer background service is using this Sunbringer home (PID ", ["pid"], ", port ", ["port"], ", version ", ["version"], "). Stop it with `", ["command"], "` and reopen Sunbringer. You can also set a separate SUNBRINGER_HOME and pair with the running server."],
+  "5db37962a747e3ec": ["The Sunbringer background service is using this Sunbringer home (PID ", ["pid"], ", port ", ["port"], "). Stop it with `", ["command"], "` and reopen Sunbringer. You can also set a separate SUNBRINGER_HOME and pair with the running server."],
   "ae6ba3be258b8457": [
     "Another Sunbringer server (for example `sunbringer serve`, or one started over SSH) is using this Sunbringer home (PID ",
     ["pid"],
@@ -93,12 +66,7 @@
   "744985ab3a0d1e4e": "Cancel",
   "a1f25b9eb19f653d": ["Can't switch to ", ["requestedApp"]],
   "e596d72661bcd5cc": "Check that the app is still installed and you have permission to open it.",
-  "bc6141a0927f0417": [
-    ["runningApp"],
-    " will close after this message. Open ",
-    ["requestedApp"],
-    " yourself to continue."
-  ],
+  "bc6141a0927f0417": [["runningApp"], " will close after this message. Open ", ["requestedApp"], " yourself to continue."],
   "7fbe6d61df6b59b8": ["Open this ", ["protocol"], " link?"],
   "e2bde7802b0fb8b2": ["A page in the browser wants to open another application:\n\n", ["url"]],
   "c4e4ae0b8fe1b147": "Trust and Remember",
@@ -148,17 +116,7 @@
   "2a756fa33474e953": "Restart",
   "ff98238d55935e08": "Update check failed",
   "fd5639b545281ae6": "Could not check for updates.",
-  "e370358afa225f8f": [
-    "This ",
-    ["build"],
-    " build can't update from the ",
-    ["saved"],
-    " track on its own. Switch the update track back to ",
-    ["build"],
-    ", or use Review beside Update track to retry the switch to ",
-    ["saved"],
-    "."
-  ],
+  "e370358afa225f8f": ["This ", ["build"], " build can't update from the ", ["saved"], " track on its own. Switch the update track back to ", ["build"], ", or use Review beside Update track to retry the switch to ", ["saved"], "."],
   "1f5f812f6dfbddce": "An unknown error occurred. Please try again later.",
   "21f3082feec7a4a3": "Updates unavailable",
   "f50c240922fc42a6": "Automatic updates are not available right now.",

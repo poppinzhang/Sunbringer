@@ -19,6 +19,11 @@ describe("formatDiagnosticsDuration", () => {
     expect(formatDiagnosticsDuration(12_340)).toBe("12,3 s");
   });
 
+  it("writes whole milliseconds in the locale's digits", () => {
+    runtime.formattingLocale = "ar-EG";
+    expect(formatDiagnosticsDuration(999.4)).toBe("٩٩٩ ms");
+  });
+
   it("keeps rounding and drops an all-zero fraction", () => {
     expect(formatDiagnosticsDuration(999.4)).toBe("999 ms");
     expect(formatDiagnosticsDuration(1_999.6)).toBe("2 s");
@@ -32,10 +37,12 @@ describe("formatDiagnosticsDuration", () => {
 
 describe("formatShortProcessName", () => {
   it("keeps a character whole when a long process name is cut", () => {
-    const name = formatShortProcessName(`/tmp/${"n".repeat(38)}😀tail-of-a-long-name`);
+    const name = formatShortProcessName({
+      command: `/tmp/${"n".repeat(38)}😀tail-of-a-long-name`,
+    });
     expect(name).toBe(`${"n".repeat(38)}...`);
 
     const prefix = "n".repeat(37);
-    expect(formatShortProcessName(`/tmp/${prefix}🇨🇦-longer`)).toBe(`${prefix}...`);
+    expect(formatShortProcessName({ command: `/tmp/${prefix}🇨🇦-longer` })).toBe(`${prefix}...`);
   });
 });

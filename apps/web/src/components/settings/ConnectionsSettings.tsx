@@ -1445,7 +1445,13 @@ This forgets its pairing, credentials, and cached threads here. Switch it off in
                   ? renderPairingClientsList([newestPairingLink], [])
                   : undefined
               }
-              summary={summarizeAuthorizedClients(desktopClientSessions, desktopPairingLinks, m)}
+              summary={summarizeAuthorizedClients(
+                authAccessChanges.data?.type === "snapshot"
+                  ? { sessions: desktopClientSessions, links: desktopPairingLinks }
+                  : null,
+                isLoadingDesktopAccessManagement,
+                m,
+              )}
               control={
                 canWriteAccess ? (
                   <AuthorizedClientsHeaderAction

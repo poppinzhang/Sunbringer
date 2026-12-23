@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, type PointerEvent } from "react";
 
 import { observeResize } from "~/lib/observeResize";
+import { isPressMove } from "~/lib/pressPointer";
 import {
   clientPointToImagePoint,
   drawImageAnnotations,
@@ -74,7 +75,7 @@ export function AnnotationCanvas({
   const overlay = useRef<HTMLCanvasElement>(null);
   const scroller = useRef<HTMLDivElement>(null);
   const imageFrame = useRef<HTMLDivElement>(null);
-  const active = useRef<{ pointerId: number; draft: Draft } | null>(null);
+  const active = useRef<{ pointerId: number; pointerType: string; draft: Draft } | null>(null);
   const frame = useRef<number | null>(null);
   const imageSize = { width: image.naturalWidth, height: image.naturalHeight };
   const aspect = imageSize.width / imageSize.height;
@@ -139,7 +140,7 @@ export function AnnotationCanvas({
     } else if (tool === "rectangle") draft = { kind: tool, color, start: at, end: at };
     else if (tool === "stroke") draft = { kind: tool, color, points: [at] };
     else draft = { kind: "text" };
-    active.current = { pointerId: event.pointerId, draft };
+    active.current = { pointerId: event.pointerId, pointerType: event.pointerType, draft };
     event.currentTarget.setPointerCapture(event.pointerId);
     scheduleDraft();
   };
@@ -147,7 +148,7 @@ export function AnnotationCanvas({
   const update = (event: CanvasPointer) => {
     const drag = active.current;
     const content = imageFrame.current;
-    if (!drag || drag.pointerId !== event.pointerId || !content) return;
+    if (!drag || !isPressMove(drag, event) || !content) return;
     const { draft } = drag;
     if (draft.kind === "pan") {
       scroller.current?.scrollTo(

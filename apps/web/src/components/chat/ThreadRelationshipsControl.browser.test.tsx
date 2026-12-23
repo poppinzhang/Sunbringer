@@ -87,16 +87,17 @@ vi.mock(import("../../state/entities"), () => ({
   useProjects: (() => []) as never,
   useHiddenThreadKeys: (() => new Set()) as never,
   useAnyEnvironmentHiding: (() => false) as never,
+  useThreadHasSubagents: (() => false) as never,
 }));
 vi.mock(import("../../state/environments"), () => ({
   // The click rule reads the client setting, whose module asks for these.
   useEnvironments: (() => []) as never,
   usePrimaryEnvironment: (() => null) as never,
-  useEnvironment: ((id: EnvironmentId | null) =>
-    id !== null && id === state.connectedEnvironment
-      ? { label: "Linked machine", connection: { phase: "connected" } }
-      : null) as never,
-  useEnvironmentProviders: () => state.providers,
+  useEnvironmentLabel: ((id: EnvironmentId | null) =>
+    id !== null && id === state.connectedEnvironment ? "Linked machine" : null) as never,
+  useEnvironmentConnected: ((id: EnvironmentId | null) =>
+    id !== null && id === state.connectedEnvironment) as never,
+  useEnvironmentProvidersIgnoringCheckedAt: () => state.providers,
 }));
 vi.mock(import("../../state/peerLinks"), () => ({
   peerLinkEnvironment: { readThread: {} } as never,
@@ -123,6 +124,9 @@ import { makeThreadFixture, makeThreadProjectionFixture } from "../../test-fixtu
 import { ScrollArea } from "../ui/scroll-area";
 import { ToastProvider } from "../ui/toast";
 import { ThreadRelationshipsPanel } from "./ThreadRelationshipsControl";
+
+// The mocked state is not reactive, so a test that changes it rerenders past the memo.
+const UnmemoizedRelationshipsPanel = ThreadRelationshipsPanel.type;
 
 const environmentId = EnvironmentId.make("environment");
 const threadId = ThreadId.make("fork");
@@ -467,7 +471,7 @@ it("shows the current Fast mode while a child runs and after its shell is omitte
       },
     }).source;
   const panel = () => (
-    <ThreadRelationshipsPanel
+    <UnmemoizedRelationshipsPanel
       environmentId={environmentId}
       threadId={projection.thread.id}
       showLineage
@@ -576,7 +580,7 @@ it("shows a remote subagent's current title and falls back when disconnected", a
   };
   const panel = () => (
     <div style={{ width: 320 }}>
-      <ThreadRelationshipsPanel
+      <UnmemoizedRelationshipsPanel
         environmentId={environmentId}
         threadId={threadId}
         showLineage
@@ -736,11 +740,15 @@ it("shows a delegated-from thread's full title in its tooltip even when its envi
     expect(document.querySelector('[data-slot="tooltip-popup"]')?.textContent).toContain(longTitle),
   );
   expect(document.querySelector('[data-slot="tooltip-popup"]')?.textContent).toContain(
-    "Delegated from a linked environment. Connect to it to open the parent thread.",
+    "Open parent agent on a linked environment",
   );
 
   await row.click({ force: true });
-  expect(screen.router?.state.location.pathname).toBe("/environment/fork");
+  await vi.waitFor(() =>
+    expect(screen.router?.state.location.pathname).toBe(
+      "/linked/environment/parent-env/parent-thread",
+    ),
+  );
 });
 
 it("hides a deleted fork and keeps unloaded and archived forks with their current titles", async () => {
@@ -957,7 +965,7 @@ it("updates the lineage row icon, badge, and hover card when a delegated child s
   state.projection = completedOnClaude;
   state.relatedShells = [switchedChildShell("running")];
   const panel = () => (
-    <ThreadRelationshipsPanel
+    <UnmemoizedRelationshipsPanel
       environmentId={environmentId}
       threadId={projection.thread.id}
       showLineage
@@ -1079,4 +1087,66 @@ it("shows a queued follow-up to a linked-environment thread in that thread's one
   await expect.element(screen.getByText("Lineage · 1 running")).toBeVisible();
   // Previous agents stays collapsed, so every visible row is in the active group.
   expect(screen.getByRole("button", { name: /Remote work/ }).all()).toHaveLength(1);
+});
+
+it("formats subagent tooltip previews as plain text and hides completion placeholders", async () => {
+  setup();
+  const projection = makeThreadProjectionFixture();
+  const completed = (id: string, title: string, result: string) => ({
+    id: NodeId.make(id),
+    threadId: projection.thread.id,
+    runId: null,
+    parentNodeId: NodeId.make("parent"),
+    origin: "app_owned",
+    createdBy: "agent",
+    driver: "codex",
+    providerInstanceId: projection.thread.providerInstanceId,
+    providerThreadId: null,
+    childThreadId: ThreadId.make(id),
+    nativeTaskRef: null,
+    prompt: title,
+    title,
+    model: null,
+    status: "completed",
+    result,
+    startedAt: null,
+    completedAt: projection.thread.updatedAt,
+    updatedAt: projection.thread.updatedAt,
+  });
+  state.projection = {
+    ...projection,
+    subagents: [
+      completed("md-child", "Markdown child", "## Heading\n**Result:** fixed `src/*.ts`"),
+      completed("placeholder-child", "Placeholder child", "Child task ended with status completed"),
+    ],
+  };
+  await using screen = await render(
+    <ThreadRelationshipsPanel
+      environmentId={environmentId}
+      threadId={projection.thread.id}
+      showLineage
+      showSideChats
+    />,
+  );
+  await screen.getByRole("button", { name: /Previous agents/ }).click();
+
+  const waitForTooltip = async (title: string) => {
+    let text = "";
+    await vi.waitFor(() => {
+      const popup = document.querySelector("[data-slot='tooltip-popup']");
+      expect(popup?.textContent).toContain(title);
+      text = popup?.textContent ?? "";
+    });
+    return text;
+  };
+
+  await screen.getByRole("button", { name: /Markdown child/ }).hover();
+  const markdownTooltip = await waitForTooltip("Markdown child");
+  expect(markdownTooltip).toContain("Heading Result: fixed src/*.ts");
+  expect(markdownTooltip).not.toContain("## Heading");
+  expect(markdownTooltip).not.toContain("**Result:**");
+
+  await screen.getByRole("button", { name: /Placeholder child/ }).hover();
+  const placeholderTooltip = await waitForTooltip("Placeholder child");
+  expect(placeholderTooltip).not.toContain("Child task ended with status completed");
 });

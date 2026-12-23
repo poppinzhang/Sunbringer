@@ -68,7 +68,10 @@ function ProjectNoteContents({
             >{gt`This note was edited elsewhere.`}</p>
             <details>
               <summary className="cursor-pointer text-muted-foreground">{gt`Saved version`}</summary>
-              <div className="mt-1 max-h-40 overflow-y-auto whitespace-pre-wrap wrap-anywhere">
+              <div
+                dir="auto"
+                className="mt-1 max-h-40 overflow-y-auto whitespace-pre-wrap wrap-anywhere"
+              >
                 {state.note.content || gt`Empty note`}
               </div>
             </details>

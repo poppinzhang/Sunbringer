@@ -18,9 +18,16 @@ import * as ProcessRunner from "../processRunner.ts";
 import * as ServiceLauncherClient from "./serviceLauncherClient.ts";
 import * as ServerSelfUpdate from "./selfUpdate.ts";
 import { expect, it } from "@effect/vitest";
-import type { ManagedPolicyDocument } from "@t3tools/contracts";
+import {
+  type ManagedPolicyDocument,
+  DESKTOP_UPDATE_IN_PROGRESS_MARKER_FILE,
+} from "@t3tools/contracts";
 import { HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http";
 import { SERVICE_LAUNCHER_PROTOCOL } from "./serviceProtocol.ts";
+import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
+import * as Schema from "effect/Schema";
+import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
+import { UptimeHistory } from "./alwaysOn.ts";
 
 interface HarnessOptions {
   readonly mode?: "web" | "desktop";
@@ -35,6 +42,14 @@ interface HarnessOptions {
   readonly desktopAppUpdate?: DesktopAppUpdate.DesktopAppUpdate["Service"];
   readonly policy?: ManagedPolicyDocument;
 }
+
+// Three full days before the test clock's start, so background staging runs.
+const alwaysOnHistory = new TextEncoder().encode(
+  Schema.encodeSync(Schema.fromJsonString(UptimeHistory))({
+    since: -864,
+    slots: Array.from({ length: 864 }, (_, index) => index - 864),
+  }),
+);
 
 const archiveBytes = new TextEncoder().encode("not really a tarball");
 const releaseHttpClient = (order: string[], urls: string[], beforeDownload?: Effect.Effect<void>) =>
@@ -151,7 +166,13 @@ const makeHarness = Effect.fn("test.make_self_update_harness")(function* (
   const config = yield* ServerConfig.ServerConfig.pipe(
     Effect.provide(ServerConfig.layerTest(process.cwd(), baseDir)),
   );
+  const secrets = yield* ServerSecretStore.make.pipe(
+    Effect.provideService(ServerConfig.ServerConfig, config),
+    Effect.provide(NodeCrypto.layer),
+  );
+  yield* secrets.set("environment-uptime", alwaysOnHistory);
   const selfUpdate = yield* ServerSelfUpdate.make().pipe(
+    Effect.provideService(ServerSecretStore.ServerSecretStore, secrets),
     Effect.provideService(ProcessRunner.ProcessRunner, runner),
     Effect.provideService(ServiceLauncherClient.ServiceLauncherClient, launcher),
     Effect.provideService(
@@ -443,13 +464,30 @@ it.layer(NodeServices.layer)("server self update", (it) => {
       const releaseDownload = yield* Deferred.make<void>();
       const sawDownloading = yield* Deferred.make<void>();
       const accepted = yield* Deferred.make<void>();
+      const markerPublished = yield* Deferred.make<void>();
+      const fs = yield* FileSystem.FileSystem;
       const { selfUpdate, order } = yield* makeHarness({
         beforeDownload: Deferred.await(releaseDownload),
         requestUpdate: () =>
           Effect.sync(() => {
             order.push("accept");
           }).pipe(Effect.andThen(Deferred.succeed(accepted, undefined)), Effect.as("launcher-id")),
-      });
+      }).pipe(
+        // The detached update writes this marker after the handoff; cleanup must not race it.
+        Effect.provideService(FileSystem.FileSystem, {
+          ...fs,
+          rename: (from, to) =>
+            fs
+              .rename(from, to)
+              .pipe(
+                Effect.tap(() =>
+                  to.endsWith(DESKTOP_UPDATE_IN_PROGRESS_MARKER_FILE)
+                    ? Deferred.succeed(markerPublished, undefined)
+                    : Effect.void,
+                ),
+              ),
+        }),
+      );
 
       const consumed = yield* ServerSelfUpdate.updateProgressStream(selfUpdate, {
         targetVersion: "1.1.0",
@@ -475,6 +513,7 @@ it.layer(NodeServices.layer)("server self update", (it) => {
       expect((yield* selfUpdate.update({ targetVersion: "1.1.0" }).pipe(Effect.flip)).reason).toBe(
         "A server update is already in progress.",
       );
+      yield* Deferred.await(markerPublished);
     }),
   );
 });

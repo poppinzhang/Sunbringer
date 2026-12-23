@@ -12,6 +12,7 @@ import {
   INLINE_CODE_FILE_LINK_REGEX,
   absoluteFilePathMatches,
   inlineCodeFilePathCandidate,
+  isInlineCodeFileLink,
   isMarkdownFileLinkLabel,
   parseMarkdownFileLink,
 } from "./markdownLinks.ts";
@@ -121,6 +122,8 @@ describe("inlineCodeFilePathCandidate", () => {
     ["$HOME/.zshrc", null],
     ["$XDG_CONFIG_HOME/app/config.toml", null],
     ["routes/$threadId.tsx", "routes/$threadId.tsx"],
+    ["config/.caf\u00e9", "config/.caf\u00e9"],
+    ["config/.cafe\u0301", "config/.cafe\u0301"],
   ])("distinguishes file paths from code and hostnames in %s", (source, candidate) => {
     expect(inlineCodeFilePathCandidate(source)).toBe(candidate);
   });
@@ -208,7 +211,7 @@ describe("parseMarkdownFileLink", () => {
 
   it.each([
     "https://example.com/docs",
-    "/chat/settings#L3",
+    "/chat/settings",
     "TODO:12",
     "patches",
     "me@example.com",
@@ -711,11 +714,25 @@ describe("INLINE_CODE_FILE_LINK_REGEX", () => {
     expect(parseMarkdownFileLink(text)).toBeNull();
   });
 
+  it.each(["127.0.0.1:4176", "10.0.0.5:22", "example.com:8080", "api.example.dev:443"])(
+    "leaves the host and port %s as inline code",
+    (text) => {
+      expect(INLINE_CODE_FILE_LINK_REGEX.test(text)).toBe(false);
+      expect(isInlineCodeFileLink(text, INLINE_CODE_FILE_LINK_REGEX)).toBe(false);
+    },
+  );
+
   it("matches nested dotfiles and positioned dotfiles or build files in inline code", () => {
     expect(
-      ["apps/web/.env", "config/.gitignore", ".gitignore:3", "Makefile:3", "Pipfile:3"].filter(
-        (span) => !INLINE_CODE_FILE_LINK_REGEX.test(span),
-      ),
+      [
+        "apps/web/.env",
+        "config/.gitignore",
+        "config/.cafe\u0301",
+        ".gitignore:3",
+        ".cafe\u0301:3",
+        "Makefile:3",
+        "Pipfile:3",
+      ].filter((span) => !INLINE_CODE_FILE_LINK_REGEX.test(span)),
     ).toEqual([]);
   });
 });
@@ -737,6 +754,19 @@ describe("absoluteFilePathMatches", () => {
     ["see C:/Users/me/clip.mp4 now", "C:/Users/me/clip.mp4"],
   ])("finds the Windows drive path in %s", (text, path) => {
     expect(absoluteFilePathMatches(text).map((match) => match.path)).toEqual([path]);
+  });
+
+  it.each([":42", "#L42"])("links an extensionless script at %s in prose", (position) => {
+    const path = `/repo/me/project/scripts/deploy${position}`;
+    expect(absoluteFilePathMatches(`See ${path} now`).map((match) => match.path)).toEqual([path]);
+  });
+
+  it.each([
+    ["see /repo/src/http.ts#L42 now", ["/repo/src/http.ts#L42"]],
+    ["see /repo/src/http.ts#L42C7-L64 now", ["/repo/src/http.ts#L42C7-L64"]],
+    ["see /repo/src/http.ts now", []],
+  ])("takes a line anchor as a file position outside known roots in %s", (text, paths) => {
+    expect(absoluteFilePathMatches(text).map((match) => match.path)).toEqual(paths);
   });
 
   it("skips drive paths on a host that cannot open them", () => {

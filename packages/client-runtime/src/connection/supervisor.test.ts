@@ -2579,6 +2579,7 @@ describe("EnvironmentSupervisor routes", () => {
       expect(
         routeName(Option.getOrThrow(yield* SubscriptionRef.get(supervisor.prepared)).target),
       ).toBe("direct");
+      yield* Effect.yieldNow;
       expect(yield* Ref.get(harness.releaseCount)).toBe(1);
     }),
   );

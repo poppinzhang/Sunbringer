@@ -12,13 +12,14 @@ import * as Fiber from "effect/Fiber";
 import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
+import * as Queue from "effect/Queue";
 import * as PlatformError from "effect/PlatformError";
 import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
 import * as Sink from "effect/Sink";
 import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
-import { HttpClient, HttpClientError, HttpClientResponse } from "effect/http";
+import { HttpClient, HttpClientError, HttpClientRequest, HttpClientResponse } from "effect/http";
 import * as ChildProcess from "effect/process/ChildProcess";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
@@ -95,6 +96,9 @@ interface HarnessOptions {
   readonly archive?: Buffer;
   readonly body?: Stream.Stream<Uint8Array> | undefined;
   readonly platform?: NodeJS.Platform;
+  readonly download?: (
+    request: HttpClientRequest.HttpClientRequest,
+  ) => HttpClientResponse.HttpClientResponse;
   readonly arch?: NodeJS.Architecture;
   readonly path?: string;
   readonly previous?: boolean;
@@ -102,7 +106,8 @@ interface HarnessOptions {
   readonly spawner?: ChildProcessSpawner.ChildProcessSpawner["Service"];
   readonly validate?: AntigravityInstallation.AntigravityInstallationOptions["validate"];
   readonly useDefaultValidation?: boolean;
-  readonly connectTimeout?: boolean;
+  /** Fails every download attempt, after running this. */
+  readonly connectTimeout?: Effect.Effect<unknown>;
   readonly manifest?: Effect.Effect<ModelManifest.ModelManifestData>;
   readonly native?: boolean;
   readonly nativeVersion?: string;
@@ -213,15 +218,15 @@ const makeHarness = Effect.fn("test.makeAntigravityInstallation")(function* (
               );
             });
           }
+          if (options.download) return Effect.succeed(options.download(request));
           if (options.connectTimeout) {
-            return Effect.fail(
-              new HttpClientError.HttpClientError({
-                reason: new HttpClientError.TransportError({
-                  request,
-                  cause: new Error("Connect Timeout Error (attempted address: dl.google.com:443)"),
-                }),
+            const failure = new HttpClientError.HttpClientError({
+              reason: new HttpClientError.TransportError({
+                request,
+                cause: new Error("Connect Timeout Error (attempted address: dl.google.com:443)"),
               }),
-            );
+            });
+            return options.connectTimeout.pipe(Effect.andThen(Effect.fail(failure)));
           }
           const response = HttpClientResponse.fromWeb(
             request,
@@ -717,6 +722,64 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("Antigravity inst
     }),
   );
 
+  it.effect("resumes a download after the connection drops mid-stream", () =>
+    Effect.gen(function* () {
+      const archive = completeArchive;
+      const asset = yield* releaseAsset(archive);
+      const dropAfter = 10;
+      let attempts = 0;
+      const { installation } = yield* makeHarness({
+        archive,
+        asset,
+        previous: true,
+        download: (request) => {
+          attempts += 1;
+          const range = /^bytes=(\d+)-$/u.exec(request.headers["range"] ?? "");
+          const start = range ? Number(range[1]) : 0;
+          const body = archive.subarray(start);
+          const response = HttpClientResponse.fromWeb(
+            request,
+            new Response(null, {
+              status: range ? 206 : 200,
+              headers: {
+                "accept-ranges": "bytes",
+                etag: '"antigravity-test"',
+                "content-length": String(body.byteLength),
+                ...(range
+                  ? {
+                      "content-range": `bytes ${start}-${archive.byteLength - 1}/${archive.byteLength}`,
+                    }
+                  : {}),
+              },
+            }),
+          );
+          const stream =
+            attempts === 1
+              ? Stream.make(body.subarray(0, dropAfter)).pipe(
+                  Stream.concat(
+                    Stream.fail(
+                      new HttpClientError.HttpClientError({
+                        reason: new HttpClientError.DecodeError({
+                          request,
+                          response,
+                          cause: new TypeError("terminated"),
+                        }),
+                      }),
+                    ),
+                  ),
+                )
+              : Stream.make(body);
+          return Object.defineProperty(response, "stream", { value: stream });
+        },
+      });
+      yield* installation.start;
+      expect(yield* terminalState(installation)).toMatchObject({
+        phase: "succeeded",
+        installedVersion: assetVersion,
+      });
+    }),
+  );
+
   it.effect("reports missing Node before downloading the standalone provider runtime", () =>
     Effect.gen(function* () {
       const { installation, requests, validations } = yield* makeHarness();
@@ -810,8 +873,16 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("Antigravity inst
     "names the connection failure instead of disk space when the download cannot connect",
     () =>
       Effect.gen(function* () {
-        const { installation, validations } = yield* makeHarness({ connectTimeout: true });
+        const attempts = yield* Queue.unbounded<void>();
+        const { installation, validations } = yield* makeHarness({
+          connectTimeout: Queue.offer(attempts, undefined),
+        });
         yield* installation.start;
+        // Three retries back off for 1, 3 and 7 seconds before the install gives up.
+        for (const backoff of ["1 second", "3 seconds", "7 seconds"] as const) {
+          yield* Queue.take(attempts);
+          yield* TestClock.adjust(backoff);
+        }
         const state = yield* terminalState(installation);
         expect(state.phase).toBe("failed");
         expect(state.message).not.toMatch(/disk space/i);
@@ -1709,7 +1780,8 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("Antigravity inst
         expect((yield* installation.resolve()).version).toBe(assetVersion);
         expect(requests).toEqual([]);
         expect(validations).toHaveLength(2);
-        expect(renameTargets).toEqual([
+        // Pruning the replaced release renames it aside, after the pointer moved.
+        expect(renameTargets.slice(0, 2)).toEqual([
           path.join(installation.managedDirectory, "active.json"),
           path.join(installation.managedDirectory, "active.json"),
         ]);

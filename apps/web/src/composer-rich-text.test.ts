@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { inlineMarkdownUnitMarks, parseInlineMarkdown } from "./composer-rich-text";
+import {
+  parseInlineMarkdown,
+  inlineMarkdownUnitMarks,
+} from "@t3tools/client-runtime/composer-editor/rich-text";
 
 describe("composer rich text markdown", () => {
   it("preserves unmatched markers, escaped markers, and identifiers", () => {

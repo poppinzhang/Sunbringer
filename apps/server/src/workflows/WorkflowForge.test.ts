@@ -352,3 +352,62 @@ it.effect("a forge failure keeps what went wrong as its cause, out of its messag
     assert.strictEqual(text(list), "Could not list issues: tracker rate limited");
   }),
 );
+
+const issueListResult = {
+  entries: [
+    {
+      projectId,
+      projectTitle: "App",
+      tracker: IssueTrackerKind.make("github"),
+      host: "github.com",
+      scope: "me/app",
+      key: "3",
+      displayKey: "#3",
+      title: "Issue 3",
+      url: "https://github.com/me/app/issues/3",
+      author: null,
+      state: { category: "open" as const, name: "open" },
+      createdAt: TIMESTAMP,
+      updatedAt: TIMESTAMP,
+      closedAt: null,
+      assignees: [],
+      labels: [],
+      commentCount: 0,
+    },
+  ],
+  errors: [
+    {
+      projectId,
+      projectTitle: "App",
+      tracker: IssueTrackerKind.make("linear"),
+      host: "linear.app",
+      scope: "ENG",
+      message: "Linear unavailable",
+    },
+  ],
+  trackers: [],
+  viewers: {},
+  nextCursors: {},
+};
+
+it.effect("an issue listing missing a tracker scope says it is incomplete", () =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const workspaceRoot = yield* fs.makeTempDirectoryScoped({ prefix: "t3-workflow-forge-" });
+    let current = issueListResult;
+    yield* Effect.gen(function* () {
+      const { issues } = yield* WorkflowForge.WorkflowForge;
+      const partial = yield* issues.listPage({ project: workspaceRoot });
+      assert.isTrue(partial.incomplete);
+      assert.lengthOf(partial.entries, 1);
+      assert.lengthOf(yield* issues.list({ project: workspaceRoot }), 1);
+
+      current = { ...issueListResult, errors: [] };
+      assert.isFalse((yield* issues.listPage({ project: workspaceRoot })).incomplete);
+    }).pipe(
+      Effect.provide(
+        makeForge(workspaceRoot, (real) => ({ ...real, list: () => Effect.succeed(current) })),
+      ),
+    );
+  }).pipe(Effect.provide(NodeServices.layer), Effect.scoped),
+);

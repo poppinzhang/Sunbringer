@@ -44,6 +44,27 @@ export async function consumeInitialAppURL(input: {
 }
 
 /**
+ * Converts the cached Android URL of a thread link, tapped before navigation mounted, to an
+ * app-relative path.
+ */
+export function takeCachedAndroidThreadPath(
+  linking: { getLinkingURL(): string | null; clearInitialURL(): void },
+  receivedURL?: string,
+): string | undefined {
+  const url = linking.getLinkingURL();
+  if (!url || (receivedURL !== undefined && receivedURL !== url)) return undefined;
+  const path = /^sunbringer(?:-dev|-preview)?:\/\/(threads\/[^/?#]+\/[^/?#]+)$/.exec(url)?.[1];
+  if (!path) return undefined;
+  linking.clearInitialURL();
+  try {
+    decodeURI(path);
+    return `/${path}`;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
  * A file path param spanning every remaining segment. React Navigation 7 has no `:param*`
  * wildcard; it reads that as a one-segment param named `path*`.
  */

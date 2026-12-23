@@ -153,9 +153,23 @@ vi.mock(import("~/previewStateStore"), async (original) => ({
           },
   })) as never,
 }));
+vi.mock(import("~/connection/catalog"), async (original) => {
+  const { Atom } = await import("effect/reactivity");
+  const actual = await original();
+  const catalogValueAtom = Atom.make({
+    isReady: true,
+    entries: new Map([[EnvironmentId.make("environment-1"), { target: { label: "WSL" } }]]),
+  });
+  return {
+    ...actual,
+    environmentCatalog: {
+      ...actual.environmentCatalog,
+      catalogValueAtom: catalogValueAtom as never,
+    },
+  };
+});
 vi.mock(import("~/state/environments"), async (original) => ({
   ...(await original()),
-  useEnvironment: (() => ({ label: "WSL" })) as never,
   useEnvironmentHttpBaseUrl: () => "http://172.25.85.75:3773",
   usePrimaryEnvironmentId: () => null,
 }));
@@ -318,7 +332,7 @@ describe("PreviewView", () => {
     setup();
     const artifact = savedCapture(capture.kind);
     const attachFilesToThread = vi.fn(async (_threadRef: unknown, _files: File[]) => true);
-    const attachmentLimitFor = vi.fn(() => ({ maxBytes: 1024 }));
+    const attachmentLimitFor = vi.fn(() => ({ maxBytes: 1024, indirectRoute: null }));
     await using _screen = await renderWithComposer({ attachFilesToThread, attachmentLimitFor });
     await userEvent.click(page.getByRole("button", { name: capture.capture }));
     await expect.element(page.getByText(capture.saved)).toBeVisible();
@@ -349,12 +363,13 @@ describe("PreviewView", () => {
     savedCapture("recording");
     await using _screen = await renderWithComposer({
       attachFilesToThread: async () => false,
-      attachmentLimitFor: () => ({ maxBytes: 1024 }),
+      attachmentLimitFor: () => ({ maxBytes: 1024, indirectRoute: null }),
     });
     using writeText = vi
       .spyOn(navigator.clipboard, "writeText")
       .mockRejectedValueOnce(new Error("Clipboard write denied."))
       .mockResolvedValue(undefined);
+    using _fallback = vi.spyOn(document, "execCommand").mockReturnValue(false);
     await userEvent.click(page.getByRole("button", { name: "Stop recording" }));
     await userEvent.click(page.getByRole("button", { name: "Attach to chat" }));
 
@@ -367,7 +382,7 @@ describe("PreviewView", () => {
     // A failed copy is reported on its own; the attach result stays.
     await userEvent.click(page.getByRole("button", { name: "Copy path" }));
     await expect.element(page.getByText("Unable to copy recording path")).toBeVisible();
-    await expect.element(page.getByText("Clipboard write denied.")).toBeVisible();
+    await expect.element(page.getByText("Failed to copy text to the clipboard.")).toBeVisible();
     await expect
       .element(page.getByText("The chat isn't ready to accept input right now."))
       .toBeVisible();
@@ -390,7 +405,7 @@ describe("PreviewView", () => {
       attachFilesToThread,
       attachLocalFilePathToThread,
       getAttachmentTargetKey: () => "draft",
-      attachmentLimitFor: () => ({ maxBytes: 1024 * 1024 }),
+      attachmentLimitFor: () => ({ maxBytes: 1024 * 1024, indirectRoute: null }),
     });
     await userEvent.click(page.getByRole("button", { name: "Stop recording" }));
     await userEvent.click(page.getByRole("button", { name: "Attach to chat" }));
@@ -633,5 +648,21 @@ describe("PreviewView", () => {
     await expect.element(findBar).not.toBeInTheDocument();
     await screen.rerender(tabView("tab-1"));
     await expect.element(findBar).not.toBeInTheDocument();
+  });
+
+  it("disables Float preview over chat on an idle server tab until a page loads", async () => {
+    setup();
+    mocks.idleServerTab = true;
+    await using screen = await render(view());
+    await expect
+      .element(page.getByRole("button", { name: "Float preview over chat" }))
+      .toBeDisabled();
+
+    mocks.idleServerTab = false;
+    mocks.streamedServerTab = true;
+    await screen.rerender(view());
+    await expect
+      .element(page.getByRole("button", { name: "Float preview over chat" }))
+      .toBeEnabled();
   });
 });

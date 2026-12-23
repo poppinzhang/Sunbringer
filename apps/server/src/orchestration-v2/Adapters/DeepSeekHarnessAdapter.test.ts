@@ -1301,7 +1301,8 @@ describe("DeepSeekHarnessAdapter", () => {
         assert.equal(requests.includes("BLUE-42"), !rollback);
         assert.deepEqual(
           projection.contextHandoffs.map((handoff) => handoff.strategy),
-          ["full_thread_summary"],
+          // The rollback left nothing to hand to the new session.
+          rollback ? [] : ["full_thread_summary"],
         );
 
         if (!rollback) {

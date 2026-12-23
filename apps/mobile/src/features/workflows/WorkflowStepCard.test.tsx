@@ -1,5 +1,7 @@
 import { expect, it } from "@effect/vitest";
+import type { RelativeTimeSentence } from "@t3tools/client-runtime/relative-time";
 import type { WorkflowBeat } from "@t3tools/client-runtime/workflows";
+import { mSource } from "gt-react-native";
 import { act, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { vi } from "vite-plus/test";
@@ -16,7 +18,9 @@ vi.mock("../../components/ui/AppText", () => ({
 vi.mock("../../components/ui/Button", () => ({ Button: () => null }));
 vi.mock("../../components/ui/Dialog", () => ({ alert: () => undefined }));
 vi.mock("../../components/RelativeTime", () => ({
-  RelativeTime: (props: { readonly timestamp: string }) => <time>{props.timestamp}</time>,
+  RelativeTime: (props: { readonly sentence: RelativeTimeSentence }) => (
+    <time>{mSource(props.sentence({ unit: "minutes", count: 5 }))}</time>
+  ),
 }));
 vi.mock("../../state/environments", () => ({ useEnvironments: () => ({ environments: [] }) }));
 vi.mock("../../state/peerLinks", () => ({ useLinkedEnvironments: () => new Map() }));
@@ -60,7 +64,7 @@ it("shows who answered a question and when", () => {
       answeredAt: "2026-11-24T10:00:00.000Z",
     });
     expect(container.textContent).toContain("Answered No");
-    expect(container.textContent).toContain("by t3 workflow signal, 2026-11-24T10:00:00.000Z");
+    expect(container.textContent).toContain("by t3 workflow signal, 5m ago");
     // This phone's own answer is yours; another phone the server names the same is not.
     const fromPhone = {
       choice: "No",
@@ -68,16 +72,16 @@ it("shows who answered a question and when", () => {
       answeredAt: "2026-11-24T10:00:00.000Z",
     };
     card({ ...fromPhone, answeredBySession: "this-phone" });
-    expect(container.textContent).toContain("by you, 2026-11-24T10:00:00.000Z");
+    expect(container.textContent).toContain("by you, 5m ago");
     expect(container.textContent).not.toContain("Sunbringer Mobile");
     card({ ...fromPhone, answeredBySession: "another-phone" });
-    expect(container.textContent).toContain("by Sunbringer Mobile, 2026-11-24T10:00:00.000Z");
+    expect(container.textContent).toContain("by Sunbringer Mobile, 5m ago");
     // An answer kept before answers recorded a session names who gave it, as before.
     card(fromPhone);
-    expect(container.textContent).toContain("by Sunbringer Mobile, 2026-11-24T10:00:00.000Z");
+    expect(container.textContent).toContain("by Sunbringer Mobile, 5m ago");
     // An answer kept before answers recorded this says nothing about it.
     card({ choice: "No" });
-    expect(container.textContent).not.toContain("2026");
+    expect(container.textContent).not.toContain("ago");
   } finally {
     act(() => root.unmount());
     vi.unstubAllGlobals();

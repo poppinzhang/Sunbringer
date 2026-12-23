@@ -77,8 +77,8 @@ function setPlistJson(plistPath, key, value) {
   throw new Error(`Failed to update plist key "${key}" at ${plistPath}: ${details}`.trim());
 }
 
-function runChecked(command, args) {
-  const result = NodeChildProcess.spawnSync(command, args, { encoding: "utf8" });
+function runChecked(command, args, input) {
+  const result = NodeChildProcess.spawnSync(command, args, { encoding: "utf8", input });
   if (result.status === 0) {
     return;
   }
@@ -104,6 +104,7 @@ export function makeDevelopmentEnvironmentScript(environment) {
     ["VITE_DEV_SERVER_URL", environment.VITE_DEV_SERVER_URL],
     ["SUNBRINGER_PORT", environment.SUNBRINGER_PORT],
     ["SUNBRINGER_HOME", environment.SUNBRINGER_HOME],
+    ["SUNBRINGER_DESKTOP_USER_DATA_DIR", environment.SUNBRINGER_DESKTOP_USER_DATA_DIR],
     ["SUNBRINGER_COMMIT_HASH", environment.SUNBRINGER_COMMIT_HASH],
     ["SUNBRINGER_OTLP_TRACES_URL", environment.SUNBRINGER_OTLP_TRACES_URL],
     ["SUNBRINGER_OTLP_EXPORT_INTERVAL_MS", environment.SUNBRINGER_OTLP_EXPORT_INTERVAL_MS],
@@ -178,10 +179,9 @@ function registerMacLauncherBundle(appBundlePath) {
   }
 
   for (const scheme of APP_PROTOCOL_SCHEMES) {
-    runChecked("osascript", [
-      "-l",
-      "JavaScript",
-      "-e",
+    runChecked(
+      "osascript",
+      ["-l", "JavaScript", "-"],
       [
         'ObjC.import("CoreServices");',
         `const scheme = $.NSString.alloc.initWithUTF8String(${JSON.stringify(scheme)});`,
@@ -189,7 +189,7 @@ function registerMacLauncherBundle(appBundlePath) {
         "const status = $.LSSetDefaultHandlerForURLScheme(scheme, bundle);",
         "if (status !== 0) throw new Error(`LSSetDefaultHandlerForURLScheme failed: ${status}`);",
       ].join(" "),
-    ]);
+    );
   }
 }
 

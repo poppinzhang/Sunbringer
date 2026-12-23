@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
+import { scheduledTaskDefaultModel } from "@t3tools/client-runtime/scheduled-task-model";
 import {
   DEFAULT_SERVER_SETTINGS,
   type ServerConfig,
@@ -13,7 +14,6 @@ import {
   changeDraftProject,
   createDraft,
   editDraft,
-  scheduledTaskDefaultModel,
   DEFAULT_SCHEDULE,
   scheduleDraftForTask,
   scheduleFromDraft,
@@ -105,6 +105,25 @@ describe("scheduleDraftForTask", () => {
       scheduleFromDraft({ ...draft, filters: [{ id: "f1", path: "", op: "exists", value: "" }] }),
     ).toBeNull();
   });
+
+  it("keeps untouched legacy filter paths when editing other fields, but rejects submitting them", () => {
+    const draft = scheduleDraftForTask({
+      schedule: {
+        type: "webhook",
+        signature: null,
+        filters: [{ path: "body.action.", op: "exists" }],
+      },
+    });
+    expect(scheduleFromDraft(draft)).not.toHaveProperty("filters");
+    expect(scheduleFromDraft(draft, true)).toBeNull();
+    expect(
+      scheduleFromDraft({
+        ...draft,
+        filters: [...draft.filters, { id: "f2", path: "body.repo", op: "exists", value: "" }],
+      }),
+    ).toBeNull();
+    expect(scheduleFromDraft({ ...draft, filters: [] })).toMatchObject({ filters: [] });
+  });
 });
 
 describe("scheduleFromDraft", () => {
@@ -142,7 +161,6 @@ describe("scheduled task model defaults", () => {
     model: "environment-model",
     options: [{ id: "reasoning", value: "high" }],
   };
-  const projectSelection = { instanceId, model: "project-model" };
   const config = {
     settings: { ...DEFAULT_SERVER_SETTINGS, defaultModelSelection: environmentSelection },
     providers: [
@@ -170,25 +188,6 @@ describe("scheduled task model defaults", () => {
     ],
   } as unknown as ServerConfig;
   const resolve = scheduledTaskDefaultModel;
-  it("prefers the project's configured model", () => {
-    expect(resolve(config, { id: projectId, defaultModelSelection: projectSelection })).toEqual(
-      projectSelection,
-    );
-    expect(
-      resolve(
-        {
-          ...config,
-          settings: {
-            ...config.settings,
-            projectSettingsOverrides: {
-              [projectId]: { defaultModelSelection: projectSelection },
-            },
-          },
-        },
-        { id: projectId },
-      ),
-    ).toEqual(projectSelection);
-  });
   it("uses the advertised default instead of catalog order when no default is configured", () => {
     expect(
       resolve({ ...config, settings: { ...config.settings, defaultModelSelection: null } }, null),

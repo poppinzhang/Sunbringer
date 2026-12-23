@@ -1,20 +1,13 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import {
-  selectionAt,
-  selectionKeyReducer,
-  type CellRange,
-  type Selection,
-} from "@betteroffice/xlsx/headless";
+import { selectionAt } from "@betteroffice/xlsx/headless";
 
 import {
-  coverMerges,
   extendSelection,
+  isSignedNumberDisplay,
   lastCell,
   selectCell,
-  settleMerges,
-  skipHidden,
-  type Span,
+  coverMerges,
 } from "./sheet-cells";
 
 describe("coverMerges", () => {
@@ -51,81 +44,6 @@ describe("coverMerges", () => {
       left: 0,
       right: 0,
     });
-  });
-});
-
-describe("skipHidden", () => {
-  const a1b1 = { top: 0, bottom: 0, left: 0, right: 1 };
-  const span = (i: number) => ({ start: i, end: i });
-  const move = (
-    from: { row: number; col: number },
-    to: { row: number; col: number },
-    hidden: { rows?: { start: number; end: number }[]; columns?: { start: number; end: number }[] },
-    merges = [a1b1],
-  ) => {
-    const spans = { rows: hidden.rows ?? [], columns: hidden.columns ?? [] };
-    const previous = selectionAt(from);
-    const next = settleMerges(previous, selectionAt(to), merges, spans);
-    return skipHidden(previous.focus, next, spans, merges);
-  };
-
-  it("selects the first cell of a merged cell reached across a hidden column", () => {
-    expect(move({ row: 0, col: 3 }, { row: 0, col: 2 }, { columns: [span(2)] })).toEqual(
-      selectionAt({ row: 0, col: 0 }),
-    );
-  });
-
-  it("stays on the visible cell when the merged cell's first cell is hidden", () => {
-    expect(move({ row: 0, col: 3 }, { row: 0, col: 2 }, { columns: [span(0), span(2)] })).toEqual(
-      selectionAt({ row: 0, col: 1 }),
-    );
-    expect(move({ row: 0, col: 2 }, { row: 0, col: 1 }, { columns: [span(0)] })).toEqual(
-      selectionAt({ row: 0, col: 1 }),
-    );
-    expect(
-      move({ row: 2, col: 0 }, { row: 1, col: 0 }, { rows: [span(0)] }, [
-        { top: 0, bottom: 1, left: 0, right: 0 },
-      ]),
-    ).toEqual(selectionAt({ row: 1, col: 0 }));
-    expect(
-      move({ row: 0, col: 3 }, { row: 0, col: 2 }, { columns: [span(0), span(2)] }, [
-        a1b1,
-        { top: 0, bottom: 0, left: 2, right: 3 },
-      ]),
-    ).toEqual(selectionAt({ row: 0, col: 1 }));
-  });
-
-  it("steps down in the visible grid from a linked merge with every column hidden", () => {
-    const a1a2 = { top: 0, bottom: 1, left: 0, right: 0 };
-    const hidden = { columns: [span(0)] };
-    const { focus } = selectCell({ row: 0, col: 0 }, [a1a2], { rows: [], ...hidden });
-    expect(move(focus, { row: focus.row + 1, col: focus.col }, hidden, [a1a2])).toEqual(
-      selectionAt({ row: 1, col: 1 }),
-    );
-  });
-
-  it("lands on the nearest visible cell when a jump reaches hidden edge rows or columns", () => {
-    expect(
-      move(
-        { row: 14, col: 3 },
-        { row: 0, col: 0 },
-        { rows: [{ start: 0, end: 2 }], columns: [span(0), span(1)] },
-        [],
-      ),
-    ).toEqual(selectionAt({ row: 3, col: 2 }));
-    expect(
-      move({ row: 0, col: 2 }, { row: 0, col: 1 }, { columns: [span(0)] }, [
-        { top: 0, bottom: 0, left: 0, right: 3 },
-      ]),
-    ).toEqual(selectionAt({ row: 0, col: 2 }));
-    expect(
-      move(
-        { row: lastCell.row - 5, col: 0 },
-        { row: lastCell.row, col: 0 },
-        { rows: [{ start: lastCell.row - 2, end: lastCell.row - 1 }, span(lastCell.row)] },
-        [],
-      ),
-    ).toEqual(selectionAt({ row: lastCell.row - 3, col: 0 }));
   });
 });
 
@@ -194,129 +112,29 @@ describe("selectCell", () => {
   });
 });
 
-describe("settleMerges", () => {
-  const cell = (row: number, col: number) => ({ row, col });
-  const box = (top: number, left: number, bottom: number, right: number) => ({
-    top,
-    left,
-    bottom,
-    right,
-  });
-  const press = (
-    start: Selection,
-    keys: readonly string[],
-    merges: readonly CellRange[],
-    {
-      shiftKey = true,
-      ctrlKey = false,
-      used,
-      hidden = { rows: [], columns: [] },
-    }: {
-      shiftKey?: boolean;
-      ctrlKey?: boolean;
-      used?: { bottom: number; right: number };
-      hidden?: { rows: Span[]; columns: Span[] };
-    } = {},
-  ) =>
-    keys.reduce((selection, key) => {
-      const action = selectionKeyReducer(
-        selection,
-        { key, shiftKey, ctrlKey, metaKey: false },
-        {
-          rows: Math.max((used?.bottom ?? lastCell.row) + 1, selection.focus.row + 1),
-          cols: Math.max((used?.right ?? lastCell.col) + 1, selection.focus.col + 1),
-          rowsPerPage: 10,
-        },
-      );
-      if (action.type !== "move") throw new Error(`expected a move for ${key}`);
-      const settled = settleMerges(selection, action.selection, merges, hidden, !ctrlKey);
-      return skipHidden(selection.focus, settled, hidden, merges);
-    }, start);
-  const a1c1e1g1 = [box(0, 0, 0, 2), box(0, 4, 0, 6)];
-
-  it("extends a Shift+Arrow range past merged cells and shrinks it back", () => {
-    const toD1 = press(selectionAt(cell(0, 0)), ["ArrowRight"], a1c1e1g1);
-    expect(toD1).toEqual({ anchor: cell(0, 0), focus: cell(0, 3) });
-    const toH1 = press(toD1, ["ArrowRight", "ArrowRight"], a1c1e1g1);
-    expect(toH1).toEqual({ anchor: cell(0, 0), focus: cell(0, 7) });
-    expect(press(toH1, ["ArrowLeft", "ArrowLeft"], a1c1e1g1)).toEqual(toD1);
-    expect(press(toD1, ["ArrowLeft"], a1c1e1g1)).toEqual(selectionAt(cell(0, 0)));
-    const all = { anchor: cell(0, 0), focus: cell(0, 2) };
-    expect(press(all, ["ArrowLeft"], a1c1e1g1)).toEqual(selectionAt(cell(0, 0)));
-
-    const b2d3 = [box(1, 1, 2, 3)];
-    const toE4 = press(selectionAt(cell(1, 1)), ["ArrowRight", "ArrowDown"], b2d3);
-    expect(toE4).toEqual({ anchor: cell(1, 1), focus: cell(3, 4) });
-    expect(
-      press(toE4, ["ArrowUp", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowLeft"], b2d3),
-    ).toEqual({ anchor: cell(1, 1), focus: cell(1, 0) });
-  });
-
-  it("shrinks a range out of a chain of merged cells it does not start in", () => {
-    const chain = [box(0, 2, 0, 4), box(1, 3, 1, 5)];
-    expect(press({ anchor: cell(0, 0), focus: cell(1, 5) }, ["ArrowLeft"], chain)).toEqual({
-      anchor: cell(0, 0),
-      focus: cell(1, 1),
-    });
-    const c1e1 = [box(0, 2, 0, 4)];
-    const used = { bottom: 1, right: 4 };
-    const toE1 = press(selectionAt(cell(1, 3)), ["ArrowUp"], c1e1, { used });
-    const jumped = press(toE1, ["ArrowRight"], c1e1, { used, ctrlKey: true });
-    expect(press(jumped, ["ArrowLeft"], c1e1, { used })).toEqual({
-      anchor: cell(1, 3),
-      focus: cell(0, 3),
+describe("extendSelection", () => {
+  it("keeps a drag or Shift+click inside one merged cell as that cell", () => {
+    const b1 = selectionAt({ row: 0, col: 1 });
+    const b1d1 = [{ top: 0, left: 1, bottom: 0, right: 3 }];
+    expect(extendSelection(b1, { row: 0, col: 2 }, b1d1)).toEqual(b1);
+    expect(extendSelection(b1, { row: 0, col: 4 }, b1d1)).toEqual({
+      anchor: { row: 0, col: 1 },
+      focus: { row: 0, col: 4 },
     });
   });
+});
 
-  it("steps a range past a merged cell and the hidden column after it", () => {
-    const hidden = { rows: [], columns: [{ start: 3, end: 3 }] };
-    expect(press(selectionAt(cell(0, 0)), ["ArrowRight"], [box(0, 0, 0, 2)], { hidden })).toEqual({
-      anchor: cell(0, 0),
-      focus: cell(0, 4),
-    });
-  });
-
-  it("keeps a range that cannot step past a merged cell at the sheet's edge", () => {
-    const start = selectionAt(cell(0, lastCell.col - 2));
-    expect(press(start, ["ArrowRight"], [box(0, lastCell.col - 2, 0, lastCell.col)])).toEqual(
-      start,
-    );
-  });
-
-  it("moves an arrow key out of a range whose focus is in a merged cell", () => {
-    const toE1 = { anchor: cell(0, 0), focus: cell(0, 4) };
-    expect(press(toE1, ["ArrowRight"], a1c1e1g1, { shiftKey: false })).toEqual(
-      selectionAt(cell(0, 7)),
-    );
-  });
-
-  it("leaves a merged cell after a drag or Shift+click inside it", () => {
-    const b1d1 = [box(0, 1, 0, 3)];
-    const b1 = selectionAt(cell(0, 1));
-    const dragged = extendSelection(b1, cell(0, 2), b1d1);
-    expect(dragged).toEqual(b1);
-    expect(press(dragged, ["ArrowLeft"], b1d1, { shiftKey: false })).toEqual(
-      selectionAt(cell(0, 0)),
-    );
-    expect(press(dragged, ["ArrowLeft"], b1d1)).toEqual({ anchor: cell(0, 1), focus: cell(0, 0) });
-    expect(extendSelection(b1, cell(0, 4), b1d1)).toEqual({
-      anchor: cell(0, 1),
-      focus: cell(0, 4),
-    });
-  });
-
-  it("keeps Ctrl+Shift+Arrow jumps as the engine makes them", () => {
-    const table = { used: { bottom: 19, right: 4 }, ctrlKey: true };
-    const title = [box(0, 0, 0, 4)];
-    const columnA = press(selectionAt(cell(0, 0)), ["ArrowDown"], title, table);
-    expect(press(columnA, ["ArrowRight"], title, table)).toEqual({
-      anchor: cell(0, 0),
-      focus: cell(19, 4),
-    });
-    const b1e1 = [box(0, 1, 0, 4)];
-    const toB1 = press(selectionAt(cell(0, 0)), ["ArrowRight"], b1e1);
-    expect(press(toB1, ["ArrowRight"], b1e1, { ...table, shiftKey: false })).toEqual(
-      selectionAt(cell(0, 1)),
-    );
-  });
+it("copies signed numbers as numbers unless their text could run as a formula", () => {
+  const numbers = [
+    "-12.50",
+    "-€.50",
+    "-1 234,50 €",
+    "-50 %",
+    "-1.2E5",
+    "+1.5e+3",
+    "-1.E5",
+    "-5 kg",
+  ];
+  const formulas = ["=1+1", "+1+1", "-A1", "-$E1", "+Budget", "- Budget", "-1-SUM(1)", "-1!A1"];
+  expect([...numbers, ...formulas].filter(isSignedNumberDisplay)).toEqual(numbers);
 });

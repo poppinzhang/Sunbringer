@@ -883,7 +883,10 @@ export const makeGlmZcodeAdapter = Effect.fn("GlmZcode.makeAdapter")(function* (
           command: runtime.command,
           args: runtime.argsPrefix,
           cwd,
-          env: withAgentDeviceEnvironment(env, initialMcp),
+          env: withAgentDeviceEnvironment(
+            { ...env, ...ProviderAdapter.runtimePolicyEnvironment(input.runtimePolicy) },
+            initialMcp,
+          ),
         },
         handlers,
       ).pipe(

@@ -1,5 +1,7 @@
 import {
   applyWorkflowRunsUpdate,
+  IssueTrackerKind,
+  ProjectId,
   type WorkflowQuestion,
   type WorkflowRun,
   type WorkflowRunReference,
@@ -12,7 +14,6 @@ import {
   buildWorkflowFeed,
   buildWorkflowTimeline,
   defaultWorkflowListTab,
-  defaultWorkflowRunId,
   groupWorkflowRuns,
   listedWorkflowRuns,
   readWorkflowQuestion,
@@ -40,7 +41,8 @@ import {
   workflowOneLine,
   workflowQuestionKinds,
   workflowRunAsksKind,
-  workflowTriggerLine,
+  workflowRunsAboutIssue,
+  workflowRunsAboutPullRequest,
   WORKFLOW_OTHER_KIND,
 } from "./workflows.ts";
 
@@ -124,15 +126,15 @@ describe("groupWorkflowRuns", () => {
     expect(
       groups.workflows.map((section) => [
         section.name,
-        workflowTriggerLine(section),
+        section.neverRan,
         [...section.active, ...section.finished].map((node) => node.run.runId),
       ]),
     ).toEqual([
       // What is under way comes first, then what has run, then what only exists.
-      ["release", "Starts on webhook tags", ["busy", "done"]],
-      ["old", "No longer registered on this server", ["orphan"]],
-      ["check", "Runs as part of other workflows", []],
-      ["report", "Starts on daily at 09:00", []],
+      ["release", false, ["busy", "done"]],
+      ["old", false, ["orphan"]],
+      ["check", false, []],
+      ["report", true, []],
     ]);
     expect(allWorkflowRunNodes(groups).map((node) => node.run.runId)).toEqual([
       "parent",
@@ -142,27 +144,6 @@ describe("groupWorkflowRuns", () => {
       "done",
       "orphan",
     ]);
-    // Opening the page lands on the first thing to act on, not on its untroubled parent.
-    expect(defaultWorkflowRunId(groups)).toBe("child");
-  });
-
-  it("opens a run that is under way when nothing waits on anyone, else the newest", () => {
-    const quiet = groupWorkflowRuns(
-      registered,
-      [run("old", { endedAt: at(2), updatedAt: at(2) }), run("live", { workflow: "report" })],
-      [],
-    );
-    expect(defaultWorkflowRunId(quiet)).toBe("live");
-    const over = groupWorkflowRuns(
-      registered,
-      [
-        run("first", { endedAt: at(2), updatedAt: at(2) }),
-        run("last", { workflow: "report", endedAt: at(5), updatedAt: at(5) }),
-      ],
-      [],
-    );
-    expect(defaultWorkflowRunId(over)).toBe("last");
-    expect(defaultWorkflowRunId(groupWorkflowRuns(registered, [], []))).toBeNull();
   });
 });
 
@@ -939,5 +920,41 @@ describe("workflowWithdrawal", () => {
     });
     expect(workflowWithdrawal({ choice: "Ship" })).toBeNull();
     expect(workflowWithdrawal(null)).toBeNull();
+  });
+});
+
+describe("workflowRunsAboutPullRequest", () => {
+  const ref = { projectId: ProjectId.make("p1"), repository: "acme/app", number: 7 };
+  it("names the host the pull request's address has when its reference names none", () => {
+    expect(
+      workflowRunsAboutPullRequest({ ...ref, host: "" }, "https://git.acme.dev/acme/app/pull/7"),
+    ).toEqual({
+      subject: "https://git.acme.dev/acme/app/pull/7",
+      pullRequest: { ...ref, host: "git.acme.dev" },
+    });
+    expect(
+      workflowRunsAboutPullRequest({ ...ref, host: "github.com" }, "not a url").pullRequest,
+    ).toEqual({ ...ref, host: "github.com" });
+    expect(workflowRunsAboutPullRequest(ref, "not a url").pullRequest).toEqual(ref);
+  });
+});
+
+describe("workflowRunsAboutIssue", () => {
+  it("names the host the issue was read from when its reference names none", () => {
+    const ref = {
+      projectId: ProjectId.make("p1"),
+      tracker: IssueTrackerKind.make("github"),
+      scope: "acme/app",
+      key: "7",
+    };
+    const detail = { url: "https://github.com/acme/app/issues/7", host: "github.com" };
+    expect(workflowRunsAboutIssue({ ...ref, host: "" }, detail)).toEqual({
+      subject: detail.url,
+      issue: { ...ref, host: "github.com" },
+    });
+    expect(workflowRunsAboutIssue({ ...ref, host: "ghe.acme.dev" }, detail).issue).toEqual({
+      ...ref,
+      host: "ghe.acme.dev",
+    });
   });
 });

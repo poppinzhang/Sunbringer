@@ -12,12 +12,16 @@ import {
   TurnItemId,
 } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
-import { describe, expect, it } from "vite-plus/test";
+import { AtomRegistry } from "effect/reactivity";
+import { describe, expect, it, vi } from "vite-plus/test";
+
+import { createMemoryStorage } from "../../lib/storage";
 
 import {
   activeAutoDispatchAgent,
   autoDispatchAgentsForThread,
   autoDispatchedThreadAgent,
+  autoDispatchPickAtom,
 } from "./autoDispatchPick";
 
 const minute = (count: number) => DateTime.makeUnsafe(Date.UTC(2026, 0, 1, 0, count));
@@ -276,6 +280,27 @@ describe("before any pick in this app session", () => {
 });
 
 describe("after a pick", () => {
+  it("keeps an unsent switch to or from auto dispatch across a reload", () => {
+    vi.stubGlobal("sessionStorage", createMemoryStorage());
+    try {
+      const pickAtom = autoDispatchPickAtom("reloaded-thread");
+      const afterReload = () => AtomRegistry.make().get(pickAtom);
+      expect(afterReload()).toBeUndefined();
+
+      // A queued message sent to Gemini, whose open edit switches to Codex in the Sunbringer tab.
+      const switched = { history: [sent("plain")], shown: codex, orchestrator: [gemini, codex] };
+      AtomRegistry.make().set(pickAtom, codex);
+      expect(autoDispatches({ ...switched, pick: afterReload()! })).toBe(true);
+
+      AtomRegistry.make().set(pickAtom, null);
+      expect(afterReload()).toBeNull();
+      AtomRegistry.make().set(pickAtom, undefined);
+      expect(afterReload()).toBeUndefined();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("stays off when the user left auto dispatch, whatever the history says", () => {
     expect(autoDispatches({ history: [dispatched], pick: null })).toBe(false);
   });

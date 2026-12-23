@@ -87,3 +87,11 @@ export const makeAlwaysOnReader = Effect.gen(function* () {
   );
   return Ref.get(alwaysOn);
 });
+
+export const readAlwaysOn = Effect.fn("alwaysOn.readAlwaysOn")(function* (
+  secrets: ServerSecretStore.ServerSecretStore["Service"],
+) {
+  const history = yield* readHistory(secrets).pipe(Effect.orElseSucceed(Option.none));
+  if (Option.isNone(history)) return undefined;
+  return classifyAlwaysOn(history.value, yield* Clock.currentTimeMillis);
+});

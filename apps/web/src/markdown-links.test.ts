@@ -53,14 +53,12 @@ describe("rewriteMarkdownFileUriHref", () => {
   });
 
   it("keeps the scheme when only it marks the path as a file", () => {
-    const href = "file:///nix/store/test/bin/tool#L10-L20";
+    const href = "file:///nix/store/test/bin/tool";
     expect(rewriteMarkdownFileUriHref(href)).toBe(href);
     expect(resolveMarkdownFileLinkMeta(href, "/repo")).toMatchObject({
-      targetPath: "/nix/store/test/bin/tool:10",
-      line: 10,
-      endLine: 20,
+      targetPath: "/nix/store/test/bin/tool",
     });
-    expect(resolveMarkdownFileLinkMeta("/nix/store/test/bin/tool#L10-L20", "/repo")).toBeNull();
+    expect(resolveMarkdownFileLinkMeta("/nix/store/test/bin/tool", "/repo")).toBeNull();
   });
 });
 

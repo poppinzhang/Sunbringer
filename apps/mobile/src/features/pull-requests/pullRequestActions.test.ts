@@ -1,8 +1,10 @@
 import { sourceControlClients } from "@t3tools/client-runtime/source-control-clients";
 import { describe, expect, it } from "vite-plus/test";
 import {
-  allowedMergeMethods,
   canPerformPullRequestAction,
+  type PullRequestActionSubject,
+} from "@t3tools/client-runtime/pull-request-actions";
+import {
   mergeUnavailableReason,
   pullRequestActionLabel,
   resolveMergeMethod,
@@ -27,7 +29,7 @@ const ALL_PR_ACTIONS: readonly PullRequestAction[] = [
   "delete-branch",
 ];
 
-type Detail = Parameters<typeof allowedMergeMethods>[0];
+type Detail = PullRequestActionSubject;
 
 function detail(overrides: Partial<Detail> = {}): Detail {
   return {
@@ -47,16 +49,7 @@ function detail(overrides: Partial<Detail> = {}): Detail {
 }
 
 describe("mobile pull request actions", () => {
-  it("requires both provider support and account permission", () => {
-    expect(
-      canPerformPullRequestAction(detail({ viewerPermissions: { actions: [] } }), "merge"),
-    ).toBe(false);
-    expect(
-      canPerformPullRequestAction(
-        detail({ capabilities: { actions: [], mergeMethods: ["merge"] } }),
-        "merge",
-      ),
-    ).toBe(false);
+  it("explains a read-only connection", () => {
     expect(mergeUnavailableReason(detail(), false, GITHUB)).toContain("read-only");
   });
 

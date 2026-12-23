@@ -2,11 +2,7 @@
   "c3508668cd016ed4": "Nie udało się uruchomić Sunbringer",
   "47178d8d055fa12c": "Ten katalog domowy Sunbringer jest niedostępny",
   "a296e790f9a214aa": ["Przełączyć na ", ["requestedApp"], "?"],
-  "0ce4afa127b42905": [
-    "Przełączenie zamknie ",
-    ["runningApp"],
-    ". Polecenia w lokalnych terminalach zostaną zatrzymane, a uruchomieni agenci mogą zostać przerwani."
-  ],
+  "0ce4afa127b42905": ["Przełączenie zamknie ", ["runningApp"], ". Polecenia w lokalnych terminalach zostaną zatrzymane, a uruchomieni agenci mogą zostać przerwani."],
   "ca6445ddae9080f7": ["Przełącz na ", ["requestedApp"]],
   "0d4569fb5cff90e0": "Sprawdzanie, czy jest nowsza wersja…",
   "be924a534cb8ecc5": ["Wersja ", ["version"], " jest dostępna. Może zawierać poprawkę."],
@@ -22,12 +18,7 @@
   "36376190a4b2e0fa": "Zakończ",
   "8ac85f6f6b935f15": "Serwer nie zwrócił żadnych komunikatów.",
   "ddc923796af81aa0": "Ta wersja Sunbringer nie obsługuje historii migracji bazy danych. Użyj wersji, która ostatnio zapisała dane w tej bazie, lub zainstaluj zgodną aktualizację.",
-  "bb720b9d8d62c87f": [
-    "Wersja ",
-    ["version"],
-    ". Sunbringer spróbuje ponownie w tle. Dzienniki: ",
-    ["logDir"]
-  ],
+  "bb720b9d8d62c87f": ["Wersja ", ["version"], ". Sunbringer spróbuje ponownie w tle. Dzienniki: ", ["logDir"]],
   "4f12f349194f1c68": "Backend WSL nadal jest niedostępny",
   "b0b1993d1546c698": "Przy tym uruchomieniu Sunbringer użyje backendu Windows i spróbuje ponownie z WSL przy następnym starcie aplikacji.",
   "1d2cdba7f33a334f": "Nie udało się uruchomić backendu WSL",
@@ -49,15 +40,7 @@
     ["command"],
     "`, a następnie otwórz Sunbringer ponownie. Możesz też ustawić oddzielne SUNBRINGER_HOME i sparować się z uruchomionym serwerem."
   ],
-  "5db37962a747e3ec": [
-    "Usługa w tle Sunbringer korzysta z tego katalogu domowego Sunbringer (PID ",
-    ["pid"],
-    ", port ",
-    ["port"],
-    "). Zatrzymaj ją poleceniem `",
-    ["command"],
-    "`, a następnie otwórz Sunbringer ponownie. Możesz też ustawić oddzielne SUNBRINGER_HOME i sparować się z uruchomionym serwerem."
-  ],
+  "5db37962a747e3ec": ["Usługa w tle Sunbringer korzysta z tego katalogu domowego Sunbringer (PID ", ["pid"], ", port ", ["port"], "). Zatrzymaj ją poleceniem `", ["command"], "`, a następnie otwórz Sunbringer ponownie. Możesz też ustawić oddzielne SUNBRINGER_HOME i sparować się z uruchomionym serwerem."],
   "ae6ba3be258b8457": [
     "Inny serwer Sunbringer (na przykład `sunbringer serve` albo serwer uruchomiony przez SSH) korzysta z tego katalogu domowego Sunbringer (PID ",
     ["pid"],
@@ -78,11 +61,7 @@
   "bec9cd92b8557fb9": "Skonfiguruj dostępność",
   "b4083a48aa3b4572": "Skonfiguruj pełny dostęp do dysku",
   "50b0934ec6b10829": ["↑ Przeciągnij ", ["appName"], " na powyższą listę"],
-  "ea9fe067437bddfb": [
-    "Przeciągnij ",
-    ["appName"],
-    " do Ustawień systemowych lub kliknij, aby pokazać w Finderze"
-  ],
+  "ea9fe067437bddfb": ["Przeciągnij ", ["appName"], " do Ustawień systemowych lub kliknij, aby pokazać w Finderze"],
   "399c67c8d01fcfa7": "Zamknij pomocnika uprawnień",
   "8930286b4c6e67d8": "Tego certyfikatu nie wydał żaden zaufany urząd.",
   "fafa28a9a0c86ad8": "Ten certyfikat nie jest przeznaczony dla tego adresu.",
@@ -97,13 +76,7 @@
   "744985ab3a0d1e4e": "Anuluj",
   "a1f25b9eb19f653d": ["Nie można przełączyć na ", ["requestedApp"]],
   "e596d72661bcd5cc": "Sprawdź, czy aplikacja jest nadal zainstalowana i czy masz uprawnienia do jej otwarcia.",
-  "bc6141a0927f0417": [
-    "Po tym komunikacie nastąpi zamknięcie ",
-    ["runningApp"],
-    ". Aby kontynuować, otwórz ",
-    ["requestedApp"],
-    " samodzielnie."
-  ],
+  "bc6141a0927f0417": ["Po tym komunikacie nastąpi zamknięcie ", ["runningApp"], ". Aby kontynuować, otwórz ", ["requestedApp"], " samodzielnie."],
   "7fbe6d61df6b59b8": ["Otworzyć ten link ", ["protocol"], "?"],
   "e2bde7802b0fb8b2": ["Strona w przeglądarce chce otworzyć inną aplikację:\n\n", ["url"]],
   "c4e4ae0b8fe1b147": "Zaufaj i zapamiętaj",
@@ -153,17 +126,7 @@
   "2a756fa33474e953": "Uruchom ponownie",
   "ff98238d55935e08": "Nie udało się sprawdzić aktualizacji",
   "fd5639b545281ae6": "Nie można sprawdzić aktualizacji.",
-  "e370358afa225f8f": [
-    "Ta kompilacja ",
-    ["build"],
-    " nie może samodzielnie zaktualizować się z kanału ",
-    ["saved"],
-    ". Przełącz kanał aktualizacji z powrotem na ",
-    ["build"],
-    " albo użyj opcji Przejrzyj obok ustawienia Kanał aktualizacji, aby ponowić przełączenie na ",
-    ["saved"],
-    "."
-  ],
+  "e370358afa225f8f": ["Ta kompilacja ", ["build"], " nie może samodzielnie zaktualizować się z kanału ", ["saved"], ". Przełącz kanał aktualizacji z powrotem na ", ["build"], " albo użyj opcji Przejrzyj obok ustawienia Kanał aktualizacji, aby ponowić przełączenie na ", ["saved"], "."],
   "1f5f812f6dfbddce": "Wystąpił nieznany błąd. Spróbuj ponownie później.",
   "21f3082feec7a4a3": "Aktualizacje niedostępne",
   "f50c240922fc42a6": "Automatyczne aktualizacje są obecnie niedostępne.",

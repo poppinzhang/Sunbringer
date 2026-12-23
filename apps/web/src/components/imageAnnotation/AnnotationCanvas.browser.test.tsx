@@ -106,3 +106,52 @@ it("pans across full-size pixels and annotates the visible part of a long image"
     [{ kind: "rectangle", color: "#ff0000", start: { x: 120, y: 5630 }, end: { x: 160, y: 5680 } }],
   ]);
 });
+
+it("draws a stroke through the pen moves WSLg reports during a mouse press", async () => {
+  const image = new Image();
+  image.src =
+    'data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" width="240" height="120"/>';
+  await image.decode();
+  const onAddMark = vi.fn();
+  await using screen = await render(
+    <div style={{ width: 240, height: 120 }}>
+      <AnnotationCanvas
+        image={image}
+        marks={[]}
+        tool="stroke"
+        color="#ff0000"
+        label="Canvas"
+        onAddMark={onAddMark}
+        onPlaceText={() => {}}
+      />
+    </div>,
+  );
+  const canvas = screen.getByRole("img", { name: "Canvas" }).element();
+  using _capture = vi.spyOn(canvas, "setPointerCapture").mockImplementation(() => {});
+  const { left, top } = canvas.getBoundingClientRect();
+  const send = (type: string, pointer: PointerEventInit, x: number, y: number) =>
+    canvas.dispatchEvent(
+      new PointerEvent(type, { bubbles: true, ...pointer, clientX: left + x, clientY: top + y }),
+    );
+  const mouse = { pointerId: 1, pointerType: "mouse" };
+  const pen = { pointerId: 2, pointerType: "pen" };
+
+  send("pointerdown", { ...mouse, buttons: 1 }, 20, 20);
+  send("pointermove", { ...pen, buttons: 1 }, 60, 40);
+  send("pointermove", pen, 200, 100);
+  send("pointerup", mouse, 80, 60);
+
+  expect(onAddMark.mock.calls).toEqual([
+    [
+      {
+        kind: "stroke",
+        color: "#ff0000",
+        points: [
+          { x: 20, y: 20 },
+          { x: 60, y: 40 },
+          { x: 80, y: 60 },
+        ],
+      },
+    ],
+  ]);
+});

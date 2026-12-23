@@ -1125,6 +1125,23 @@ it.effect.each([
       fs.remove(path.join(cwd, "nested/.git"), { recursive: true }),
   },
   {
+    name: "an unpopulated submodule was bumped in HEAD",
+    reuses: true,
+    setup: ({ fs, path, cwd, git }: CaptureIndexChange) =>
+      fs
+        .makeDirectory(path.join(cwd, "sub"))
+        .pipe(
+          Effect.andThen(
+            git(["update-index", "--add", "--cacheinfo", `160000,${"1".repeat(40)},sub`]),
+          ),
+          Effect.andThen(git(["commit", "--quiet", "-m", "add unpopulated submodule"])),
+        ),
+    change: ({ git }: CaptureIndexChange) =>
+      git(["update-index", "--cacheinfo", `160000,${"2".repeat(40)},sub`]).pipe(
+        Effect.andThen(git(["commit", "--quiet", "-m", "bump unpopulated submodule"])),
+      ),
+  },
+  {
     name: "an untracked repository switched to an unborn branch",
     reuses: false,
     setup: makeNestedRepository,
@@ -1447,14 +1464,7 @@ it.effect("a capture through a kept index skips the index rebuild and its scan",
       ["rev-parse", "log", "config"],
       ["commit-tree", "update-ref"],
     ];
-    assert.deepStrictEqual(rebuilt, [
-      ...start,
-      "read-tree",
-      "ls-files",
-      "add",
-      "write-tree",
-      ...end,
-    ]);
+    assert.deepStrictEqual(rebuilt, [...start, "read-tree", "add", "write-tree", ...end]);
     // HEAD lacks untracked.txt, so check-ignore runs.
     assert.deepStrictEqual(commands, [
       ...start,
@@ -1600,7 +1610,7 @@ it.effect("a linked worktree reuses its index scan across clean-head probes", ()
     );
     assert.notStrictEqual(yield* countingDriver.checkpoints.resolveCleanHead(worktree), null);
     assert.notStrictEqual(yield* countingDriver.checkpoints.resolveCleanHead(worktree), null);
-    assert.strictEqual(scans, 1);
+    assert.strictEqual(scans, 0);
 
     // Give the flagged index the cached index's timestamps, as a coarse clock would.
     const index = path.join(cwd, ".git", "worktrees", "linked", "index");
@@ -2927,7 +2937,7 @@ it.effect.each(["committed", "prepared", "configured hook", "unborn"] as const)(
         "rev-parse",
         ...(head !== "unborn" ? ["log"] : []),
         "config",
-        ...(head === "committed" || head === "configured hook" ? ["read-tree", "ls-files"] : []),
+        ...(head === "committed" || head === "configured hook" ? ["read-tree"] : []),
         "add",
         "write-tree",
         "commit-tree",
@@ -2986,7 +2996,6 @@ it.effect.skipIf(HostProcess.Platform.defaultValue() === "win32")(
         "config",
         "rev-parse",
         "read-tree",
-        "ls-files",
         "add",
         "write-tree",
         "commit-tree",
@@ -3047,6 +3056,49 @@ it.effect.skipIf(HostProcess.Platform.defaultValue() === "win32")(
           "nested\n",
         );
       }
+    }).pipe(Effect.scoped, Effect.provide(layerGitContract)),
+);
+
+it.effect.each(["ignored", "ordinary", "ignored beside a large import"])(
+  "restores a staged %s addition present before the turn",
+  (kind) =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const root = yield* fs.makeTempDirectoryScoped();
+      const cwd = yield* fs.makeTempDirectoryScoped();
+      const driver = yield* GitVcsDriver.makeVcsDriverShape();
+      const { git, checkpointRef } = yield* makeCheckpointFixture(driver, root);
+      yield* git(["worktree", "add", "-b", "task", cwd]);
+      const file = path.join(cwd, "fixture.json");
+      if (kind === "ignored beside a large import") {
+        // Quoted as octal, each set of paths lists more than the 16 MiB output cap: one is
+        // committed and later ignored, the other a staged import. Paths stay under macOS's
+        // 1,024-byte limit.
+        const deep = path.join(...Array.from({ length: 3 }, () => "記事資料集目録".repeat(12)));
+        for (const folder of ["committed", "imported"]) {
+          yield* fs.makeDirectory(path.join(cwd, folder, deep), { recursive: true });
+          for (let index = 0; index < 6000; index++) {
+            yield* fs.writeFileString(path.join(cwd, folder, deep, `${index}.txt`), "x\n");
+          }
+          yield* git(["-C", cwd, "add", "--", folder]);
+          if (folder === "committed") yield* git(["-C", cwd, "commit", "-qm", "committed"]);
+        }
+      }
+      if (kind !== "ordinary") {
+        yield* fs.writeFileString(
+          path.join(root, ".git", "info", "exclude"),
+          "fixture.json\ncommitted/\n",
+        );
+      }
+      yield* fs.writeFileString(file, "[]\n");
+      yield* git(["-C", cwd, "add", "-f", "fixture.json"]);
+      assert.equal((yield* git(["-C", cwd, "show", ":fixture.json"])).stdout, "[]\n");
+      yield* driver.checkpoints.captureCheckpoint({ cwd, checkpointRef });
+      yield* fs.writeFileString(path.join(cwd, "file.txt"), "turn edit\n");
+      assert.isTrue(yield* driver.checkpoints.restoreCheckpoint({ cwd, checkpointRef }));
+      assert.isTrue(yield* fs.exists(file));
+      assert.equal(yield* fs.readFileString(file), "[]\n");
     }).pipe(Effect.scoped, Effect.provide(layerGitContract)),
 );
 
@@ -3457,9 +3509,11 @@ it.effect("restores and deletes checkpoints inside populated submodules", () =>
       yield* fileSystem.writeFileString(file, "changed\n");
       yield* fileSystem.writeFileString(`${file}.added`, "new\n");
     }
+    yield* fileSystem.remove(path.join(root, ".gitmodules"));
     assert.isTrue(
       yield* driver.checkpoints.restoreCheckpoint({
         cwd: root,
+        excludePaths: [".gitmodules"],
         checkpointRef,
         fallbackToHead: false,
       }),
@@ -4045,8 +4099,13 @@ it.effect("checkpoint capture meters every git process it starts, including stre
         },
       }),
     );
+    const path = yield* Path.Path;
     const cwd = yield* fileSystem.makeTempDirectoryScoped({ prefix: "t3-checkpoint-metrics-" });
-    const { checkpointRef } = yield* makeCheckpointFixture(driver, cwd);
+    const { git, checkpointRef } = yield* makeCheckpointFixture(driver, cwd);
+    // Capture streams the listing that finds force-added ignored files.
+    yield* fileSystem.writeFileString(path.join(cwd, ".gitignore"), "forced.txt\n");
+    yield* fileSystem.writeFileString(path.join(cwd, "forced.txt"), "forced\n");
+    yield* git(["add", "-f", "forced.txt"]);
 
     yield* captureDriver.checkpoints.captureCheckpoint({ cwd, checkpointRef });
 

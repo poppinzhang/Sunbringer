@@ -2,18 +2,10 @@
   "c3508668cd016ed4": "Sunbringer konnte nicht gestartet werden",
   "47178d8d055fa12c": "Dieses Sunbringer-Home ist nicht verfügbar",
   "a296e790f9a214aa": ["Zu ", ["requestedApp"], " wechseln?"],
-  "0ce4afa127b42905": [
-    "Beim Wechsel wird ",
-    ["runningApp"],
-    " geschlossen. Befehle in lokalen Terminals werden beendet, und laufende Agenten können unterbrochen werden."
-  ],
+  "0ce4afa127b42905": ["Beim Wechsel wird ", ["runningApp"], " geschlossen. Befehle in lokalen Terminals werden beendet, und laufende Agenten können unterbrochen werden."],
   "ca6445ddae9080f7": ["Zu ", ["requestedApp"], " wechseln"],
   "0d4569fb5cff90e0": "Nach einer neueren Version wird gesucht…",
-  "be924a534cb8ecc5": [
-    "Version ",
-    ["version"],
-    " ist verfügbar. Sie enthält möglicherweise eine Korrektur."
-  ],
+  "be924a534cb8ecc5": ["Version ", ["version"], " ist verfügbar. Sie enthält möglicherweise eine Korrektur."],
   "72dea87608e4858d": ["Auf ", ["version"], " aktualisieren"],
   "6c20f0e321c37953": [["version"], " wird heruntergeladen."],
   "c94fd55a1205c79a": [["version"], " wird heruntergeladen (", ["percent"], " %)."],
@@ -26,12 +18,7 @@
   "36376190a4b2e0fa": "Beenden",
   "8ac85f6f6b935f15": "Der Server hat keine Ausgabe geschrieben.",
   "ddc923796af81aa0": "Diese Version von Sunbringer unterstützt den Migrationsverlauf der Datenbank nicht. Verwende den Build, der zuletzt in die Datenbank geschrieben hat, oder installiere ein kompatibles Update.",
-  "bb720b9d8d62c87f": [
-    "Version ",
-    ["version"],
-    ". Sunbringer versucht es im Hintergrund erneut. Logs: ",
-    ["logDir"]
-  ],
+  "bb720b9d8d62c87f": ["Version ", ["version"], ". Sunbringer versucht es im Hintergrund erneut. Logs: ", ["logDir"]],
   "4f12f349194f1c68": "Das WSL-Backend ist weiterhin nicht verfügbar",
   "b0b1993d1546c698": "Sunbringer verwendet für diesen Start das Windows-Backend und versucht es beim nächsten App-Start erneut mit WSL.",
   "1d2cdba7f33a334f": "Das WSL-Backend konnte nicht starten",
@@ -42,26 +29,8 @@
     ["flag"],
     "`. Öffne Sunbringer dann erneut. Du kannst auch ein separates SUNBRINGER_HOME setzen und mit dem laufenden Server koppeln."
   ],
-  "5a36c7c657cd03aa": [
-    "Der Sunbringer-Hintergrunddienst verwendet dieses Sunbringer-Home (PID ",
-    ["pid"],
-    ", Port ",
-    ["port"],
-    ", Version ",
-    ["version"],
-    "). Stoppe ihn mit `",
-    ["command"],
-    "` und öffne Sunbringer dann erneut. Du kannst auch ein separates SUNBRINGER_HOME setzen und mit dem laufenden Server koppeln."
-  ],
-  "5db37962a747e3ec": [
-    "Der Sunbringer-Hintergrunddienst verwendet dieses Sunbringer-Home (PID ",
-    ["pid"],
-    ", Port ",
-    ["port"],
-    "). Stoppe ihn mit `",
-    ["command"],
-    "` und öffne Sunbringer dann erneut. Du kannst auch ein separates SUNBRINGER_HOME setzen und mit dem laufenden Server koppeln."
-  ],
+  "5a36c7c657cd03aa": ["Der Sunbringer-Hintergrunddienst verwendet dieses Sunbringer-Home (PID ", ["pid"], ", Port ", ["port"], ", Version ", ["version"], "). Stoppe ihn mit `", ["command"], "` und öffne Sunbringer dann erneut. Du kannst auch ein separates SUNBRINGER_HOME setzen und mit dem laufenden Server koppeln."],
+  "5db37962a747e3ec": ["Der Sunbringer-Hintergrunddienst verwendet dieses Sunbringer-Home (PID ", ["pid"], ", Port ", ["port"], "). Stoppe ihn mit `", ["command"], "` und öffne Sunbringer dann erneut. Du kannst auch ein separates SUNBRINGER_HOME setzen und mit dem laufenden Server koppeln."],
   "ae6ba3be258b8457": [
     "Ein anderer Sunbringer-Code-Server (zum Beispiel `sunbringer serve` oder einer, der über SSH gestartet wurde) verwendet dieses Sunbringer-Home (PID ",
     ["pid"],
@@ -82,11 +51,7 @@
   "bec9cd92b8557fb9": "Bedienungshilfen einrichten",
   "b4083a48aa3b4572": "Festplattenvollzugriff einrichten",
   "50b0934ec6b10829": ["↑ Ziehe ", ["appName"], " in die Liste oben"],
-  "ea9fe067437bddfb": [
-    "Ziehe ",
-    ["appName"],
-    " in die Systemeinstellungen oder klicke, um es im Finder anzuzeigen"
-  ],
+  "ea9fe067437bddfb": ["Ziehe ", ["appName"], " in die Systemeinstellungen oder klicke, um es im Finder anzuzeigen"],
   "399c67c8d01fcfa7": "Berechtigungshilfe schließen",
   "8930286b4c6e67d8": "Keine vertrauenswürdige Stelle hat dieses Zertifikat ausgestellt.",
   "fafa28a9a0c86ad8": "Dieses Zertifikat gilt nicht für diese Adresse.",
@@ -101,13 +66,7 @@
   "744985ab3a0d1e4e": "Abbrechen",
   "a1f25b9eb19f653d": ["Wechsel zu ", ["requestedApp"], " nicht möglich"],
   "e596d72661bcd5cc": "Prüfe, ob die App noch installiert ist und du sie öffnen darfst.",
-  "bc6141a0927f0417": [
-    "Nach dieser Meldung wird ",
-    ["runningApp"],
-    " geschlossen. Öffne ",
-    ["requestedApp"],
-    " selbst, um fortzufahren."
-  ],
+  "bc6141a0927f0417": ["Nach dieser Meldung wird ", ["runningApp"], " geschlossen. Öffne ", ["requestedApp"], " selbst, um fortzufahren."],
   "7fbe6d61df6b59b8": ["Diesen ", ["protocol"], "-Link öffnen?"],
   "e2bde7802b0fb8b2": ["Eine Seite im Browser möchte eine andere Anwendung öffnen:\n\n", ["url"]],
   "c4e4ae0b8fe1b147": "Vertrauen und merken",
@@ -157,17 +116,7 @@
   "2a756fa33474e953": "Neu starten",
   "ff98238d55935e08": "Suche nach Updates fehlgeschlagen",
   "fd5639b545281ae6": "Es konnte nicht nach Updates gesucht werden.",
-  "e370358afa225f8f": [
-    "Dieser ",
-    ["build"],
-    "-Build kann sich über den Kanal ",
-    ["saved"],
-    " nicht selbst aktualisieren. Stelle den Update-Kanal wieder auf ",
-    ["build"],
-    " um oder nutze Review neben Update-Kanal, um den Wechsel zu ",
-    ["saved"],
-    " erneut zu versuchen."
-  ],
+  "e370358afa225f8f": ["Dieser ", ["build"], "-Build kann sich über den Kanal ", ["saved"], " nicht selbst aktualisieren. Stelle den Update-Kanal wieder auf ", ["build"], " um oder nutze Review neben Update-Kanal, um den Wechsel zu ", ["saved"], " erneut zu versuchen."],
   "1f5f812f6dfbddce": "Ein unbekannter Fehler ist aufgetreten. Bitte versuche es später erneut.",
   "21f3082feec7a4a3": "Updates nicht verfügbar",
   "f50c240922fc42a6": "Automatische Updates sind derzeit nicht verfügbar.",

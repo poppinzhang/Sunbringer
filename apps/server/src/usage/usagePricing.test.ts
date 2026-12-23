@@ -1,11 +1,10 @@
 import { describe, expect, it } from "@effect/vitest";
 import type { UsageSpeed } from "@t3tools/provider-core/server/usage";
 import {
-  cacheSavingsUsd,
   createOverrideRateTable,
   lookupRate,
   parseRateTable,
-  priceUsage,
+  priceUsageWithCacheSavings,
   sameRateTable,
 } from "./usagePricing.ts";
 import { cursorRateModel } from "@t3tools/provider-cursor/server/accountUsage";
@@ -35,6 +34,34 @@ describe("usage pricing", () => {
     speed,
   });
 
+  it("keeps cache savings unknown when the cache read price is unpublished", () => {
+    const unpublished = parseRateTable({ "example-model": rate(1e-6) });
+    const fullPrice = parseRateTable({ "example-model": rate(1e-6, 1e-6) });
+    expect(priceUsageWithCacheSavings(unpublished, record("example-model", 2))).toMatchObject({
+      costUsd: 2,
+      cacheSavingsUsd: null,
+    });
+    expect(priceUsageWithCacheSavings(unpublished, record("example-model"))).toMatchObject({
+      costUsd: 8,
+      cacheSavingsUsd: null,
+    });
+    expect(priceUsageWithCacheSavings(fullPrice, record("example-model")).cacheSavingsUsd).toBe(0);
+    expect(sameRateTable(unpublished, fullPrice)).toBe(false);
+  });
+
+  it("merges aliases that differ only in whether the cache read price is published", () => {
+    for (const document of [
+      { "provider-a/mixed": rate(1e-6), "provider-b/mixed": rate(1e-6, 1e-6) },
+      { "provider-b/mixed": rate(1e-6, 1e-6), "provider-a/mixed": rate(1e-6) },
+    ]) {
+      expect(priceUsageWithCacheSavings(parseRateTable(document), record("mixed"))).toMatchObject({
+        costUsd: 8,
+        costSource: "modelPriced",
+        cacheSavingsUsd: null,
+      });
+    }
+  });
+
   it("uses custom token rates ahead of public and provider-reported costs", () => {
     const table = parseRateTable({ "example-model": rate(1) });
     const overrides = createOverrideRateTable({
@@ -47,12 +74,31 @@ describe("usage pricing", () => {
     });
 
     for (const reportedCostUsd of [null, 99]) {
-      expect(priceUsage(table, record("example-model", reportedCostUsd), overrides)).toMatchObject({
+      expect(
+        priceUsageWithCacheSavings(table, record("example-model", reportedCostUsd), overrides),
+      ).toMatchObject({
         costUsd: 13.5,
         costSource: "modelPriced",
       });
     }
-    expect(cacheSavingsUsd(table, record("example-model"), overrides)).toBe(1.5);
+    expect(
+      priceUsageWithCacheSavings(table, record("example-model"), overrides).cacheSavingsUsd,
+    ).toBe(1.5);
+  });
+
+  it("falls back to estimates for negative costs but respects a reported zero", () => {
+    const table = parseRateTable({ "example-model": rate(1e-6) });
+    expect(priceUsageWithCacheSavings(table, record("example-model", -1))).toEqual(
+      priceUsageWithCacheSavings(table, record("example-model")),
+    );
+    expect(priceUsageWithCacheSavings(table, record("unknown-model", -1))).toMatchObject({
+      costUsd: 0,
+      costSource: "unpriced",
+    });
+    expect(priceUsageWithCacheSavings(table, record("example-model", 0))).toMatchObject({
+      costUsd: 0,
+      costSource: "providerReported",
+    });
   });
 
   it("prices Cursor cache savings at the base model rate", () => {
@@ -66,10 +112,15 @@ describe("usage pricing", () => {
       rateModel: cursorRateModel(model),
     });
 
-    expect(cacheSavingsUsd(table, cursorRecord("claude-fable-5-1-thinking-high"))).toBeCloseTo(9);
-    expect(cacheSavingsUsd(table, cursorRecord("cursor-grok-4.7-high-fast"))).toBeCloseTo(1.5);
-    expect(cacheSavingsUsd(table, cursorRecord("default"))).toBe(0);
-    expect(priceUsage(table, cursorRecord("grok-4.7-xhigh-fast"))).toMatchObject({
+    expect(
+      priceUsageWithCacheSavings(table, cursorRecord("claude-fable-5-1-thinking-high"))
+        .cacheSavingsUsd,
+    ).toBeCloseTo(9);
+    expect(
+      priceUsageWithCacheSavings(table, cursorRecord("cursor-grok-4.7-high-fast")).cacheSavingsUsd,
+    ).toBeCloseTo(1.5);
+    expect(priceUsageWithCacheSavings(table, cursorRecord("default")).cacheSavingsUsd).toBeNull();
+    expect(priceUsageWithCacheSavings(table, cursorRecord("grok-4.7-xhigh-fast"))).toMatchObject({
       costUsd: 0.25,
       costSource: "providerReported",
     });
@@ -79,8 +130,10 @@ describe("usage pricing", () => {
     const table = parseRateTable({ "example-model": rate(1e-6, 0.1e-6) });
     const unlisted = { ...record("example-model"), rateModel: "reseller/example-model" };
 
-    expect(priceUsage(table, unlisted)).toEqual(priceUsage(table, record("example-model")));
-    expect(cacheSavingsUsd(table, unlisted)).toBeCloseTo(0.9);
+    expect(priceUsageWithCacheSavings(table, unlisted)).toEqual(
+      priceUsageWithCacheSavings(table, record("example-model")),
+    );
+    expect(priceUsageWithCacheSavings(table, unlisted).cacheSavingsUsd).toBeCloseTo(0.9);
   });
 
   it("prices unknown models offline and uses input prices for omitted cache rates", () => {
@@ -89,11 +142,13 @@ describe("usage pricing", () => {
       "example-model": { inputCostPerMillionTokens: 2, outputCostPerMillionTokens: 8 },
     });
 
-    expect(priceUsage(table, record("example-model"), overrides)).toMatchObject({
+    expect(priceUsageWithCacheSavings(table, record("example-model"), overrides)).toMatchObject({
       costUsd: 14,
       costSource: "modelPriced",
     });
-    expect(cacheSavingsUsd(table, record("example-model"), overrides)).toBe(0);
+    expect(
+      priceUsageWithCacheSavings(table, record("example-model"), overrides).cacheSavingsUsd,
+    ).toBe(0);
   });
 
   it("preserves explicit zero rates and matches only the exact trimmed model ID", () => {
@@ -104,7 +159,9 @@ describe("usage pricing", () => {
         outputCostPerMillionTokens: 0,
       },
     });
-    expect(priceUsage(table, record(" vendor/example-model[1m] ", 99), overrides)).toMatchObject({
+    expect(
+      priceUsageWithCacheSavings(table, record(" vendor/example-model[1m] ", 99), overrides),
+    ).toMatchObject({
       costUsd: 0,
       costSource: "modelPriced",
     });
@@ -114,12 +171,15 @@ describe("usage pricing", () => {
       "vendor/Example-model[1m]",
       "other/example-model[1m]",
     ]) {
-      expect(priceUsage(table, record(model), overrides).costSource).toBe("unpriced");
-      expect(priceUsage(table, record(model, 99), overrides)).toEqual({
+      expect(priceUsageWithCacheSavings(table, record(model), overrides).costSource).toBe(
+        "unpriced",
+      );
+      expect(priceUsageWithCacheSavings(table, record(model, 99), overrides)).toEqual({
         costUsd: 99,
         costSource: "providerReported",
         categoryCostUsd: null,
         speedPremiumUsd: 0,
+        cacheSavingsUsd: null,
       });
     }
   });
@@ -133,11 +193,13 @@ describe("usage pricing", () => {
       "claude-opus-5-5": { inputCostPerMillionTokens: 4, outputCostPerMillionTokens: 20 },
     });
     const cost = (model: string, speed: UsageSpeed, custom?: typeof overrides) =>
-      priceUsage(table, record(model, null, speed), custom).costUsd;
+      priceUsageWithCacheSavings(table, record(model, null, speed), custom).costUsd;
 
     expect(cost("claude-opus-5-5", "fast")).toBeCloseTo(2 * cost("claude-opus-5-5", "standard"));
-    expect(cacheSavingsUsd(table, record("claude-opus-5-5", null, "fast"))).toBeCloseTo(
-      2 * cacheSavingsUsd(table, record("claude-opus-5-5")),
+    expect(
+      priceUsageWithCacheSavings(table, record("claude-opus-5-5", null, "fast")).cacheSavingsUsd,
+    ).toBeCloseTo(
+      2 * priceUsageWithCacheSavings(table, record("claude-opus-5-5")).cacheSavingsUsd!,
     );
     expect(cost("claude-fable-5-1", "fast")).toBe(cost("claude-fable-5-1", "standard"));
     expect(cost("claude-opus-5-5", "fast", overrides)).toBe(
@@ -160,19 +222,21 @@ describe("usage pricing", () => {
       output: expect.closeTo(output),
     });
 
-    expect(priceUsage(table, record("claude-opus-5-5", null, "fast"))).toEqual({
+    expect(priceUsageWithCacheSavings(table, record("claude-opus-5-5", null, "fast"))).toEqual({
       costUsd: expect.closeTo(58.8),
       costSource: "modelPriced",
       categoryCostUsd: split(8, 0.8, 10, 40),
       speedPremiumUsd: expect.closeTo(29.4),
+      cacheSavingsUsd: expect.closeTo(7.2),
     });
-    expect(priceUsage(table, record("claude-opus-5-5", 29.4, "fast"))).toEqual({
+    expect(priceUsageWithCacheSavings(table, record("claude-opus-5-5", 29.4, "fast"))).toEqual({
       costUsd: 29.4,
       costSource: "providerReported",
       categoryCostUsd: split(4, 0.4, 5, 20),
       speedPremiumUsd: expect.closeTo(14.7),
+      cacheSavingsUsd: expect.closeTo(7.2),
     });
-    expect(priceUsage(table, record("unknown-model", 29.4, "fast"))).toMatchObject({
+    expect(priceUsageWithCacheSavings(table, record("unknown-model", 29.4, "fast"))).toMatchObject({
       costUsd: 29.4,
       categoryCostUsd: null,
       speedPremiumUsd: 0,
@@ -191,15 +255,15 @@ describe("usage pricing", () => {
       },
       "gpt-6-sol": rate(2e-6, 2e-7),
     });
+    const savings = (speed: UsageSpeed) =>
+      priceUsageWithCacheSavings(table, record("gpt-6-astra", null, speed)).cacheSavingsUsd!;
     const cost = (model: string, speed: UsageSpeed) =>
-      priceUsage(table, record(model, null, speed)).costUsd;
+      priceUsageWithCacheSavings(table, record(model, null, speed)).costUsd;
     const standard = cost("gpt-6-astra", "standard");
 
     expect(cost("gpt-6-astra", "fast")).toBeCloseTo(2 * standard);
     expect(cost("gpt-6-astra", "ultrafast")).toBeCloseTo(6 * standard);
-    expect(cacheSavingsUsd(table, record("gpt-6-astra", null, "ultrafast"))).toBeCloseTo(
-      6 * cacheSavingsUsd(table, record("gpt-6-astra")),
-    );
+    expect(savings("ultrafast")).toBeCloseTo(6 * savings("standard"));
     expect(cost("gpt-6-sol", "ultrafast")).toBe(cost("gpt-6-sol", "standard"));
   });
 
@@ -245,7 +309,7 @@ describe("usage pricing", () => {
     // The Claude prompt is input + cache read + cache write: 120K, above the 100K tier.
     expect
       .soft(
-        priceUsage(
+        priceUsageWithCacheSavings(
           table,
           longRequest("claude-haiku-5-5", "standard", {
             uncached: 10_000,
@@ -257,7 +321,7 @@ describe("usage pricing", () => {
       )
       .toBeCloseTo(10_000 * 2e-6 + 100_000 * 2e-7 + 10_000 * 2.5e-6 + 1_000 * 7.5e-6, 12);
     expect(
-      priceUsage(
+      priceUsageWithCacheSavings(
         table,
         longRequest("gpt-6-sol", "fast", {
           uncached: 20_000,
@@ -351,7 +415,7 @@ describe("usage pricing", () => {
       },
     });
     const cost = (prompt: number, speed: UsageSpeed = "standard", modelCalls?: number) =>
-      priceUsage(table, {
+      priceUsageWithCacheSavings(table, {
         model: "gpt-6-sol",
         speed,
         ...(modelCalls === undefined ? {} : { modelCalls }),
@@ -392,9 +456,9 @@ describe("usage pricing", () => {
       const table = parseRateTable(Object.fromEntries(entries));
 
       expect(lookupRate(table, "claude-fable-5")?.cacheReadCostPerToken).toBe(1e-6);
-      expect(lookupRate(table, "deepinfra/anthropic/claude-fable-5")?.cacheReadCostPerToken).toBe(
-        1e-5,
-      );
+      expect(
+        lookupRate(table, "deepinfra/anthropic/claude-fable-5")?.cacheReadCostPerToken,
+      ).toBeNull();
       expect(lookupRate(table, "other/claude-fable-5")).toBeNull();
     }
   });
@@ -447,6 +511,100 @@ describe("usage pricing", () => {
     expect(lookupRate(table, "provider-a/example-model")?.inputCostPerToken).toBe(1);
     expect(lookupRate(table, "provider-b/example-model")?.inputCostPerToken).toBe(3);
     expect(lookupRate(table, "example-model")).toBeNull();
+  });
+
+  it("prices a name LiteLLM lists only as alias_of at its target's rate", () => {
+    const table = parseRateTable({
+      "gemini/gemini-4-helium": { alias_of: "gemini/gemini-helium" },
+      "gemini/gemini-helium": rate(1.5e-6, 1.5e-7),
+    });
+
+    const target = lookupRate(table, "gemini/gemini-helium");
+    expect(target).not.toBeNull();
+    expect(lookupRate(table, "gemini/gemini-4-helium")).toEqual(target);
+    expect(lookupRate(table, "gemini-4-helium")).toEqual(target);
+  });
+
+  it("leaves a bare name unpriced when an alias points at one of its conflicting entries", () => {
+    const table = parseRateTable({
+      "provider-a/example-model": rate(1),
+      "provider-b/example-model": rate(2),
+      "provider-c/example-model": { alias_of: "provider-a/example-model" },
+    });
+
+    expect(lookupRate(table, "provider-c/example-model")).toEqual(
+      lookupRate(table, "provider-a/example-model"),
+    );
+    expect(lookupRate(table, "example-model")).toBeNull();
+  });
+
+  it("keeps a priced entry's bare name when aliases of it point at other prices", () => {
+    const table = parseRateTable({
+      "fireworks_ai/routers/kimi-latest": rate(2e-6),
+      "azure_ai/kimi-latest": { alias_of: "azure_ai/kimi-k3" },
+      "azure_ai/kimi-k3": rate(3e-6),
+      "together_ai/kimi-latest": { alias_of: "together_ai/kimi-k3" },
+      "together_ai/kimi-k3": rate(4e-6),
+    });
+
+    expect(lookupRate(table, "kimi-latest")).toEqual(
+      lookupRate(table, "fireworks_ai/routers/kimi-latest"),
+    );
+    expect(lookupRate(table, "azure_ai/kimi-latest")).toEqual(
+      lookupRate(table, "azure_ai/kimi-k3"),
+    );
+  });
+
+  it("prices a bare name at the maker's alias_of rate over a reseller's price", () => {
+    const resellers = { "fireworks_ai/routers/kimi-latest": rate(2e-6, 2e-7) };
+    const makers = {
+      "moonshot/kimi-latest": { alias_of: "moonshot/kimi-k3" },
+      "moonshot/kimi-k3": rate(3e-6, 3e-7),
+      short: { alias_of: "kimi-latest" },
+      "moonshot/direct-model": rate(5e-6),
+      "zai/direct-model": { alias_of: "moonshot/kimi-k3" },
+    };
+
+    for (const document of [
+      { ...resellers, ...makers },
+      { ...makers, ...resellers },
+    ]) {
+      const table = parseRateTable(document);
+      const maker = lookupRate(table, "moonshot/kimi-k3");
+      expect(lookupRate(table, "kimi-latest")).toEqual(maker);
+      expect(lookupRate(table, "short")).toEqual(maker);
+      expect(lookupRate(table, "direct-model")?.inputCostPerToken).toBe(5e-6);
+    }
+
+    // kimi-k3 is corrected first, which makes the makers disagree on kimi-latest: the reseller's price stays.
+    const disagreeing = parseRateTable({
+      "fireworks_ai/kimi-latest": rate(5e-6),
+      "fireworks_ai/kimi-k3": rate(2e-6),
+      "moonshot/kimi-v3": rate(3e-6),
+      "moonshot/kimi-k3": { alias_of: "moonshot/kimi-v3" },
+      "moonshot/kimi-latest": { alias_of: "kimi-k3" },
+      "zai/kimi-latest": { alias_of: "fireworks_ai/kimi-k3" },
+      short: { alias_of: "kimi-latest" },
+    });
+    expect(lookupRate(disagreeing, "kimi-k3")?.inputCostPerToken).toBe(3e-6);
+    expect(lookupRate(disagreeing, "kimi-latest")?.inputCostPerToken).toBe(5e-6);
+    expect(lookupRate(disagreeing, "short")?.inputCostPerToken).toBe(5e-6);
+
+    // Corrections that depend on each other keep the resellers' prices, whatever else the table holds.
+    const circular = {
+      "fireworks_ai/kimi-latest": rate(5e-6),
+      "fireworks_ai/kimi-k3": rate(2e-6),
+      "moonshot/kimi-k3": { alias_of: "kimi-latest" },
+      "moonshot/kimi-latest": { alias_of: "kimi-k3" },
+      "zai/kimi-latest": { alias_of: "fireworks_ai/kimi-k3" },
+      short: { alias_of: "kimi-latest" },
+    };
+    for (const document of [circular, { ...circular, "reseller/unrelated": rate(7e-6) }]) {
+      const table = parseRateTable(document);
+      expect(lookupRate(table, "kimi-latest")?.inputCostPerToken).toBe(5e-6);
+      expect(lookupRate(table, "kimi-k3")?.inputCostPerToken).toBe(2e-6);
+      expect(lookupRate(table, "short")?.inputCostPerToken).toBe(5e-6);
+    }
   });
 
   it("prices a bare name at the model maker's rate when a reseller marks it up", () => {
@@ -506,5 +664,35 @@ describe("usage pricing", () => {
     });
 
     expect(lookupRate(table, "example-model")).toBeNull();
+  });
+
+  it("prices Z.AI, Moonshot and MiniMax bare names at the maker's rate when resellers disagree", () => {
+    const resellers = {
+      "kyma/glm-5.3": rate(1.178e-6),
+      "together_ai/zai-org/GLM-5.3": rate(1.26e-6),
+      "kyma/kimi-k3.1-pro": rate(2.7e-6),
+      "azure_ai/kimi-k3.1-pro": rate(2.3e-6),
+      "kyma/minimax-m3.1-flash": rate(2.025e-7),
+      "refuseless/minimax-m3.1-flash": rate(5e-8),
+    };
+    const makers = {
+      "zai/glm-5.3": rate(1.4e-6),
+      "moonshot/kimi-k3.1-pro": rate(2e-6),
+      "minimax/MiniMax-M3.1-Flash": rate(1.5e-7),
+    };
+
+    for (const document of [
+      { ...resellers, ...makers },
+      { ...makers, ...resellers },
+    ]) {
+      const table = parseRateTable(document);
+      expect(lookupRate(table, "glm-5.3")).toEqual(lookupRate(table, "zai/glm-5.3"));
+      expect(lookupRate(table, "kimi-k3.1-pro")).toEqual(
+        lookupRate(table, "moonshot/kimi-k3.1-pro"),
+      );
+      expect(lookupRate(table, "minimax-m3.1-flash")).toEqual(
+        lookupRate(table, "minimax/MiniMax-M3.1-Flash"),
+      );
+    }
   });
 });

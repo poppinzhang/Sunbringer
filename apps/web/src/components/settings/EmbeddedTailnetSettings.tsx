@@ -265,7 +265,11 @@ function EmbeddedTailnetPairingCode({
         <span>{formatExpiresInLabel(activeIssuedCode.expiresAt, nowMs, m)}</span>
       </p>
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <code className="font-mono text-base font-semibold tracking-wider text-foreground select-all">
+        <code
+          dir="ltr"
+          data-broadcast-private
+          className="font-mono text-base font-semibold tracking-wider text-foreground select-all"
+        >
           {formattedCode}
         </code>
         <div className="flex flex-wrap items-center gap-1.5">
@@ -753,7 +757,13 @@ export function EmbeddedTailnetSettings({
                         : gt({ context: "verb, copies a Tailscale sign-in link" })`Copy link`}
                     </Button>
                   </div>
-                  <p className="truncate font-mono text-xs text-muted-foreground">{safeLoginUrl}</p>
+                  <p
+                    dir="ltr"
+                    data-broadcast-private
+                    className="truncate font-mono text-xs text-muted-foreground"
+                  >
+                    {safeLoginUrl}
+                  </p>
                 </>
               ) : status?.error !== undefined ? (
                 <div>
@@ -835,7 +845,11 @@ export function EmbeddedTailnetSettings({
                 <p>
                   <T>
                     For browser access on this tailnet, open{" "}
-                    <code className="font-mono break-all text-foreground select-all">
+                    <code
+                      dir="ltr"
+                      data-broadcast-private
+                      className="font-mono break-all text-foreground select-all"
+                    >
                       <Var>{directUrl}</Var>
                     </code>
                     .
@@ -896,7 +910,11 @@ export function EmbeddedTailnetSettings({
                   <T>Configure</T>
                 </button>
                 {!configOpen && collapsedSummary ? (
-                  <span className="truncate font-mono text-xs text-muted-foreground/80">
+                  <span
+                    dir="ltr"
+                    data-broadcast-private
+                    className="truncate font-mono text-xs text-muted-foreground/80"
+                  >
                     {collapsedSummary}
                   </span>
                 ) : null}
@@ -942,6 +960,8 @@ export function EmbeddedTailnetSettings({
                       </label>
                       <Input
                         id={controlUrlInputId}
+                        dir="ltr"
+                        data-broadcast-field
                         type="url"
                         size="sm"
                         font="mono"
@@ -980,6 +1000,8 @@ export function EmbeddedTailnetSettings({
                     </label>
                     <Input
                       id={hostnameInputId}
+                      dir="ltr"
+                      data-broadcast-field
                       size="sm"
                       font="mono"
                       value={form.hostname}
@@ -993,7 +1015,7 @@ export function EmbeddedTailnetSettings({
                       {showHostnamePreview ? (
                         <T>
                           Will register as{" "}
-                          <code className="font-mono text-foreground">
+                          <code data-broadcast-private className="font-mono text-foreground">
                             <Var>{hostnamePreview}</Var>
                           </code>
                           .
@@ -1013,6 +1035,7 @@ export function EmbeddedTailnetSettings({
                     </label>
                     <Input
                       id={authKeyInputId}
+                      dir="ltr"
                       type="password"
                       size="sm"
                       font="mono"

@@ -4,7 +4,10 @@ import { describe, expect, it, vi } from "vite-plus/test";
 
 const device = vi.hoisted(() => ({
   secureStore: new Map<string, string>(),
-  shells: new Map<string, { latestRun: null; latestUserMessageAt: string | null }>(),
+  shells: new Map<
+    string,
+    { latestRun: null; latestUserMessageAt: string | null; archivedAt: null }
+  >(),
   forkCommands: new Map<string, string>(),
   turnTargets: [] as string[],
   loseForkReply: true,
@@ -34,6 +37,7 @@ vi.mock("../../state/atom-registry", () => ({
 vi.mock("../../state/threads", () => ({
   environmentThreadShells: { threadShellAtom: (ref: { threadId: string }) => ref.threadId },
   threadEnvironment: {
+    confirmSideChatTurn: "confirmSideChatTurn",
     forkSideChat: "fork",
     delete: "delete",
     setRuntimeMode: "setRuntimeMode",
@@ -49,7 +53,11 @@ vi.mock("../../state/use-atom-command", () => ({
         const { commandId, targetThreadId } = call.input;
         if (!device.forkCommands.has(commandId)) {
           device.forkCommands.set(commandId, targetThreadId);
-          device.shells.set(targetThreadId, { latestRun: null, latestUserMessageAt: null });
+          device.shells.set(targetThreadId, {
+            latestRun: null,
+            latestUserMessageAt: null,
+            archivedAt: null,
+          });
         }
         if (device.loseForkReply) return { _tag: "Failure", cause: Cause.interrupt() };
       }
@@ -64,7 +72,12 @@ describe("useStartSideChat", () => {
       environmentId: EnvironmentId.make("environment"),
       threadId: ThreadId.make("parent"),
     };
-    const message = { text: "What should we check?", attachments: [], titleSeed: "Check" };
+    const message = {
+      text: "What should we check?",
+      attachments: [],
+      draftAttachments: [],
+      titleSeed: "Check",
+    };
     const settings = {
       runtimeMode: "full-access",
       modelSelection: { instanceId: "replay", model: "replay" },

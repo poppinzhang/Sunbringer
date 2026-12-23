@@ -4,6 +4,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
+import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
 import { msg } from "gt-i18n";
@@ -24,6 +25,7 @@ import * as ElectronProtocol from "../electron/ElectronProtocol.ts";
 import * as ElectronWindow from "../electron/ElectronWindow.ts";
 import * as DesktopUserData from "./DesktopUserData.ts";
 import * as DesktopEnvironment from "./DesktopEnvironment.ts";
+import * as DesktopState from "./DesktopState.ts";
 import * as DesktopWebLinks from "./DesktopWebLinks.ts";
 
 /** Claims the profile and routes launch links, second instances and opened files to the app. */
@@ -43,6 +45,7 @@ export class DesktopLaunch extends Context.Service<
       | ElectronApp.ElectronApp
       | ElectronDialog.ElectronDialog
       | ElectronWindow.ElectronWindow
+      | DesktopState.DesktopState
       | DesktopWebLinks.DesktopWebLinks
       | Scope.Scope
     >;
@@ -112,6 +115,7 @@ export const make = Effect.gen(function* () {
       const electronDialog = yield* ElectronDialog.ElectronDialog;
       const electronWindow = yield* ElectronWindow.ElectronWindow;
       const webLinks = yield* DesktopWebLinks.DesktopWebLinks;
+      const { quitClosedWindows } = yield* DesktopState.DesktopState;
       const context = yield* Effect.context<ElectronWindow.ElectronWindow>();
       const runPromise = Effect.runPromiseWith(context);
       let channelSwitchPromptOpen = false;
@@ -252,10 +256,28 @@ export const make = Effect.gen(function* () {
         void runPromise(webLinks.receive(NodeURL.pathToFileURL(path).href));
       });
       const appSchemePrefix = `${ElectronProtocol.getDesktopScheme(environment.isDevelopment)}://`;
+      let relaunchAfterQuit = false;
       handleSecondInstance = (argv, additionalData) => {
         // dev-electron.mjs tags its launches. One that lost the single-instance lock to a
         // window still running must not pull that window forward.
         if (argv?.includes(DEV_SUPERVISED_LAUNCH_FLAG)) return;
+        // Quit has closed every window but still holds the lock, so this launch already quit.
+        // Electron starts it again once this process exits.
+        if (Ref.getUnsafe(quitClosedWindows)) {
+          if (relaunchAfterQuit) return;
+          relaunchAfterQuit = true;
+          const incoming = decodeLaunchInstanceMetadata(additionalData);
+          void runPromise(
+            electronApp.relaunch({
+              execPath:
+                Option.isSome(incoming) && path.isAbsolute(incoming.value.execPath)
+                  ? incoming.value.execPath
+                  : execPath,
+              args: argv?.slice(1) ?? [],
+            }),
+          );
+          return;
+        }
         if (
           argv?.some(
             (value) =>

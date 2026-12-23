@@ -7,6 +7,7 @@ import {
   type ProviderInstanceId,
   type ProviderInteractionMode,
   type OrchestrationV2LinkedSender,
+  type OrchestrationV2ThreadReference,
   type RuntimeMode,
   type ThreadId,
 } from "@t3tools/contracts";
@@ -182,6 +183,12 @@ export interface McpInvocationScope {
   /** Set from `t3-tool-exposure` when an ACP client defers optional Sunbringer MCP tools. */
   readonly toolExposure?: McpToolExposureMode | undefined;
 }
+
+/** The thread whose agent is calling: one here, or a linked environment's calling through its link. */
+export const callerThread = (
+  scope: Pick<McpInvocationScope, "thread" | "client">,
+): OrchestrationV2ThreadReference | undefined =>
+  scope.thread === undefined ? scope.client?.senderThread : { threadId: scope.thread.threadId };
 
 /**
  * Sunbringer renders `t3-thread://` links as thread chips. Outside MCP clients get a

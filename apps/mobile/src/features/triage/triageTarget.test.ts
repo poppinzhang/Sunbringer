@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { pickTriageEnvironment } from "./triageTarget";
+import { pickTriageEnvironment } from "@t3tools/client-runtime/state/triage-target";
 
 describe("pickTriageEnvironment", () => {
   it("triages the machine on screen", () => {

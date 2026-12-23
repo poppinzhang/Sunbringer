@@ -31,13 +31,13 @@ import {
   updateThemeColorFamily,
   CUSTOM_THEMES_STORAGE_KEY,
   createVividThemeColors,
-  getDefaultThemeColors,
   themeColorToHex,
   toCanonicalThemeColor,
   THEME_FILE_VERSION,
   themeIdFromName,
   withInstalledThemeId,
 } from "./themePalette";
+import { getDefaultThemeColors } from "@t3tools/shared/themeColors";
 
 function asHex(value: string): string {
   const hex = themeColorToHex(value);

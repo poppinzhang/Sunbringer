@@ -2,18 +2,10 @@
   "c3508668cd016ed4": "Sunbringer no pudo iniciarse",
   "47178d8d055fa12c": "Este directorio de Sunbringer no está disponible",
   "a296e790f9a214aa": ["¿Cambiar a ", ["requestedApp"], "?"],
-  "0ce4afa127b42905": [
-    "Al cambiar, se cerrará ",
-    ["runningApp"],
-    ". Los comandos de los terminales locales se detendrán y los agentes en ejecución podrían interrumpirse."
-  ],
+  "0ce4afa127b42905": ["Al cambiar, se cerrará ", ["runningApp"], ". Los comandos de los terminales locales se detendrán y los agentes en ejecución podrían interrumpirse."],
   "ca6445ddae9080f7": ["Cambiar a ", ["requestedApp"]],
   "0d4569fb5cff90e0": "Buscando una versión más reciente…",
-  "be924a534cb8ecc5": [
-    "La versión ",
-    ["version"],
-    " está disponible. Puede incluir una corrección."
-  ],
+  "be924a534cb8ecc5": ["La versión ", ["version"], " está disponible. Puede incluir una corrección."],
   "72dea87608e4858d": ["Actualizar a ", ["version"]],
   "6c20f0e321c37953": ["Descargando ", ["version"], "."],
   "c94fd55a1205c79a": ["Descargando ", ["version"], " (", ["percent"], " %)."],
@@ -26,12 +18,7 @@
   "36376190a4b2e0fa": "Salir",
   "8ac85f6f6b935f15": "El servidor no escribió ninguna salida.",
   "ddc923796af81aa0": "Esta versión de Sunbringer no admite el historial de migraciones de la base de datos. Usa la compilación que escribió por última vez en la base de datos o instala una actualización compatible.",
-  "bb720b9d8d62c87f": [
-    "Versión ",
-    ["version"],
-    ". Sunbringer lo vuelve a intentar en segundo plano. Registros: ",
-    ["logDir"]
-  ],
+  "bb720b9d8d62c87f": ["Versión ", ["version"], ". Sunbringer lo vuelve a intentar en segundo plano. Registros: ", ["logDir"]],
   "4f12f349194f1c68": "El backend de WSL sigue sin estar disponible",
   "b0b1993d1546c698": "Sunbringer usará el backend de Windows en este inicio y volverá a intentar WSL la próxima vez que se abra la app.",
   "1d2cdba7f33a334f": "No se pudo iniciar el backend de WSL",
@@ -53,15 +40,7 @@
     ["command"],
     "` y vuelve a abrir Sunbringer. También puedes definir otro SUNBRINGER_HOME y emparejarte con el servidor en ejecución."
   ],
-  "5db37962a747e3ec": [
-    "El servicio en segundo plano de Sunbringer está usando este directorio de Sunbringer (PID ",
-    ["pid"],
-    ", puerto ",
-    ["port"],
-    "). Detenlo con `",
-    ["command"],
-    "` y vuelve a abrir Sunbringer. También puedes definir otro SUNBRINGER_HOME y emparejarte con el servidor en ejecución."
-  ],
+  "5db37962a747e3ec": ["El servicio en segundo plano de Sunbringer está usando este directorio de Sunbringer (PID ", ["pid"], ", puerto ", ["port"], "). Detenlo con `", ["command"], "` y vuelve a abrir Sunbringer. También puedes definir otro SUNBRINGER_HOME y emparejarte con el servidor en ejecución."],
   "ae6ba3be258b8457": [
     "Otro servidor de Sunbringer (por ejemplo, `sunbringer serve` o uno iniciado por SSH) está usando este directorio de Sunbringer (PID ",
     ["pid"],
@@ -82,11 +61,7 @@
   "bec9cd92b8557fb9": "Configurar Accesibilidad",
   "b4083a48aa3b4572": "Configurar Acceso total al disco",
   "50b0934ec6b10829": ["↑ Arrastra ", ["appName"], " a la lista de arriba"],
-  "ea9fe067437bddfb": [
-    "Arrastra ",
-    ["appName"],
-    " a Ajustes del Sistema o haz clic para mostrarlo en el Finder"
-  ],
+  "ea9fe067437bddfb": ["Arrastra ", ["appName"], " a Ajustes del Sistema o haz clic para mostrarlo en el Finder"],
   "399c67c8d01fcfa7": "Cerrar el asistente de permisos",
   "8930286b4c6e67d8": "Ninguna autoridad de confianza emitió este certificado.",
   "fafa28a9a0c86ad8": "Este certificado no es para esta dirección.",
@@ -101,13 +76,7 @@
   "744985ab3a0d1e4e": "Cancelar",
   "a1f25b9eb19f653d": ["No se puede cambiar a ", ["requestedApp"]],
   "e596d72661bcd5cc": "Comprueba que la aplicación siga instalada y que tengas permiso para abrirla.",
-  "bc6141a0927f0417": [
-    "Después de este mensaje, se cerrará ",
-    ["runningApp"],
-    ". Abre ",
-    ["requestedApp"],
-    " manualmente para continuar."
-  ],
+  "bc6141a0927f0417": ["Después de este mensaje, se cerrará ", ["runningApp"], ". Abre ", ["requestedApp"], " manualmente para continuar."],
   "7fbe6d61df6b59b8": ["¿Abrir este enlace ", ["protocol"], "?"],
   "e2bde7802b0fb8b2": ["Una página del navegador quiere abrir otra aplicación:\n\n", ["url"]],
   "c4e4ae0b8fe1b147": "Confiar y recordar",
@@ -157,17 +126,7 @@
   "2a756fa33474e953": "Reiniciar",
   "ff98238d55935e08": "Error al buscar actualizaciones",
   "fd5639b545281ae6": "No se pudo buscar actualizaciones.",
-  "e370358afa225f8f": [
-    "Esta compilación ",
-    ["build"],
-    " no puede actualizarse por sí sola desde el canal ",
-    ["saved"],
-    ". Vuelve a poner el canal de actualizaciones en ",
-    ["build"],
-    " o usa Revisar junto a Canal de actualizaciones para reintentar el cambio a ",
-    ["saved"],
-    "."
-  ],
+  "e370358afa225f8f": ["Esta compilación ", ["build"], " no puede actualizarse por sí sola desde el canal ", ["saved"], ". Vuelve a poner el canal de actualizaciones en ", ["build"], " o usa Revisar junto a Canal de actualizaciones para reintentar el cambio a ", ["saved"], "."],
   "1f5f812f6dfbddce": "Se produjo un error desconocido. Vuelve a intentarlo más tarde.",
   "21f3082feec7a4a3": "Actualizaciones no disponibles",
   "f50c240922fc42a6": "Las actualizaciones automáticas no están disponibles ahora mismo.",

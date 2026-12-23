@@ -140,7 +140,7 @@ const withService = <A, E>(
     readonly closedFirst?: boolean;
     readonly removeFails?: boolean;
     readonly withoutDirectory?: boolean;
-    readonly afterCreate?: Effect.Effect<void>;
+    readonly afterStore?: Effect.Effect<void>;
     readonly resolver?: Layer.Layer<SecretResolver.SecretResolver>;
   } = {},
 ) =>
@@ -211,8 +211,8 @@ const withService = <A, E>(
         ServerSecretStore.ServerSecretStore.of({
           ...store,
           ...(options.withoutDirectory || !directory ? {} : { directory }),
-          create: (name, value) =>
-            store.create(name, value).pipe(Effect.andThen(options.afterCreate ?? Effect.void)),
+          set: (name, value) =>
+            store.set(name, value).pipe(Effect.andThen(options.afterStore ?? Effect.void)),
           remove: (name) =>
             options.removeFails
               ? Effect.fail(
@@ -604,6 +604,37 @@ it.effect("a save whose record failed can be saved again", () =>
   ),
 );
 
+it.effect(
+  "a pasted secret can be read through a reference, and a locked provider writes nothing",
+  () => {
+    const { state, layer } = fakeVault();
+    state.unlocked = false;
+    return Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const directory = yield* fs.makeTempDirectoryScoped({ prefix: "secret-files-test-" });
+      yield* withService(
+        ({ service }) =>
+          Effect.gen(function* () {
+            const input = {
+              threadId,
+              requestNamespace: "composer",
+              requestKey: "key-1",
+              reference: { provider: vault, reference: "fake://github/token" },
+            };
+            const locked = yield* service.savePasted(input).pipe(Effect.flip);
+            assert.equal(locked.reason, "reference_unreadable");
+            assert.isFalse(yield* fs.exists(`${directory}/files`));
+
+            state.unlocked = true;
+            const file = yield* service.savePasted(input);
+            assert.equal(yield* fs.readFileString(file), "ghp_from_vault");
+          }),
+        { directory, resolver: layer },
+      );
+    }).pipe(Effect.provide(NodeServices.layer));
+  },
+);
+
 it.effect("a ref only works in the project it was entered for", () =>
   withService(({ service }) =>
     Effect.gen(function* () {
@@ -889,7 +920,7 @@ it.effect("a fields answer interrupted between two values keeps neither", () =>
           assert.deepEqual(yield* storedValues, []);
         }),
       {
-        afterCreate: Deferred.succeed(firstStored, undefined).pipe(Effect.andThen(Effect.never)),
+        afterStore: Deferred.succeed(firstStored, undefined).pipe(Effect.andThen(Effect.never)),
         fields: [
           { name: "email", label: "Email" },
           { name: "password", label: "Password" },

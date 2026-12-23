@@ -9,7 +9,10 @@ import { DEFAULT_RESOLVED_KEYBINDINGS } from "@t3tools/shared/keybindings";
 import { createRef, type RefObject, useState } from "react";
 import { page, userEvent } from "vite-plus/test/browser";
 import { describe, expect, it, vi } from "vite-plus/test";
-import { mergePullRequestLists, type MergedPullRequestList } from "./pullRequestList.logic";
+import {
+  mergePullRequestLists,
+  type MergedPullRequestList,
+} from "@t3tools/client-runtime/pull-request-list-merge";
 import type { PullRequestsSearch } from "./usePullRequestListView";
 
 const prPageState = vi.hoisted(() => ({

@@ -46,7 +46,7 @@ vi.mock("../../state/query", () => ({
       : { data: null, error: null, isSuccess: false, failure: null, refresh: async () => {} },
 }));
 vi.mock("../../state/presentation", () => ({
-  useEnvironmentPresentation: () => ({ isReady: true, presentation: null }),
+  useEnvironmentConnection: () => ({ isReady: true, connection: null }),
 }));
 vi.mock("../../state/projects", () => ({
   projectEnvironment: {

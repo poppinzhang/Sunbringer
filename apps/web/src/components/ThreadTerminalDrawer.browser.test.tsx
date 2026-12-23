@@ -14,11 +14,11 @@ import {
 import { Cause } from "effect";
 import { compileResolvedKeybindingsConfig, DEFAULT_KEYBINDINGS } from "@t3tools/shared/keybindings";
 import { Atom, AsyncResult } from "effect/reactivity";
-import type { GhosttyTerminalSurfaceOptions } from "~/terminal/ghostty/surface";
+import type { GhosttyTerminalSurfaceOptions } from "@t3tools/terminal-ghostty/surface";
 import { AppAtomRegistryProvider, appAtomRegistry } from "../rpc/atomRegistry";
 import { useRightPanelStore } from "../rightPanelStore";
 import { useTerminalUiStateStore } from "../terminalUiStateStore";
-import { extractTerminalLinks } from "../terminal-links";
+import { extractTerminalLinks } from "@t3tools/terminal-ghostty/links";
 import { expect, it, vi } from "vite-plus/test";
 import { userEvent } from "vite-plus/test/browser";
 import { act, fakeTimers, render } from "../../test/render";
@@ -111,7 +111,7 @@ const createFakeSurface = (options: GhosttyTerminalSurfaceOptions): object =>
         key === "then" ? undefined : key in target ? Reflect.get(target, key) : () => undefined,
     },
   );
-vi.mock("~/terminal/ghostty/surface", () => ({
+vi.mock("@t3tools/terminal-ghostty/surface", () => ({
   GhosttyTerminalSurface: {
     create: (mount: HTMLElement, options: GhosttyTerminalSurfaceOptions) =>
       new Promise((resolve) => {
@@ -757,8 +757,11 @@ it("drops the rest of a split paste when the shell restarts mid-paste", async ()
     fixture.sessionEvent(threadRef, "restarted");
     settleWrite();
   });
+  // The paste ends with an abort write, and typing waits for it.
   fixture.typeIntoSurface?.("after");
-  expect(fixture.writes.map(({ data }) => data.length)).toEqual([65_536, 5]);
+  expect(fixture.writes.map(({ data }) => data.length)).toEqual([65_536, 0]);
+  await act(async () => settleWrite());
+  expect(fixture.writes.map(({ data }) => data.length)).toEqual([65_536, 0, 5]);
 });
 
 it.each([

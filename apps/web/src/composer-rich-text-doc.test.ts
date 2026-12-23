@@ -5,14 +5,14 @@ import { Node as ProseMirrorNode } from "@tiptap/pm/model";
 import { EditorState, TextSelection } from "@tiptap/pm/state";
 import { splitBlockKeepMarks } from "@tiptap/pm/commands";
 import { describe, expect, it, onTestFinished } from "vite-plus/test";
-import { serializeComposerFileLink } from "@t3tools/shared/composerTrigger";
-
-import { markdownTree } from "./markdown/wordsHast";
+import { collectComposerContextReferences } from "@t3tools/shared/composerContextReferences";
 import {
   collapseExpandedComposerCursor,
-  expandCollapsedComposerCursor,
   pastedPathQueryLength,
+  expandCollapsedComposerCursor,
 } from "./composer-logic";
+import { serializeComposerFileLink } from "@t3tools/shared/composerTrigger";
+import { markdownTree } from "./markdown/wordsHast";
 
 import {
   buildDocJson,
@@ -36,7 +36,7 @@ import {
   skillChipReplacements,
   stepCaretAcrossStyledEdge,
   surroundSelectionWithMark,
-} from "./composer-rich-text-doc";
+} from "@t3tools/client-runtime/composer-editor/rich-text-doc";
 
 function stubAtom(name: string, attrs: Record<string, { default: unknown }>) {
   return Node.create({
@@ -275,6 +275,35 @@ describe("literal editor answers", () => {
 });
 
 describe("composer rich text document model", () => {
+  it("maps cursors from the serialized doc's own context references", () => {
+    const chip = (id: string) => `[${id}](t3-context://v1/thread/${id})`;
+    const source = [
+      `Intro ${chip("a")} @src/a.ts $skill`,
+      "```ts",
+      `const link = "${chip("in-fence")}";`,
+      "```",
+      `Between ${chip("b")} ${chip("a")} [${chip("c")}]`,
+      "~~~",
+      "still code",
+      "~~~",
+      `After ${chip("d")}`,
+      "```",
+      `unfinished ${chip("e")}`,
+    ].join("\n");
+    const doc = ProseMirrorNode.fromJSON(
+      schema,
+      buildDocJson(source, (name) => ({ label: name, description: null })),
+    );
+    const map = serializeEditorDoc(doc);
+    expect(map.contextReferences).toEqual(collectComposerContextReferences(map.value));
+    expect(map.contextIds).toEqual(["a", "b", "c", "d", "e"]);
+    for (let offset = 0; offset <= map.value.length; offset += 1) {
+      expect(collapseExpandedComposerCursor(map.value, offset, false, map.contextReferences)).toBe(
+        collapseExpandedComposerCursor(map.value, offset),
+      );
+    }
+  });
+
   it("rebases reused marked runs and chips when editing preceding text", () => {
     const source = "First line\n> **review** $check and *iterative* notes\n\nNext line";
     const docFrom = (value: string) =>

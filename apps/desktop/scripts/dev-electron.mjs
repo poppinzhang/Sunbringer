@@ -114,9 +114,12 @@ function log(message) {
   console.error(`[dev-electron] ${message}`);
 }
 
+// Side-by-side dev windows (each with its own SUNBRINGER_DESKTOP_USER_DATA_DIR) keep each other.
+const keepOtherDevApps = process.env.SUNBRINGER_DESKTOP_KEEP_OTHER_DEV_APPS === "1";
+
 // Other instances are diagnostic only. Stop only the child we launched.
 function findDevApps() {
-  return hostPlatform === "win32"
+  return hostPlatform === "win32" || keepOtherDevApps
     ? Promise.resolve([])
     : DevAppCleanup.runDevAppCleanup(DevAppCleanup.findDevApps(desktopDir));
 }
@@ -129,6 +132,9 @@ function startApp() {
   const electronArgs = [
     devSupervisedLaunchFlag,
     ...(remoteDebuggingPort ? [`--remote-debugging-port=${remoteDebuggingPort}`] : []),
+    // e.g. --use-mock-keychain, so a test instance never touches the login keychain.
+    ...(process.env.SUNBRINGER_DESKTOP_EXTRA_ELECTRON_ARGS?.trim().split(/\s+/).filter(Boolean) ??
+      []),
   ];
   const launchArgs = devProtocolClient
     ? electronArgs

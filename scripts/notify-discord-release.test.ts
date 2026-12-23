@@ -212,6 +212,21 @@ it("accepts exactly 4096 description characters and splits the next character", 
   assertDiscordLimits(longer);
 });
 
+it("links bare pull request numbers in generated summaries without rewriting existing links", () => {
+  const releaseUrl = new URL("https://github.com/poppinzhang/Sunbringer/releases/tag/v1.2.3");
+  const pull = "https://github.com/poppinzhang/Sunbringer/pull";
+  const summary = `#1 first\n- Fix (#2) and #3, see [#4](${pull}/4) and [notes](https://example.com/#5); org/repo#6`;
+  const payloads = buildDiscordReleaseAnnouncement({
+    ...nightlyAnnouncement,
+    releaseUrl,
+    releaseNotes: `${summary}\n<details>\n* hidden\n</details>`,
+  });
+  assert.equal(
+    payloadDescription(payloads),
+    `${intro}\n\n[#1](${pull}/1) first\n- Fix ([#2](${pull}/2)) and [#3](${pull}/3), see [#4](${pull}/4) and [notes](https://example.com/#5); org/repo#6\n\n[Full changelog](${releaseUrl.href})`,
+  );
+});
+
 it("suppresses everyone, here, user, and role mentions on every message", () => {
   const mentions = `@everyone @here <@123> <@!123> <@&456> <@&${nightlyAnnouncement.roleId}>`;
   const inert = mentions.replaceAll("@", "@\u200b");

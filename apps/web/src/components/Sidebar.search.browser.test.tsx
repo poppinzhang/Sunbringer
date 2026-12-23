@@ -1,15 +1,10 @@
-import { createMemoryHistory } from "@tanstack/react-router";
-import { DEFAULT_CLIENT_SETTINGS } from "@t3tools/contracts/settings";
 import type * as Context from "effect/Context";
 import { expect, it, vi } from "vite-plus/test";
 import { cdp, page, userEvent } from "vite-plus/test/browser";
 
 import "~/index.css";
 
-import { AppRoot } from "~/AppRoot";
-import { __setClientSettingsForTests } from "~/hooks/useSettings";
 import * as primaryAuth from "~/environments/primary/auth";
-import { getRouter } from "~/router";
 import { useSearchQueryHistoryStore } from "~/searchQueryHistoryStore";
 import {
   ENVIRONMENT_ID,
@@ -17,7 +12,7 @@ import {
   threadWithHistory,
   type FakeDriver,
 } from "../../test/fakeEnvironment";
-import { render } from "../../test/render";
+import { openApp } from "../../test/openApp";
 
 vi.mock("~/environments/primary/auth", { spy: true });
 vi.mock("~/components/ThreadRouteView", () => ({ ThreadRouteView: () => null }));
@@ -43,28 +38,19 @@ async function openSearchApp(history: ReadonlyArray<string> = []) {
   searchHistory.clear();
   for (const query of history) searchHistory.remember(query);
   stack.use(installFakeEnvironment([first, second]));
-  __setClientSettingsForTests({
-    ...DEFAULT_CLIENT_SETTINGS,
-    onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
-  });
   stack.use(
     vi
       .spyOn(primaryAuth, "resolveInitialServerAuthGateState")
       .mockResolvedValue({ status: "authenticated" }),
   );
   await page.viewport(1400, 900);
-  const router = getRouter(
-    createMemoryHistory({ initialEntries: [`/${ENVIRONMENT_ID}/${second.id}`] }),
-  );
-  await router.load();
-  // AppRoot owns the application router.
-  const screen = stack.use(await render(<AppRoot router={router} />, { router: false }));
+  const screen = stack.use(await openApp(`/${ENVIRONMENT_ID}/${second.id}`));
   await vi.waitFor(() => {
-    expect(router.state.location.pathname).toBe(`/${ENVIRONMENT_ID}/${second.id}`);
+    expect(screen.router.state.location.pathname).toBe(`/${ENVIRONMENT_ID}/${second.id}`);
   });
   return {
     app: stack.move(),
-    router,
+    router: screen.router,
     search: screen.getByRole("combobox", { name: "Search threads" }),
     results: screen.getByRole("listbox", { name: "Thread search results" }),
     recent: screen.getByRole("listbox", { name: "Recent searches" }),
@@ -157,20 +143,11 @@ it("shares recent searches across tabs and keeps them for the session when stora
 it("does not scroll the results when the pointer lands on a partly hidden row", async () => {
   const threads = Array.from({ length: 24 }, (_, index) => threadWithHistory(`search-${index}`, 0));
   using _environment = installFakeEnvironment(threads);
-  __setClientSettingsForTests({
-    ...DEFAULT_CLIENT_SETTINGS,
-    onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
-  });
   using _auth = vi
     .spyOn(primaryAuth, "resolveInitialServerAuthGateState")
     .mockResolvedValue({ status: "authenticated" });
   await page.viewport(1400, 480);
-  const router = getRouter(
-    createMemoryHistory({ initialEntries: [`/${ENVIRONMENT_ID}/${threads[0]!.id}`] }),
-  );
-  await router.load();
-  // AppRoot owns the application router.
-  await using screen = await render(<AppRoot router={router} />, { router: false });
+  await using screen = await openApp(`/${ENVIRONMENT_ID}/${threads[0]!.id}`);
   const search = screen.getByRole("combobox", { name: "Search threads" });
   await userEvent.fill(search, "search-");
 

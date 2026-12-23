@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vite-plus/test";
-import { byTimestamp, compareTimestamps, msUntilRelativeTimeChange, relativeTime } from "./time";
+import {
+  formatCompactRelativeTime,
+  msUntilRelativeTimeChange,
+} from "@t3tools/client-runtime/relative-time";
+import { mSource } from "gt-react-native";
+import { compareTimestamps } from "./time";
 
 const at = "2026-10-19T12:00:00.000Z";
 const timestamp = Date.parse(at);
@@ -20,23 +25,11 @@ describe("timestamp order", () => {
       "2026-07-05T00:30:00.5Z",
     ]);
   });
-  it("keeps equal instants in input order whichever way it sorts", () => {
-    const rows = [
-      { id: "comment", date: "2026-07-05T00:30:00Z" },
-      { id: "commit", date: "2026-07-04T20:30:00-04:00" },
-      { id: "older", date: "2026-07-04T00:00:00Z" },
-    ];
-    const ids = (newestFirst: boolean) =>
-      rows.toSorted(byTimestamp(newestFirst)).map((row) => row.id);
-
-    expect(ids(false)).toEqual(["older", "comment", "commit"]);
-    expect(ids(true)).toEqual(["comment", "commit", "older"]);
-  });
 });
 
 describe("relative time", () => {
   it.each([
-    [59_999, "<1m", "1m"],
+    [59_999, "now", "1m"],
     [119_999, "1m", "2m"],
     [3_599_999, "59m", "1h"],
     [7_199_999, "1h", "2h"],
@@ -44,9 +37,9 @@ describe("relative time", () => {
     [172_799_999, "1d", "2d"],
   ] as const)("updates at the next boundary after %i ms", (elapsed, before, after) => {
     const nowMs = timestamp + elapsed;
-    expect(relativeTime(at, nowMs)).toBe(before);
+    expect(formatCompactRelativeTime(at, mSource, nowMs)).toBe(before);
     expect(msUntilRelativeTimeChange(at, nowMs)).toBe(1);
-    expect(relativeTime(at, nowMs + 1)).toBe(after);
+    expect(formatCompactRelativeTime(at, mSource, nowMs + 1)).toBe(after);
   });
 
   it.each([
@@ -59,12 +52,12 @@ describe("relative time", () => {
   });
 
   it("keeps invalid timestamps static", () => {
-    expect(relativeTime("invalid", timestamp)).toBe("<1m");
+    expect(formatCompactRelativeTime("invalid", mSource, timestamp)).toBe("");
     expect(msUntilRelativeTimeChange("invalid", timestamp)).toBeNull();
   });
 
   it("waits until a future timestamp is a minute old, with bounded timers", () => {
-    expect(relativeTime(at, timestamp - 30_000)).toBe("<1m");
+    expect(formatCompactRelativeTime(at, mSource, timestamp - 30_000)).toBe("now");
     expect(msUntilRelativeTimeChange(at, timestamp - 30_000)).toBe(90_000);
     expect(msUntilRelativeTimeChange(at, timestamp - 30 * 86_400_000)).toBe(86_400_000);
   });

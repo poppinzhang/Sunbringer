@@ -9,6 +9,7 @@ import {
   findStackRoute,
   restoreDraftLinkState,
   shouldHandleAppLink,
+  takeCachedAndroidThreadPath,
   updateLinkedRoute,
 } from "./appLinking";
 
@@ -125,6 +126,39 @@ describe("consumeInitialAppURL", () => {
     } finally {
       warn.mockRestore();
     }
+  });
+});
+
+describe("takeCachedAndroidThreadPath", () => {
+  function cachedLinking(url: string | null) {
+    const linking = {
+      url,
+      getLinkingURL: () => linking.url,
+      clearInitialURL: vi.fn(() => {
+        linking.url = null;
+      }),
+    };
+    return linking;
+  }
+
+  it("opens a thread link tapped before navigation was ready, once", () => {
+    const linking = cachedLinking("sunbringer-preview://threads/env-1/thread-1");
+
+    expect(takeCachedAndroidThreadPath(linking)).toBe("/threads/env-1/thread-1");
+    expect(takeCachedAndroidThreadPath(linking)).toBeUndefined();
+    expect(linking.clearInitialURL).toHaveBeenCalledTimes(1);
+  });
+
+  it("leaves other cached links and a newer cached tap alone", () => {
+    const other = cachedLinking("sunbringer://pair?pairingUrl=x");
+    expect(takeCachedAndroidThreadPath(other)).toBeUndefined();
+
+    const newer = cachedLinking("sunbringer://threads/env-1/thread-2");
+    expect(
+      takeCachedAndroidThreadPath(newer, "sunbringer://threads/env-1/thread-1"),
+    ).toBeUndefined();
+    expect(other.clearInitialURL).not.toHaveBeenCalled();
+    expect(newer.clearInitialURL).not.toHaveBeenCalled();
   });
 });
 

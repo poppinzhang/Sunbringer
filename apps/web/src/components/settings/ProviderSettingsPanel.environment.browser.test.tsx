@@ -778,7 +778,6 @@ describe("ProviderSettingsForm", () => {
         definition={claude}
         value={value}
         idPrefix="provider-instance-claudeAgent"
-        variant="settings"
         onChange={onChange}
       />
     );

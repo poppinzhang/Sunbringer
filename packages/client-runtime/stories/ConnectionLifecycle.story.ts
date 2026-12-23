@@ -536,4 +536,58 @@ describe("Spec: Connection Lifecycle, Routing, Wakeups, and Registry", () => {
       );
     },
   );
+
+  it.effect(
+    "keeps the working route until a better LAN has connected, and reconnects over the last route",
+    () => {
+      const lan = "http://192.168.1.62:3773";
+      const remote = "http://remote-upgrade.example.test";
+      const box = Story.Host.define("env-route-upgrade", {
+        label: "Route Upgrade",
+        httpBaseUrl: remote,
+        aliasOrigins: [lan],
+      });
+
+      return Story.make({
+        name: "keeps-working-route-until-lan-connects",
+        hosts: [box],
+      })(
+        Story.Client.registerBearer(box, { httpBaseUrl: remote }),
+        Story.Client.awaitConnected(box, { minGeneration: 1 }),
+
+        // The LAN answers its check, but its socket never opens.
+        Connection.setEndpoint(box, { origin: lan, failSocketOpen: true }),
+        Connection.watchPhases(box),
+        Connection.pushDiscovery(box, { directEndpoints: [{ httpBaseUrl: lan, kind: "lan" }] }),
+        Connection.stepUntil(box, { step: "100 millis", maxSteps: 20, preparedUrl: lan }),
+        Connection.expectEntry(box, { hasLearnedBearerRoute: true }),
+        Connection.expectState(box, { generation: 1, prepared: { httpBaseUrl: remote } }),
+
+        // Once it opens, the session moves without passing through a reconnect.
+        Connection.setEndpoint(box, { origin: lan, failSocketOpen: false }),
+        Connection.stepUntil(box, { step: "30 seconds", maxSteps: 20, preparedUrlIncludes: lan }),
+        Connection.expectState(box, { generation: 2, prepared: { httpBaseUrlContains: lan } }),
+        Connection.expectWatchedPhases(box, { all: "connected" }),
+
+        // Away from home, only the first reconnect waits for the LAN to answer.
+        Connection.setEndpoint(box, { origin: lan, httpSilent: true, socketSilent: true }),
+        Story.Host.dropSockets(box),
+        Story.Client.awaitPhase(box, "backoff"),
+        Connection.stepUntil(box, {
+          step: "100 millis",
+          maxSteps: 20,
+          preparedUrl: remote,
+          connected: true,
+        }),
+        Connection.expectState(box, { generation: 3, prepared: { httpBaseUrl: remote } }),
+        Story.advance("31 seconds"),
+        Story.Host.dropSockets(box),
+        Story.Client.awaitPhase(box, "backoff"),
+        // 300ms covers the 250ms first-loss backoff without covering LAN's 100ms grace window.
+        Story.advance("300 millis"),
+        Story.Client.awaitConnected(box, { minGeneration: 4 }),
+        Connection.expectState(box, { generation: 4, prepared: { httpBaseUrl: remote } }),
+      );
+    },
+  );
 });

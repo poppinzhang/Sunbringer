@@ -4,7 +4,7 @@ import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
 import * as TestClock from "effect/testing/TestClock";
-import { SourceControlProviderKind, type PullRequestReaction } from "@t3tools/contracts";
+import { SourceControlProviderKind } from "@t3tools/contracts";
 
 import * as GitHubRequestPolicy from "./GitHubRequestPolicy.ts";
 import * as SourceControlRateLimit from "@t3tools/source-control-core/server/SourceControlRateLimit";
@@ -15,6 +15,16 @@ import type {
 } from "./gitHubPullRequestJson.ts";
 import { gitHubViewerPermissions, loginAvatarUrl, make } from "./GitHubPullRequestProvider.ts";
 import type { GitHubReviewThreadComments } from "./gitHubPullRequestJson.ts";
+
+const mockGitHubPullRequestApi = Layer.mock(GitHubPullRequestApi.GitHubPullRequestApi);
+/** The API with a policy that runs every call as it is: these tests map answers, not accounts. */
+const mockApi = (api: Parameters<typeof mockGitHubPullRequestApi>[0]) =>
+  Layer.merge(
+    mockGitHubPullRequestApi(api),
+    Layer.mock(GitHubRequestPolicy.GitHubRequestPolicy)({
+      withRepositoryAccount: (_input, effect) => effect,
+    }),
+  );
 
 const coreFields = {
   maintainerCanModify: true,
@@ -38,7 +48,7 @@ it.effect("maps credential verification failures without relabeling operation fa
     let operations = 0;
     const provider = yield* make.pipe(
       Effect.provide(
-        Layer.mock(GitHubPullRequestApi.GitHubPullRequestApi)({
+        mockApi({
           revalidateChecks: (_input, read) => read,
           withVerifiedCredential: (_input, use) =>
             verificationFails
@@ -82,7 +92,7 @@ it.effect.each([
   Effect.gen(function* () {
     const provider = yield* make.pipe(
       Effect.provide(
-        Layer.mock(GitHubPullRequestApi.GitHubPullRequestApi)({
+        mockApi({
           revalidateChecks: (_input, read) => read,
           getPullRequestDetail: () =>
             Effect.fail(
@@ -113,7 +123,7 @@ it.effect("advertises standalone branch deletion for source repository writers",
     let action: string | undefined;
     const provider = yield* make.pipe(
       Effect.provide(
-        Layer.mock(GitHubPullRequestApi.GitHubPullRequestApi)({
+        mockApi({
           runPullRequestAction: (input) =>
             Effect.sync(() => {
               action = input.action;
@@ -281,7 +291,7 @@ describe("gitHubViewerPermissions", () => {
       }
     }).pipe(
       Effect.provide(
-        Layer.mock(GitHubPullRequestApi.GitHubPullRequestApi)({
+        mockApi({
           revalidateChecks: (_input, read) => read,
           getPullRequestDetail: () =>
             Effect.succeed({
@@ -374,7 +384,7 @@ describe("gitHubViewerPermissions", () => {
       ]);
     }).pipe(
       Effect.provide(
-        Layer.mock(GitHubPullRequestApi.GitHubPullRequestApi)({
+        mockApi({
           revalidateChecks: (_input, read) => read,
           getPullRequestDetail: () =>
             Effect.succeed({
@@ -505,7 +515,7 @@ it.effect("adds unstarted same-repository workflow runs as pending, not as appro
     ]);
   }).pipe(
     Effect.provide(
-      Layer.mock(GitHubPullRequestApi.GitHubPullRequestApi)({
+      mockApi({
         revalidateChecks: (_input, read) => read,
         getPullRequestDetail: () =>
           Effect.succeed({ ...openDetail, isCrossRepository: false, checks: sameRepositoryChecks }),
@@ -561,7 +571,7 @@ it.effect("discovers workflow approval for a same-repository bot pull request", 
     ]);
   }).pipe(
     Effect.provide(
-      Layer.mock(GitHubPullRequestApi.GitHubPullRequestApi)({
+      mockApi({
         revalidateChecks: (_input, read) => read,
         getPullRequestDetail: () => Effect.succeed({ ...openDetail, isCrossRepository: false }),
         listUnfinishedWorkflowRuns: () => Effect.succeed([]),
@@ -610,7 +620,7 @@ it.effect("keeps an unsafe workflow approval scope visible as unknown", () =>
     ]);
   }).pipe(
     Effect.provide(
-      Layer.mock(GitHubPullRequestApi.GitHubPullRequestApi)({
+      mockApi({
         revalidateChecks: (_input, read) => read,
         getPullRequestDetail: () => Effect.succeed(openDetail),
         listUnfinishedWorkflowRuns: () => Effect.succeed([]),
@@ -652,7 +662,7 @@ describe("getViewerPermissions", () => {
     detail: Effect.Effect<GitHubPullRequestCore, GitHubPullRequestApi.GitHubPullRequestApiError>,
     onDetail: (allowReserve: boolean) => void = () => {},
   ) =>
-    Layer.mock(GitHubPullRequestApi.GitHubPullRequestApi)({
+    mockApi({
       revalidateChecks: (_input, read) => read,
       getPullRequestDetail: () =>
         SourceControlRateLimit.Interactive.pipe(
@@ -697,7 +707,7 @@ describe("getViewerPermissions", () => {
       expect(permissions.actions).not.toContain("update-branch");
     }).pipe(
       Effect.provide(
-        Layer.mock(GitHubPullRequestApi.GitHubPullRequestApi)({
+        mockApi({
           revalidateChecks: (_input, read) => read,
           getPullRequestDetail: () =>
             Effect.fail(
@@ -730,124 +740,6 @@ describe("getViewerPermissions", () => {
   );
 });
 
-describe("getChangeRequest commits", () => {
-  const baseDetail = {
-    number: 7,
-    title: "Pull request 7",
-    url: "https://github.com/acme/web/pull/7",
-    author: null,
-    headBranch: "feat/page",
-    baseBranch: "main",
-    state: "open" as const,
-    isDraft: false,
-    mergeability: "mergeable" as const,
-    additions: 1,
-    deletions: 1,
-    createdAt: "2026-07-01T00:00:00Z",
-    updatedAt: "2026-07-02T00:00:00Z",
-    reviewRequestLogins: [],
-    hasTeamReviewRequest: false,
-    checksState: null,
-    labels: [],
-    body: "",
-    changedFiles: 1,
-    mergedAt: null,
-    closedAt: null,
-    checks: [],
-    comments: [],
-  };
-
-  const baseThreadComments = {
-    comments: [],
-    dismissalsByReviewId: new Map<string, string>(),
-    reviewThreads: [],
-    commentCount: 0,
-    truncated: false,
-    reviewThreadsTruncated: false,
-    reactions: [],
-    reactionsById: new Map<string, ReadonlyArray<PullRequestReaction>>(),
-    editedAtById: new Map<string, string>(),
-    reviewers: [],
-    avatarsByLogin: new Map<string, string>(),
-    botLogins: new Set<string>(),
-    viewer: { canUpdate: true, didAuthor: false },
-  };
-
-  const layerWith = (commits: GitHubReviewThreadComments["commits"]) =>
-    Layer.mock(GitHubPullRequestApi.GitHubPullRequestApi)({
-      revalidateChecks: (_input, read) => read,
-      getPullRequestActivity: () =>
-        Effect.succeed({
-          author: baseDetail.author,
-          comments: baseDetail.comments,
-          commits: [
-            {
-              oid: "graphql-newest",
-              messageHeadline: "Activity metadata",
-              committedDate: "2026-07-06T00:00:00Z",
-              additions: 18,
-              deletions: 7,
-              changedFiles: 12,
-              authors: [],
-            },
-            {
-              oid: "view-oldest",
-              messageHeadline: "gh pr view's oldest commit",
-              committedDate: "2026-01-01T00:00:00Z",
-              authors: [],
-            },
-          ],
-          truncated: false,
-        }),
-      listReviewThreadComments: () => Effect.succeed({ ...baseThreadComments, commits }),
-    });
-
-  it.effect("prefers the GraphQL commits, which are the newest, over the gh view list", () =>
-    Effect.gen(function* () {
-      const provider = yield* make;
-      const detail = yield* provider.getChangeRequestActivity({
-        cwd: "/w",
-        repository: "acme/web",
-        host: "github.com",
-        number: 7,
-      });
-
-      expect(detail.commits.map((commit) => commit.oid)).toEqual(["graphql-newest"]);
-      expect(detail.commits[0]).toMatchObject({
-        messageHeadline: "the newest commit gh pr view drops",
-        additions: 18,
-        deletions: 7,
-        changedFiles: 12,
-      });
-    }).pipe(
-      Effect.provide(
-        layerWith([
-          {
-            oid: "graphql-newest",
-            messageHeadline: "the newest commit gh pr view drops",
-            committedDate: "2026-07-06T00:00:00Z",
-            authors: [],
-          },
-        ]),
-      ),
-    ),
-  );
-
-  it.effect("falls back to the gh view list when the GraphQL read has no commits", () =>
-    Effect.gen(function* () {
-      const provider = yield* make;
-      const detail = yield* provider.getChangeRequestActivity({
-        cwd: "/w",
-        repository: "acme/web",
-        host: "github.com",
-        number: 7,
-      });
-
-      expect(detail.commits.map((commit) => commit.oid)).toEqual(["graphql-newest", "view-oldest"]);
-    }).pipe(Effect.provide(layerWith([]))),
-  );
-});
-
 describe("getChangeRequestActivity", () => {
   const dismissedReview = (body: string) => ({
     id: "PRR_1",
@@ -872,11 +764,10 @@ describe("getChangeRequestActivity", () => {
     reviewers: [],
     avatarsByLogin: new Map(),
     botLogins: new Set(["macroscopeapp"]),
-    commits: [],
     viewer: { canUpdate: true, didAuthor: false },
   };
   const layerFor = (body: string) =>
-    Layer.mock(GitHubPullRequestApi.GitHubPullRequestApi)({
+    mockApi({
       revalidateChecks: (_input, read) => read,
       getPullRequestActivity: () =>
         Effect.succeed({
@@ -909,7 +800,7 @@ describe("getChangeRequestActivity", () => {
   );
 
   const failingThreadRead = (error: GitHubPullRequestApi.GitHubPullRequestApiError) =>
-    Layer.mock(GitHubPullRequestApi.GitHubPullRequestApi)({
+    mockApi({
       getPullRequestActivity: () =>
         Effect.succeed({ author: null, comments: [], commits: [], truncated: false }),
       listReviewThreadComments: () => Effect.fail(error),
@@ -1004,7 +895,7 @@ describe("listChangeRequests", () => {
       const list = (continues: boolean, involvement: "all" | "reviewing") =>
         make.pipe(
           Effect.provide(
-            Layer.mock(GitHubPullRequestApi.GitHubPullRequestApi)({
+            mockApi({
               listPullRequests: () =>
                 Effect.succeed({ items: [teamOnly], truncated: false, continues }),
             }),
@@ -1078,7 +969,7 @@ describe("listChangeRequestsAcross", () => {
         const reads: Array<ReadonlyArray<string>> = [];
         const provider = yield* make.pipe(
           Effect.provide(
-            Layer.mock(GitHubPullRequestApi.GitHubPullRequestApi)({
+            mockApi({
               listPullRequests: () =>
                 Effect.succeed({ items: [item], truncated: true, continues: false }),
               searchPullRequests: () => Effect.succeed({ items, truncated: false }),
@@ -1134,7 +1025,7 @@ describe("listChangeRequestsAcross", () => {
       }));
       const provider = yield* make.pipe(
         Effect.provide(
-          Layer.mock(GitHubPullRequestApi.GitHubPullRequestApi)({
+          mockApi({
             listPullRequests: () => Effect.succeed({ items, truncated: false, continues: true }),
             listMergeability: ({ ids }) =>
               ids.length > 1
@@ -1175,7 +1066,7 @@ describe("listChangeRequestsAcross", () => {
   }) =>
     make.pipe(
       Effect.provide(
-        Layer.mock(GitHubPullRequestApi.GitHubPullRequestApi)({
+        mockApi({
           searchPullRequests: (search: Search) => {
             if (search.state !== "all") return Effect.succeed(input.pages.shift()!);
             const repository = search.repositories[0]!;

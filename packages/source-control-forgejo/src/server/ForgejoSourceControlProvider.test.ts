@@ -233,10 +233,43 @@ const requiredChecksLayer = (
   });
 
 it.effect.each([
-  ["ci/required-deploy", true],
-  ["test-*", true],
-  ["ci/[ab]", false],
-] as const)("keeps missing required pattern %s pending (supported: %s)", ([missing, supported]) =>
+  ["ci/required-*", "ci/required-deploy"],
+  ["ci/required-*", "test-*"],
+  ["ci/{required,gated}-[a-z]*", "ci/{deploy,release}"],
+] as const)(
+  "marks checks matching %s required and keeps missing %s pending",
+  ([pattern, missing]) =>
+    Effect.gen(function* () {
+      const provider = yield* ForgejoPullRequestProvider.make;
+      const readChecks = provider.getChangeRequestChecks;
+      if (readChecks === undefined) return yield* Effect.die("checks read missing");
+      const summary = yield* readChecks(requiredChecksInput);
+      const detail = yield* provider.getChangeRequest(requiredChecksInput);
+      for (const checks of [summary.checks, detail.checks]) {
+        assert.deepStrictEqual(
+          checks.map((check) => [check.name, check.status, check.required]),
+          [
+            ["ci/optional-lint", "failure", undefined],
+            ["ci/required-build", "success", true],
+            [missing, "pending", true],
+          ],
+        );
+      }
+    }).pipe(
+      Effect.provide(
+        requiredChecksLayer(
+          Effect.succeed({
+            name: "release/1.x",
+            protected: true,
+            enable_status_check: true,
+            status_check_contexts: [pattern, missing, missing],
+          }),
+        ),
+      ),
+    ),
+);
+
+it.effect("keeps an unsupported required pattern pending with an explanation", () =>
   Effect.gen(function* () {
     const provider = yield* ForgejoPullRequestProvider.make;
     const readChecks = provider.getChangeRequestChecks;
@@ -246,24 +279,13 @@ it.effect.each([
     for (const checks of [summary.checks, detail.checks]) {
       assert.deepStrictEqual(
         checks.map((check) => [check.name, check.status, check.required]),
-        supported
-          ? [
-              ["ci/optional-lint", "failure", undefined],
-              ["ci/required-build", "success", true],
-              [missing, "pending", true],
-            ]
-          : [
-              ["ci/required-build", "success", undefined],
-              ["ci/optional-lint", "success", undefined],
-              [missing, "pending", undefined],
-            ],
+        [
+          ["ci/required-build", "success", undefined],
+          ["ci/optional-lint", "success", undefined],
+          ["ci/{build*,lint}", "pending", undefined],
+        ],
       );
-      if (!supported) {
-        assert.strictEqual(
-          checks.at(-1)?.description,
-          "Required check pattern cannot be evaluated.",
-        );
-      }
+      assert.strictEqual(checks.at(-1)?.description, "Required check pattern cannot be evaluated.");
     }
   }).pipe(
     Effect.provide(
@@ -272,11 +294,9 @@ it.effect.each([
           name: "release/1.x",
           protected: true,
           enable_status_check: true,
-          status_check_contexts: ["ci/required-*", missing, missing],
+          status_check_contexts: ["ci/required-*", "ci/{build*,lint}"],
         }),
-        supported
-          ? requiredChecksStatuses
-          : requiredChecksStatuses.map((status) => ({ ...status, status: "success" })),
+        requiredChecksStatuses.map((status) => ({ ...status, status: "success" })),
       ),
     ),
   ),
@@ -352,6 +372,36 @@ it.effect.each([
       );
     }
   }).pipe(Effect.provide(requiredChecksLayer(Effect.succeed({}), statuses))),
+);
+
+it.effect.each([
+  ["wildcard alternative", "ci/{required-*,gate}"],
+  ["deeply nested braces", `${"{".repeat(1499)}xx${"}".repeat(1499)}`],
+] as const)("keeps a brace pattern with %s pending", ([, pattern]) =>
+  Effect.gen(function* () {
+    const provider = yield* ForgejoPullRequestProvider.make;
+    const { checks } = yield* provider.getChangeRequest(requiredChecksInput);
+    assert.deepStrictEqual(
+      checks.map((check) => [check.name, check.status, check.required, check.description]),
+      [
+        ["ci/required-build", "success", undefined, null],
+        ["ci/optional-lint", "success", undefined, null],
+        [pattern, "pending", undefined, "Required check pattern cannot be evaluated."],
+      ],
+    );
+  }).pipe(
+    Effect.provide(
+      requiredChecksLayer(
+        Effect.succeed({
+          name: "release/1.x",
+          protected: true,
+          enable_status_check: true,
+          status_check_contexts: [pattern],
+        }),
+        requiredChecksStatuses.map((status) => ({ ...status, status: "success" })),
+      ),
+    ),
+  ),
 );
 
 const forgejoMergeProvider = (repository: Effect.Effect<string, ForgejoCli.ForgejoCliError>) => {
@@ -3203,4 +3253,56 @@ it.effect(
       assert.strictEqual(timedOut.detail, "Forgejo API request timed out.");
     });
   },
+);
+
+it.effect("prefixes draft PR titles on create and rejects titles over Forgejo's byte limit", () =>
+  Effect.gen(function* () {
+    const posts: Array<unknown> = [];
+    const provider = yield* ForgejoSourceControlProvider.make.pipe(
+      Effect.provide(
+        Layer.mergeAll(
+          Layer.mock(ForgejoCli.ForgejoCli)({
+            resolveRepository: () =>
+              Effect.succeed({
+                repository: "maria/project",
+                host: "forgejo.test",
+                login: "maria",
+                baseUrl: "https://forgejo.test",
+                command: "fj" as const,
+              }),
+            api: (input) => {
+              posts.push(input.body);
+              return Effect.succeed(processOutput("{}"));
+            },
+          }),
+          FileSystem.layerNoop({
+            readFileString: () => Effect.succeed("Body"),
+          }),
+          TestSourceControlHost.layer(),
+        ),
+      ),
+    );
+    assert.strictEqual(provider.createsDraftChangeRequests, true);
+    const base = {
+      cwd: "/repo",
+      baseRefName: "main",
+      headSelector: "feature",
+      bodyFile: "/tmp/body.md",
+      draft: true,
+    };
+    yield* provider.createChangeRequest({ ...base, title: "Add relay" });
+    yield* provider.createChangeRequest({ ...base, title: "[WIP] Already draft" });
+    const tooLong = yield* Effect.exit(
+      provider.createChangeRequest({ ...base, title: "é".repeat(126) }),
+    );
+    const tooLongPrefixed = yield* Effect.exit(
+      provider.createChangeRequest({ ...base, title: `WIP: ${"é".repeat(126)}` }),
+    );
+    assert.strictEqual(tooLong._tag, "Failure");
+    assert.strictEqual(tooLongPrefixed._tag, "Failure");
+    assert.deepStrictEqual(posts, [
+      { base: "main", head: "feature", title: "WIP: Add relay", body: "Body" },
+      { base: "main", head: "feature", title: "[WIP] Already draft", body: "Body" },
+    ]);
+  }),
 );

@@ -54,6 +54,13 @@ describe("parseGrokLine", () => {
     });
   }
 
+  it("keeps turn usage when per-model entries contain only zero counters", () => {
+    const modelUsage = { "grok-4.5": { inputTokens: 0, outputTokens: 0 } };
+    expect(parseGrokLine(turnCompleted({ modelUsage }))).toEqual(
+      parseGrokLine(turnCompleted({ modelUsage: null })),
+    );
+  });
+
   it("extracts per-model totals and provider-reported cost ticks", () => {
     const records = parseGrokLine(turnCompleted());
 
@@ -276,6 +283,7 @@ describe("parseGrokLine", () => {
     expect(
       parseGrokLine(
         turnCompleted({
+          usage: { inputTokens: 0, outputTokens: 0, cachedReadTokens: 0, reasoningTokens: 0 },
           modelUsage: {
             "grok-4.5-build": {
               inputTokens: 0,

@@ -34,7 +34,7 @@ const FORMAT_KINDS = ["heading", "bullet", "task"] as const;
 
 // 16px on touch widths keeps iOS from zooming the page when the note takes focus.
 const EDITOR_CLASS =
-  "min-h-[2lh] rounded-lg px-2.5 py-1.5 text-base leading-6 text-foreground/90 outline-none wrap-anywhere transition-colors focus:bg-black/[0.035] sm:text-[13px] sm:leading-5 dark:focus:bg-white/[0.07] data-empty:before:pointer-events-none data-empty:before:absolute data-empty:before:start-2.5 data-empty:before:top-1.5 data-empty:before:text-muted-foreground/70 data-empty:before:content-[attr(data-placeholder)]";
+  "min-h-[2lh] rounded-lg px-2.5 py-1.5 text-base leading-6 text-foreground/90 outline-none wrap-anywhere [&_:is(p,h1,h2,h3)]:[unicode-bidi:plaintext] transition-colors focus:bg-black/[0.035] sm:text-[13px] sm:leading-5 dark:focus:bg-white/[0.07] data-empty:before:pointer-events-none data-empty:before:absolute data-empty:before:start-2.5 data-empty:before:top-1.5 data-empty:before:text-muted-foreground/70 data-empty:before:content-[attr(data-placeholder)]";
 
 /**
  * A quiet Markdown note: headings, bullets and checkboxes look and behave like the real thing while

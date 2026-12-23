@@ -8,7 +8,6 @@ import {
   finishThreadSelectionDelete,
   IDLE_THREAD_SELECTION,
   pruneThreadSelection,
-  removeSelectedThreadKeys,
   resolveBulkThreadActions,
   threadSelectionKey,
   toggleSelectAllThreads,
@@ -25,8 +24,8 @@ import {
   threadDropLifecycle,
   reconcilePendingThreadOrder,
   type PendingThreadOrder,
-  type ThreadMoveAvailability,
 } from "./threadOrder";
+import type { ThreadMoveAvailability } from "@t3tools/client-runtime/state/thread-order";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
 import { canSnooze, resolveSnoozePresets } from "@t3tools/client-runtime/state/thread-settled";
 import {
@@ -41,10 +40,9 @@ import {
   ThreadId,
 } from "@t3tools/contracts";
 import type { MenuAction } from "@react-native-menu/menu";
+import { mSource } from "gt-react-native";
 import { describe, expect, it, vi } from "vite-plus/test";
-
-import { mSource as m } from "gt-react-native";
-import { resolveThreadListSwipeActions } from "@t3tools/client-runtime/state/thread-list";
+import type { MessageResolver } from "../../i18n/messages";
 import type { PendingNewTask } from "../../state/use-pending-new-tasks";
 import { makeRawThreadShell, makeThreadShellFixture } from "../../test-fixtures";
 import { threadJumpTarget } from "../keyboard/threadKeyboardShortcuts";
@@ -55,15 +53,18 @@ import {
   layoutThreadListRowMenuActions,
   resolveThreadListSnoozeMenuSelection,
   resolveThreadListSnoozePresets,
-  resolveThreadListSnoozePresetsByEnvironment,
   resolveThreadListRowStatus,
   resolveThreadListStatus,
   resolveThreadListWokeAt,
   threadListRowsAreEqual,
+  threadHasUnseenCompletion,
+  resolveThreadListSwipeActions,
+  type ThreadListRowItem,
+} from "@t3tools/client-runtime/state/thread-list";
+import {
+  resolveThreadListSnoozePresetsByEnvironment,
   threadListRowAccessibilityLabel,
   threadListShowMoreAccessibilityLabel,
-  threadHasUnseenCompletion,
-  type ThreadListRowItem,
 } from "./threadList";
 
 const environmentId = EnvironmentId.make("environment-1");
@@ -85,15 +86,12 @@ describe("resolveThreadListSnoozeMenuSelection", () => {
     const presets = [{ kind: "after", minutes: 360 }] as const;
     const displayedPresets = resolveSnoozePresets(new Date(2026, 4, 8, 10), { presets });
     const selectedAt = new Date(2026, 4, 8, 10, 30);
-    const selection = resolveThreadListSnoozeMenuSelection(
-      {
-        event: "snooze:after:360",
-        displayedPresets,
-        now: selectedAt,
-        presets,
-      },
-      m,
-    );
+    const selection = resolveThreadListSnoozeMenuSelection({
+      event: "snooze:after:360",
+      displayedPresets,
+      now: selectedAt,
+      presets,
+    });
 
     expect(selection._tag).toBe("selected");
     if (selection._tag === "selected") {
@@ -134,7 +132,7 @@ describe("resolveThreadListSnoozePresetsByEnvironment", () => {
       [custom, [{ kind: "after", minutes: 360 }] as const],
     ]);
 
-    const presets = resolveThreadListSnoozePresetsByEnvironment(settings, NOW, m, "en");
+    const presets = resolveThreadListSnoozePresetsByEnvironment(settings, NOW, mSource, "en");
     expect(presets.get(environmentId)).toBe(presets.get(otherDefault));
     expect(presets.get(custom)?.map(({ id }) => id)).toEqual(["after:360", "indefinite"]);
     expect(presets.get(custom)?.[0]?.snoozedUntil).toBe("2026-06-02T06:00:00.000Z");
@@ -1030,7 +1028,7 @@ describe("buildThreadListRowItems", () => {
   });
 
   it("leads the list with unsent drafts and queued tasks, preserving section dividers", () => {
-    const items = buildThreadListRowItems({
+    const items = buildThreadListRowItems<PendingNewTask>({
       items: layout.items,
       pendingTasks: [
         {
@@ -1131,6 +1129,49 @@ describe("buildThreadListRowItems", () => {
       item: { thread: { id: "settled" } },
     });
     expect(threadJumpTarget(items, "thread.jump.4")).toBeNull();
+  });
+
+  it("translates each elapsed time once per build and parses unchanged rows once", () => {
+    vi.useFakeTimers({ now: Date.parse(NOW) });
+    try {
+      const items = Array.from({ length: 30 }, (_, index) => ({
+        thread: makeThread({
+          id: ThreadId.make(`settled-${index}`),
+          title: `settled ${index}`,
+          settledOverride: "settled",
+          settledAt: "2026-06-01T21:00:00.000Z",
+          updatedAt: "2026-06-01T21:00:00.000Z",
+        }),
+        variant: "slim" as const,
+        snoozed: false,
+        pinned: false,
+        wokeAt: null,
+        isLast: false,
+      }));
+      let resolutions = 0;
+      const resolve: MessageResolver = (message) => {
+        resolutions += 1;
+        return mSource(message);
+      };
+      const build = () =>
+        buildThreadListRowItems({ items, pendingTasks: [], resolve }).flatMap((row) =>
+          row.type === "list-thread" ? [row.timeLabel] : [],
+        );
+
+      expect(build()).toEqual(Array(30).fill("3h"));
+      const anHourLater = Date.parse(NOW) + 3_600_000;
+      const parse = vi.spyOn(Date, "parse");
+      vi.setSystemTime(anHourLater);
+      expect(build()).toEqual(Array(30).fill("4h"));
+      expect(
+        resolutions,
+        "redundant elapsed time translations: one per distinct label per build",
+      ).toBe(2);
+      expect(parse, "unchanged rows reparsed their timestamps").not.toHaveBeenCalled();
+    } finally {
+      vi.restoreAllMocks();
+      vi.useRealTimers();
+    }
   });
 });
 
@@ -2327,14 +2368,6 @@ describe("thread multi-select state and bulk action planning", () => {
     const pruned = pruneThreadSelection(selectedAll, new Set(["env:a", "env:c"]));
     expect(pruned.active ? [...pruned.selectedKeys].toSorted() : []).toEqual(["env:a", "env:c"]);
 
-    // Pruning + deleting the last visible selected thread exits selection instead of leaving 0 visible selected rows.
-    const removedWithHiddenLeftover = removeSelectedThreadKeys(
-      selectedAll,
-      new Set(["env:a", "env:c"]),
-      new Set(["env:a", "env:c"]),
-    );
-    expect(removedWithHiddenLeftover).toEqual({ active: false });
-
     const deleting = beginThreadSelectionDelete(pruned);
     expect(deleting).toMatchObject({ active: true, phase: "deleting" });
     expect(toggleThreadSelection(deleting, "env:a")).toBe(deleting);
@@ -2359,8 +2392,6 @@ describe("thread multi-select state and bulk action planning", () => {
     );
     expect(finished).toEqual({ active: false });
 
-    const removed = removeSelectedThreadKeys(pruned, new Set(["env:a", "env:c"]));
-    expect(removed).toEqual({ active: false });
     expect(exitThreadSelection()).toEqual({ active: false });
   });
 

@@ -4,6 +4,7 @@ import {
   type ProviderInstanceId,
   type ServerProvider,
 } from "@t3tools/contracts";
+import { graphemePrefix } from "@t3tools/shared/graphemes";
 import * as PtyAdapter from "@t3tools/shared/PtyAdapter";
 import { resolveSpawnCommand } from "@t3tools/shared/shell";
 import * as NodeUtil from "node:util";
@@ -14,7 +15,6 @@ import * as Queue from "effect/Queue";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 
 import type { ProviderAuthController } from "./auth.ts";
-import { graphemeSegmenter } from "./graphemes.ts";
 import * as ProviderAuthFlow from "./providerAuthFlow.ts";
 
 const MAX_ERROR_MESSAGE_LENGTH = 500;
@@ -23,12 +23,7 @@ const MAX_LOGIN_OUTPUT_LINES = 5;
 export const appendFailureDetail = (detail: string, reason: string): string => {
   let message = reason.trim();
   if (message.length > MAX_ERROR_MESSAGE_LENGTH) {
-    let end = 0;
-    for (const { index, segment } of graphemeSegmenter().segment(message)) {
-      if (index + segment.length > MAX_ERROR_MESSAGE_LENGTH) break;
-      end = index + segment.length;
-    }
-    message = `${message.slice(0, end).trimEnd()}…`;
+    message = `${graphemePrefix(message, MAX_ERROR_MESSAGE_LENGTH).trimEnd()}…`;
   }
   if (message.length === 0) return detail;
   const trimmed = detail.trimEnd();

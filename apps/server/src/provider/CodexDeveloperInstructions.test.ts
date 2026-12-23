@@ -9,26 +9,25 @@ import {
 } from "./CodexDeveloperInstructions.ts";
 
 describe("buildCodexAdditionalContext", () => {
-  describe.each([
-    { model: "custom-model", modelName: "Custom 🦊 Model", reasoningEffort: "xhigh" },
-  ])("with runtime $model", (runtime) => {
-    it.each([undefined, { browser: true, device: true }])(
-      "keeps every entry within Codex's per-entry cap with tools %j",
-      (availability) => {
-        const context = buildCodexAdditionalContext(runtime, availability);
+  it.each([undefined, { browser: true, device: true }])(
+    "keeps every entry within Codex's per-entry cap with tools %j",
+    (availability) => {
+      const context = buildCodexAdditionalContext(
+        { model: "custom-model", modelName: "Custom 🦊 Model", reasoningEffort: "xhigh" },
+        availability,
+      );
 
-        for (const [key, entry] of Object.entries(context)) {
-          // Codex counts ceil(UTF-8 bytes / 4) tokens, excluding keys and wrappers.
-          const bytes = Buffer.byteLength(entry.value, "utf8");
-          const limit = CODEX_ADDITIONAL_CONTEXT_VALUE_MAX_BYTES;
-          NodeAssert.ok(
-            bytes <= limit,
-            `${key}: ${bytes} UTF-8 bytes exceeds Codex's ${limit}-byte per-entry cap by ${bytes - limit} bytes; split the instructions into separate entries to avoid silent truncation`,
-          );
-        }
-      },
-    );
-  });
+      for (const [key, entry] of Object.entries(context)) {
+        // Codex counts ceil(UTF-8 bytes / 4) tokens, excluding keys and wrappers.
+        const bytes = Buffer.byteLength(entry.value, "utf8");
+        const limit = CODEX_ADDITIONAL_CONTEXT_VALUE_MAX_BYTES;
+        NodeAssert.ok(
+          bytes <= limit,
+          `${key}: ${bytes} UTF-8 bytes exceeds Codex's ${limit}-byte per-entry cap by ${bytes - limit} bytes; split the instructions into separate entries to avoid silent truncation`,
+        );
+      }
+    },
+  );
 });
 
 describe("Codex runtime context", () => {
@@ -57,9 +56,11 @@ describe("Codex orchestration context", () => {
       orchestration.includes("Background agent: `delegate_task`, never a background `Agent`."),
     );
     NodeAssert.ok(
-      orchestration.includes("Every new delegate review or re-check is a new `delegate_task`"),
+      orchestration.includes("Start a new `delegate_task` by default for reviews and re-checks."),
     );
-    NodeAssert.ok(orchestration.includes("never a `sunbringer_thread_send`"));
+    NodeAssert.ok(
+      orchestration.includes("continue the delegate's thread with `sunbringer_thread_send`"),
+    );
     NodeAssert.ok(!orchestration.includes("inheritedOptions"));
     NodeAssert.ok(!orchestration.includes("Prefer native"));
     // The ACP terminal fallback is ACP-only; Codex agents never need it.

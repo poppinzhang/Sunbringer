@@ -1885,11 +1885,10 @@ it.effect("builds the secrets cases, each citing a finding and grading secret ha
     for (const testCase of cases) {
       const sample = makeSample(testCase, base);
       yield* withDevices(sample);
-      assert.include(
-        buildMessages(sample).at(-1)?.content.at(-1)?.text,
-        testCase.prompt,
-        testCase.id,
-      );
+      const lastBlock = buildMessages(sample).at(-1)?.content.at(-1);
+      // An empty prompt resumes the replay from its last tool result.
+      if (testCase.prompt === "") assert.equal(lastBlock?.type, "tool_result", testCase.id);
+      else assert.include(lastBlock?.text, testCase.prompt, testCase.id);
       assert.match(
         String(testCase.source?.finding ?? testCase.source?.issue),
         /^(?:secret-field-2026-1[01] |pingdotgg\/t3code#\d+$)/,

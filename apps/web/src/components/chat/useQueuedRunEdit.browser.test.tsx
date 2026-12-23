@@ -20,17 +20,22 @@ import {
 import { toastManager } from "../ui/toast";
 
 import { act, render } from "../../../test/render";
-import { useComposerDraftStore, useComposerThreadDraft } from "../../composerDraftStore";
-import { formatInlineContextReference } from "../../lib/composerContextReferences";
-import { INLINE_TERMINAL_CONTEXT_PLACEHOLDER } from "../../lib/terminalContext";
 import {
-  environmentContextRecord,
+  queuedRunEditDraftId,
+  useComposerDraftStore,
+  useComposerThreadDraft,
+  type ComposerThreadTarget,
+} from "../../composerDraftStore";
+import { formatInlineContextReference } from "@t3tools/client-runtime/composer-editor/inline-context-references";
+import {
+  threadContextReference,
   environmentContextReference,
   responseContextRecord,
   responseContextReference,
   terminalContextRecord,
-  threadContextReference,
 } from "../../lib/composerContextRecords";
+import { environmentContextRecord } from "@t3tools/shared/composerContextReferences";
+import { INLINE_TERMINAL_CONTEXT_PLACEHOLDER } from "../../lib/terminalContext";
 import { deriveComposerSendState } from "../ChatView.logic";
 import { ComposerPrimaryActions } from "./ComposerPrimaryActions";
 import { AppAtomRegistryProvider, appAtomRegistry } from "../../rpc/atomRegistry";
@@ -43,6 +48,7 @@ interface RunStatus {
   readonly status: string;
   readonly modelSelection?: { readonly instanceId: ProviderInstanceId; readonly model: string };
   readonly activeAttemptId?: string;
+  readonly userMessageId?: MessageId;
 }
 
 const mocks = await vi.hoisted(async () => {
@@ -124,6 +130,8 @@ vi.mock("../../state/threads", async () => {
 const ENV = EnvironmentId.make("env-1");
 const THREAD_A: ScopedThreadRef = { environmentId: ENV, threadId: ThreadId.make("thread-a") };
 const THREAD_B: ScopedThreadRef = { environmentId: ENV, threadId: ThreadId.make("thread-b") };
+const THREAD_C: ScopedThreadRef = { environmentId: ENV, threadId: ThreadId.make("thread-c") };
+const THREAD_D: ScopedThreadRef = { environmentId: ENV, threadId: ThreadId.make("thread-d") };
 const RUN = RunId.make("run-1");
 
 type HookResult = ReturnType<typeof useQueuedRunEdit>;
@@ -132,6 +140,8 @@ function projection(runs: ReadonlyArray<RunStatus>, messages: ReadonlyArray<unkn
   return {
     runs,
     messages,
+    runtimeRequests: [],
+    turnItems: [],
     thread: {
       modelSelection: { instanceId: ProviderInstanceId.make("codex"), model: "current-model" },
     },
@@ -169,7 +179,14 @@ function Harness(props: {
     threadDraftTarget: props.threadRef,
     activeThreadId: props.threadRef.threadId,
     serverProjection: projection(
-      [{ id: RUN, status: props.runStatus, modelSelection: savedContent("").modelSelection }],
+      [
+        {
+          id: RUN,
+          status: props.runStatus,
+          modelSelection: savedContent("").modelSelection,
+          userMessageId: MessageId.make("message-1"),
+        },
+      ],
       props.messages,
     ),
     promptRef: props.composer?.promptRef ?? { current: "" },
@@ -283,14 +300,32 @@ const REPLY = responseContextRecord({
 });
 const REPLY_REFERENCE = formatInlineContextReference(responseContextReference(REPLY));
 
-const promptOf = (ref: ScopedThreadRef) =>
+const promptOf = (ref: ComposerThreadTarget) =>
   useComposerDraftStore.getState().getComposerDraft(ref)?.prompt ?? "";
 
 describe("useQueuedRunEdit", () => {
+  it("clears the prompt and resets the cursor after a successful queued edit", async () => {
+    const { hook } = setup();
+    mocks.editQueuedRun.mockResolvedValue({ _tag: "Success" });
+    const resetCursorState = vi.fn();
+    const composer: ComposerRefs = {
+      promptRef: { current: "changed" },
+      composerRef: {
+        current: { focusAtEnd: vi.fn(), resetCursorState } as unknown as ChatComposerHandle,
+      },
+    };
+    await using _screen = await render(view(THREAD_A, "queued", hook, [], composer));
+    await beginChangedEdit(hook);
+    const setThreadError = vi.fn();
+    await act(() => requireHook(hook).saveEdit(savedContent("changed"), setThreadError));
+    expect(setThreadError).toHaveBeenCalledExactlyOnceWith(THREAD_A.threadId, null);
+    expect(resetCursorState).toHaveBeenCalledOnce();
+    expect(composer.promptRef.current).toBe("");
+  });
+
   it.each([
-    { navigation: "switches before the reply", resets: false, focuses: false },
-    { navigation: "switches before the frame", resets: true, focuses: false },
-    { navigation: "stays on thread", resets: true, focuses: true },
+    { navigation: "switches before the reply", resets: false },
+    { navigation: "switches after the reply", resets: true },
   ])("finishes a successful queued edit when the user $navigation", async (scenario) => {
     const { hook } = setup();
     const requested = Promise.withResolvers<void>();
@@ -333,14 +368,11 @@ describe("useQueuedRunEdit", () => {
     expect(setThreadError).toHaveBeenCalledExactlyOnceWith(THREAD_A.threadId, null);
     expect(resetCursorState).toHaveBeenCalledTimes(Number(scenario.resets));
 
-    if (scenario.navigation === "switches before the frame") await openOtherThread();
+    if (scenario.navigation === "switches after the reply") await openOtherThread();
     await act(() => {
       for (const frame of frames.splice(0)) frame(0);
     });
-    expect(focusAtEnd).toHaveBeenCalledTimes(Number(scenario.focuses));
-    expect(composer.promptRef.current).toBe(
-      scenario.navigation === "stays on thread" ? "" : "other thread draft",
-    );
+    expect(composer.promptRef.current).toBe("other thread draft");
   });
 
   it("saves an edited code fragment with its first line's indentation", async () => {
@@ -482,8 +514,8 @@ describe("useQueuedRunEdit", () => {
       cleared: 0,
       prompt: "changed",
     },
-    // The edit was cancelled and begun again while the cancel was in flight.
-    { result: "Success", replaced: true, typed: false, moved: true, cleared: 0, prompt: "changed" },
+    // Cancelling or beginning the edit again does nothing while the cancel is in flight.
+    { result: "Success", replaced: true, typed: false, moved: true, cleared: 1, prompt: undefined },
     // Text typed while the cancel was in flight is not in the stash entry.
     { result: "Success", replaced: false, typed: true, moved: true, cleared: 0, prompt: "newer" },
   ] as const)(
@@ -871,6 +903,38 @@ describe("useQueuedRunEdit", () => {
     expect(promptOf(THREAD_A)).toBe("changed");
   });
 
+  it.each([
+    {
+      thread: THREAD_C,
+      runStatus: "queued",
+      editingRunId: RUN,
+      editPrompt: "changed",
+      threadPrompt: "",
+    },
+    {
+      thread: THREAD_D,
+      runStatus: "running",
+      editingRunId: null,
+      editPrompt: "",
+      threadPrompt: "changed",
+    },
+  ])(
+    "after a reload, an edit draft whose run is $runStatus is not lost",
+    async ({ thread, runStatus, ...expected }) => {
+      const { hook } = setup();
+      setRuns(thread, runStatus);
+      // A reload keeps the saved edit draft but not the in-memory edit that pointed at it.
+      const editTarget = queuedRunEditDraftId(thread, RUN);
+      useComposerDraftStore.getState().setPrompt(editTarget, "changed");
+      const message = { id: MessageId.make("message-1"), text: "original", attachments: [] };
+      await using _screen = await render(view(thread, runStatus, hook, [message]));
+
+      expect(requireHook(hook).editingRunId).toBe(expected.editingRunId);
+      expect(promptOf(editTarget)).toBe(expected.editPrompt);
+      expect(promptOf(thread)).toBe(expected.threadPrompt);
+    },
+  );
+
   const RUN_2 = RunId.make("run-2");
   type MidSave = {
     readonly hook: { current: HookResult | null };
@@ -898,10 +962,16 @@ describe("useQueuedRunEdit", () => {
       errors: ["The earlier edit was saved. Review your newer changes and save again."],
       act: typeMore,
     },
-    { during: "the user cancels the edit", editingRunId: null, threadPrompt: "", act: cancel },
+    {
+      during: "the user cancels the edit",
+      editingRunId: null,
+      threadPrompt: "",
+      errors: [null],
+      act: cancel,
+    },
     {
       during: "the user cancels the edit and the save fails",
-      editingRunId: null,
+      editingRunId: RUN,
       threadPrompt: "",
       reply: "Failure" as const,
       errors: ["Could not save the edited queued message."],
@@ -909,8 +979,9 @@ describe("useQueuedRunEdit", () => {
     },
     {
       during: "the user edits another queued message",
-      editingRunId: RUN_2,
+      editingRunId: null,
       threadPrompt: "",
+      errors: [null],
       act: ({ hook }: MidSave) =>
         act(() =>
           requireHook(hook).beginEdit({
@@ -964,7 +1035,6 @@ describe("useQueuedRunEdit", () => {
   it.each([
     { transition: "cancel", result: "Success" },
     { transition: "recover", result: "Failure" },
-    { transition: "replace", result: "Success" },
   ] as const)(
     "settles saved attachments after $transition and $result",
     async ({ transition, result }) => {
@@ -1010,12 +1080,6 @@ describe("useQueuedRunEdit", () => {
       expect(requireHook(hook).isSaving).toBe(true);
       if (transition === "cancel") await act(() => requireHook(hook).cancelEdit());
       if (transition === "recover") await act(() => setRuns(THREAD_A, "running"));
-      if (transition === "replace") {
-        await beginChangedEdit(hook);
-        await act(() =>
-          useComposerDraftStore.getState().addImage(requireHook(hook).draftTarget, image),
-        );
-      }
       expect(readAttachmentUpload(image.id)).toBeDefined();
       expect(revoke).not.toHaveBeenCalled();
       finishSave({ _tag: result });
@@ -1027,8 +1091,9 @@ describe("useQueuedRunEdit", () => {
       } else {
         expect(readAttachmentUpload(image.id)).toBeDefined();
         expect(revoke).not.toHaveBeenCalled();
-        const owner = transition === "recover" ? THREAD_A : target;
-        expect(useComposerDraftStore.getState().getComposerDraft(owner)?.images).toEqual([image]);
+        expect(useComposerDraftStore.getState().getComposerDraft(THREAD_A)?.images).toEqual([
+          image,
+        ]);
       }
     },
   );

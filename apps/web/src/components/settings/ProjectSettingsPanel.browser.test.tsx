@@ -54,6 +54,7 @@ const state = vi.hoisted(() => ({
   releaseUploads: vi.fn(),
   clearDraft: vi.fn(),
   toast: vi.fn(),
+  refreshFavicon: vi.fn(),
 }));
 
 // Session grants come from the server; each test drives them through these atoms.
@@ -69,6 +70,10 @@ vi.mock(import("@t3tools/client-runtime/state/session"), async (original) => {
     })) as typeof actual.createEnvironmentSessionAtoms,
   };
 });
+vi.mock(import("../../state/assets"), async (original) => ({
+  ...(await original()),
+  refreshProjectFaviconUrl: state.refreshFavicon,
+}));
 vi.mock(import("~/state/environments"), async (original) => ({
   ...(await original()),
   useEnvironments: (() => ({ environments })) as never,
@@ -83,6 +88,15 @@ vi.mock(import("~/state/entities"), async (original) => ({
   useServerConfigs: (() =>
     new Map(
       environments.map((environment) => [environment.environmentId, environment.serverConfig]),
+    )) as never,
+  useProjectOrganizationEnvironmentIds: (() =>
+    new Set(
+      environments
+        .filter(
+          (environment) =>
+            environment.serverConfig?.environment.capabilities.projectOrganization === true,
+        )
+        .map((environment) => environment.environmentId),
     )) as never,
   waitForProjectRemoval: async () => true,
 }));
@@ -137,7 +151,6 @@ vi.mock(import("../files/projectFilesQueryState"), async (original) => ({
 import { scopeProjectRef } from "@t3tools/client-runtime/environment";
 import { DraftId, useComposerDraftStore } from "../../composerDraftStore";
 import { appAtomRegistry } from "../../rpc/atomRegistry";
-import { projectFaviconUrlAtom } from "../../state/assets";
 import { filesystemEnvironment } from "../../state/filesystem";
 import { buildSidebarProjectSnapshots } from "../../sidebarProjectGrouping";
 import { ProjectSettingsPanel } from "./ProjectSettingsPanel";
@@ -591,19 +604,15 @@ describe("project identity reset", () => {
       iconExists ? "/restored-icon.svg" : "/project-favicon-missing",
     );
     using _mount = { [Symbol.dispose]: appAtomRegistry.mount(iconUrl) };
-    using _refresh = vi
-      .spyOn(projectFaviconUrlAtom.refresh, "run")
-      .mockImplementation((registry, target) =>
-        Effect.sync(() => {
-          if (
-            target.environmentId === primaryId &&
-            target.cwd === "/work/primary" &&
-            target.faviconPath === null
-          ) {
-            registry.refresh(iconUrl);
-          }
-        }),
-      );
+    state.refreshFavicon.mockImplementation((target: Record<string, unknown>) => {
+      if (
+        target.environmentId === primaryId &&
+        target.cwd === "/work/primary" &&
+        target.faviconPath === null
+      ) {
+        appAtomRegistry.refresh(iconUrl);
+      }
+    });
     state.update
       .mockImplementationOnce(async () => {
         iconExists = true;

@@ -25,6 +25,7 @@ describe("classifyChangedFile", () => {
     ["src/contest.py", "code"],
     ["polls/Tests.py", "tests"],
     ["polls/contests.py", "code"],
+    ["codex-rs/core/src/session/tests.rs", "tests"],
     ["test/fixtures/pr.json", "mocks"],
     ["src/MockTransport.ts", "mocks"],
     ["src/FakeClock.ts", "mocks"],
@@ -60,6 +61,10 @@ describe("classifyChangedFile", () => {
     ["test\\widget.ts", "code"],
     ["test/widget.ts", "tests"],
     ["src/Button.stories.generated.ts", "generated"],
+    ["packages/parser/test.js", "tests"],
+    ["src/Spec.TSX", "tests"],
+    ["scripts/test.json", "code"],
+    ["src/latest.ts", "code"],
     ["__mocks__/Button.stories.tsx", "mocks"],
     ["src/stories.ts", "code"],
     ["src/stories/Button.tsx", "code"],
@@ -68,6 +73,14 @@ describe("classifyChangedFile", () => {
     ["src/latest_tests_helper.rs", "code"],
     ["README.md", "docs"],
     ["tests/README.md", "tests"],
+    ["README", "docs"],
+    ["packages/example/CHANGELOG", "docs"],
+    ["LICENCE", "docs"],
+    ["crates/bevy_ecs/LICENSE-APACHE", "docs"],
+    ["bin/license-check", "code"],
+    ["__fixtures__/README", "mocks"],
+    ["src/License.ts", "code"],
+    ["bin/readme-tool", "code"],
   ] as const)("%s is %s", (path, kind) => {
     expect(classifyChangedFile(path)).toBe(kind);
   });

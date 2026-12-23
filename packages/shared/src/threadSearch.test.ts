@@ -17,6 +17,20 @@ it("finds non-overlapping occurrences without invalidating Unicode offsets", () 
   const decomposed = "café cafe cafétéria cafeteria".normalize("NFD");
   expect(findThreadSearchOccurrences(decomposed, "cafe")).toEqual([6, 23]);
   expect(findThreadSearchOccurrences("le café".normalize("NFD"), "le cafe")).toEqual([]);
+  const mixedLengths: number[] = [];
+  expect(findThreadSearchOccurrences("x é e\u0301 ê\u0301", "é é ế", mixedLengths)).toEqual([2]);
+  expect(mixedLengths).toEqual([7]);
+  const dottedILengths: number[] = [];
+  expect(findThreadSearchOccurrences("I\u0307 İ", "İ", dottedILengths)).toEqual([0, 3]);
+  expect(dottedILengths).toEqual([2, 1]);
+  // A plain "i" finds a capital İ stored as I and a combining dot, as it finds the single character.
+  const plainILengths: number[] = [];
+  expect(findThreadSearchOccurrences("I\u0307stanbul İstanbul", "istanbul", plainILengths)).toEqual(
+    [0, 10],
+  );
+  expect(plainILengths).toEqual([9, 8]);
+  expect(findThreadSearchOccurrences("I\u0307zmir şehri", "izmir şehri")).toEqual([0]);
+  expect(findThreadSearchOccurrences("I\u0307z iz", "iz")).toEqual([0, 4]);
   // A rejected hit must not swallow a valid match that overlaps it.
   expect(findThreadSearchOccurrences("ée\u0301e", "ée")).toEqual([1]);
   const marked = "กิน नमस्ते ❤\uFE0F";
@@ -25,6 +39,8 @@ it("finds non-overlapping occurrences without invalidating Unicode offsets", () 
     [4],
     [11],
   ]);
+  expect(findThreadSearchOccurrences("Sure, I’ll check", "i'll")).toEqual([6]);
+  expect(findThreadSearchOccurrences("call fn(x) and fn+x", "fn(")).toEqual([5]);
 });
 
 it("matches both Greek sigma forms without changing source offsets", () => {
@@ -40,7 +56,7 @@ it("matches straight and curly apostrophes without changing source offsets", () 
 
 it("matches dotted capital I without changing source offsets", () => {
   expect(findThreadSearchOccurrences("📍 İstanbul ıstanbul i\u0307stanbul", "istanbul")).toEqual([
-    3,
+    3, 21,
   ]);
   expect(findThreadSearchOccurrences("Istanbul istanbul", "İSTANBUL")).toEqual([0, 9]);
 });

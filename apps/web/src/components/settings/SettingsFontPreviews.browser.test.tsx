@@ -5,7 +5,7 @@ import "~/index.css";
 import { render } from "../../../test/render";
 import { isMacPlatform } from "~/lib/utils";
 import { registerCommands } from "~/shortcuts/dispatcher";
-import { GhosttyTerminalSurface } from "~/terminal/ghostty/surface";
+import { GhosttyTerminalSurface } from "@t3tools/terminal-ghostty/surface";
 import { TerminalFontPreview } from "./SettingsFontPreviews";
 
 it("scrolls Settings when wheeling over the initialized terminal preview", async () => {

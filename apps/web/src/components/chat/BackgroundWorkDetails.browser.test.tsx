@@ -71,6 +71,7 @@ it("opens full command details for short labels and keeps pending tasks current"
       goal={null}
       work={
         backgroundWorkNowItems({
+          locale: "en",
           environmentId: EnvironmentId.make("test"),
           threadId: ThreadId.make("thread"),
           tasks: [
@@ -138,6 +139,7 @@ it("gives a subagent the same status as the background work line", async () => {
       goal={null}
       work={
         backgroundWorkNowItems({
+          locale: "en",
           environmentId: EnvironmentId.make("test"),
           threadId: ThreadId.make("thread"),
           tasks: [
@@ -174,6 +176,7 @@ it("offers to open a subagent running in a linked environment", async () => {
         backgroundWorkNowItems({
           environmentId: EnvironmentId.make("mac"),
           threadId: ThreadId.make("parent"),
+          locale: undefined,
           tasks: [
             {
               taskId: "remote-task",
@@ -240,6 +243,7 @@ it("offers Details for a task the line already shows only when the line is cut o
           backgroundWorkNowItems({
             environmentId: EnvironmentId.make("test"),
             threadId: ThreadId.make("thread"),
+            locale: undefined,
             tasks: [
               {
                 taskId: "shell-task",
@@ -289,11 +293,8 @@ it("offers Details for a task the line already shows only when the line is cut o
 
   await screen.rerender(view(160));
   await screen.getByRole("button", { name: "Details", exact: true }).click();
-  await expect
-    .element(
-      page.getByRole("region", { name: "Background work" }).getByText("sleep 600 && echo done"),
-    )
-    .toBeVisible();
+  const details = page.getByRole("region", { name: "Background work" });
+  await expect.element(details.getByText("sleep 600 && echo done")).toBeVisible();
   await screen.getByRole("button", { name: "Hide", exact: true }).click();
 
   // Once the command prints, Details shows its output even when the line fits.
@@ -302,5 +303,6 @@ it("offers Details for a task the line already shows only when the line is cut o
   commandOutputAtom = commandOutput("");
   await screen.rerender(view(601));
   await screen.getByRole("button", { name: "Details", exact: true }).click();
-  await expect.element(page.getByText("Command output stream")).toBeVisible();
+  await expect.element(details.getByText("Waiting")).toBeVisible();
+  await expect.element(details.getByText("Command output stream")).toBeVisible();
 });

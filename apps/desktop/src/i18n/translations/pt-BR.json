@@ -2,11 +2,7 @@
   "c3508668cd016ed4": "O Sunbringer não conseguiu iniciar",
   "47178d8d055fa12c": "Este Sunbringer home não está disponível",
   "a296e790f9a214aa": ["Mudar para ", ["requestedApp"], "?"],
-  "0ce4afa127b42905": [
-    "Ao mudar, ",
-    ["runningApp"],
-    " será fechado. Os comandos nos terminais locais vão parar, e os agentes em execução podem ser interrompidos."
-  ],
+  "0ce4afa127b42905": ["Ao mudar, ", ["runningApp"], " será fechado. Os comandos nos terminais locais vão parar, e os agentes em execução podem ser interrompidos."],
   "ca6445ddae9080f7": ["Mudar para ", ["requestedApp"]],
   "0d4569fb5cff90e0": "Verificando se há uma versão mais recente…",
   "be924a534cb8ecc5": ["A versão ", ["version"], " está disponível. Ela pode conter uma correção."],
@@ -22,12 +18,7 @@
   "36376190a4b2e0fa": "Sair",
   "8ac85f6f6b935f15": "O servidor não gerou saída.",
   "ddc923796af81aa0": "Esta versão do Sunbringer não é compatível com o histórico de migrações do banco de dados. Use a versão que gravou dados nele pela última vez ou instale uma atualização compatível.",
-  "bb720b9d8d62c87f": [
-    "Versão ",
-    ["version"],
-    ". O Sunbringer tenta novamente em segundo plano. Logs: ",
-    ["logDir"]
-  ],
+  "bb720b9d8d62c87f": ["Versão ", ["version"], ". O Sunbringer tenta novamente em segundo plano. Logs: ", ["logDir"]],
   "4f12f349194f1c68": "O backend do WSL continua indisponível",
   "b0b1993d1546c698": "O Sunbringer vai usar o backend do Windows nesta execução e tentar o WSL de novo na próxima vez que o app iniciar.",
   "1d2cdba7f33a334f": "O backend do WSL não pôde iniciar",
@@ -38,26 +29,8 @@
     ["flag"],
     "` em cada comando. Depois, reabra o Sunbringer. Você também pode definir um SUNBRINGER_HOME separado e parear com o servidor em execução."
   ],
-  "5a36c7c657cd03aa": [
-    "O serviço em segundo plano do Sunbringer está usando este Sunbringer home (PID ",
-    ["pid"],
-    ", porta ",
-    ["port"],
-    ", versão ",
-    ["version"],
-    "). Pare-o com `",
-    ["command"],
-    "` e reabra o Sunbringer. Você também pode definir um SUNBRINGER_HOME separado e parear com o servidor em execução."
-  ],
-  "5db37962a747e3ec": [
-    "O serviço em segundo plano do Sunbringer está usando este Sunbringer home (PID ",
-    ["pid"],
-    ", porta ",
-    ["port"],
-    "). Pare-o com `",
-    ["command"],
-    "` e reabra o Sunbringer. Você também pode definir um SUNBRINGER_HOME separado e parear com o servidor em execução."
-  ],
+  "5a36c7c657cd03aa": ["O serviço em segundo plano do Sunbringer está usando este Sunbringer home (PID ", ["pid"], ", porta ", ["port"], ", versão ", ["version"], "). Pare-o com `", ["command"], "` e reabra o Sunbringer. Você também pode definir um SUNBRINGER_HOME separado e parear com o servidor em execução."],
+  "5db37962a747e3ec": ["O serviço em segundo plano do Sunbringer está usando este Sunbringer home (PID ", ["pid"], ", porta ", ["port"], "). Pare-o com `", ["command"], "` e reabra o Sunbringer. Você também pode definir um SUNBRINGER_HOME separado e parear com o servidor em execução."],
   "ae6ba3be258b8457": [
     "Outro servidor do Sunbringer (por exemplo, `sunbringer serve` ou um iniciado por SSH) está usando este Sunbringer home (PID ",
     ["pid"],
@@ -78,11 +51,7 @@
   "bec9cd92b8557fb9": "Configurar Acessibilidade",
   "b4083a48aa3b4572": "Configurar Acesso Total ao Disco",
   "50b0934ec6b10829": ["↑ Arraste o ", ["appName"], " para a lista acima"],
-  "ea9fe067437bddfb": [
-    "Arraste o ",
-    ["appName"],
-    " para os Ajustes do Sistema ou clique para mostrar no Finder"
-  ],
+  "ea9fe067437bddfb": ["Arraste o ", ["appName"], " para os Ajustes do Sistema ou clique para mostrar no Finder"],
   "399c67c8d01fcfa7": "Fechar o assistente de permissões",
   "8930286b4c6e67d8": "Nenhuma autoridade confiável emitiu este certificado.",
   "fafa28a9a0c86ad8": "Este certificado não é para este endereço.",
@@ -97,13 +66,7 @@
   "744985ab3a0d1e4e": "Cancelar",
   "a1f25b9eb19f653d": ["Não é possível mudar para ", ["requestedApp"]],
   "e596d72661bcd5cc": "Verifique se o aplicativo ainda está instalado e se você tem permissão para abri-lo.",
-  "bc6141a0927f0417": [
-    "Depois desta mensagem, ",
-    ["runningApp"],
-    " será fechado. Abra ",
-    ["requestedApp"],
-    " manualmente para continuar."
-  ],
+  "bc6141a0927f0417": ["Depois desta mensagem, ", ["runningApp"], " será fechado. Abra ", ["requestedApp"], " manualmente para continuar."],
   "7fbe6d61df6b59b8": ["Abrir este link ", ["protocol"], "?"],
   "e2bde7802b0fb8b2": ["Uma página no navegador quer abrir outro aplicativo:\n\n", ["url"]],
   "c4e4ae0b8fe1b147": "Confiar e lembrar",
@@ -118,10 +81,7 @@
   "68efd8afc5acda41": "Permitir",
   "b99b41c2bbd45a69": "Bloquear",
   "50f30c68d9047924": [["origin"], " quer saber sua localização"],
-  "d2531b5fc19c58b3": [
-    ["origin"],
-    " quer ver textos e imagens copiados para a área de transferência"
-  ],
+  "d2531b5fc19c58b3": [["origin"], " quer ver textos e imagens copiados para a área de transferência"],
   "e65bbe9fcd576a10": "OK",
   "3dc72d36f773ee32": "Sair",
   "21da1557b49dac2b": "Permanecer",
@@ -156,17 +116,7 @@
   "2a756fa33474e953": "Reiniciar",
   "ff98238d55935e08": "Falha ao verificar atualizações",
   "fd5639b545281ae6": "Não foi possível verificar atualizações.",
-  "e370358afa225f8f": [
-    "Esta build ",
-    ["build"],
-    " não consegue se atualizar sozinha pelo canal ",
-    ["saved"],
-    ". Volte o canal de atualização para ",
-    ["build"],
-    " ou use Revisar ao lado de Canal de atualização para tentar de novo a mudança para ",
-    ["saved"],
-    "."
-  ],
+  "e370358afa225f8f": ["Esta build ", ["build"], " não consegue se atualizar sozinha pelo canal ", ["saved"], ". Volte o canal de atualização para ", ["build"], " ou use Revisar ao lado de Canal de atualização para tentar de novo a mudança para ", ["saved"], "."],
   "1f5f812f6dfbddce": "Ocorreu um erro desconhecido. Tente novamente mais tarde.",
   "21f3082feec7a4a3": "Atualizações indisponíveis",
   "f50c240922fc42a6": "As atualizações automáticas não estão disponíveis no momento.",

@@ -1,23 +1,19 @@
-import { createMemoryHistory } from "@tanstack/react-router";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
-import { DEFAULT_CLIENT_SETTINGS } from "@t3tools/contracts/settings";
 import type * as Context from "effect/Context";
 import { expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
 
-import { AppRoot } from "~/AppRoot";
 // The thread route loads ChatView lazily; its first transform would eat the test's timeout.
 import "~/components/ChatView";
-import { __setClientSettingsForTests } from "~/hooks/useSettings";
 import { useRightPanelStore } from "~/rightPanelStore";
-import { getRouter } from "~/router";
 import {
   ENVIRONMENT_ID,
   installFakeEnvironment,
   threadWithHistory,
   type FakeDriver,
 } from "../../test/fakeEnvironment";
-import { act, render } from "../../test/render";
+import { openApp } from "../../test/openApp";
+import { act } from "../../test/render";
 
 // The socket is the only fake layer.
 vi.mock("../../../../packages/client-runtime/src/connection/driver.ts", async (importOriginal) => {
@@ -49,28 +45,19 @@ it("keeps custom thread shortcuts working after the composer takes focus", async
   const threads = [first, second, third];
   using _environment = installFakeEnvironment(threads);
   using _platform = vi.spyOn(navigator, "platform", "get").mockReturnValue("MacIntel");
-  __setClientSettingsForTests({
-    ...DEFAULT_CLIENT_SETTINGS,
-    onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
-  });
   await page.viewport(1400, 900);
   const path = (id: string) => `/${ENVIRONMENT_ID}/${id}`;
-  const router = getRouter(createMemoryHistory({ initialEntries: [path(first.id)] }));
-  await router.load();
-  await using _app = await render(<AppRoot router={router} />, {
-    // AppRoot brings its own router.
-    router: false,
-  });
+  await using app = await openApp(path(first.id));
   const composer = page.getByTestId("composer-editor");
   await userEvent.click(composer);
   await userEvent.keyboard("{Control>}e{/Control}");
-  await vi.waitFor(() => expect(router.history.location.pathname).toBe(path(second.id)));
+  await vi.waitFor(() => expect(app.router.history.location.pathname).toBe(path(second.id)));
   await userEvent.click(composer);
   await userEvent.keyboard("{Control>}e{/Control}");
-  await vi.waitFor(() => expect(router.history.location.pathname).toBe(path(third.id)));
+  await vi.waitFor(() => expect(app.router.history.location.pathname).toBe(path(third.id)));
   await userEvent.click(composer);
   await userEvent.keyboard("{Control>}q{/Control}");
-  await vi.waitFor(() => expect(router.history.location.pathname).toBe(path(second.id)));
+  await vi.waitFor(() => expect(app.router.history.location.pathname).toBe(path(second.id)));
 
   const input = document.createElement("input");
   document.body.append(input);
@@ -79,7 +66,7 @@ it("keeps custom thread shortcuts working after the composer takes focus", async
     input.setAttribute(attribute, attribute === "data-terminal-owner" ? "drawer" : "");
     input.focus();
     await userEvent.keyboard("{Control>}e{/Control}");
-    expect(router.history.location.pathname).toBe(path(second.id));
+    expect(app.router.history.location.pathname).toBe(path(second.id));
     input.removeAttribute(attribute);
   }
 
@@ -87,26 +74,15 @@ it("keeps custom thread shortcuts working after the composer takes focus", async
   input.addEventListener("keydown", (event) => event.stopPropagation());
   input.focus();
   await userEvent.keyboard("{Meta>}1{/Meta}");
-  expect(router.history.location.pathname).toBe(path(second.id));
+  expect(app.router.history.location.pathname).toBe(path(second.id));
 });
 
 it("leaves thread shortcuts and their hints to the preview when their rules exclude it", async () => {
   const [first, second] = [threadWithHistory("thread-a", 1), threadWithHistory("thread-b", 1)];
   using _environment = installFakeEnvironment([first, second]);
   using _platform = vi.spyOn(navigator, "platform", "get").mockReturnValue("Linux x86_64");
-  __setClientSettingsForTests({
-    ...DEFAULT_CLIENT_SETTINGS,
-    onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
-  });
   await page.viewport(1400, 900);
-  const router = getRouter(
-    createMemoryHistory({ initialEntries: [`/${ENVIRONMENT_ID}/${first.id}`] }),
-  );
-  await router.load();
-  await using _app = await render(<AppRoot router={router} />, {
-    // AppRoot brings its own router.
-    router: false,
-  });
+  await using app = await openApp(`/${ENVIRONMENT_ID}/${first.id}`);
   await expect.element(page.getByText(`Thread ${second.id}`).first()).toBeVisible();
 
   const previewChrome = document.createElement("div");
@@ -130,19 +106,19 @@ it("leaves thread shortcuts and their hints to the preview when their rules excl
 
   await userEvent.click(page.getByRole("button", { name: "Reload" }));
   await press();
-  expect(router.history.location.pathname).toBe(firstPath);
+  expect(app.router.history.location.pathname).toBe(firstPath);
   await whileHoldingControl(() => expect(jumpHint()).toBeNull());
 
   const firstRef = scopeThreadRef(ENVIRONMENT_ID, first.id);
   await act(() => useRightPanelStore.getState().openBrowser(firstRef, null));
   if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
   await press();
-  expect(router.history.location.pathname).toBe(firstPath);
+  expect(app.router.history.location.pathname).toBe(firstPath);
 
   await act(() => useRightPanelStore.getState().close(firstRef));
   await press();
   await vi.waitFor(() =>
-    expect(router.history.location.pathname).toBe(`/${ENVIRONMENT_ID}/${second.id}`),
+    expect(app.router.history.location.pathname).toBe(`/${ENVIRONMENT_ID}/${second.id}`),
   );
   await whileHoldingControl(() => expect(jumpHint()).not.toBeNull());
 });
@@ -151,19 +127,10 @@ it("waits on thread navigation shortcuts while a confirmation dialog is open", a
   const [first, second] = [threadWithHistory("thread-a", 1), threadWithHistory("thread-b", 1)];
   using _environment = installFakeEnvironment([first, second]);
   using _platform = vi.spyOn(navigator, "platform", "get").mockReturnValue("Linux x86_64");
-  __setClientSettingsForTests({
-    ...DEFAULT_CLIENT_SETTINGS,
-    onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
-  });
   await page.viewport(1400, 900);
   const firstPath = `/${ENVIRONMENT_ID}/${first.id}`;
   const secondPath = `/${ENVIRONMENT_ID}/${second.id}`;
-  const router = getRouter(createMemoryHistory({ initialEntries: [firstPath] }));
-  await router.load();
-  await using _app = await render(<AppRoot router={router} />, {
-    // AppRoot brings its own router.
-    router: false,
-  });
+  await using app = await openApp(firstPath);
   await expect.element(page.getByText(`Thread ${second.id}`).first()).toBeVisible();
 
   const dialog = document.createElement("div");
@@ -183,16 +150,16 @@ it("waits on thread navigation shortcuts while a confirmation dialog is open", a
 
   await userEvent.click(page.getByRole("button", { name: "Cancel" }));
   await userEvent.keyboard("{Control>}{Shift>}]{/Shift}{/Control}");
-  expect(router.history.location.pathname).toBe(firstPath);
+  expect(app.router.history.location.pathname).toBe(firstPath);
   expect(events.at(-1)?.defaultPrevented).toBe(true);
 
   dialog.remove();
   await userEvent.keyboard("{Control>}{Shift>}]{/Shift}{/Control}");
-  await vi.waitFor(() => expect(router.history.location.pathname).toBe(secondPath));
+  await vi.waitFor(() => expect(app.router.history.location.pathname).toBe(secondPath));
 
   document.body.append(dialog);
   await userEvent.click(page.getByRole("button", { name: "Cancel" }));
   await userEvent.keyboard("{Control>}1{/Control}");
-  expect(router.history.location.pathname).toBe(secondPath);
+  expect(app.router.history.location.pathname).toBe(secondPath);
   expect(events.at(-1)?.defaultPrevented).toBe(true);
 });

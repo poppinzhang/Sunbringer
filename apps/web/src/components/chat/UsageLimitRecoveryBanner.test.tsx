@@ -10,6 +10,7 @@ function bannerItem(resetAt: Date, timestampFormat: TimestampFormat = "24-hour")
   return usageLimitRecoveryBannerItem({
     runId: RunId.make("run-1"),
     errorCode: null,
+    isRetry: false,
     resetAt: resetAt.toISOString(),
     stoppedAt: stoppedAt.toISOString(),
     settled: false,
@@ -57,6 +58,7 @@ describe("usageLimitRecoveryBannerItem", () => {
       usageLimitRecoveryBannerItem({
         runId,
         errorCode: null,
+        isRetry: false,
         resetAt: resetAt.toISOString(),
         stoppedAt: stoppedAt.toISOString(),
         settled: false,

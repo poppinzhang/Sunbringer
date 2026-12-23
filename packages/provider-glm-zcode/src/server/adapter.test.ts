@@ -29,6 +29,7 @@ import * as Fiber from "effect/Fiber";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Queue from "effect/Queue";
+import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import * as Sink from "effect/Sink";
 import * as Stream from "effect/Stream";
@@ -346,10 +347,12 @@ const harness = Effect.fn("test.GlmZcode.harness")(function* (
         }),
     },
   };
+  let spawnedEnv: NodeJS.ProcessEnv | undefined;
   const adapter = yield* makeGlmZcodeAdapter({
     instanceId,
     hooks,
     connectionFactory: (spawn, handlers) => {
+      spawnedEnv = spawn.env;
       expect(spawn).toMatchObject({
         command: "node",
         args: ["/fixture/zcode.cjs"],
@@ -448,6 +451,7 @@ const harness = Effect.fn("test.GlmZcode.harness")(function* (
     clearPlanEnabled: () => {
       planEnabled = false;
     },
+    spawnedEnv: () => spawnedEnv,
     authRequired: () => authRequired,
     completed: () => completed,
     realCwd,
@@ -1588,6 +1592,16 @@ it.effect(
         yield* rs.start;
         const dropped = yield* rs.take("turn.terminal");
         expect(dropped).toMatchObject({ status: "failed", promptDropped: true });
+
+        // Workspace environment variables (e.g. repository GitHub token) reach the ZCode process.
+        const withWorkspaceEnv = yield* harness({
+          policy: { environment: { GH_TOKEN: Redacted.make("ghp_repo_account") } },
+        });
+        yield* withWorkspaceEnv.open;
+        expect(withWorkspaceEnv.spawnedEnv()).toMatchObject({
+          TEST: "isolated",
+          GH_TOKEN: "ghp_repo_account",
+        });
       }),
     ),
 );

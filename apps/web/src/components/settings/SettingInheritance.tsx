@@ -31,6 +31,7 @@ import {
 } from "./scopedSettings";
 import { settingsScopeEnvironmentLabels } from "./settingsScopeAxis";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
+import { textDirection } from "../../textDirection";
 
 interface InheritanceLayer {
   readonly key: "project" | "environment" | "sunbringer.json" | "built-in";
@@ -399,7 +400,9 @@ export function SettingInheritance({
                             : "text-muted-foreground/60",
                       )}
                     >
-                      <span className="max-w-32 truncate">{layer.value}</span>
+                      <span dir="ltr" className="max-w-32 truncate">
+                        {layer.value}
+                      </span>
                       {layer.effective ? (
                         <CheckIcon aria-hidden className="size-3.5 shrink-0 text-primary" />
                       ) : (
@@ -419,7 +422,9 @@ export function SettingInheritance({
                       kind={machine}
                       className="size-3.5 shrink-0"
                     />
-                    <span className="min-w-0 truncate">{target.label}</span>
+                    <span dir="auto" className="min-w-0 truncate">
+                      {target.label}
+                    </span>
                   </h4>
                 ) : null}
                 {hasMultipleEnvironments && groups.length > 1 ? (
@@ -435,7 +440,10 @@ export function SettingInheritance({
                     >
                       <span className="flex w-full min-w-0 flex-col">
                         <span className="flex min-w-0 items-center gap-2">
-                          <span className="min-w-0 flex-1 truncate text-sm text-foreground tabular-nums">
+                          <span
+                            dir="ltr"
+                            className="min-w-0 flex-1 truncate text-sm text-foreground tabular-nums"
+                          >
                             {winningLayer?.value}
                           </span>
                           <span className="text-xs text-muted-foreground">
@@ -459,7 +467,9 @@ export function SettingInheritance({
                                 kind={member.machine}
                                 className="size-3 shrink-0"
                               />
-                              <span className="truncate">{member.label}</span>
+                              <span dir="auto" className="truncate">
+                                {member.label}
+                              </span>
                             </span>
                           ))}
                         </span>
@@ -522,15 +532,23 @@ export function SettingInheritance({
                               className="min-w-0 max-w-full justify-start"
                               onClick={project.open}
                             >
-                              <span className="truncate">{project.label}</span>
+                              <span className="truncate" dir={textDirection(project.label)}>
+                                {project.label}
+                              </span>
                             </InlineButton>
                             {hasMultipleEnvironments ? (
-                              <span className="max-w-full truncate text-xs text-muted-foreground">
+                              <span
+                                dir="auto"
+                                className="max-w-full truncate text-xs text-muted-foreground"
+                              >
                                 {machineLabelFor(project.environmentId)}
                               </span>
                             ) : null}
                           </span>
-                          <span className="max-w-32 truncate text-muted-foreground tabular-nums">
+                          <span
+                            dir="ltr"
+                            className="max-w-32 truncate text-muted-foreground tabular-nums"
+                          >
                             {isProjectScopedSettingKey(key)
                               ? formatValue(
                                   key,

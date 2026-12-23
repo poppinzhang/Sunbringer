@@ -17,6 +17,7 @@ Unified release workflow: `.github/workflows/release.yml`. Beta is a product lab
 - **CLI archive availability:** SSH setup, installers, background service updates and the npm launcher download the CLI archive for an exact version and verify it against `SHA256SUMS`. A client must never ship before its archives exist, so `release` fails when any of the five archives is missing. The optional `publish_cli` job runs only after `release` succeeds.
 - **Standalone CLI archives & Node pin:** `engines.node` in root `package.json` must stay exact (Node SEA builds reject mismatches). There is no macOS x64 CLI archive (SEA is unsupported there; x64 desktop uses Electron).
 - **Smoke fixture:** `scripts/fixtures/desktop-launch` is intentionally an old SQLite snapshot to verify forward migrations on packaged builds—never regenerate it on schema changes.
+- **Managed policy fixtures:** `apps/server/src/policy/fixtures/v*.json` are frozen policy snapshots from shipped releases—never edit or delete their keys on schema changes. On each stable release, copy `apps/server/src/policy/fixtures/current.json` to `vX.Y.Z.json` and freeze any new Windows Group Policy names in `apps/server/src/policy/policyTemplates.test.ts`.
 
 ## Channel switches
 

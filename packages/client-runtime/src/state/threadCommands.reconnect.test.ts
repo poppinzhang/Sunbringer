@@ -87,6 +87,7 @@ describe("thread placement while reconnecting", () => {
                   changes: () => Stream.empty,
                   loadEarlier: () => Effect.succeed({ _tag: "noop" }),
                   reconcilePendingWork: () => Effect.void,
+                  saveLatestPage: () => Effect.void,
                 }),
                 Layer.succeed(EnvironmentRegistry.EnvironmentRegistry, {
                   followStream: (_id, stream) =>

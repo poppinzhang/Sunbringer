@@ -15,7 +15,7 @@ import { upgradeLegacyContextMessage } from "@t3tools/shared/composerContextLega
 import {
   formatInlineContextReference,
   removeInlineContextReference,
-} from "./composerContextReferences";
+} from "@t3tools/client-runtime/composer-editor/inline-context-references";
 import { describe, expect, it } from "vite-plus/test";
 
 import {

@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
 
-import { render } from "../../../test/render";
+import { act, render } from "../../../test/render";
 
 const ENVIRONMENT_ID = vi.hoisted(() => "workstation");
 
@@ -82,9 +82,10 @@ describe("UsagePriceOverrides", () => {
     await expect.element(page.getByRole("button", { name: "Save changes" })).toBeDisabled();
 
     await userEvent.type(page.getByLabelText("Input price for glm-5.3"), "2");
-    await expect
-      .element(page.getByRole("alert"))
-      .toHaveTextContent("Output is required on workstation.");
+    // Moving on to Output is not flagged; leaving the row without it is.
+    expect(page.getByRole("alert").elements()).toEqual([]);
+    await act(() => (document.activeElement as HTMLElement).blur());
+    await expect.element(page.getByRole("alert")).toHaveTextContent("Output is required.");
     await expect.element(page.getByRole("button", { name: "Save changes" })).toBeDisabled();
   });
 

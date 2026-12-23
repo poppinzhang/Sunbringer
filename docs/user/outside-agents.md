@@ -38,6 +38,7 @@ The first time an outside agent connects, approve its sign-in page (via an alrea
 Tools that act as a running Sunbringer thread (`delegate_task`, `create_threads`, `request_secret`, `html_render`, `preview_*`, `device_*`, `sunbringer_worktree_handoff`) only work for agents running **inside** Sunbringer.
 
 - Use `sunbringer_thread_launch` + `sunbringer_thread_wait` / `sunbringer_thread_read` to run and follow work.
+- If a launch reply is lost, call `sunbringer_thread_list` from the same session with the original `clientRequestId`, project and environment. Use `allProjects: true` for Scratch. An empty list can mean the launch is still in flight. Retrying `sunbringer_thread_launch` can start work if the first request never arrived.
 - Pass `projectId` or `threadId` explicitly (or `allProjects: true` on `sunbringer_thread_list`).
 - **MCP Events (`io.modelcontextprotocol/events`)**: Bots can poll, stream, or subscribe via HTTPS webhooks (up to 1-hour leases; latest 1,000 milestones buffered in memory) for turn, approval, PR watch, and workflow events. For local webhook testing, set `SUNBRINGER_MCP_WEBHOOK_ALLOWED_HOSTS=localhost,127.0.0.1` on the server.
 
@@ -48,6 +49,7 @@ On the server machine itself, drive threads directly without OAuth:
 ```sh
 id=$(sunbringer thread start . "Find why the tests are slow")
 sunbringer thread send "$id" "Now fix it" --wait
+sunbringer thread send "$id" "Start over: review the diff" --fresh
 sunbringer thread show "$id"
 sunbringer thread configure "$id" --provider codex --model gpt-5.5
 sunbringer thread list
@@ -56,4 +58,5 @@ sunbringer thread list
 - Pass `--worktree <base-branch>`, `--title` / `--generate-title`, `--provider <id> --model <slug>`, `--option id=value` (e.g. `reasoningEffort=high` for Codex, `effort=high` for Claude), or `-` to read the prompt from stdin.
 - `--wait` prints the reply and exits `1` on failure/stop or `2` when waiting for user input. Add `--json` for structured output including the thread ID.
 - `sunbringer thread configure` prints a thread's provider and model. With `--provider` and `--model` (and `--option`), it saves them right away, as the `sunbringer_thread_configure` tool does. A running turn keeps its model, and the next turn uses the new one. A running turn blocks a provider change.
-- `sunbringer thread list` shows a thread that asked a question as `needs input`. `sunbringer thread send` answers that question instead of queuing a new turn.
+- To start a fresh provider session in the same thread, pass `--fresh` to `sunbringer thread send`. The composer's `/clear` does not work here: `sunbringer thread send` passes it to the provider as ordinary message text.
+- `sunbringer thread list` shows a thread that asked a question as `needs input`. `sunbringer thread send` answers that question instead of queuing a new turn. With `--fresh` it exits with an error until the question is answered.

@@ -10,7 +10,6 @@ import * as NodeOS from "node:os";
 // oxlint-disable-next-line effecttsgo/node-builtin-import -- The fake login shell is a script the real probe spawns.
 import * as NodePath from "node:path";
 import { assert, it } from "vite-plus/test";
-
 import {
   exemptServerHostsFromProxy,
   fixPath,
@@ -18,6 +17,7 @@ import {
   hydratePosixHome,
   refreshPathFromLoginShell,
   refreshWindowsPath,
+  PosixAccountShell,
 } from "./os-jank.ts";
 
 const LOOPBACK_NO_PROXY = "localhost,127.0.0.1,::1";
@@ -175,6 +175,46 @@ effectIt.effect("waits longer for a login shell that times out at startup", () =
     );
 
     assert.equal(env.PATH, "/opt/tools/bin:/usr/bin");
+  }),
+);
+
+// WSL launches the server without SHELL; terminals must still open the account's shell.
+effectIt.effect("fills a missing SHELL from the account shell but keeps an explicit one", () =>
+  Effect.gen(function* () {
+    const missing: NodeJS.ProcessEnv = { PATH: "/usr/bin" };
+    const explicit: NodeJS.ProcessEnv = { SHELL: "/bin/bash", PATH: "/usr/bin" };
+    const probedShells: string[] = [];
+
+    for (const env of [missing, explicit]) {
+      yield* fixPath().pipe(
+        Effect.provideService(HostProcess.Platform, "linux"),
+        Effect.provideService(HostProcess.Environment, env),
+        Effect.provideService(PosixAccountShell, () => "/bin/zsh"),
+        Effect.provideService(PosixShellProbeExecFile, (file) => {
+          probedShells.push(file);
+          return "__T3CODE_ENV_PATH_START__\n/opt/tools/bin\n__T3CODE_ENV_PATH_END__\n";
+        }),
+        Effect.provide(NodeServices.layer),
+      );
+    }
+
+    assert.equal(missing.SHELL, "/bin/zsh");
+    assert.equal(explicit.SHELL, "/bin/bash");
+    assert.deepEqual(probedShells, ["/bin/zsh", "/bin/bash"]);
+  }),
+);
+
+effectIt.effect("leaves SHELL unset when the account shell is a disabled login", () =>
+  Effect.gen(function* () {
+    const env: NodeJS.ProcessEnv = { PATH: "/usr/bin" };
+    yield* fixPath({ shellEnvironmentPrepared: true }).pipe(
+      Effect.provideService(HostProcess.Platform, "linux"),
+      Effect.provideService(HostProcess.Environment, env),
+      Effect.provideService(PosixAccountShell, () => "/usr/sbin/nologin"),
+      Effect.provide(NodeServices.layer),
+    );
+
+    assert.equal(env.SHELL, undefined);
   }),
 );
 

@@ -1,5 +1,6 @@
 import { EnvironmentId, ScheduledTaskId, ThreadId } from "@t3tools/contracts";
 import {
+  environmentContextRecord,
   formatComposerContextReference,
   threadContextRecord,
 } from "@t3tools/shared/composerContextReferences";
@@ -11,8 +12,7 @@ import {
   stepComposerPromptHistory,
   type ComposerPromptHistoryPosition,
 } from "./composerPromptHistory";
-import { collectComposerPromptInlineTokens } from "../../composer-editor-mentions";
-import { environmentContextRecord } from "../../lib/composerContextRecords";
+import { collectComposerPromptInlineTokens } from "@t3tools/client-runtime/composer-editor/mentions";
 
 const entries = buildComposerPromptHistoryEntries([
   { id: "m1", role: "user", text: "first" },
@@ -120,6 +120,14 @@ describe("recallableComposerPrompt", () => {
     expect(
       recallableComposerPrompt(`Explain @shell:4 now\n\n${terminal(4)}\n\n${terminal(7)}`),
     ).toBe("Explain now");
+    for (const [sent, expected] of [
+      ["version @shell:4.5", "version @shell:4.5"],
+      ["请看@shell:4", "请看@shell:4"],
+      ["see @shell:4px and @shell:4", "see @shell:4px and"],
+      ["Check @shell:4.", "Check."],
+    ]) {
+      expect(recallableComposerPrompt(`${sent}\n\n${terminal(4)}`)).toBe(expected);
+    }
     const inline = "Write <preview_annotation>\na\n</preview_annotation> or <preview_annotation>";
     expect(recallableComposerPrompt(`${inline}\nb\n</preview_annotation>`)).toBe(
       `${inline}\nb\n</preview_annotation>`,
