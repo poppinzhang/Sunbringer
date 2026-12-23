@@ -174,6 +174,7 @@
     "./model/glb-header": "./src/model/glbHeader.ts",
     "./model/glb-viewer": "./src/model/glbViewer.ts",
     "./model/blend-parser": "./src/model/blendParser.ts",
+    "./model/fbx-parser": "./src/model/fbxParser.ts",
     "./device/phone-interaction": "./src/device/phoneInteraction.ts",
     "./device/shape-profile": "./src/device/shapeProfile.ts",
     "./device/screenshot": "./src/device/screenshot.ts",
@@ -300,13 +301,13 @@
     "gt-i18n": "12.0.0",
     "jszip": "3.10.1",
     "lucide": "0.564.0",
-    "three": "0.180.0",
+    "three": "0.188.0",
     "unbash": "^5.0.0"
   },
   "devDependencies": {
     "@effect/vitest": "catalog:",
     "@types/mdast": "^4.0.4",
-    "@types/three": "0.180.0",
+    "@types/three": "0.188.0",
     "remark-gfm": "catalog:",
     "remark-parse": "catalog:",
     "unified": "catalog:",

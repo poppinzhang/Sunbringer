@@ -30,6 +30,7 @@ import {
   filePreviewKind,
   isWorkspaceBrowserPreviewPath,
   isWorkspaceImagePreviewPath,
+  isFbxPreviewFile,
   isWorkspaceModelPreviewPath,
   mediaMimeTypeFromExtension,
 } from "@t3tools/shared/filePreview";
@@ -276,7 +277,8 @@ function FileContent(props: {
   const isVideoFile = isVideoPreviewFile(props.relativePath);
   const isAudioFile = isAudioPreviewFile(props.relativePath);
   const isEpubFile = filePreviewKind({ name: props.relativePath }) === "epub";
-  const isModelFile = isWorkspaceModelPreviewPath(props.relativePath);
+  const isModelFile =
+    props.activeMode === "preview" && isWorkspaceModelPreviewPath(props.relativePath);
   const needsAssetUrl =
     isVideoFile ||
     isAudioFile ||
@@ -714,6 +716,7 @@ export function ThreadFileScreen(props: ThreadFileRouteScreenProps) {
   const isAudioFile = relativePath !== null && !isVideoFile && isAudioPreviewFile(relativePath);
   const isEpubFile = relativePath !== null && filePreviewKind({ name: relativePath }) === "epub";
   const isModelFile = relativePath !== null && isWorkspaceModelPreviewPath(relativePath);
+  const isFbxFile = relativePath !== null && isFbxPreviewFile({ name: relativePath });
   const isBrowserFile =
     relativePath !== null && !isVideoFile && isWorkspaceBrowserPreviewPath(relativePath);
   const isImageFile =
@@ -731,11 +734,12 @@ export function ThreadFileScreen(props: ThreadFileRouteScreenProps) {
   const activeMode =
     relativePath !== null && modeOverride?.path === relativePath
       ? modeOverride.mode
-      : targetLine !== null && filePreviewDelimiter({ name: relativePath ?? "" }) !== null
+      : targetLine !== null &&
+          (isFbxFile || filePreviewDelimiter({ name: relativePath ?? "" }) !== null)
         ? "source"
         : defaultViewMode(relativePath);
-  const resolvedActiveMode =
-    isVideoFile || isAudioFile || isEpubFile || isModelFile
+  const requestedMode =
+    isVideoFile || isAudioFile || isEpubFile || (isModelFile && !isFbxFile)
       ? "preview"
       : canPreview
         ? activeMode
@@ -744,7 +748,7 @@ export function ThreadFileScreen(props: ThreadFileRouteScreenProps) {
   const needsFileContents = needsWorkspaceFileContents({
     relativePath,
     metadataKind: metadata.data?.kind,
-    activeMode: resolvedActiveMode,
+    activeMode: requestedMode,
   });
   const fileQuery = useEnvironmentQuery(
     canReadFiles &&
@@ -759,12 +763,18 @@ export function ThreadFileScreen(props: ThreadFileRouteScreenProps) {
       : null,
   );
   const fileData = fileQuery.data as ProjectReadFileResult | null;
+  const isBinaryContent =
+    isProjectReadFileError(fileQuery.failure) && fileQuery.failure.failure === "binary_file";
+  // An ASCII FBX file reads as text and can show its source; a binary one has only the 3D view.
+  const resolvedActiveMode = isFbxFile && isBinaryContent ? "preview" : requestedMode;
   const [fileRefreshCount, setFileRefreshCount] = useState(0);
   const fullText = useFullFileText({
     environmentId,
     threadId,
     absolutePath:
-      fileData?.truncated === true && fileData.byteLength <= MOBILE_FULL_FILE_MAX_BYTES
+      fileData?.truncated === true &&
+      fileData.byteLength <= MOBILE_FULL_FILE_MAX_BYTES &&
+      !(isFbxFile && resolvedActiveMode === "preview")
         ? targetPath
         : null,
     revision: `${fileData?.byteLength ?? 0}:${fileRefreshCount}`,
@@ -785,8 +795,7 @@ export function ThreadFileScreen(props: ThreadFileRouteScreenProps) {
   const assetPreviewUri = assetPreview._tag === "Success" ? assetPreview.url : null;
   // The server reads only UTF-8. Like web, a file it rejects is decoded from its downloaded bytes,
   // which covers GBK/GB18030; mobile never saves, so the decoded text cannot rewrite the file.
-  const needsDecodedText =
-    isProjectReadFileError(fileQuery.failure) && fileQuery.failure.failure === "binary_file";
+  const needsDecodedText = isBinaryContent && !isFbxFile;
   const decodedTextResource = useMemo<AssetResource | null>(() => {
     if (!needsDecodedText || targetPath === null || relativePath === null) return null;
     if (threadId !== null) {
@@ -985,7 +994,12 @@ export function ThreadFileScreen(props: ThreadFileRouteScreenProps) {
   const fileMenuActions = (() => {
     if (relativePath === null) return [];
     const canToggleMode =
-      canPreview && !isImageFile && !isVideoFile && !isAudioFile && !isEpubFile && !isModelFile;
+      canPreview &&
+      !isImageFile &&
+      !isVideoFile &&
+      !isAudioFile &&
+      !isEpubFile &&
+      (!isModelFile || (isFbxFile && fileData !== null));
     return [
       canToggleMode
         ? ({

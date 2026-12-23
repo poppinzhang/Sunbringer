@@ -403,7 +403,7 @@ describe("parseBlendModel", () => {
       dispose: vi.fn(),
     };
     const canvas = Object.assign(new EventTarget(), {
-      getRootNode: () => new EventTarget(),
+      ownerDocument: new EventTarget(),
       clientHeight: 400,
       style: {},
       setPointerCapture() {},

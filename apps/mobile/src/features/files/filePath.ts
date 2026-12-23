@@ -7,6 +7,7 @@ import {
 } from "@t3tools/shared/fileLinks";
 import {
   isWorkspaceAudioPreviewPath,
+  isFbxPreviewFile,
   isWorkspaceModelPreviewPath,
   isWorkspaceVideoPreviewPath,
 } from "@t3tools/shared/filePreview";
@@ -147,8 +148,10 @@ export function needsWorkspaceFileContents(input: {
     path !== null &&
     !isVideoPreviewFile(path) &&
     !isAudioPreviewFile(path) &&
-    !isWorkspaceModelPreviewPath(path) &&
+    // Reading an FBX file tells an ASCII one, which has a source view, from a binary one.
+    (!isWorkspaceModelPreviewPath(path) || isFbxPreviewFile({ name: path })) &&
     (input.activeMode === "source" ||
+      isFbxPreviewFile({ name: path }) ||
       isMarkdownPreviewFile(path) ||
       filePreviewDelimiter({ name: path }) !== null)
   );

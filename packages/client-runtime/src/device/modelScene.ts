@@ -2,7 +2,12 @@
 import { Box3, Group, Mesh, MeshBasicMaterial, Texture, type Material, type Object3D } from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import type { DeviceAssetSource } from "./model.ts";
-import { createDisplayProjection, updateDisplayUv, type PhoneDisplayLayout } from "./phoneScene.ts";
+import {
+  createDisplayProjection,
+  keepAmbientDiffuse,
+  updateDisplayUv,
+  type PhoneDisplayLayout,
+} from "./phoneScene.ts";
 
 /** GLB resources belong to one viewer; the live framebuffer texture belongs to its stream presentation. */
 export function disposeDeviceModel(root: Object3D) {
@@ -113,5 +118,10 @@ export async function loadDeviceModel(source: DeviceAssetSource, signal: AbortSi
     disposeDeviceModel(gltf.scene);
     signal.throwIfAborted();
   }
+  gltf.scene.traverse((object) => {
+    if (!(object instanceof Mesh)) return;
+    for (const material of Array.isArray(object.material) ? object.material : [object.material])
+      keepAmbientDiffuse(material);
+  });
   return { asset: gltf.scene, dispose: () => disposeDeviceModel(gltf.scene) };
 }

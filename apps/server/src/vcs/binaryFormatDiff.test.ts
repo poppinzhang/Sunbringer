@@ -91,8 +91,9 @@ describe("collapseBinaryFormatPatches", () => {
 });
 
 describe("isBinaryFormat", () => {
-  it("exempts .db while keeping .sqlite and .sqlite3 binary", () => {
+  it("exempts .db and .fbx, which also come as text, while keeping .sqlite and .sqlite3 binary", () => {
     expect(isBinaryFormat("zones/example.com.db")).toBe(false);
+    expect(isBinaryFormat("models/scene.FBX")).toBe(false);
     expect(isBinaryFormat("data/app.sqlite")).toBe(true);
     expect(isBinaryFormat("data/app.sqlite3")).toBe(true);
   });

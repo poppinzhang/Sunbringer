@@ -123,6 +123,18 @@ describe("needsWorkspaceFileContents", () => {
       ).toBe(false);
     }
   });
+
+  it("reads an .fbx model in both modes to learn whether it has text", () => {
+    for (const activeMode of ["preview", "source"] as const) {
+      expect(
+        needsWorkspaceFileContents({
+          relativePath: "models/scene.FBX",
+          metadataKind: "file",
+          activeMode,
+        }),
+      ).toBe(true);
+    }
+  });
 });
 
 describe("workspace preview classifiers", () => {

@@ -153,6 +153,15 @@ const PREVIEW_FAILURE_MESSAGES = {
   "blend-empty": msg("This Blender file has no previewable 3D geometry."),
   "blend-parse-failed": msg("Could not parse this Blender file for 3D preview."),
   "blend-summary-failed": msg("Could not read metadata from this Blender file."),
+  "fbx-invalid": msg(
+    "Could not read this FBX file. It may be damaged or use features the preview does not support.",
+  ),
+  "fbx-unsupported-version": msg(
+    "This file uses an old FBX version. Export it again as FBX 2011 or later to preview it.",
+  ),
+  "fbx-too-large-expanded": msg("The expanded FBX file is too large to preview safely."),
+  "fbx-empty": msg("This FBX file has no geometry that can be previewed."),
+  "fbx-timeout": msg("This FBX file took too long to read."),
 } as const;
 
 export type PreviewFailureCode = keyof typeof PREVIEW_FAILURE_MESSAGES;

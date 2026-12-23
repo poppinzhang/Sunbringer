@@ -8,7 +8,7 @@ import {
   MeshStandardMaterial,
   Texture,
   Vector3,
-  WebGLRenderTarget,
+  WebGLCubeRenderTarget,
   type PerspectiveCamera,
   type Scene,
 } from "three";
@@ -70,7 +70,7 @@ function fixture() {
   const releaseEnvironment = vi.fn();
   const gpu = {
     createEnvironment() {
-      const target = new WebGLRenderTarget();
+      const target = new WebGLCubeRenderTarget();
       target.addEventListener("dispose", releaseEnvironment);
       return target;
     },
@@ -91,7 +91,7 @@ function fixture() {
   const document = new EventTarget();
   const canvas = new EventTarget() as HTMLCanvasElement;
   Object.assign(canvas, {
-    getRootNode: () => document,
+    ownerDocument: document,
     clientHeight: 400,
     style: {},
     setPointerCapture() {},
@@ -108,12 +108,13 @@ function fixture() {
     for (const callback of callbacks) callback(now);
   }
   function drag() {
-    for (const [type, clientX] of [
-      ["pointerdown", 0],
-      ["pointermove", 60],
-      ["pointerup", 60],
+    // OrbitControls listens for moves and releases on the document.
+    for (const [target, type, clientX] of [
+      [canvas, "pointerdown", 0],
+      [document, "pointermove", 60],
+      [document, "pointerup", 60],
     ] as const) {
-      canvas.dispatchEvent(
+      target.dispatchEvent(
         Object.assign(new Event(type), { pointerId: 1, button: 0, clientX, clientY: 30 }),
       );
     }

@@ -233,6 +233,8 @@ Attached context—files, terminal excerpts, diff/file review comments, preview 
 
 Select any file chip in a draft or sent message to preview it (syntax-highlighted code/JSON, rendered/raw Markdown/HTML/CSV/TSV, audio playback, and ZIP folder browsing). Select **Load anyway** when a remote attachment exceeds the preview download limit.
 
+3D models (GLB, Blender, and FBX 2011 or later) open in an interactive viewer. A text-based FBX file can also show its source, and FBX previews include only the textures embedded in the file.
+
 When a preview asks for a file password, enter it and select **Unlock**. Sunbringer uses the password on your device. Web and desktop can unlock supported PDF, ZIP, Office, and OpenDocument files. The mobile app can unlock ZIP attachments, and Android can unlock PDFs. Ebooks protected by DRM need a compatible reader.
 
 ## Images and videos in messages

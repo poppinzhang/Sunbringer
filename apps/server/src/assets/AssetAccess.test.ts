@@ -371,6 +371,7 @@ it.layer(layerOrchestrator, { excludeTestServices: true })("AssetAccess", (it) =
         ["data.db", "application/vnd.sqlite3"],
         ["scene.glb", "model/gltf-binary"],
         ["scene.blend", "application/x-blender"],
+        ["scene.fbx", "application/x-fbx"],
       ] as const) {
         const filePath = path.join(outside, name);
         yield* fs.writeFileString(filePath, "media");
@@ -1511,6 +1512,7 @@ it.layer(layerOrchestrator, { excludeTestServices: true })("AssetAccess", (it) =
         "mermaid",
         "glb",
         "blend",
+        "fbx",
       ]) {
         const siblingName = `private.${extension}`;
         yield* fileSystem.writeFileString(path.join(root, siblingName), "private sibling");
@@ -1712,6 +1714,7 @@ it.layer(layerOrchestrator, { excludeTestServices: true })("AssetAccess", (it) =
         "woff2",
         "glb",
         "blend",
+        "fbx",
         "zip",
         "jar",
         "tar",
@@ -1776,6 +1779,7 @@ it.layer(layerOrchestrator, { excludeTestServices: true })("AssetAccess", (it) =
         "specimen.woff2",
         "scene.glb",
         "scene.blend",
+        "scene.fbx",
         "image.bmp",
         "image.heic",
         "image.tif",
@@ -1954,6 +1958,7 @@ it.layer(layerOrchestrator, { excludeTestServices: true })("AssetAccess", (it) =
         ["woff2", "font/woff2"],
         ["glb", "model/gltf-binary"],
         ["blend", "application/x-blender"],
+        ["fbx", "application/x-fbx"],
         ["weba", "audio/webm"],
         ["zip", "application/zip"],
         ["jar", "application/java-archive"],

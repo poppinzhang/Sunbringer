@@ -1,3 +1,4 @@
+import { ProjectReadFileError } from "@t3tools/contracts";
 import type { ReactNode } from "react";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
@@ -8,6 +9,8 @@ const { harness, stub } = vi.hoisted(() => ({
     appBars: [] as Array<{ menus?: Array<{ items: Array<{ id: string }> }> }>,
     modelPreviews: [] as Array<{ readonly uri: string | null; readonly name: string }>,
     readFileCalls: 0,
+    readFile: { data: null as unknown, failure: null as unknown },
+    sourceSurfaces: [] as Array<{ readonly contents: string }>,
   },
   stub: () => null,
 }));
@@ -43,7 +46,7 @@ vi.mock("../../state/query", () => ({
   useEnvironmentQuery: (atom: unknown) =>
     atom === "metadata"
       ? { data: { kind: "file" }, error: null, isSuccess: true, failure: null }
-      : { data: null, error: null, isSuccess: false, failure: null, refresh: async () => {} },
+      : { ...harness.readFile, error: null, isSuccess: false, refresh: async () => {} },
 }));
 vi.mock("../../state/presentation", () => ({
   useEnvironmentConnection: () => ({ isReady: true, connection: null }),
@@ -135,7 +138,12 @@ vi.mock("./FilePreviewFeedback", () => ({ FilePreviewLoading: stub, FilePreviewN
 vi.mock("./FileMarkdownPreview", () => ({ FileMarkdownPreview: stub }));
 vi.mock("./FileTreeBrowser", () => ({ FileTreeBrowser: stub }));
 vi.mock("./preload-workspace-file", () => ({ preloadWorkspaceFileContents: () => {} }));
-vi.mock("./SourceFileSurface", () => ({ SourceFileSurface: stub }));
+vi.mock("./SourceFileSurface", () => ({
+  SourceFileSurface: (props: { readonly contents: string }) => {
+    harness.sourceSurfaces.push(props);
+    return null;
+  },
+}));
 vi.mock("./WorkspaceFileImagePreview", () => ({ WorkspaceFileImagePreview: stub }));
 vi.mock("./WorkspaceFilePreviewError", () => ({ WorkspaceFilePreviewError: stub }));
 vi.mock("./WorkspaceFileVideoPreview", () => ({ WorkspaceFileVideoPreview: stub }));
@@ -143,21 +151,29 @@ vi.mock("./WorkspaceFileWebPreview", () => ({ WorkspaceFileWebPreview: stub }));
 
 import { ThreadFileScreen } from "./ThreadFilesRouteScreen";
 
-function renderFileScreen(path: readonly string[]) {
+function renderFileScreen(
+  path: readonly string[],
+  options: { readonly line?: string; readonly readFile?: typeof harness.readFile } = {},
+) {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
   const container = document.body.appendChild(document.createElement("div"));
   const root = createRoot(container);
   harness.appBars.length = 0;
   harness.modelPreviews.length = 0;
+  harness.sourceSurfaces.length = 0;
   harness.readFileCalls = 0;
+  harness.readFile = options.readFile ?? { data: null, failure: null };
   try {
-    const route = { params: { environmentId: "env", threadId: "thread", path: [...path] } };
+    const route = {
+      params: { environmentId: "env", threadId: "thread", path: [...path], line: options.line },
+    };
     const props = { route } as unknown as Parameters<typeof ThreadFileScreen>[0];
     act(() => root.render(<ThreadFileScreen {...props} />));
     return {
       menuIds: harness.appBars.at(-1)?.menus?.[0]?.items.map((item) => item.id) ?? [],
       modelPreview: harness.modelPreviews.at(-1) ?? null,
       readFileCalls: harness.readFileCalls,
+      source: harness.sourceSurfaces.at(-1)?.contents ?? null,
     };
   } finally {
     act(() => root.unmount());
@@ -183,3 +199,38 @@ it.each(["scene #1.glb", "scene #1.blend"])(
     expect(result.menuIds).not.toContain("modes");
   },
 );
+
+const FBX_SOURCE = "; FBX 7.4.0 project file\nObjects:  {\n}\n";
+const asciiFbx = {
+  data: { contents: FBX_SOURCE, byteLength: FBX_SOURCE.length, truncated: false },
+  failure: null,
+};
+
+it("opens an ASCII FBX file in 3D and offers its source", () => {
+  const result = renderFileScreen(["models", "scene.fbx"], { readFile: asciiFbx });
+  expect(result.modelPreview?.name).toBe("scene.fbx");
+  expect(result.source).toBeNull();
+  expect(result.menuIds).toContain("modes");
+});
+
+it("opens an ASCII FBX line link in the source", () => {
+  const result = renderFileScreen(["models", "scene.fbx"], { readFile: asciiFbx, line: "2" });
+  expect(result.source).toBe(FBX_SOURCE);
+  expect(result.modelPreview).toBeNull();
+  expect(result.menuIds).toContain("modes");
+});
+
+it.each([undefined, "2"])("shows a binary FBX file only in 3D (line %s)", (line) => {
+  const failure = new ProjectReadFileError({
+    cwd: "/repo",
+    relativePath: "models/scene.fbx",
+    failure: "binary_file",
+  });
+  const result = renderFileScreen(["models", "scene.fbx"], {
+    readFile: { data: null, failure },
+    line,
+  });
+  expect(result.modelPreview?.name).toBe("scene.fbx");
+  expect(result.source).toBeNull();
+  expect(result.menuIds).not.toContain("modes");
+});

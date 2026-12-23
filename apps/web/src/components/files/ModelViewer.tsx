@@ -4,12 +4,18 @@ import {
   type BlendLoadErrorCode,
 } from "@t3tools/client-runtime/model/blend-parser";
 import {
+  isFbxLoadError,
+  parseFbxModel,
+  type FbxLoadErrorCode,
+} from "@t3tools/client-runtime/model/fbx-parser";
+import {
   createGlbViewer,
   isGlbLoadError,
   type GlbLoadErrorCode,
   type GlbModelStats,
   type GlbViewer,
   type GlbViewerOptions,
+  type ModelParser,
 } from "@t3tools/client-runtime/model/glb-viewer";
 import { part, plural, T, useGT, useMessages } from "gt-react";
 import {
@@ -76,6 +82,21 @@ const BLEND_ERROR_CODES: Record<BlendLoadErrorCode, PreviewFailureCode> = {
   "blend-parse-failed": "blend-parse-failed",
 };
 
+const FBX_ERROR_CODES: Record<FbxLoadErrorCode, PreviewFailureCode> = {
+  "fbx-invalid": "fbx-invalid",
+  "fbx-unsupported-version": "fbx-unsupported-version",
+  "fbx-too-large-expanded": "fbx-too-large-expanded",
+  "fbx-empty": "fbx-empty",
+  "fbx-timeout": "fbx-timeout",
+};
+
+export type ModelFormat = "glb" | "blend" | "fbx";
+
+const PARSERS: Partial<Record<ModelFormat, ModelParser>> = {
+  blend: parseBlendModel,
+  fbx: parseFbxModel,
+};
+
 function tryCreateModelViewer(options: GlbViewerOptions): GlbViewer | null {
   try {
     return createGlbViewer(options);
@@ -102,6 +123,13 @@ function resolveModelFailure(
       retryable: false,
     };
   }
+  if (isFbxLoadError(cause)) {
+    const code = FBX_ERROR_CODES[cause.code];
+    return {
+      message: previewFailureText({ code, message: code }, resolve),
+      retryable: cause.code === "fbx-timeout",
+    };
+  }
   return {
     message: previewErrorText(
       cause,
@@ -115,7 +143,7 @@ function resolveModelFailure(
 export interface ModelViewerProps {
   readonly src: string;
   readonly name: string;
-  readonly format?: "glb" | "blend";
+  readonly format?: ModelFormat;
   readonly sizeBytes?: number | undefined;
   readonly allowLargeFile?: boolean;
   readonly onLoadAnyway?: (() => void) | undefined;
@@ -208,10 +236,11 @@ function ModelViewerStage(
       viewerRef.current = null;
     };
 
+    const parse = PARSERS[props.format ?? "glb"];
     viewer = tryCreateModelViewer({
       canvas,
       theme: readTheme(),
-      ...(props.format === "blend" ? { parse: parseBlendModel } : {}),
+      ...(parse ? { parse } : {}),
       onContextLost: () => {
         if (!controller.signal.aborted) setContextLost(true);
       },
@@ -362,6 +391,13 @@ function ModelViewerStage(
     }
     return rawName;
   };
+
+  const notice =
+    props.format === "blend" ? (
+      <T>Approximate preview · modifiers and shaders may differ from Blender</T>
+    ) : stats?.missingTextures ? (
+      <T>Some textures are missing · only textures embedded in the file are shown</T>
+    ) : null;
 
   const selectedClip =
     stats && selectedAnimation !== null ? stats.animations[selectedAnimation] : undefined;
@@ -610,15 +646,15 @@ function ModelViewerStage(
           <span className="shrink-0">
             {meshCountText} · {triangleCountText}
           </span>
-          {props.format === "blend" ? (
+          {notice ? (
             <span className="min-w-0 truncate text-right select-none @[36rem]:text-center">
-              <T>Approximate preview · modifiers and shaders may differ from Blender</T>
+              {notice}
             </span>
           ) : null}
           <span
             className={cn(
               "hidden shrink-0 select-none",
-              props.format === "blend" ? "@[36rem]:inline" : "@[20rem]:inline",
+              notice ? "@[36rem]:inline" : "@[20rem]:inline",
             )}
           >
             <T>Drag to orbit · Scroll to zoom</T>

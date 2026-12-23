@@ -17,6 +17,7 @@ import {
   Vector3,
   type Camera,
   type BufferGeometry,
+  type Material,
   type Texture,
 } from "three";
 import type { DeviceScreenSize } from "./stream.ts";
@@ -96,6 +97,7 @@ export function createPhoneScene(
     clearcoat: 1,
   });
   const materials = [metal, glass, backMaterial, lensMaterial];
+  for (const material of materials) keepAmbientDiffuse(material);
 
   const body = new Mesh(
     new ExtrudeGeometry(roundedPath(width, height, profile.bodyRadius), {
@@ -232,6 +234,20 @@ export function createPhoneScene(
 }
 
 export type PhoneDisplayLayout = ReturnType<typeof phoneDisplayLayout>;
+
+/**
+ * Three also reflects ambient light off physical materials, which turns black glass grey under the
+ * strong fill the device viewers use. Clears that part before environment reflections are added.
+ */
+export function keepAmbientDiffuse(material: Material) {
+  if (!(material instanceof MeshStandardMaterial)) return;
+  material.onBeforeCompile = (shader) => {
+    shader.fragmentShader = shader.fragmentShader.replace(
+      "#include <lights_fragment_maps>",
+      "radiance = vec3( 0.0 );\nclearcoatRadiance = vec3( 0.0 );\n#include <lights_fragment_maps>",
+    );
+  };
+}
 
 export function updateDisplayUv(
   geometry: BufferGeometry,

@@ -28,6 +28,7 @@ import {
   decodeFilePreviewText,
   isFilePreviewDecodeError,
   filePreviewKind,
+  isFbxPreviewFile,
   hostPreviewMimeTypeFromExtension,
 } from "@t3tools/shared/filePreview";
 import { LegendList } from "@legendapp/list/react-native";
@@ -763,7 +764,11 @@ function ZipEntryView(props: {
   const locale = useFormattingLocale();
   const { mimeType } = entry;
   const previewKind = filePreviewKind({ name: entry.name, mimeType });
-  const isText = previewKind === "text" || previewKind === "markdown" || previewKind === "html";
+  const isText =
+    previewKind === "text" ||
+    previewKind === "markdown" ||
+    previewKind === "html" ||
+    isFbxPreviewFile({ name: entry.name, mimeType });
   // Archive HTML is shown as source: a rendered page could load its sibling files.
   const kind = previewKind === "html" ? "text" : previewKind;
   const tooBig = entry.sizeBytes > ARCHIVE_ENTRY_MAX_BYTES;
@@ -878,6 +883,7 @@ function ZipEntryView(props: {
   const { renderedMode, activeMode } = attachmentDocumentPresentation({
     kind,
     hasTable: table !== null,
+    hasModelSource: false,
     hasEnvironment: props.environmentId !== null,
     rendered,
   });

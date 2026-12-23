@@ -16,6 +16,7 @@ import { readFilePreviewResponse } from "@t3tools/client-runtime/file-preview";
 import {
   isFilePreviewDecodeError,
   filePreviewKind,
+  isFbxPreviewFile,
   FILE_TEXT_PREVIEW_MAX_BYTES,
 } from "@t3tools/shared/filePreview";
 import { fetch } from "expo/fetch";
@@ -138,9 +139,11 @@ export function useAttachmentDocument(input: {
   const remote = useFreshAssetUrl(environmentId, attachment ? null : resource, revision);
   const remoteUrl = AsyncResult.isSuccess(remote) && !remote.waiting ? remote.value : null;
   const uri = attachment ? localPreview.uri : (remoteUrl?.url ?? null);
-  const needsText = kind === "text" || kind === "markdown" || (kind === "html" && !rendered);
+  const isFbx = kind === "model" && isFbxPreviewFile(input);
+  const needsText =
+    kind === "text" || kind === "markdown" || ((kind === "html" || isFbx) && !rendered);
   const text = useAtomValue(
-    uri && needsText
+    uri && (needsText || isFbx)
       ? attachmentTextAtom({
           uri,
           authorizedAt: remoteUrl?.authorizedAt ?? null,
@@ -155,7 +158,7 @@ export function useAttachmentDocument(input: {
   const readError = Option.getOrNull(AsyncResult.error(text));
   const openNative = needsText && isFilePreviewDecodeError(readError?.cause);
   const contentError =
-    readError && !openNative
+    needsText && readError && !openNative
       ? (errorDisplayMessage(readError, resolve) ?? resolve(msg("Could not read this file.")))
       : null;
   const table =
@@ -165,6 +168,8 @@ export function useAttachmentDocument(input: {
   const presentation = attachmentDocumentPresentation({
     kind,
     hasTable: table !== null,
+    // Only an ASCII FBX file decodes as text.
+    hasModelSource: isFbx && content !== null,
     hasEnvironment: input.environmentId !== null,
     rendered,
   });

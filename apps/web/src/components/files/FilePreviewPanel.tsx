@@ -28,6 +28,7 @@ import {
 import { filePreviewDelimiter } from "@t3tools/shared/delimitedPreview";
 import { AuthFilesystemWriteScope } from "@t3tools/contracts";
 import {
+  isFbxPreviewFile,
   isWorkspaceAudioPreviewPath,
   isWorkspaceImagePreviewPath,
   isWorkspaceFontPreviewPath,
@@ -222,6 +223,7 @@ const FILE_EXPLORER_STORAGE_KEY = "t3code.fileExplorerOpen";
 const RENDER_MARKDOWN_STORAGE_KEY = "t3code.renderMarkdown";
 const RENDER_BROWSER_FILE_STORAGE_KEY = "t3code.renderBrowserFile";
 const RENDER_TABLE_STORAGE_KEY = "t3code.renderTable";
+const RENDER_MODEL_STORAGE_KEY = "sunbringer:render-model";
 type FilePostRender = <LAnnotation>(
   fileContainer: HTMLElement,
   instance: FileInstance<LAnnotation, undefined>,
@@ -1506,7 +1508,7 @@ function RenderedMarkdownSurface({
 }
 
 function renderedToggleLabel(
-  mode: "markdown" | "mermaid" | "html" | "table",
+  mode: "markdown" | "mermaid" | "html" | "table" | "model",
   rendered: boolean,
   resolve: MessageResolver,
 ): string {
@@ -1515,6 +1517,8 @@ function renderedToggleLabel(
   if (mode === "markdown")
     return rendered ? resolve(msg("Show markdown source")) : resolve(msg("Show rendered markdown"));
   if (mode === "table") return rendered ? resolve(msg("Show source")) : resolve(msg("Show table"));
+  if (mode === "model")
+    return rendered ? resolve(msg("Show source")) : resolve(msg("Show 3D model"));
   return rendered ? resolve(msg("Show HTML source")) : resolve(msg("Show rendered page"));
 }
 
@@ -1618,13 +1622,6 @@ function FilePreviewPanelContent({
   const isImage = relativePath !== null && !isVideo && isWorkspaceImagePreviewPath(relativePath);
   const isMedia = isImage || isVideo || isAudio;
   const isPdf = relativePath !== null && isPdfPreviewFile(relativePath);
-  const isDocument =
-    relativePath !== null &&
-    ((isAudioPath && !isAudio) ||
-      binaryPreviewKind({ name: relativePath }) !== null ||
-      officePreviewKind({ name: relativePath }) !== null ||
-      isWorkspaceFontPreviewPath(relativePath) ||
-      isWorkspaceModelPreviewPath(relativePath));
   const isHtml = relativePath !== null && !isPdf && isBrowserPreviewFile(relativePath);
   const isHostFile =
     attachment !== undefined || (relativePath !== null && isHostPath(relativePath));
@@ -1682,6 +1679,11 @@ function FilePreviewPanelContent({
     true,
     Schema.Boolean,
   );
+  const [renderModelPreferred, setRenderModelPreferred] = useLocalStorage(
+    RENDER_MODEL_STORAGE_KEY,
+    true,
+    Schema.Boolean,
+  );
   // Reveal ids restart at one per file; pair with the path so dismissal cannot swallow another file's reveal.
   const [handledReveal, setHandledReveal] = useState<{ path: string; requestId: number } | null>(
     null,
@@ -1704,6 +1706,19 @@ function FilePreviewPanelContent({
   const renderMermaid = isMermaid && renderMermaidPreferred && revealHandled;
   const renderBrowserFile = isPdf || (isHtml && renderBrowserFilePreferred && revealHandled);
   const renderTable = tableDelimiter !== null && renderTablePreferred && revealHandled;
+  const isFbx =
+    relativePath !== null && attachment === undefined && isFbxPreviewFile({ name: relativePath });
+  // An ASCII FBX file reads as text and can show its source; a binary one has only the 3D view.
+  const showsFbxSource =
+    isFbx && !(renderModelPreferred && revealHandled) && file.readError?.failure !== "binary_file";
+  const isDocument =
+    relativePath !== null &&
+    ((isAudioPath && !isAudio) ||
+      binaryPreviewKind({ name: relativePath }) !== null ||
+      officePreviewKind({ name: relativePath }) !== null ||
+      isWorkspaceFontPreviewPath(relativePath) ||
+      (isWorkspaceModelPreviewPath(relativePath) && !showsFbxSource));
+  const refreshesText = !isMedia && !isPdf && (!isDocument || isFbx);
   const renderedMode = isMermaid
     ? ("mermaid" as const)
     : isMarkdown
@@ -1712,7 +1727,9 @@ function FilePreviewPanelContent({
         ? ("table" as const)
         : isHtml
           ? ("html" as const)
-          : null;
+          : isFbx && file.data !== null
+            ? ("model" as const)
+            : null;
   // Document and binary file previews render their own actions, including the rendered toggle.
   const rendersDocumentPreview =
     !isMedia && !renderBrowserFile && (isDocument || file.readError?.failure === "binary_file");
@@ -1720,8 +1737,9 @@ function FilePreviewPanelContent({
     previewPath !== null &&
     attachment === undefined &&
     renderedMode !== null &&
-    // HTML keeps it: it swaps in the browser preview, which the document preview cannot.
-    (isHtml || !rendersDocumentPreview) &&
+    // HTML and FBX keep it: it swaps in the browser preview or the editor, which the document
+    // preview cannot.
+    (isHtml || isFbx || !rendersDocumentPreview) &&
     (!isMarkdown || markdownRenderable);
   const showsRawText =
     previewPath !== null &&
@@ -1823,14 +1841,18 @@ function FilePreviewPanelContent({
       ? renderMarkdown
       : tableDelimiter
         ? renderTable
-        : renderBrowserFile;
+        : isFbx
+          ? !showsFbxSource
+          : renderBrowserFile;
   const setRenderedPreferred = isMermaid
     ? setRenderMermaidPreferred
     : isMarkdown
       ? setRenderMarkdownPreferred
       : tableDelimiter
         ? setRenderTablePreferred
-        : setRenderBrowserFilePreferred;
+        : isFbx
+          ? setRenderModelPreferred
+          : setRenderBrowserFilePreferred;
   const canOpenInBrowser =
     canOperatePreview &&
     previewPath !== null &&
@@ -1867,7 +1889,7 @@ function FilePreviewPanelContent({
       attachment === undefined &&
       relativePath !== null &&
       // Skip mutation reads for media and documents; folders still detect conversion to files.
-      (isFolder || (!isMedia && !isPdf && !isDocument)) &&
+      (isFolder || refreshesText) &&
       !selectedFilePending
       ? revisionedQuery(
           getProjectFileQueryAtom(environmentId, cwd, relativePath),
@@ -2427,7 +2449,7 @@ function FilePreviewPanelContent({
                 {...(previewPath
                   ? {
                       onRefreshSelectedFile: () => {
-                        if (!isDocument && !isPdf && !isMedia) file.refresh();
+                        if (refreshesText) file.refresh();
                         setFileRefreshRevision((value) => value + 1);
                       },
                     }

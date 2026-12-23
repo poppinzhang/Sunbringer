@@ -12,6 +12,7 @@ import { StrictMode, useSyncExternalStore, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { cdp, page, userEvent } from "vite-plus/test/browser";
+import { asciiFbx } from "../../../test/fixtures/fbx";
 import { act, fakeTimers, render, stubGlobal } from "../../../test/render";
 import appCss from "~/index.css?inline";
 import { OwnerWindowContext } from "~/lib/ownerWindow";
@@ -258,7 +259,7 @@ import { splitMarkdown } from "@t3tools/shared/markdownChunks";
 const environmentId = EnvironmentId.make("markdown-preview-test");
 const threadRef = { environmentId, threadId: ThreadId.make("thread") };
 function setup() {
-  const keys = ["t3code.fileExplorerOpen", "t3code.renderMarkdown"];
+  const keys = ["t3code.fileExplorerOpen", "t3code.renderMarkdown", "sunbringer:render-model"];
   const previous = keys.map((key) => localStorage.getItem(key));
   localStorage.setItem(keys[0]!, "false");
   localStorage.setItem(keys[1]!, "true");
@@ -1354,6 +1355,76 @@ describe("save file", () => {
     await screen.rerender(documentPreview("mutation-1", "revision-1"));
     await expect.element(screen.getByTestId("office-preview")).toBeVisible();
     expect(screen.getByRole("button", { name: "Save file" }).elements()).toHaveLength(1);
+  });
+});
+
+describe("FBX previews", () => {
+  const contents = asciiFbx();
+  const fbxPreview = (
+    file: BlobPart,
+    read: { text: string } | { failure: "binary_file" },
+    reveal: { line: number; requestId: number } | null = null,
+  ) => {
+    const url = URL.createObjectURL(new Blob([file]));
+    state.mintUrl.mockResolvedValue(url);
+    state.assetUrl = { _tag: "Success", url, expiresAt: Number.MAX_SAFE_INTEGER };
+    if ("text" in read)
+      state.file = {
+        relativePath: "triangle.fbx",
+        contents: read.text,
+        byteLength: read.text.length,
+        truncated: false,
+      };
+    else
+      state.readError = new ProjectReadFileError({
+        cwd: "/workspace",
+        relativePath: "triangle.fbx",
+        failure: read.failure,
+      });
+    return {
+      element: sized(filePreview("triangle.fbx", null, reveal)),
+      [Symbol.dispose]: () => URL.revokeObjectURL(url),
+    };
+  };
+  const editor = (container: Element) =>
+    container
+      .querySelector("diffs-container")
+      ?.shadowRoot?.querySelector<HTMLElement>("[data-content][contenteditable=true]");
+
+  it("switches an ASCII file between the 3D view and its editable source", async () => {
+    using _settings = setup();
+    using _style = withAppCss();
+    using preview = fbxPreview(contents, { text: contents });
+    await using screen = await render(preview.element);
+    await expect.element(screen.getByText("1 mesh · 1 triangle")).toBeVisible();
+
+    await userEvent.click(screen.getByRole("button", { name: "Show source", exact: true }));
+    await vi.waitFor(() =>
+      expect(editor(screen.container)?.textContent).toContain("; FBX 7.4.0 project file"),
+    );
+    expect(screen.container.querySelector("canvas")).toBeNull();
+
+    await userEvent.click(screen.getByRole("button", { name: "Show 3D model", exact: true }));
+    await expect.element(screen.getByText("1 mesh · 1 triangle")).toBeVisible();
+  });
+
+  it("opens a line link to an ASCII file in its source", async () => {
+    using _settings = setup();
+    using _style = withAppCss();
+    using preview = fbxPreview(contents, { text: contents }, { line: 2, requestId: 1 });
+    await using screen = await render(preview.element);
+    await vi.waitFor(() => expect(editor(screen.container)?.textContent).toContain("FBXVersion"));
+    await expect.element(screen.getByRole("button", { name: "Show 3D model" })).toBeVisible();
+  });
+
+  it("offers no source for a binary file, even after another file was switched to source", async () => {
+    using _settings = setup();
+    using _style = withAppCss();
+    localStorage.setItem("sunbringer:render-model", "false");
+    using preview = fbxPreview(contents, { failure: "binary_file" });
+    await using screen = await render(preview.element);
+    await expect.element(screen.getByText("1 mesh · 1 triangle")).toBeVisible();
+    expect(screen.getByRole("button", { name: /^Show (source|3D model)$/ }).query()).toBeNull();
   });
 });
 

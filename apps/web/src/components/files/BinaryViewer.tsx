@@ -1,6 +1,10 @@
 import { FilePasswordPrompt } from "./FilePasswordPrompt";
 /* oxlint-disable react/no-array-index-key -- Read-only cells retain their database row and column positions. */
-import { decodeFilePreviewText, filePreviewKind } from "@t3tools/shared/filePreview";
+import {
+  decodeFilePreviewText,
+  filePreviewKind,
+  isFbxPreviewFile,
+} from "@t3tools/shared/filePreview";
 import { formatAttachmentSize } from "@t3tools/client-runtime/state/attachments";
 import { ChevronLeftIcon, ChevronRightIcon, FileIcon, FolderIcon } from "lucide-react";
 import { useStableCallback } from "~/hooks/useStableCallback";
@@ -76,7 +80,10 @@ function ArchiveFile(props: { readonly path: string; readonly bytes: Uint8Array<
   const [url, setUrl] = useState<string | null>(null);
   const kind = filePreviewKind({ name: props.path });
   const text = (() => {
-    if (!["text", "markdown", "html", "mermaid", "ipynb", "rtf", "unsupported"].includes(kind))
+    if (
+      !["text", "markdown", "html", "mermaid", "ipynb", "rtf", "unsupported"].includes(kind) &&
+      !isFbxPreviewFile({ name: props.path })
+    )
       return null;
     try {
       return decodeFilePreviewText(props.bytes);

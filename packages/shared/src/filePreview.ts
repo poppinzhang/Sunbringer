@@ -131,6 +131,8 @@ export function filePreviewKind(
     return richDocuments ? "font" : "unsupported";
   if (mime === "model/gltf-binary" || mime === "application/x-blender")
     return richDocuments ? "model" : "unsupported";
+  // An FBX file can be ASCII, so a client without the 3D viewer still tries it as text.
+  if (FBX_MIME_TYPE_PATTERN.test(mime)) return richDocuments ? "model" : "text";
   if (mime.startsWith("image/")) return "image";
   if (mime.startsWith("video/") && !generic) return "video";
   // Linux also labels go.mod as a tracker-module song.
@@ -144,6 +146,7 @@ export function filePreviewKind(
     if (/^\.(md|markdown|mdown|mkd|mdx)$/.test(extension)) return "markdown";
     if (richDocuments && /^\.(mmd|mermaid)$/.test(extension)) return "mermaid";
     if (isWorkspaceFontPreviewPath(name)) return richDocuments ? "font" : "unsupported";
+    if (isFbxPreviewFile(file)) return richDocuments ? "model" : "text";
     if (isWorkspaceModelPreviewPath(name)) return richDocuments ? "model" : "unsupported";
     const media = mediaMimeTypeFromExtension(extension);
     if (media?.startsWith("image/")) return "image";
@@ -318,7 +321,11 @@ const FONT_MIME_TYPE_BY_EXTENSION = new Map([
 const MODEL_MIME_TYPE_BY_EXTENSION = new Map([
   [".glb", "model/gltf-binary"],
   [".blend", "application/x-blender"],
+  [".fbx", "application/x-fbx"],
 ]);
+
+// FBX has no registered type; hosts and exporters each spell their own.
+const FBX_MIME_TYPE_PATTERN = /^(?:application|model)\/(?:.*[.-])?fbx$/;
 
 export function isWorkspaceFontPreviewPath(path: string): boolean {
   return /\.(ttf|otf|woff2?)$/i.test(path);
@@ -328,8 +335,16 @@ export function isWorkspaceBlendPreviewPath(path: string): boolean {
   return /\.blend$/i.test(path);
 }
 
+export function isFbxPreviewFile(file: {
+  readonly name: string;
+  readonly mimeType?: string | undefined;
+}): boolean {
+  const mime = file.mimeType?.split(";", 1)[0]?.trim().toLowerCase() ?? "";
+  return /\.fbx$/i.test(file.name) || FBX_MIME_TYPE_PATTERN.test(mime);
+}
+
 export function isWorkspaceModelPreviewPath(path: string): boolean {
-  return /\.(?:glb|blend)$/i.test(path);
+  return /\.(?:glb|blend|fbx)$/i.test(path);
 }
 
 export function hostPreviewMimeTypeFromExtension(extension: string): string | null {

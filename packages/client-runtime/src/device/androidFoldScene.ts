@@ -17,7 +17,7 @@ import {
   type Camera,
   type Texture,
 } from "three";
-import type { PhoneDisplayLayout } from "./phoneScene.ts";
+import { keepAmbientDiffuse, type PhoneDisplayLayout } from "./phoneScene.ts";
 
 const HEIGHT = 2.2;
 const DEPTH = 0.075;
@@ -146,6 +146,7 @@ export function createAndroidFoldScene(
     hitMaterial,
     coverMaterial,
   ];
+  for (const material of materials) keepAmbientDiffuse(material);
 
   left.position.z = PIVOT_Z;
   const leftBody = new Group();

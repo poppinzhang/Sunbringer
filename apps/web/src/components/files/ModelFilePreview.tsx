@@ -1,4 +1,4 @@
-import { isWorkspaceBlendPreviewPath } from "@t3tools/shared/filePreview";
+import { isFbxPreviewFile, isWorkspaceBlendPreviewPath } from "@t3tools/shared/filePreview";
 import { lazy, Suspense, useState } from "react";
 
 import type { BlendPreviewStage } from "./BlendFilePreview";
@@ -50,10 +50,12 @@ export function ModelFilePreview(props: {
         key={JSON.stringify([props.src, props.sizeBytes, allowLargeFile])}
         src={props.src}
         name={props.name}
+        format={isFbxPreviewFile(props) ? "fbx" : "glb"}
         sizeBytes={props.sizeBytes}
         allowLargeFile={allowLargeFile}
         onLoadAnyway={() => setLoadAnywaySrc(props.src)}
         onRetry={props.onRetry}
+        onOpenDefault={props.onOpenDefault}
       />
     </Suspense>
   );

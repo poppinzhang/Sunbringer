@@ -10,6 +10,7 @@ import {
   isWorkspaceBlendPreviewPath,
   isWorkspaceFontPreviewPath,
   isWorkspaceImagePreviewPath,
+  isFbxPreviewFile,
   isWorkspaceModelPreviewPath,
   isWorkspacePreviewEntryPath,
   mediaKindFromPath,
@@ -228,6 +229,27 @@ describe("workspace file previews", () => {
     expect(hostPreviewMimeTypeFromExtension(".blend")).toBe("application/x-blender");
     expect(hostPreviewMimeTypeFromExtension(".BLEND")).toBe("application/x-blender");
   });
+  it("previews .fbx 3D models, and keeps them text where rich documents are off", () => {
+    for (const mimeType of [
+      "",
+      "application/octet-stream",
+      "text/plain",
+      "application/x-fbx",
+      "model/fbx",
+      "application/vnd.autodesk.fbx; charset=binary",
+    ]) {
+      const file = { name: "models#draft/scene.FBX", mimeType };
+      expect(filePreviewKind(file)).toBe("model");
+      expect(filePreviewKind(file, { richDocuments: false })).toBe("text");
+    }
+    expect(filePreviewKind({ name: "download", mimeType: "application/x-fbx" })).toBe("model");
+    expect(filePreviewKind({ name: "scene.fbx", mimeType: "application/zip" })).toBe("archive");
+    expect(isFbxPreviewFile({ name: "download", mimeType: "Model/FBX" })).toBe(true);
+    expect(isFbxPreviewFile({ name: "scene.glb", mimeType: "model/gltf-binary" })).toBe(false);
+    expect(isWorkspaceModelPreviewPath("/tmp/scene.FBX")).toBe(true);
+    expect(isWorkspacePreviewEntryPath("models#draft/scene.FBX")).toBe(true);
+    expect(hostPreviewMimeTypeFromExtension(".FBX")).toBe("application/x-fbx");
+  });
   it.each([
     [
       "quarterly-report.DOCX",
@@ -291,6 +313,8 @@ describe("workspace file previews", () => {
     "scene.blend?download=1",
     "scene.blend#notes.txt",
     "scene%2Eblend",
+    "scene.fbx?download=1",
+    "scene.fbx#notes.txt",
   ])("rejects non-preview path %s", (path) => {
     expect(isWorkspacePreviewEntryPath(path)).toBe(false);
   });

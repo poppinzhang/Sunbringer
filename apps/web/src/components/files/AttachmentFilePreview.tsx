@@ -13,6 +13,7 @@ import {
   type FilePreviewDecodeError,
   isFilePreviewDecodeError,
   filePreviewKind,
+  isFbxPreviewFile,
   officePreviewKind,
   FILE_TEXT_PREVIEW_MAX_BYTES,
 } from "@t3tools/shared/filePreview";
@@ -106,7 +107,7 @@ export function ReadOnlySourcePreview(props: { name: string; text: string; wordW
 }
 
 function renderedToggleLabel(
-  mode: "markdown" | "mermaid" | "html" | "table",
+  mode: "markdown" | "mermaid" | "html" | "table" | "model",
   rendered: boolean,
   resolve: MessageResolver,
 ): string {
@@ -115,6 +116,8 @@ function renderedToggleLabel(
   if (mode === "markdown")
     return rendered ? resolve(msg("Show markdown source")) : resolve(msg("Show rendered markdown"));
   if (mode === "table") return rendered ? resolve(msg("Show source")) : resolve(msg("Show table"));
+  if (mode === "model")
+    return rendered ? resolve(msg("Show source")) : resolve(msg("Show 3D model"));
   return rendered ? resolve(msg("Show HTML source")) : resolve(msg("Show rendered page"));
 }
 
@@ -162,17 +165,6 @@ export function AttachmentFilePreview(props: {
   const kind = filePreviewKind(props);
   const officeKind = officePreviewKind(props);
   const delimiter = filePreviewDelimiter(props);
-  const renderedMode = props.sourceOnly
-    ? null
-    : kind === "mermaid"
-      ? "mermaid"
-      : kind === "markdown"
-        ? "markdown"
-        : kind === "html"
-          ? "html"
-          : delimiter
-            ? "table"
-            : null;
   const attachmentId =
     props.asset && "attachmentId" in props.asset ? props.asset.attachmentId : undefined;
   const gt = useGT();
@@ -329,15 +321,37 @@ export function AttachmentFilePreview(props: {
     // oxlint-disable-next-line react/exhaustive-effect-dependencies -- Retry must reauthorize the remote file.
   }, [props.file, refresh, revision]);
   const url = props.file ? (localUrl?.file === props.file ? localUrl.url : null) : remoteUrl;
+  // The file panel reads a workspace file's text itself and owns the switch to its source.
+  const isFbxAttachment = kind === "model" && hostPath === undefined && isFbxPreviewFile(props);
+  const showsFbxSource = isFbxAttachment && !rendered;
+  const renderedMode = props.sourceOnly
+    ? null
+    : kind === "mermaid"
+      ? "mermaid"
+      : kind === "markdown"
+        ? "markdown"
+        : kind === "html"
+          ? "html"
+          : delimiter
+            ? "table"
+            : // Only an ASCII FBX file decodes as text.
+              showsFbxSource || (isFbxAttachment && content !== null)
+              ? "model"
+              : null;
   const streamsText =
-    kind === "text" &&
+    (kind === "text" || showsFbxSource) &&
     (props.sizeBytes > FILE_TEXT_PREVIEW_MAX_BYTES ||
       (props.sizeBytes === 0 && (!resource || resource._tag === "attachment")));
   const needsText =
-    kind === "text" || kind === "markdown" || kind === "mermaid" || (kind === "html" && !rendered);
+    kind === "text" ||
+    kind === "markdown" ||
+    kind === "mermaid" ||
+    (kind === "html" && !rendered) ||
+    showsFbxSource;
+  const loadsText = isFbxAttachment || (needsText && !streamsText);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- fetches the file's text from its URL or Blob stream and aborts the request on cleanup
   useEffect(() => {
-    if (!needsText || streamsText || !url) return;
+    if (!loadsText || !url) return;
     const controller = new AbortController();
     // oxlint-disable-next-line react/set-state-in-effect -- A new external resource must clear the previous response before loading.
     setContent(null);
@@ -376,7 +390,7 @@ export function AttachmentFilePreview(props: {
         );
     });
     return () => controller.abort();
-  }, [url, needsText, streamsText, revision, props.sizeBytes, props.file, refresh]);
+  }, [url, loadsText, revision, props.sizeBytes, props.file, refresh]);
   const unsupported = needsText && typeof contentError === "object" ? contentError : null;
   const failure = error ?? (needsText && typeof contentError === "string" ? contentError : null);
   const defaultWordWrap = useClientSettings((settings) => settings.wordWrap);

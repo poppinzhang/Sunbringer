@@ -37,6 +37,7 @@ export interface ParsedModel {
   readonly scene: Object3D;
   readonly scenes: readonly Object3D[];
   readonly animations: readonly AnimationClip[];
+  readonly missingTextures?: boolean;
 }
 
 export type ModelParser = (bytes: ArrayBuffer, signal: AbortSignal) => Promise<ParsedModel>;
@@ -53,6 +54,7 @@ export interface GlbModelStats {
   readonly meshCount: number;
   readonly triangleCount: number;
   readonly materialCount: number;
+  readonly missingTextures: boolean;
   readonly animations: readonly {
     readonly index: number;
     readonly name: string;
@@ -85,14 +87,9 @@ async function loadDraco() {
     import("three/examples/jsm/libs/draco/gltf/draco_wasm_wrapper.js?url"),
     import("three/examples/jsm/libs/draco/gltf/draco_decoder.wasm?url"),
   ]);
-  const manager = new LoadingManager().setURLModifier((url) => {
-    if (url === "draco_wasm_wrapper.js") return wrapper.default;
-    if (url === "draco_decoder.wasm") return wasm.default;
-    throw new GlbLoadError({ code: "decoder-unavailable" });
-  });
-  const decoder = new DRACOLoader(manager);
+  const decoder = new DRACOLoader().setDecoderPath({ js: wrapper.default, wasm: wasm.default });
   try {
-    // Three r180's preload returns the loader. Wait for its worker URL even if
+    // Three's preload returns the loader. Wait for its worker URL even if
     // a malformed asset declares Draco but never submits a decode task.
     decoder.preload();
     if ("decoderPending" in decoder) await decoder.decoderPending;
@@ -197,7 +194,7 @@ export function disposeModelResources(...roots: Object3D[]) {
   releaseResources(roots, "dispose");
 }
 
-function prepareModel({ scene: root, scenes, animations }: ParsedModel) {
+function prepareModel({ scene: root, scenes, animations, missingTextures }: ParsedModel) {
   const bounds = new Box3().setFromObject(root);
   const size = bounds.getSize(new Vector3());
   const radius = size.length() / 2;
@@ -223,6 +220,7 @@ function prepareModel({ scene: root, scenes, animations }: ParsedModel) {
     meshCount,
     triangleCount,
     materialCount: materials.size,
+    missingTextures: missingTextures === true,
     animations: animations.map(({ name, duration }, index) => ({ index, name, duration })),
     dimensions: { width: size.x, height: size.y, depth: size.z },
   };
@@ -320,7 +318,7 @@ export function createGlbViewer(
   grid.material.opacity = 0.32;
   grid.material.depthWrite = false;
   grid.visible = false;
-  scene.add(key, fill, new HemisphereLight(0xffffff, 0xb7bdce, 0.55), grid);
+  scene.add(key, fill, new HemisphereLight(0xffffff, 0xb7bdce, 0.25), grid);
 
   let model: ReturnType<typeof prepareModel> | null = null;
   let loading: AbortController | null = null;

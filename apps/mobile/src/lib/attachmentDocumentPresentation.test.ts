@@ -29,6 +29,7 @@ it.each([
   ["scene.glb", "application/octet-stream", "unsupported"],
   ["scene.blend", "application/x-blender", "unsupported"],
   ["scene.blend", "application/octet-stream", "unsupported"],
+  ["scene.fbx", "application/octet-stream", "text"],
 ] as const)("preserves mobile's existing path for %s (%s)", (name, mimeType, expected) => {
   expect(filePreviewKind({ name, mimeType }, { richDocuments: false })).toBe(expected);
 });
@@ -43,6 +44,7 @@ it("classifies .glb and .blend models as non-toggleable rich documents", () => {
     attachmentDocumentPresentation({
       kind: "model",
       hasTable: false,
+      hasModelSource: false,
       hasEnvironment: true,
       rendered: true,
     }),
@@ -51,3 +53,21 @@ it("classifies .glb and .blend models as non-toggleable rich documents", () => {
     activeMode: "source",
   });
 });
+
+it.each([
+  [true, "model"],
+  [false, "source"],
+] as const)(
+  "switches an ASCII .fbx model between 3D and source (rendered: %s)",
+  (rendered, activeMode) => {
+    expect(
+      attachmentDocumentPresentation({
+        kind: "model",
+        hasTable: false,
+        hasModelSource: true,
+        hasEnvironment: true,
+        rendered,
+      }),
+    ).toEqual({ renderedMode: "model", activeMode });
+  },
+);

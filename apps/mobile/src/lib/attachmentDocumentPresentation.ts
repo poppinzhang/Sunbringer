@@ -3,6 +3,7 @@ import type { FilePreviewKind } from "@t3tools/shared/filePreview";
 export function attachmentDocumentPresentation(input: {
   kind: FilePreviewKind;
   hasTable: boolean;
+  hasModelSource: boolean;
   hasEnvironment: boolean;
   rendered: boolean;
 }) {
@@ -12,7 +13,9 @@ export function attachmentDocumentPresentation(input: {
       ? "markdown"
       : input.kind === "html"
         ? "html"
-        : null;
+        : input.kind === "model" && input.hasModelSource
+          ? "model"
+          : null;
   return {
     renderedMode,
     activeMode: input.rendered && renderedMode !== null ? renderedMode : "source",
