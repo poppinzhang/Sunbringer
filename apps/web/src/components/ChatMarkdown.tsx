@@ -37,15 +37,9 @@ import {
   FileTextIcon,
   GlobeIcon,
   ImageIcon,
-  InfoIcon,
-  LightbulbIcon,
   MailIcon,
   MessageSquareIcon,
-  MessageSquareWarningIcon,
-  OctagonAlertIcon,
   PresentationIcon,
-  StarIcon,
-  TriangleAlertIcon,
   type LucideIcon,
 } from "lucide-react";
 import {
@@ -235,6 +229,7 @@ import {
 } from "@t3tools/shared/markdownStreamBlocks";
 import { MarkdownMermaidCodeBlock } from "./chat/MarkdownMermaidCodeBlock";
 import { MarkdownTable } from "./chat/MarkdownTable";
+import { MarkdownAlertTitle, markdownAlertBorder } from "./chat/MarkdownAlert";
 import { MarkdownDetails } from "./chat/MarkdownDetails";
 import {
   authoredImageSizeStyle,
@@ -399,48 +394,6 @@ function orderedListGutterStyle(
   if (markerWidth <= 1) return undefined;
   return { "--list-gutter": `${markerWidth + 2}ch` };
 }
-
-const GITHUB_ALERT_PRESENTATIONS: Record<
-  string,
-  { label: string; Icon: typeof InfoIcon; borderClassName: string; titleClassName: string }
-> = {
-  insight: {
-    label: msg("Insight"),
-    Icon: StarIcon,
-    borderClassName: "border-info",
-    titleClassName: "text-info",
-  },
-  note: {
-    label: msg("Note"),
-    Icon: InfoIcon,
-    borderClassName: "border-blue-500/70",
-    titleClassName: "text-blue-600 dark:text-blue-400",
-  },
-  tip: {
-    label: msg("Tip"),
-    Icon: LightbulbIcon,
-    borderClassName: "border-emerald-500/70",
-    titleClassName: "text-emerald-600 dark:text-emerald-400",
-  },
-  important: {
-    label: msg("Important"),
-    Icon: MessageSquareWarningIcon,
-    borderClassName: "border-purple-500/70",
-    titleClassName: "text-purple-600 dark:text-purple-400",
-  },
-  warning: {
-    label: msg("Warning"),
-    Icon: TriangleAlertIcon,
-    borderClassName: "border-amber-500/70",
-    titleClassName: "text-amber-600 dark:text-amber-500",
-  },
-  caution: {
-    label: msg("Caution"),
-    Icon: OctagonAlertIcon,
-    borderClassName: "border-red-500/70",
-    titleClassName: "text-red-600 dark:text-red-400",
-  },
-};
 
 /** A component per element, with the hast node it renders, as react-markdown typed them. */
 type MarkdownComponents = {
@@ -1485,10 +1438,9 @@ const CHAT_MARKDOWN_COMPONENTS = {
     );
   },
   blockquote: function MarkdownBlockquote({ node: _node, children, ...props }) {
-    const m = useMessages();
     const alertKind = String((props as Record<string, unknown>)["data-alert"] ?? "");
-    const alert = GITHUB_ALERT_PRESENTATIONS[alertKind];
-    if (!alert) {
+    const alertBorder = markdownAlertBorder(alertKind);
+    if (alertBorder === undefined) {
       return <blockquote {...props}>{children}</blockquote>;
     }
     return (
@@ -1496,16 +1448,9 @@ const CHAT_MARKDOWN_COMPONENTS = {
         role="note"
         data-markdown-alert={alertKind}
         dir={props.dir}
-        className={cn("my-1 border-s-2 ps-3", alert.borderClassName)}
+        className={cn("my-1 border-s-2 ps-3", alertBorder)}
       >
-        <p
-          data-thread-find-ignore="true"
-          data-markdown-alert-label=""
-          className={cn("flex items-center gap-1.5 font-medium", alert.titleClassName)}
-        >
-          <alert.Icon aria-hidden className="size-3.5 shrink-0" />
-          {m(alert.label)}
-        </p>
+        <MarkdownAlertTitle kind={alertKind} />
         {children}
       </div>
     );
@@ -2422,7 +2367,7 @@ function markdownIslandOptions(state: ChatMarkdownComponentState): MarkdownIslan
         case "table":
           return true;
         case "blockquote":
-          return GITHUB_ALERT_PRESENTATIONS[String(node.properties.dataAlert ?? "")] !== undefined;
+          return markdownAlertBorder(String(node.properties.dataAlert ?? "")) !== undefined;
         case "div":
           return artifactTemplateFromHastProperties(node.properties) !== null;
         case "input":

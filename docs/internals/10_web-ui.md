@@ -145,6 +145,29 @@ The code runs in one window and the nodes live in another, so:
   webview that moves. `BrowserSurfaceSlot` does not present it in a pop-out; it offers the way
   back instead.
 
+## Markdown editor
+
+A Markdown file opens as a ProseMirror document, built from Milkdown's parser, schema and presets in
+[`files/markdownEditor`](../../apps/web/src/components/files/markdownEditor). People and agents
+share that file, so an edit must not reformat what it did not touch. Milkdown's serializer prints
+whole blocks in its own style, so the
+[codec](../../packages/client-runtime/src/markdownEditor/codec.ts) uses it to see what an edit
+changed. It carries that change over to the text of the file and keeps the result if it parses to the
+same content. A block is saved as the serializer prints it only when nothing closer reads right.
+
+- What the document cannot edit in place (images, HTML, formulas, bare addresses, link definitions)
+  it holds as source text. The rendered result is a decoration that `ChatMarkdown` draws into. A new
+  syntax gets the same treatment, because converting it to nodes and back loses how it was written.
+- `load` returns null for a text with a part that no block stands for, and the file opens in the
+  source editor. A schema that drops such a part in silence deletes it from the file at the next save.
+- An attribute that only records how a block was written belongs in `STYLE_ATTRS` in
+  [`sameContent.ts`](../../packages/client-runtime/src/markdownEditor/sameContent.ts). Without that,
+  the codec takes the author's style for other content and gives it up.
+- ProseMirror builds a `DecorationSet` in time that grows with the square of the document. A plugin
+  that decorates all of it uses `redecorate` on the blocks that changed.
+- A browser joins two blocks by deleting everything between them, also source it does not show, so
+  the editor takes every deletion that leaves a text block.
+
 ## React Compiler
 
 The compiler memoizes a component or hook only when it can prove the code follows React's rules.

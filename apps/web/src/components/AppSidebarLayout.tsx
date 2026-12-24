@@ -347,9 +347,9 @@ function SidebarControl({ showSidebar }: { readonly showSidebar: boolean }) {
       if (
         isRichTextBoldShortcut(event, window.getSelection()) &&
         event.target instanceof HTMLElement &&
-        event.target.closest('[data-composer-rich-text="true"]')
+        event.target.closest('[data-composer-rich-text="true"], [data-markdown-editor]')
       ) {
-        // The rich-text composer claims Mod+B only to bold selected text;
+        // The rich-text composer and the Markdown editor claim Mod+B only to bold selected text;
         // the toggle stays available everywhere else.
         return;
       }

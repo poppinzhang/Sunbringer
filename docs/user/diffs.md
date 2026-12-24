@@ -23,6 +23,17 @@ Open files from agent file links, the file picker, or the Diff pane to read or e
 - Files outside the workspace open read-only.
 - Edits save on their own. If an agent changes the same file while you edit it, Sunbringer keeps both texts and asks which one to use.
 
+### Markdown files
+
+Markdown files open as a document you edit the way it looks. Type Markdown as usual, such as `# `, `- `, `**bold**`, ` ``` `, or `| Name | Size |` + Enter for a table, and it turns into formatting. An edit leaves the rest of the file as it was written. Only a table with lined-up columns is lined up again when a cell gets wider.
+
+- Images, diagrams, formulas, and HTML show their result. Click one to edit its source; move the caret away to see the result again.
+- `Cmd/Ctrl+Click` opens a link or enlarges an image.
+- Select text and press `Cmd/Ctrl+B` to make it bold. Without a selection, the shortcut still toggles the sidebar.
+- Select text and choose **Quote** to add those lines to your prompt. To comment on lines, switch to the source.
+- **Show markdown source** in the file's toolbar switches to the source editor, and Sunbringer remembers that choice for Markdown files on this device.
+- Files over about 256 KB open as source. Shorter files you can only read are rendered without editing.
+
 ## Inline review comments
 
 Select lines in any diff or workspace file to leave a review comment. Comments attach to your composer as inline context chips so you can collect feedback across multiple files and send it to the agent in one message.

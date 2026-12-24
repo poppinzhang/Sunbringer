@@ -227,6 +227,25 @@ describe("workspace area focus", () => {
     expect(list.scrollTop).toBeGreaterThan(0);
   });
 
+  it.each([0, 400])("leaves a restored document where it was being read, %d px down", (top) => {
+    using fixture = setup();
+    const panel = fixture.area("panel", 1);
+    const scroller = document.createElement("div");
+    scroller.style.cssText = "height: 100px; overflow-y: auto";
+    const text = document.createElement("div");
+    text.style.height = "1000px";
+    text.contentEditable = "true";
+    scroller.append(text);
+    panel.element.append(scroller);
+    fixture.area("composer", 2);
+    text.focus();
+    fixture.controller.move(1);
+    scroller.scrollTop = top;
+    fixture.controller.move(-1);
+    expect(document.activeElement).toBe(text);
+    expect(scroller.scrollTop).toBe(top);
+  });
+
   it("reveals a restored control through nested scrolling lists", () => {
     using fixture = setup();
     const settings = fixture.area("settings", 1);

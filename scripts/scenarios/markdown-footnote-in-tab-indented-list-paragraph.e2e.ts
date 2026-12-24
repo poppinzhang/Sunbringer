@@ -18,16 +18,16 @@ test(
       "\t[^source]: Numbered source note.",
       "",
     ].join("\n");
-    const project = await t3.project("documentation", { "sources.md": markdown });
+    const documentation = await t3.project("documentation", { "sources.md": markdown });
+    // Files of another project are rendered for reading. A project's own open in the editor.
     const thread = await t3.thread({
-      project,
+      project: await t3.project("demo"),
       title: "Source notes",
-      messages: ['See :codex-file-citation{path="sources.md"}'],
+      messages: [`See :codex-file-citation{path="${documentation}/sources.md"}`],
     });
     await t3.open(thread);
     await screen.getByRole("button", /^Agent See/).tap();
     await screen.getByRole("link", /^sources\.md/).tap();
-    await screen.getByRole("button", "Show rendered markdown").tap();
     await screen.getByText("Background paragraph.", { exact: false }).waitFor();
     await app.screenshot("tab-indented-footnote");
     expect(await browser.locator("a[data-footnote-ref]").count()).toBe(1);

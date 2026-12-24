@@ -215,12 +215,14 @@ interface FilePreviewPanelProps {
   workspaceMutationId: string | null;
 }
 
+const MarkdownEditor = lazy(() => import("./markdownEditor/MarkdownEditor"));
 const MermaidFilePreview = lazy(() =>
   import("./MermaidFilePreview").then((module) => ({ default: module.MermaidFilePreview })),
 );
 
 const FILE_EXPLORER_STORAGE_KEY = "t3code.fileExplorerOpen";
-const RENDER_MARKDOWN_STORAGE_KEY = "t3code.renderMarkdown";
+// A new key: "t3code.renderMarkdown" chose between the source and a view that could not be edited.
+const RENDER_MARKDOWN_STORAGE_KEY = "sunbringer:render-markdown";
 const RENDER_BROWSER_FILE_STORAGE_KEY = "t3code.renderBrowserFile";
 const RENDER_TABLE_STORAGE_KEY = "t3code.renderTable";
 const RENDER_MODEL_STORAGE_KEY = "sunbringer:render-model";
@@ -1666,9 +1668,11 @@ function FilePreviewPanelContent({
   });
   const [renderMarkdownPreferred, setRenderMarkdownPreferred] = useLocalStorage(
     RENDER_MARKDOWN_STORAGE_KEY,
-    false,
+    true,
     Schema.Boolean,
   );
+  const [unsupportedMarkdownPath, setUnsupportedMarkdownPath] = useState<string | null>(null);
+  const [renderUneditableMarkdown, setRenderUneditableMarkdown] = useState(false);
   const [renderBrowserFilePreferred, setRenderBrowserFilePreferred] = useLocalStorage(
     RENDER_BROWSER_FILE_STORAGE_KEY,
     true,
@@ -1701,8 +1705,19 @@ function FilePreviewPanelContent({
   const revealHandled =
     revealLine === null ||
     (handledReveal?.path === relativePath && handledReveal.requestId === revealRequestId);
+  const isReadOnlyText =
+    file.data?.truncated === true || file.data?.readOnly === true || isHostFile || !canWriteFiles;
   const markdownRenderable = isMarkdown && (file.data?.byteLength ?? 0) <= FULL_TEXT_MAX_BYTES;
-  const renderMarkdown = markdownRenderable && renderMarkdownPreferred && revealHandled;
+  const editsRenderedMarkdown =
+    markdownRenderable && !isReadOnlyText && unsupportedMarkdownPath !== relativePath;
+  // A file the editor cannot take opens as source, whatever the person prefers for the others.
+  const followsMarkdownPreference =
+    editsRenderedMarkdown || (isReadOnlyText && file.data?.truncated !== true);
+  const [renderMarkdownChosen, setRenderMarkdownChosen] = followsMarkdownPreference
+    ? ([renderMarkdownPreferred, setRenderMarkdownPreferred] as const)
+    : ([renderUneditableMarkdown, setRenderUneditableMarkdown] as const);
+  const renderMarkdown =
+    markdownRenderable && renderMarkdownChosen && (editsRenderedMarkdown || revealHandled);
   const renderMermaid = isMermaid && renderMermaidPreferred && revealHandled;
   const renderBrowserFile = isPdf || (isHtml && renderBrowserFilePreferred && revealHandled);
   const renderTable = tableDelimiter !== null && renderTablePreferred && revealHandled;
@@ -1761,7 +1776,7 @@ function FilePreviewPanelContent({
     !isDocument &&
     !renderBrowserFile &&
     !renderMermaid &&
-    !(isMarkdown && renderMarkdown) &&
+    !(isMarkdown && renderMarkdown && !editsRenderedMarkdown) &&
     !(tableDelimiter && renderTable);
   const copyableContents =
     previewPath !== null &&
@@ -1796,10 +1811,13 @@ function FilePreviewPanelContent({
   const isCopied = hasCopied && copiedPath === previewPath;
   const contentFocusRef = useRef<HTMLDivElement>(null);
   const fileEditorRef = useRef<FileEditor | null>(null);
+  const markdownEditorRef = useRef<{ readonly focus: () => void } | null>(null);
   const focusEditorFromContent = () => {
     const editor = fileEditorRef.current;
     const content = contentFocusRef.current;
-    if (!editor || content === null || content.ownerDocument.activeElement !== content) return;
+    if (content === null || content.ownerDocument.activeElement !== content) return;
+    markdownEditorRef.current?.focus();
+    if (!editor) return;
     // Without a caret the editor focuses with no selection, so no caret shows and typing
     // lands on whatever the browser selection held.
     const hasCaret = Boolean(editor.getViewState().selections?.length);
@@ -1847,7 +1865,7 @@ function FilePreviewPanelContent({
   const setRenderedPreferred = isMermaid
     ? setRenderMermaidPreferred
     : isMarkdown
-      ? setRenderMarkdownPreferred
+      ? setRenderMarkdownChosen
       : tableDelimiter
         ? setRenderTablePreferred
         : isFbx
@@ -1860,6 +1878,14 @@ function FilePreviewPanelContent({
     !isVideo &&
     previewAvailable &&
     isBrowserPreviewFile(previewPath);
+  // The local flag resets on remount; settle the stored reveal so it stays handled.
+  const settleReveal = () => {
+    if (relativePath === null) return;
+    setHandledReveal({ path: relativePath, requestId: revealRequestId });
+    if (requestedPath !== null && attachment === undefined) {
+      useRightPanelStore.getState().settleFileReveal(threadRef, requestedPath, revealRequestId);
+    }
+  };
   // Navigating up preserves the file tab; retain the trail's path spelling to find its folder tab.
   const navigateToFolder = (crumbPath: string) => {
     const path =
@@ -2044,17 +2070,8 @@ function FilePreviewPanelContent({
               onPress={() => {
                 const pressed = !rendered;
                 setRenderedPreferred(pressed);
-                setHandledReveal(
-                  pressed && relativePath !== null
-                    ? { path: relativePath, requestId: revealRequestId }
-                    : null,
-                );
-                // The local flag resets on remount; settle the stored reveal so the choice sticks.
-                if (pressed && requestedPath !== null && attachment === undefined) {
-                  useRightPanelStore
-                    .getState()
-                    .settleFileReveal(threadRef, requestedPath, revealRequestId);
-                }
+                if (pressed) settleReveal();
+                else setHandledReveal(null);
               }}
             >
               {rendered ? (
@@ -2361,6 +2378,31 @@ function FilePreviewPanelContent({
               <Suspense fallback={<FileSurfaceLoading />}>
                 <MermaidFilePreview text={file.data.contents} />
               </Suspense>
+            ) : editsRenderedMarkdown && renderMarkdown ? (
+              <Suspense fallback={<FileSurfaceLoading />}>
+                <MarkdownEditor
+                  key={`${threadRef.threadId}:${relativePath}`}
+                  environmentId={environmentId}
+                  cwd={cwd}
+                  relativePath={relativePath}
+                  threadRef={threadRef}
+                  contents={file.data.contents}
+                  workspaceMutationId={withRefreshRevision(
+                    workspaceMutationId,
+                    fileRefreshRevision,
+                  )}
+                  revealLine={revealHandled ? null : revealLine}
+                  revealRequestId={revealRequestId}
+                  onRevealed={settleReveal}
+                  onPendingChange={handlePendingChange}
+                  onQuote={(selection) => quoteReadOnlySelection(relativePath, selection)}
+                  onEditorChange={(editor) => {
+                    markdownEditorRef.current = editor;
+                    focusEditorFromContent();
+                  }}
+                  onUnsupported={() => setUnsupportedMarkdownPath(relativePath)}
+                />
+              </Suspense>
             ) : isMarkdown && renderMarkdown ? (
               <RenderedMarkdownSurface
                 key={relativePath}
@@ -2371,9 +2413,7 @@ function FilePreviewPanelContent({
                 contents={file.data.contents}
                 // A refresh re-mints embedded images too; their cached URLs keep the old bytes.
                 workspaceMutationId={withRefreshRevision(workspaceMutationId, fileRefreshRevision)}
-                readOnly={
-                  file.data.truncated || file.data.readOnly === true || isHostFile || !canWriteFiles
-                }
+                readOnly={isReadOnlyText}
                 onPendingChange={handlePendingChange}
               />
             ) : tableDelimiter && renderTable ? (
@@ -2384,10 +2424,7 @@ function FilePreviewPanelContent({
                 truncated={file.data.truncated}
                 delimiter={tableDelimiter}
               />
-            ) : file.data.truncated ||
-              file.data.readOnly === true ||
-              isHostFile ||
-              !canWriteFiles ? (
+            ) : isReadOnlyText ? (
               <WorkspaceSourcePreview
                 key={`${threadRef.threadId}:${relativePath}`}
                 cwd={cwd}

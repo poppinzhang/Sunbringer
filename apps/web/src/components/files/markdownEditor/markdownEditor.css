@@ -1,0 +1,206 @@
+/* The document of the Markdown editor. It is a .chat-markdown, so these rules only cover what
+   ProseMirror draws in another way than rendered Markdown, or needs for itself. */
+
+.chat-markdown.markdown-editor {
+  position: relative;
+  outline: none;
+  overflow-wrap: anywhere;
+  /* ProseMirror needs spaces to stay where they are typed. */
+  white-space: pre-wrap;
+  white-space: break-spaces;
+}
+
+.chat-markdown.markdown-editor :is(p, h1, h2, h3, h4, h5, h6, li, th, td) {
+  /* Every paragraph reads in the direction of its own words. */
+  unicode-bidi: plaintext;
+}
+
+.chat-markdown.markdown-editor img.ProseMirror-separator {
+  display: inline !important;
+  border: none !important;
+  margin: 0 !important;
+  width: 0 !important;
+  height: 0 !important;
+}
+
+.markdown-editor .ProseMirror-selectednode {
+  outline: 2px solid var(--contrast-ring);
+  outline-offset: 2px;
+  border-radius: 2px;
+}
+
+.markdown-editor .ProseMirror-gapcursor {
+  display: none;
+  position: absolute;
+  pointer-events: none;
+}
+
+.markdown-editor.ProseMirror-focused .ProseMirror-gapcursor {
+  display: block;
+}
+
+.markdown-editor .ProseMirror-gapcursor::after {
+  content: "";
+  display: block;
+  position: absolute;
+  top: -2px;
+  width: 20px;
+  border-top: 1px solid var(--contrast-foreground);
+}
+
+.markdown-drop-cursor {
+  background-color: var(--primary);
+}
+
+.markdown-editor .markdown-placeholder::before {
+  content: attr(data-placeholder);
+  float: inline-start;
+  height: 0;
+  color: var(--muted-foreground);
+  pointer-events: none;
+}
+
+/* The block a link led to. It fades once, so nothing keeps repainting. */
+.markdown-editor .markdown-revealed {
+  border-radius: 0.25rem;
+  animation: markdown-revealed 2.4s ease-out;
+}
+
+@keyframes markdown-revealed {
+  from {
+    background-color: color-mix(in srgb, var(--primary) 22%, transparent);
+  }
+}
+
+/* Lists. An item always holds paragraphs here; a tight list draws them as plain lines. */
+.chat-markdown.markdown-editor li[data-spread="false"] > p {
+  margin-block: 0;
+}
+
+.chat-markdown.markdown-editor li > p:first-child {
+  margin-top: 0;
+}
+
+.markdown-editor li[data-item-type="task"] {
+  position: relative;
+  list-style-type: none;
+}
+
+.markdown-editor .milkdown-task-checkbox {
+  position: absolute;
+  inset-inline-start: calc(-1 * var(--list-gutter, 1.25rem));
+  top: calc((1lh - 1em) / 2);
+  width: 1em;
+  height: 1em;
+  margin: 0;
+}
+
+.chat-markdown.markdown-editor ol:has(> li:nth-child(10)) {
+  --list-gutter: 4ch;
+}
+
+.chat-markdown.markdown-editor ol:has(> li:nth-child(100)) {
+  --list-gutter: 5ch;
+}
+
+/* Tables. ProseMirror keeps the header in the body. */
+.chat-markdown.markdown-editor :is(th, td) {
+  position: relative;
+}
+
+.chat-markdown.markdown-editor :is(th, td) > p {
+  margin: 0;
+}
+
+.chat-markdown.markdown-editor tbody th {
+  border-bottom: 1px solid color-mix(in srgb, var(--contrast-border) 60%, transparent);
+  padding-block: 0.55rem;
+  font-weight: 600;
+}
+
+.markdown-editor .selectedCell {
+  background-color: color-mix(in srgb, var(--primary) 14%, transparent);
+}
+
+/* Footnotes stay where they are written. */
+.markdown-editor sup[data-type="footnote_reference"] {
+  padding-inline: 0.15em;
+  color: var(--info-foreground);
+  font-size: 0.6875rem;
+  font-weight: 600;
+}
+
+.markdown-editor dl[data-type="footnote_definition"] {
+  display: flex;
+  gap: 0.5rem;
+  margin: 0.65rem 0;
+  color: var(--contrast-muted-foreground);
+  font-size: 0.75rem;
+}
+
+.markdown-editor dl[data-type="footnote_definition"] > dt {
+  flex: none;
+  font-weight: 600;
+}
+
+.markdown-editor dl[data-type="footnote_definition"] > dd {
+  flex: 1;
+  min-width: 0;
+}
+
+.chat-markdown.markdown-editor dl[data-type="footnote_definition"] > dd > :first-child {
+  margin-top: 0;
+}
+
+.chat-markdown.markdown-editor dl[data-type="footnote_definition"] > dd > :last-child {
+  margin-bottom: 0;
+}
+
+/* Source that is shown: text the document holds as it is written in the file. */
+.markdown-editor span.markdown-source {
+  color: var(--muted-foreground);
+  font-family: var(--font-mono);
+  font-size: 0.85em;
+}
+
+/* `[!NOTE]` stands on its own line in the file. */
+.markdown-editor .markdown-source-alert:not(.hidden) {
+  display: block;
+}
+
+.chat-markdown.markdown-editor pre {
+  white-space: pre-wrap;
+}
+
+.chat-markdown.markdown-editor pre[data-markdown-source="definition"] {
+  border: none;
+  background: transparent;
+  padding: 0;
+  color: var(--muted-foreground);
+}
+
+.markdown-editor .markdown-address {
+  color: var(--info-foreground);
+}
+
+/* What stands in for source. A click goes to the source, so the pointer is the one for text. */
+.markdown-editor :is(.markdown-preview-inline, .markdown-preview-block) :is(a, .cursor-zoom-in) {
+  cursor: text;
+}
+
+.markdown-editor :is(.markdown-preview-inline, .markdown-preview-block) {
+  white-space: normal;
+}
+
+.markdown-editor .markdown-preview-inline :is(.chat-markdown, p) {
+  display: inline;
+  margin: 0;
+}
+
+.markdown-editor .markdown-preview-inline [data-markdown-alert-label] {
+  display: flex;
+}
+
+.markdown-editor .markdown-preview-block {
+  margin: 0.65rem 0;
+}

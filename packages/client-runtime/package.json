@@ -254,12 +254,24 @@
     "./composer-editor/inline-context-references": "./src/composerEditor/inlineContextReferences.ts",
     "./composer-editor/selection": "./src/composerEditor/selection.ts",
     "./composer-editor/attachment-insertion": "./src/composerEditor/attachmentInsertion.ts",
-    "./composer-editor/markdown-math": "./src/composerEditor/markdownMath.ts"
+    "./composer-editor/markdown-math": "./src/composerEditor/markdownMath.ts",
+    "./markdown-editor/codec": "./src/markdownEditor/codec.ts",
+    "./markdown-editor/document-plugins": "./src/markdownEditor/documentPlugins.ts",
+    "./markdown-editor/source-lines": "./src/markdownEditor/sourceLines.ts",
+    "./markdown-editor/source-ranges": "./src/markdownEditor/sourceRanges.ts"
   },
   "scripts": {
     "test": "vp test run"
   },
   "dependencies": {
+    "@milkdown/core": "catalog:",
+    "@milkdown/ctx": "catalog:",
+    "@milkdown/plugin-frontmatter": "catalog:",
+    "@milkdown/preset-commonmark": "catalog:",
+    "@milkdown/preset-gfm": "catalog:",
+    "@milkdown/prose": "catalog:",
+    "@milkdown/transformer": "catalog:",
+    "@milkdown/utils": "catalog:",
     "@pierre/diffs": "catalog:",
     "@t3tools/contracts": "workspace:*",
     "@t3tools/issue-tracker-linear": "workspace:*",
@@ -294,6 +306,7 @@
     "@tiptap/extension-task-list": "^3.31.3",
     "@tiptap/pm": "^3.31.3",
     "@zip.js/zip.js": "2.25.0",
+    "diff": "9.0.0",
     "effect": "catalog:",
     "emoji-regex": "10.6.0",
     "emojibase-data": "18.0.0",
@@ -301,6 +314,7 @@
     "gt-i18n": "12.0.0",
     "jszip": "3.10.1",
     "lucide": "0.564.0",
+    "remark-math": "6.0.0",
     "three": "0.188.0",
     "unbash": "^5.0.0"
   },

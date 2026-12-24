@@ -259,7 +259,7 @@ import { splitMarkdown } from "@t3tools/shared/markdownChunks";
 const environmentId = EnvironmentId.make("markdown-preview-test");
 const threadRef = { environmentId, threadId: ThreadId.make("thread") };
 function setup() {
-  const keys = ["t3code.fileExplorerOpen", "t3code.renderMarkdown", "sunbringer:render-model"];
+  const keys = ["t3code.fileExplorerOpen", "sunbringer:render-markdown", "sunbringer:render-model"];
   const previous = keys.map((key) => localStorage.getItem(key));
   localStorage.setItem(keys[0]!, "false");
   localStorage.setItem(keys[1]!, "true");
@@ -286,16 +286,19 @@ function setup() {
   };
 }
 
+/** Rendered for reading unless `editable`, which opens the Markdown editor. */
 function markdownPreview(
   truncated: boolean,
   contents = "- [ ] Keep the rest of this file\n",
   relativePath = "tasks.md",
+  editable = false,
 ) {
   state.file = {
     relativePath,
     contents,
     byteLength: truncated ? 1_200_000 : contents.length,
     truncated,
+    readOnly: !editable,
   };
   return filePreview(relativePath);
 }
@@ -894,7 +897,7 @@ describe("source file scroll", () => {
       expectedIncludedLine,
     }) => {
       using _settings = setup();
-      localStorage.setItem("t3code.renderMarkdown", "false");
+      localStorage.setItem("sunbringer:render-markdown", "false");
       const style = document.createElement("style");
       style.textContent = appCss;
       document.head.append(style);
@@ -1063,6 +1066,44 @@ describe("source file scroll", () => {
   });
 });
 
+describe("Markdown editor", () => {
+  it("takes the panel's focus once it is there, and saves what is typed", async () => {
+    using _settings = setup();
+    const style = document.createElement("style");
+    style.textContent = appCss;
+    document.head.append(style);
+    using _style = { [Symbol.dispose]: () => style.remove() };
+    await using screen = await render(
+      <div {...workspaceAreaProps("panel", 1, "Workspace panel")}>
+        <div data-right-panel-surface-content>
+          {markdownPreview(false, "<p>Logo</p>\n\nBody\n", "notes.md", true)}
+        </div>
+      </div>,
+    );
+    const focus = createWorkspaceFocusController(document);
+    using _focus = { [Symbol.dispose]: focus.dispose };
+    focus.request({ area: "panel" });
+    await expect.element(screen.getByRole("textbox", { name: "Markdown document" })).toHaveFocus();
+    await userEvent.keyboard("My ");
+    await vi.waitFor(() => expect(state.optimistic?.contents).toBe("<p>Logo</p>\n\nMy Body\n"));
+  });
+
+  it("leaves a file that is too long to its source, and still renders it", async () => {
+    using _settings = setup();
+    const contents = `# Changes\n\n${"A line of the changelog.\n\n".repeat(12_000)}`;
+    await using screen = await render(markdownPreview(false, contents, "changes.md", true));
+    await vi.waitFor(() =>
+      expect(screen.container.querySelector("diffs-container")).not.toBeNull(),
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Show rendered markdown" }));
+    await expect.element(screen.getByRole("heading", { name: "Changes" })).toBeVisible();
+    // The choice for this one file is not the person's choice for the others.
+    expect(localStorage.getItem("sunbringer:render-markdown")).toBe("true");
+    await userEvent.click(screen.getByRole("button", { name: "Show markdown source" }));
+    expect(localStorage.getItem("sunbringer:render-markdown")).toBe("true");
+  });
+});
+
 describe("rendered Markdown task saves", () => {
   it("renders the whole file of a truncated read, read-only", async () => {
     using _settings = setup();
@@ -1082,6 +1123,7 @@ describe("rendered Markdown task saves", () => {
           : realFetch(input, init),
       );
     await using screen = await render(markdownPreview(true));
+    await userEvent.click(screen.getByRole("button", { name: "Show rendered markdown" }));
     await expect.element(screen.getByText("Past the first megabyte")).toBeVisible();
     const checkbox = screen.container.querySelector<HTMLInputElement>('input[type="checkbox"]')!;
     expect(checkbox.disabled).toBe(true);
@@ -1092,15 +1134,14 @@ describe("rendered Markdown task saves", () => {
 
   it("still toggles and saves tasks from a complete read", async () => {
     using _settings = setup();
-    await using screen = await render(markdownPreview(false));
-    // The virtualized list mounts its pieces after measuring the viewport.
+    await using screen = await render(markdownPreview(false, undefined, undefined, true));
     await expect.element(screen.getByRole("checkbox")).toBeInTheDocument();
     using _timers = fakeTimers();
     const checkbox = screen.container.querySelector<HTMLInputElement>('input[type="checkbox"]')!;
     expect(checkbox).not.toBeNull();
     expect(checkbox.disabled).toBe(false);
     await act(async () => checkbox.click());
-    await vi.advanceTimersByTimeAsync(500);
+    await vi.advanceTimersByTimeAsync(1_000);
     expect(state.writeFile).toHaveBeenCalledExactlyOnceWith({
       environmentId,
       input: {
@@ -1572,7 +1613,7 @@ describe("rendered Markdown select all", () => {
     await using screen = await render(
       <>
         <p>Transcript text from the chat thread.</p>
-        {markdownPreview(false, "- [ ] Task item\n\nRendered file body.\n")}
+        {markdownPreview(false, "- [ ] Task item\n\nRendered file body.\n", "tasks.md", true)}
       </>,
     );
     const expectFileOnlySelection = async () => {
@@ -1586,7 +1627,6 @@ describe("rendered Markdown select all", () => {
 
     await userEvent.click(screen.getByText("Rendered file body."));
     await expectFileOnlySelection();
-    // A toggled checkbox keeps focus on an input inside the preview.
     await userEvent.click(screen.getByRole("checkbox"));
     await expectFileOnlySelection();
   });
@@ -1874,6 +1914,7 @@ describe("rendered Markdown keyboard scrolling", () => {
         {sized(markdownPreview(true, `Initial preview.\n\n${block.repeat(40)}`, "large.md"))}
       </>,
     );
+    await userEvent.click(screen.getByRole("button", { name: "Show rendered markdown" }));
     await expect.element(screen.getByText("Loaded opening body.")).toBeVisible();
     expect(screen.container.textContent).not.toContain("Trailing sentinel.");
 
@@ -2270,6 +2311,7 @@ describe("large rendered Markdown image refresh", () => {
           : realFetch(input, init),
       );
     await using screen = await render(markdownPreview(true, "![diagram](diagram.png)\n", "big.md"));
+    await userEvent.click(screen.getByRole("button", { name: "Show rendered markdown" }));
     await expect.element(screen.getByText("Past the first megabyte")).toBeVisible();
     await vi.waitFor(() => expect(imageRevisions).not.toHaveLength(0));
     const loaded = imageRevisions.at(-1);
@@ -2328,10 +2370,14 @@ describe("rendered Markdown scroll position", () => {
       expect(Math.abs((position?.offset ?? 0) - (saved?.offset ?? 0))).toBeLessThanOrEqual(2);
     });
 
-  it("restores each file's reading position after the preview remounts", async () => {
+  it.each([
+    ["rendered for reading", false],
+    ["open in the editor", true],
+  ])("restores the reading position of each file %s", async (_case, editable) => {
     using _settings = setup();
     using _style = withAppCss();
-    const preview = (relativePath: string) => sized(markdownPreview(false, sections, relativePath));
+    const preview = (relativePath: string) =>
+      sized(markdownPreview(false, sections, relativePath, editable));
 
     let saved: ReturnType<typeof readingPosition>;
     {

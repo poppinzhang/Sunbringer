@@ -41,6 +41,16 @@ catalog:
   "@effect/vitest": 4.2.0
   "@electron-webauthn/macos": 1.3.1
   "@legendapp/list": 3.9.0
+  "@milkdown/core": 7.27.0
+  "@milkdown/ctx": 7.27.0
+  "@milkdown/plugin-clipboard": 7.27.0
+  "@milkdown/plugin-frontmatter": 7.27.0
+  "@milkdown/plugin-history": 7.27.0
+  "@milkdown/preset-commonmark": 7.27.0
+  "@milkdown/preset-gfm": 7.27.0
+  "@milkdown/prose": 7.27.0
+  "@milkdown/transformer": 7.27.0
+  "@milkdown/utils": 7.27.0
   "@noble/curves": 1.9.1
   "@noble/hashes": 1.8.0
   "@pierre/diffs": 1.7.0-beta.4
@@ -379,3 +389,14 @@ minimumReleaseAgeExclude:
   - gt@12.0.0
   - knip@6.53.0
   - agent-device@0.22.0
+  - "@milkdown/core@7.27.0"
+  - "@milkdown/ctx@7.27.0"
+  - "@milkdown/exception@7.27.0"
+  - "@milkdown/plugin-clipboard@7.27.0"
+  - "@milkdown/plugin-frontmatter@7.27.0"
+  - "@milkdown/plugin-history@7.27.0"
+  - "@milkdown/preset-commonmark@7.27.0"
+  - "@milkdown/preset-gfm@7.27.0"
+  - "@milkdown/prose@7.27.0"
+  - "@milkdown/transformer@7.27.0"
+  - "@milkdown/utils@7.27.0"

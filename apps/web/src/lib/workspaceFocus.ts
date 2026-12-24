@@ -96,6 +96,8 @@ function revealInScrollers(target: HTMLElement) {
   for (const scroller of scrollingAncestors(target)) {
     const box = scroller.getBoundingClientRect();
     const rect = target.getBoundingClientRect();
+    // A long document fills its scroller, wherever it is scrolled to.
+    if (rect.top <= box.top && rect.bottom >= box.bottom) continue;
     if (rect.top < box.top) scroller.scrollTop -= box.top - rect.top;
     else if (rect.bottom > box.bottom) scroller.scrollTop += rect.bottom - box.bottom;
   }

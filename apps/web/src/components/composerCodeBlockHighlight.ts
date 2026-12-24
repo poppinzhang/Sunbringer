@@ -1,10 +1,11 @@
 import { Extension } from "@tiptap/core";
-import { type EditorState, Plugin, PluginKey } from "@tiptap/pm/state";
+import { Plugin, PluginKey } from "@tiptap/pm/state";
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
 import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
 
 import type { DiffThemeName } from "~/lib/diffRendering";
 import { languageOfInfoString } from "~/composer-code-languages";
+import { type BlockRange, changedBlocks, redecorate } from "~/lib/changedBlocks";
 import { getSyntaxHighlighterPromise } from "~/lib/syntaxHighlighting";
 import { subscribeToThemeSyntax } from "~/themePalette";
 import { highlighterLanguageOf } from "./chat/MarkdownCodeBlock.logic";
@@ -16,6 +17,9 @@ interface HighlightedBlock {
 
 const composerCodeBlockHighlightKey = new PluginKey<DecorationSet>("composerCodeBlockHighlight");
 
+/** The blocks that got their colors, or true to paint all of them again. */
+type Repaint = ReadonlySet<ProseMirrorNode> | true;
+
 // Tokenizing larger fences can stall the main thread.
 const MAX_HIGHLIGHTED_CODE_BLOCK_LENGTH = 20_000;
 
@@ -26,15 +30,24 @@ const DEFERRED_HIGHLIGHT_DELAY_MS = 300;
 function shouldHighlightCodeBlock(code: string): boolean {
   return code.length <= MAX_HIGHLIGHTED_CODE_BLOCK_LENGTH;
 }
-function blockSignature(node: ProseMirrorNode, theme: DiffThemeName): string {
-  return [theme, String(node.attrs.language ?? ""), node.textContent].join("\u0000");
+export interface HighlightedCodeBlock {
+  readonly node: ProseMirrorNode;
+  readonly pos: number;
+  /** The fence's info string: the language, and maybe more after it. */
+  readonly info: string;
+}
+
+function blockSignature({ node, info }: HighlightedCodeBlock, theme: DiffThemeName): string {
+  return [theme, info, node.textContent].join("\u0000");
 }
 
 /** Code blocks are always top-level; avoid walking the whole draft per keystroke. */
-function collectCodeBlocks(state: EditorState): Array<{ node: ProseMirrorNode; pos: number }> {
-  const blocks: Array<{ node: ProseMirrorNode; pos: number }> = [];
-  state.doc.forEach((node, pos) => {
-    if (node.type.name === "codeBlock") blocks.push({ node, pos });
+function composerCodeBlocks(doc: ProseMirrorNode): HighlightedCodeBlock[] {
+  const blocks: HighlightedCodeBlock[] = [];
+  doc.forEach((node, pos) => {
+    if (node.type.name === "codeBlock") {
+      blocks.push({ node, pos, info: String(node.attrs.language ?? "") });
+    }
   });
   return blocks;
 }
@@ -46,125 +59,147 @@ export function composerCodeBlockHighlight(options: {
     name: "composerCodeBlockHighlight",
 
     addProseMirrorPlugins() {
-      // Prune obsolete signatures each scan so the cache is bounded by the document without evicting live
-      // blocks.
-      const cache = new Map<string, HighlightedBlock>();
-      // Track live signatures so late tokenization cannot restore edited-away blocks.
-      let live = new Set<string>();
+      return [codeBlockHighlightPlugin({ ...options, collectBlocks: composerCodeBlocks })];
+    },
+  });
+}
 
-      return [
-        new Plugin<DecorationSet>({
-          key: composerCodeBlockHighlightKey,
+/** Colors code with decorations, so the document holds the code itself as one plain text node. */
+export function codeBlockHighlightPlugin(options: {
+  readonly resolveTheme: () => DiffThemeName;
+  readonly collectBlocks: (doc: ProseMirrorNode) => readonly HighlightedCodeBlock[];
+}): Plugin<DecorationSet> {
+  const { collectBlocks } = options;
+  // Prune obsolete signatures each scan so the cache is bounded by the document without evicting live
+  // blocks.
+  const cache = new Map<string, HighlightedBlock>();
+  // Track live signatures so late tokenization cannot restore edited-away blocks.
+  let live = new Set<string>();
 
-          state: {
-            // A swapped-in draft may hold fences already cached, which no tokenization repaints.
-            init: (_config, state) =>
-              buildDecorations(state, cache, options.resolveTheme(), DecorationSet.empty),
-            apply(transaction, value, _oldState, newState) {
-              const mapped = value.map(transaction.mapping, transaction.doc);
-              if (!transaction.docChanged && !transaction.getMeta(composerCodeBlockHighlightKey)) {
-                return mapped;
-              }
-              return buildDecorations(newState, cache, options.resolveTheme(), mapped);
-            },
-          },
+  return new Plugin<DecorationSet>({
+    key: composerCodeBlockHighlightKey,
 
-          props: {
-            decorations(state) {
-              return composerCodeBlockHighlightKey.getState(state);
-            },
-          },
+    state: {
+      // A swapped-in draft may hold fences already cached, which no tokenization repaints.
+      init: (_config, { doc }) =>
+        DecorationSet.create(
+          doc,
+          paintBlocks(collectBlocks(doc), cache, options.resolveTheme(), DecorationSet.empty),
+        ),
+      apply(transaction, value, _oldState, { doc }) {
+        const mapped = value.map(transaction.mapping, transaction.doc);
+        const repaint = transaction.getMeta(composerCodeBlockHighlightKey) as Repaint | undefined;
+        const changed = changedBlocks(transaction);
+        if (!changed && !repaint) return mapped;
+        const theme = options.resolveTheme();
+        const blocks = collectBlocks(doc);
+        const paint = (set: DecorationSet, range: BlockRange) => {
+          const inside = blocks.filter(({ pos }) => pos >= range.from && pos < range.to);
+          return redecorate(set, doc, range, paintBlocks(inside, cache, theme, set));
+        };
+        if (repaint === true) return paint(mapped, { from: 0, to: doc.content.size });
+        const colored = blocks.filter(({ node }) => repaint?.has(node));
+        const edited = changed ? paint(mapped, changed) : mapped;
+        const [first, last] = [colored[0], colored.at(-1)];
+        return first && last
+          ? paint(edited, { from: first.pos, to: last.pos + last.node.nodeSize })
+          : edited;
+      },
+    },
 
-          view(view) {
-            let disposed = false;
-            let paintedTheme = options.resolveTheme();
-            let scannedDoc: ProseMirrorNode | null = null;
-            let deferredRefresh: ReturnType<typeof setTimeout> | undefined;
+    props: {
+      decorations(state) {
+        return composerCodeBlockHighlightKey.getState(state);
+      },
+    },
 
-            // Repaint dispatches and selection changes must not restart the debounce.
-            const refresh = (deferLong: boolean) => {
-              const theme = options.resolveTheme();
-              const themeChanged = theme !== paintedTheme;
-              paintedTheme = theme;
-              // Selection changes cannot affect tokens; avoid rebuilding every block's text signature.
-              if (!themeChanged && view.state.doc === scannedDoc) return;
-              clearTimeout(deferredRefresh);
-              scannedDoc = view.state.doc;
-              const blocks = collectCodeBlocks(view.state);
-              const signatures = new Set(blocks.map(({ node }) => blockSignature(node, theme)));
-              live = signatures;
-              for (const signature of cache.keys()) {
-                if (!live.has(signature)) cache.delete(signature);
-              }
-              const missing = blocks.filter(
-                ({ node }) =>
-                  shouldHighlightCodeBlock(node.textContent) &&
-                  !cache.has(blockSignature(node, theme)),
-              );
-              const pending =
-                deferLong && !themeChanged
-                  ? missing.filter(
-                      ({ node }) => node.textContent.length <= DEFERRED_HIGHLIGHT_CODE_BLOCK_LENGTH,
-                    )
-                  : missing;
-              if (pending.length < missing.length) {
-                deferredRefresh = setTimeout(() => {
-                  scannedDoc = null;
-                  refresh(false);
-                }, DEFERRED_HIGHLIGHT_DELAY_MS);
-              }
-              if (pending.length === 0) {
-                if (themeChanged) {
-                  view.dispatch(view.state.tr.setMeta(composerCodeBlockHighlightKey, true));
-                }
-                return;
-              }
+    view(view) {
+      let disposed = false;
+      let paintedTheme = options.resolveTheme();
+      let scannedDoc: ProseMirrorNode | null = null;
+      let deferredRefresh: ReturnType<typeof setTimeout> | undefined;
 
-              void Promise.allSettled(
-                pending.map(async ({ node }) => {
-                  // Stored info includes metadata after the language; Shiki needs only the name.
-                  const language = highlighterLanguageOf(
-                    languageOfInfoString(String(node.attrs.language ?? "")) || "text",
-                  );
-                  const signature = blockSignature(node, theme);
-                  // Cache failure as plain text to clear retained colors.
-                  const highlighter = await getSyntaxHighlighterPromise(language).catch(() => null);
-                  // An older request must not bypass the debounce if its text returns.
-                  if (disposed || live !== signatures || cache.has(signature)) return;
-                  cache.set(signature, {
-                    signature,
-                    decorations: highlighter
-                      ? tokenizeBlock(highlighter, node.textContent, language, theme)
-                      : [],
-                  });
-                }),
-              ).then(() => {
-                if (disposed || live !== signatures) return;
-                view.dispatch(view.state.tr.setMeta(composerCodeBlockHighlightKey, true));
-              });
-            };
+      const repaint = (blocks: Repaint) =>
+        view.dispatch(view.state.tr.setMeta(composerCodeBlockHighlightKey, blocks));
 
+      // Repaint dispatches and selection changes must not restart the debounce.
+      const refresh = (deferLong: boolean) => {
+        const theme = options.resolveTheme();
+        const themeChanged = theme !== paintedTheme;
+        paintedTheme = theme;
+        // Selection changes cannot affect tokens; avoid rebuilding every block's text signature.
+        if (!themeChanged && view.state.doc === scannedDoc) return;
+        clearTimeout(deferredRefresh);
+        scannedDoc = view.state.doc;
+        const blocks = collectBlocks(view.state.doc);
+        const signatures = new Set(blocks.map((block) => blockSignature(block, theme)));
+        live = signatures;
+        for (const signature of cache.keys()) {
+          if (!live.has(signature)) cache.delete(signature);
+        }
+        const missing = blocks.filter(
+          (block) =>
+            shouldHighlightCodeBlock(block.node.textContent) &&
+            !cache.has(blockSignature(block, theme)),
+        );
+        const pending =
+          deferLong && !themeChanged
+            ? missing.filter(
+                ({ node }) => node.textContent.length <= DEFERRED_HIGHLIGHT_CODE_BLOCK_LENGTH,
+              )
+            : missing;
+        if (pending.length < missing.length) {
+          deferredRefresh = setTimeout(() => {
+            scannedDoc = null;
             refresh(false);
-            // The theme lives on <html>, outside the editor, so nothing would
-            // otherwise tell the view a repaint is due.
-            const themeObserver = new MutationObserver(() => refresh(false));
-            themeObserver.observe(document.documentElement, {
-              attributeFilter: ["class"],
-            });
-            const unsubscribeSyntax = subscribeToThemeSyntax(() => refresh(false));
+          }, DEFERRED_HIGHLIGHT_DELAY_MS);
+        }
+        if (pending.length === 0) {
+          if (themeChanged) repaint(true);
+          return;
+        }
 
-            return {
-              update: () => refresh(true),
-              destroy() {
-                disposed = true;
-                clearTimeout(deferredRefresh);
-                themeObserver.disconnect();
-                unsubscribeSyntax();
-              },
-            };
-          },
-        }),
-      ];
+        void Promise.allSettled(
+          pending.map(async (block) => {
+            const { node, info } = block;
+            // Stored info includes metadata after the language; Shiki needs only the name.
+            const language = highlighterLanguageOf(languageOfInfoString(info) || "text");
+            const signature = blockSignature(block, theme);
+            // Cache failure as plain text to clear retained colors.
+            const highlighter = await getSyntaxHighlighterPromise(language).catch(() => null);
+            // An older request must not bypass the debounce if its text returns.
+            if (disposed || live !== signatures || cache.has(signature)) return;
+            cache.set(signature, {
+              signature,
+              decorations: highlighter
+                ? tokenizeBlock(highlighter, node.textContent, language, theme)
+                : [],
+            });
+          }),
+        ).then(() => {
+          if (disposed || live !== signatures) return;
+          repaint(themeChanged || new Set(pending.map(({ node }) => node)));
+        });
+      };
+
+      refresh(false);
+      // The theme lives on <html>, outside the editor, so nothing would
+      // otherwise tell the view a repaint is due.
+      const themeObserver = new MutationObserver(() => refresh(false));
+      themeObserver.observe(document.documentElement, {
+        attributeFilter: ["class"],
+      });
+      const unsubscribeSyntax = subscribeToThemeSyntax(() => refresh(false));
+
+      return {
+        update: () => refresh(true),
+        destroy() {
+          disposed = true;
+          clearTimeout(deferredRefresh);
+          themeObserver.disconnect();
+          unsubscribeSyntax();
+        },
+      };
     },
   });
 }
@@ -200,16 +235,17 @@ export function tokenizeBlock(
   return decorations;
 }
 
-function buildDecorations(
-  state: EditorState,
+function paintBlocks(
+  blocks: readonly HighlightedCodeBlock[],
   cache: Map<string, HighlightedBlock>,
   theme: DiffThemeName,
   previous: DecorationSet,
-): DecorationSet {
+): Decoration[] {
   const decorations: Decoration[] = [];
-  for (const { node, pos } of collectCodeBlocks(state)) {
+  for (const block of blocks) {
+    const { node, pos } = block;
     if (!shouldHighlightCodeBlock(node.textContent)) continue;
-    const highlighted = cache.get(blockSignature(node, theme));
+    const highlighted = cache.get(blockSignature(block, theme));
     if (!highlighted) {
       // A mapped token can span split fences and the paragraph between them.
       const start = pos + 1;
@@ -237,7 +273,7 @@ function buildDecorations(
       );
     }
   }
-  return DecorationSet.create(state.doc, decorations);
+  return decorations;
 }
 
 // Keep the color available when clipping mapped decorations to a fence.
