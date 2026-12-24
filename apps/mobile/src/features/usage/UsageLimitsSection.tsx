@@ -10,6 +10,7 @@ import {
   type ProviderConsumeResetCreditInput,
   type ServerProvider,
   type ServerProviderResetCredits,
+  type ServerProviderUsageCredits,
   type ServerProviderUsageWindow,
 } from "@t3tools/contracts";
 import {
@@ -20,7 +21,14 @@ import {
   usageLimitDisplayPercent,
   resetCountdown,
 } from "@t3tools/shared/usageLimits";
-import { formatDuration, limitsNotice, resetCreditChoices } from "@t3tools/shared/usageLimitsCopy";
+import {
+  formatDuration,
+  formatUsageCreditsLeft,
+  limitsNotice,
+  resetCreditChoices,
+  USAGE_CREDITS_BLOCKED,
+  USAGE_CREDITS_LABEL,
+} from "@t3tools/shared/usageLimitsCopy";
 import { msg, T, useGT, useMessages, Var } from "gt-react-native";
 import { type ReactNode, use, useContext, useRef, useState } from "react";
 import { Atom } from "effect/reactivity";
@@ -29,6 +37,7 @@ import { tryOpenExternalUrl } from "../../lib/openExternalUrl";
 
 import { AppText as Text } from "../../components/ui/AppText";
 import { ProviderIcon } from "../../components/ProviderIcon";
+import { useFormattingLocale } from "../../i18n/formattingLocale";
 import { type MessageResolver } from "../../i18n/messages";
 import { environmentPresentations } from "../../state/presentation";
 import { serverEnvironment } from "../../state/server";
@@ -158,6 +167,30 @@ function WindowRow(props: {
   );
 }
 
+function CreditsRow({ credits }: { readonly credits: ServerProviderUsageCredits }) {
+  const m = useMessages();
+  const locale = useFormattingLocale();
+  return (
+    <View className="gap-1">
+      <View className="flex-row items-baseline justify-between gap-3">
+        <Text className="text-sm text-foreground">{m(USAGE_CREDITS_LABEL)}</Text>
+        <Text
+          className={
+            credits.hasCredits
+              ? "text-sm font-t3-medium tabular-nums text-foreground"
+              : "text-sm font-t3-medium tabular-nums text-foreground-muted"
+          }
+        >
+          {formatUsageCreditsLeft(credits, m, locale)}
+        </Text>
+      </View>
+      {credits.hasCredits ? null : (
+        <Text className="text-xs text-foreground-tertiary">{m(USAGE_CREDITS_BLOCKED)}</Text>
+      )}
+    </View>
+  );
+}
+
 function AccountInstanceLabel({ value }: { readonly value: string }) {
   const [revealed, setRevealed] = useState(false);
   const gt = useGT();
@@ -231,6 +264,7 @@ export function AccountLimits(props: {
           {limits.windows.map((window) => (
             <WindowRow key={window.id} window={window} color={color} now={now} />
           ))}
+          {limits.credits ? <CreditsRow credits={limits.credits} /> : null}
         </View>
       )}
       {externalUsage ? (

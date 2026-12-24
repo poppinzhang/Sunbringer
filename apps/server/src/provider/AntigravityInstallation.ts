@@ -194,7 +194,7 @@ function isAntigravityCli(...candidates: ReadonlyArray<string>) {
   );
 }
 
-function parseAntigravityCliVersion(output: string): string | null {
+export function parseAntigravityCliVersion(output: string): string | null {
   const match = /^(?:v|agy_acp_server_)?(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)$/u.exec(output.trim());
   return match?.[1] ?? null;
 }

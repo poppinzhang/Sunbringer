@@ -49,7 +49,7 @@ export function formatAutoDispatchRefusals(
 /**
  * Picks the first runnable candidate whose usage stays at or above `minRemainingPercent`.
  * Known below-threshold or exhausted candidates are skipped and never used as a last resort;
- * unknown usage data stays eligible.
+ * unknown usage data stays eligible, and so do spendable credits when `allowCredits` is set.
  */
 export const pickAutoDispatchCandidate = Effect.fn("autoDispatch.pickCandidate")(function* <
   T,
@@ -60,6 +60,8 @@ export const pickAutoDispatchCandidate = Effect.fn("autoDispatch.pickCandidate")
   readonly minRemainingPercent: number;
   readonly now: number;
   readonly skipUsageCheck?: boolean;
+  /** Runs a candidate past the usage floor when it has paid credits to spend. */
+  readonly allowCredits?: boolean;
   readonly checkCandidate: (candidate: ModelSelection) => Effect.Effect<
     | {
         readonly resolved: T;
@@ -87,6 +89,7 @@ export const pickAutoDispatchCandidate = Effect.fn("autoDispatch.pickCandidate")
             input.now,
             checked.model,
             input.minRemainingPercent,
+            input.allowCredits === true,
           );
     if (blockingWindow !== undefined) {
       refusals.push({
@@ -103,6 +106,7 @@ export const pickAutoDispatchCandidate = Effect.fn("autoDispatch.pickCandidate")
         fallback: {
           remaining,
           minRemainingPercent: input.minRemainingPercent,
+          ...(input.allowCredits ? { allowCredits: true } : {}),
         } satisfies OrchestrationV2AutoDispatchFallback,
       },
       refusals,

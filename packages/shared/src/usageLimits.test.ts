@@ -24,6 +24,8 @@ import {
   collectLimitPools,
   elapsedShare,
   autoDispatchUsageWindow,
+  hasSpendableCredits,
+  summarizePoolCredits,
   exhaustedUsageWindow,
   paceOf,
   paceRemainingPercent,
@@ -32,7 +34,12 @@ import {
   resolveNewThreadModelSelection,
   unshownFailedHubAccounts,
 } from "./usageLimits.ts";
-import { collectLimitNotices } from "./usageLimitsCopy.ts";
+import {
+  collectLimitNotices,
+  formatUsageCreditsBalance,
+  formatUsageCreditsLeft,
+  limitsNotice,
+} from "./usageLimitsCopy.ts";
 
 const now = Date.parse("2026-09-03T12:00:00.000Z");
 
@@ -388,6 +395,244 @@ describe("new thread model fallback", () => {
     });
     expect(autoDispatchUsageWindow(antigravity, now, "claude-opus-5-5", 5)?.id).toBe("3p-5h");
     expect(autoDispatchUsageWindow(antigravity, now, "gemini-4-carbon", 5)).toBeUndefined();
+  });
+});
+
+describe("paid credits", () => {
+  const checkedAt = "2026-09-03T11:00:00.000Z";
+  const fresher = "2026-09-03T11:30:00.000Z";
+  const balance = (amount: number, currency?: string) => ({
+    hasCredits: true,
+    balance: amount,
+    ...(currency ? { currency } : {}),
+  });
+
+  it.each([
+    { credits: undefined, spendable: false },
+    { credits: { hasCredits: true }, spendable: true },
+    { credits: { hasCredits: true, balance: 0.01 }, spendable: true },
+    { credits: { hasCredits: true, balance: 0 }, spendable: false },
+    { credits: { hasCredits: false, balance: 25 }, spendable: false },
+    { credits: { hasCredits: true, unlimited: true, balance: 0 }, spendable: true },
+  ])("lets auto dispatch past a spent window only for $credits", ({ credits, spendable }) => {
+    const spent = provider({
+      usageLimits: {
+        checkedAt,
+        windows: [{ ...window, usedPercent: 100 }],
+        ...(credits ? { credits } : {}),
+      },
+    });
+    expect(hasSpendableCredits(spent)).toBe(spendable);
+    expect(autoDispatchUsageWindow(spent, now, "gpt-6.1-sol", 5)?.id).toBe("five_hour");
+    expect(autoDispatchUsageWindow(spent, now, "gpt-6.1-sol", 5, true)?.id).toBe(
+      spendable ? undefined : "five_hour",
+    );
+    // Credits do not make the plan window itself any less exhausted.
+    expect(exhaustedUsageWindow(spent, now, "gpt-6.1-sol")?.id).toBe("five_hour");
+  });
+
+  it("keeps a Codex member at their individual credit cap blocked even when credits are reported", () => {
+    const capped = provider({
+      driver: ProviderDriverKind.make("codex"),
+      usageLimits: {
+        checkedAt,
+        windows: [
+          { ...window, id: "primary", usedPercent: 100 },
+          {
+            id: "individual",
+            kind: "monthly",
+            label: "Monthly credit limit",
+            usedPercent: 100,
+            resetsAt: "2026-09-10T00:00:00.000Z",
+          },
+        ],
+        credits: balance(250),
+      },
+    });
+    expect(hasSpendableCredits(capped, now)).toBe(false);
+    expect(autoDispatchUsageWindow(capped, now, "gpt-6.1-sol", 5, true)?.id).toBe("primary");
+    const capOnly = provider({
+      driver: ProviderDriverKind.make("codex"),
+      usageLimits: {
+        checkedAt,
+        windows: [
+          {
+            id: "individual",
+            kind: "monthly",
+            label: "Monthly credit limit",
+            usedPercent: 100,
+            resetsAt: "2026-09-10T00:00:00.000Z",
+          },
+        ],
+        credits: balance(250),
+      },
+    });
+    expect(hasSpendableCredits(capOnly, now)).toBe(false);
+    expect(autoDispatchUsageWindow(capOnly, now, "gpt-6.1-sol", 5, true)?.id).toBe("individual");
+  });
+
+  it("reports an account with credits and no windows without a notice", () => {
+    const limits = { checkedAt, windows: [], credits: balance(300) };
+    expect(limitsNotice(limits)).toBeNull();
+    expect(limitsNotice({ checkedAt, windows: [] })).toBe("No limits reported.");
+  });
+
+  const report = (input: {
+    readonly native: ServerProvider["usageLimits"];
+    readonly hub: UsageLimitSourceAccount["usageLimits"];
+  }) => {
+    const email = "same@example.com";
+    const native = provider({
+      auth: { status: "authenticated", email },
+      ...(input.native ? { usageLimits: input.native } : {}),
+    });
+    const usageLimitSources = [
+      {
+        id: UsageLimitSourceId.make("hub"),
+        kind: "cliproxy" as const,
+        label: "Accounts",
+        checkedAt,
+        accounts: [{ id: "hub-account", driver: native.driver, email, usageLimits: input.hub }],
+      },
+    ];
+    const pooled = collectLimitAccounts(
+      new Map([
+        [
+          EnvironmentId.make("env-a"),
+          {
+            entry: { target: { label: "Laptop" } },
+            serverConfig: { providers: [native], usageLimitSources },
+          },
+        ],
+      ]),
+    );
+    const chat = collectProviderUsageLimits(native.instanceId, [native], usageLimitSources, now);
+    return {
+      pooled: pooled.map(({ limits }) => limits.credits),
+      chat: chat?.accounts.map(({ limits }) => limits.credits),
+    };
+  };
+
+  it.each([
+    {
+      name: "the fresher hub balance",
+      native: { checkedAt, windows: [window], credits: balance(20) },
+      hub: { checkedAt: fresher, windows: [window], credits: balance(15) },
+      expected: balance(15),
+    },
+    {
+      name: "the native balance over a fresher hub read that reports none",
+      native: { checkedAt, windows: [window], credits: balance(20) },
+      hub: { checkedAt: fresher, windows: [window] },
+      expected: balance(20),
+    },
+    {
+      name: "one row for an account that only has credits",
+      native: { checkedAt, windows: [], credits: balance(20) },
+      hub: { checkedAt, windows: [], credits: balance(20) },
+      expected: balance(20),
+    },
+    {
+      name: "no balance once a fresher native read has none",
+      native: { checkedAt: fresher, windows: [window] },
+      hub: { checkedAt, windows: [window], credits: balance(15) },
+      expected: undefined,
+    },
+  ])("shows $name for an account read both ways", ({ native, hub, expected }) => {
+    expect(report({ native, hub })).toEqual({ pooled: [expected], chat: [expected] });
+  });
+
+  const account = (credits: LimitAccount["limits"]["credits"]): LimitAccount => ({
+    key: "account",
+    driver: ProviderDriverKind.make("codex"),
+    displayName: null,
+    email: undefined,
+    plan: undefined,
+    accentColor: undefined,
+    environments: [],
+    sourceLabel: null,
+    redeem: null,
+    limits: { checkedAt, windows: [], ...(credits ? { credits } : {}) },
+  });
+
+  it("totals a pool only when every balance is known in one unit", () => {
+    const pool = [balance(12.5, "USD"), balance(7.25, "USD"), undefined].map(account);
+    expect(summarizePoolCredits(pool)).toEqual({
+      entries: pool.slice(0, 2).map((entry) => ({ account: entry, credits: entry.limits.credits })),
+      unlimited: false,
+      totalBalance: 19.75,
+      currency: "USD",
+      hasSpendable: true,
+    });
+    const unknown = { totalBalance: null, currency: undefined };
+    expect(summarizePoolCredits([balance(5, "USD"), balance(5)].map(account))).toMatchObject(
+      unknown,
+    );
+    expect(
+      summarizePoolCredits([balance(5, "USD"), { hasCredits: true }].map(account)),
+    ).toMatchObject(unknown);
+    expect(
+      summarizePoolCredits([balance(5), { hasCredits: true, unlimited: true }].map(account)),
+    ).toMatchObject({ ...unknown, unlimited: true });
+    expect(summarizePoolCredits([account({ hasCredits: false, balance: 5 })])).toMatchObject({
+      totalBalance: 5,
+      hasSpendable: false,
+    });
+    expect(summarizePoolCredits([account(undefined)])).toBeNull();
+  });
+
+  it("leaves balances that cannot be spent out of a pool that has spendable ones", () => {
+    const blocked = { hasCredits: false, balance: 40, currency: "EUR" };
+    expect(
+      summarizePoolCredits([blocked, balance(5, "USD"), balance(2, "USD")].map(account)),
+    ).toMatchObject({
+      entries: { length: 3 },
+      unlimited: false,
+      totalBalance: 7,
+      currency: "USD",
+      hasSpendable: true,
+    });
+    expect(
+      summarizePoolCredits([{ hasCredits: false }, balance(5, "USD")].map(account)),
+    ).toMatchObject({ totalBalance: 5, currency: "USD" });
+    expect(summarizePoolCredits([blocked, blocked].map(account))).toMatchObject({
+      totalBalance: 80,
+      currency: "EUR",
+      hasSpendable: false,
+    });
+  });
+
+  it("gives an account with only credits no slot in the window bars", () => {
+    const metered = {
+      ...account(undefined),
+      key: "metered",
+      limits: { checkedAt, windows: [window] },
+    };
+    const [pool] = collectLimitPools([account(balance(300)), metered], now);
+    expect(pool?.accounts.map(({ key }) => key)).toEqual(["metered", "account"]);
+    expect(pool?.windows.map(({ columns }) => columns.map(({ account }) => account.key))).toEqual([
+      ["metered"],
+    ]);
+  });
+
+  it.each([
+    { credits: balance(12.5, "USD"), text: "$12.50", left: "$12.50 left" },
+    { credits: balance(750, "JPY"), text: "¥750", left: "¥750 left" },
+    { credits: balance(12.5, "TOKENS"), text: "12.5 TOKENS", left: "12.5 TOKENS left" },
+    { credits: balance(1_250), text: "1,250", left: "1,250 left" },
+    { credits: balance(1.001), text: "1", left: "1 left" },
+    { credits: balance(0), text: "0", left: "0 left" },
+    { credits: { hasCredits: false, balance: 25 }, text: "25", left: "25 left" },
+    {
+      credits: { hasCredits: true, unlimited: true, balance: 3 },
+      text: "Unlimited",
+      left: "Unlimited",
+    },
+    { credits: { hasCredits: true }, text: "Available", left: "Available" },
+    { credits: { hasCredits: false }, text: "Unavailable", left: "Unavailable" },
+  ])("formats $credits as $text", ({ credits, text, left }) => {
+    expect(formatUsageCreditsBalance(credits, undefined, "en-US")).toBe(text);
+    expect(formatUsageCreditsLeft(credits, undefined, "en-US")).toBe(left);
   });
 });
 

@@ -94,6 +94,29 @@ export function formatUsd(value: number, locale?: string): string {
   return numberFormatter(formatLocale(locale), true).format(value);
 }
 
+const creditFormatters = new Map<string, Intl.NumberFormat>();
+
+/** A paid credit balance without its unit word: "$12.50" for money, "1,250" for credit units. */
+export function formatCreditAmount(balance: number, currency?: string, locale?: string): string {
+  const intlLocale = formatLocale(locale);
+  const key = `${intlLocale}:${currency ?? ""}`;
+  let formatter = creditFormatters.get(key);
+  if (formatter === undefined) {
+    if (currency !== undefined) {
+      try {
+        formatter = new Intl.NumberFormat(intlLocale, { style: "currency", currency });
+      } catch {
+        // A provider can name a currency Intl does not accept.
+        return `${formatCreditAmount(balance, undefined, locale)} ${currency}`;
+      }
+    } else {
+      formatter = new Intl.NumberFormat(intlLocale, { maximumFractionDigits: 2 });
+    }
+    creditFormatters.set(key, formatter);
+  }
+  return formatter.format(balance);
+}
+
 export function formatCount(value: number, locale?: string): string {
   return numberFormatter(formatLocale(locale), false).format(Math.round(value));
 }

@@ -148,6 +148,20 @@ describe("resolveThreadDetailsLimits", () => {
       rows: [{ label: "Session", left: 70, accounts: 1, from: { hubs: ["Hub"], signedIn: false } }],
     });
   });
+
+  it("shows an instance's own credits, but no empty pool for a hub that only has credits", () => {
+    const credits = { checkedAt, windows: [], credits: { hasCredits: true, balance: 300 } };
+    const own = [claudeInstance(credits)];
+    expect(resolveThreadDetailsLimits(instanceId, null, own, [], now)).toEqual({
+      kind: "instance",
+      limits: credits,
+    });
+    const creditsHub = hub("Hub", [{ id: "a.json", limits: credits }]);
+    expect(shown(unsupported, [creditsHub], null)).toEqual({
+      kind: "instance",
+      limits: unsupported,
+    });
+  });
 });
 
 describe("resolveThreadHttpQuotas", () => {

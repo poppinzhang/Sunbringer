@@ -4,12 +4,14 @@ import {
   CheckpointScopeId,
   CommandId,
   MessageId,
+  ProviderDriverKind,
   ProviderInstanceId,
   ProviderSessionId,
   ProviderThreadId,
   ProviderTurnId,
   RunAttemptId,
   RunId,
+  type ServerProvider,
   ThreadId,
   TurnItemId,
   VcsProcessExitError,
@@ -23,13 +25,16 @@ import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import * as Queue from "effect/Queue";
 import * as Ref from "effect/Ref";
 import * as SqlError from "effect/sql/SqlError";
+import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
 
 import * as McpAppModelContext from "../mcpApps/McpAppModelContext.ts";
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import * as ProviderInstanceRegistry from "../provider/ProviderInstanceRegistry.ts";
+import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as CheckpointRollbackService from "./CheckpointRollbackService.ts";
 import * as CheckpointService from "./CheckpointService.ts";
@@ -196,6 +201,100 @@ it.effect(
         DelegateLaunches.layer.pipe(Layer.provide(ProviderInstanceRegistry.layerEmpty)),
       ),
     ),
+);
+
+it.effect("a confirmed probe with spendable credits clears an active delegate quota hold", () =>
+  Effect.gen(function* () {
+    const startMs = Date.parse("2026-10-19T12:00:00.000Z");
+    yield* TestClock.setTime(startMs);
+    const changes = yield* Queue.unbounded<ReadonlyArray<ServerProvider>>();
+    const instance = ProviderInstanceId.make("codex");
+    const resetAt = "2026-10-19T17:00:00.000Z";
+    const providerLayer = Layer.effect(
+      ProviderRegistry.ProviderRegistry,
+      Effect.map(ProviderRegistry.ProviderRegistry, (empty) =>
+        ProviderRegistry.ProviderRegistry.of({
+          ...empty,
+          streamChanges: Stream.fromQueue(changes),
+        }),
+      ),
+    ).pipe(Layer.provide(ProviderRegistry.layerEmpty));
+
+    yield* Effect.gen(function* () {
+      const launches = yield* DelegateLaunches.DelegateLaunches;
+      const context = { timedRetries: new Map<string, number>() };
+      yield* launches.observe(
+        instance,
+        {
+          id: TurnItemId.make("quota-limit"),
+          providerThreadId,
+          startedAt: yield* DateTime.now,
+          status: "failed",
+          updatedAt: yield* DateTime.now,
+          failure: {
+            class: "usage_limit",
+            message: "Usage limit reached",
+            code: null,
+            retryable: false,
+            resetAt,
+          },
+        },
+        context,
+      );
+      const started = yield* Deferred.make<void>();
+      const waiter = yield* launches
+        .acquire(instance, threadId, RunAttemptId.make("after-top-up"), {
+          release: Effect.void,
+          capacity: 1,
+        })
+        .pipe(
+          Effect.flatMap(({ valid }) => valid),
+          Effect.tap(() => Deferred.succeed(started, undefined)),
+          Effect.scoped,
+          Effect.forkScoped,
+        );
+      yield* TestClock.adjust("1 minute");
+      assert.isFalse(yield* Deferred.isDone(started));
+
+      const refreshedAt = DateTime.formatIso(yield* DateTime.now);
+      yield* Queue.offer(changes, [
+        {
+          instanceId: instance,
+          driver: ProviderDriverKind.make("codex"),
+          enabled: true,
+          installed: true,
+          version: null,
+          status: "ready",
+          auth: { status: "authenticated", email: "user@example.com" },
+          checkedAt: refreshedAt,
+          models: [],
+          slashCommands: [],
+          skills: [],
+          usageLimits: {
+            checkedAt: refreshedAt,
+            windows: [
+              {
+                id: "secondary",
+                kind: "weekly",
+                label: "Weekly",
+                usedPercent: 100,
+                resetsAt: resetAt,
+              },
+            ],
+            credits: { hasCredits: true, balance: 500 },
+          },
+        },
+      ]);
+      yield* TestClock.adjust("1 second");
+      assert.isTrue(yield* Fiber.join(waiter));
+    }).pipe(
+      Effect.provide(
+        DelegateLaunches.layer.pipe(
+          Layer.provide(Layer.merge(ProviderInstanceRegistry.layerEmpty, providerLayer)),
+        ),
+      ),
+    );
+  }),
 );
 
 const lockedIndexMessage =

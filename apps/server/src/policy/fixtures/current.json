@@ -5,6 +5,7 @@
   "settings": {
     "addProjectBaseDirectory": { "value": "", "locked": true },
     "autoDispatch": { "value": {}, "locked": true },
+    "autoDispatchAllowCredits": { "value": false, "locked": true },
     "autoDispatchEnabled": { "value": false, "locked": true },
     "autoDispatchMinRemainingPercent": { "value": 10, "locked": true },
     "autoResumeLimitedThreads": { "value": false, "locked": true },

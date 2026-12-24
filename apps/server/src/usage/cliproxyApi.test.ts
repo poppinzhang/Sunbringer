@@ -493,6 +493,46 @@ describe("CLIProxyAPI built-in management API", () => {
     }),
   );
 
+  it.effect("reads paid credits from Codex and Claude accounts", () =>
+    Effect.gen(function* () {
+      const test = fixture({
+        accounts: [
+          accounts[0]!,
+          accounts[1]!,
+          { ...accounts[1]!, id: "claude", auth_index: "c", provider: "claude" },
+        ],
+        upstream: (request) => ({
+          status: 200,
+          body: {
+            // The hub passes the balance through as text or as a number.
+            a: {
+              rate_limit: { primary_window: { used_percent: 100 } },
+              credits: { has_credits: true, unlimited: false, balance: "1250" },
+            },
+            b: { rate_limit: null, credits: { has_credits: true, balance: 3.5 } },
+            c: {
+              five_hour: { utilization: 100, resets_at: null },
+              extra_usage: {
+                is_enabled: true,
+                used_credits: 1_000,
+                monthly_limit: 5_000,
+                utilization: 20,
+                currency: "KWD",
+                decimal_places: 3,
+              },
+            },
+          }[request.auth_index],
+        }),
+      });
+      const { accounts: result } = yield* (yield* test.api).readAccounts(config);
+      expect(result.map(({ usageLimits }) => usageLimits.credits)).toEqual([
+        { hasCredits: true, balance: 1250 },
+        { hasCredits: true, balance: 3.5 },
+        { hasCredits: true, balance: 4, currency: "KWD" },
+      ]);
+    }),
+  );
+
   it.effect("omits disabled Claude budgets without losing rolling windows", () =>
     Effect.gen(function* () {
       const test = fixture({

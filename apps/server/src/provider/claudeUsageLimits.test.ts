@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { claudeRateLimitEventToUpdate, claudeUsageResponseToLimits } from "./claudeUsageLimits.ts";
+import {
+  claudeRateLimitEventToUpdate,
+  claudeUsageResponseToLimits,
+  mergeClaudePrepaidCredits,
+} from "./claudeUsageLimits.ts";
 
 const checkedAt = "2026-07-18T10:00:00.000Z";
 const noNames = { overageIncluded: undefined } as const;
@@ -236,6 +240,138 @@ describe("claudeUsageResponseToLimits", () => {
       limit: { ...rateLimits.spend.limit, amount_minor: 0 },
     };
     expect(claudeUsageResponseToLimits({ checkedAt, response }).limits.windows).toEqual([]);
+  });
+});
+
+describe("Claude extra usage credits", () => {
+  const fiveHour = { utilization: 100, resets_at: null };
+  const extraUsage = {
+    is_enabled: true,
+    used_credits: 1_250,
+    monthly_limit: 5_000,
+    utilization: 25,
+  };
+  const spend = {
+    enabled: true,
+    used: { amount_minor: 4_631, currency: "USD", exponent: 2 },
+    limit: { amount_minor: 50_000, currency: "USD", exponent: 2 },
+  };
+  const read = (rate_limits: object) =>
+    claudeUsageResponseToLimits({
+      checkedAt,
+      response: { rate_limits_available: true, rate_limits },
+    }).limits;
+
+  it.each([
+    {
+      name: "the spend budget before the extra usage amounts",
+      rateLimits: { five_hour: fiveHour, spend, extra_usage: extraUsage },
+      credits: { hasCredits: true, balance: 453.69, currency: "USD" },
+    },
+    {
+      name: "extra usage amounts in cents when the response names no scale or currency",
+      rateLimits: { seven_day: fiveHour, extra_usage: extraUsage },
+      credits: { hasCredits: true, balance: 37.5, currency: "USD" },
+    },
+    {
+      name: "extra usage amounts in the scale and currency the response names",
+      rateLimits: {
+        five_hour: fiveHour,
+        extra_usage: { ...extraUsage, currency: "jpy", decimal_places: 0 },
+      },
+      credits: { hasCredits: true, balance: 3_750, currency: "JPY" },
+    },
+    {
+      name: "an unknown balance from the utilization alone",
+      rateLimits: { five_hour: fiveHour, extra_usage: { ...extraUsage, used_credits: null } },
+      credits: { hasCredits: true },
+    },
+    {
+      name: "unlimited credits without a monthly cap",
+      rateLimits: {
+        five_hour: fiveHour,
+        extra_usage: { ...extraUsage, monthly_limit: null, utilization: null },
+      },
+      credits: { hasCredits: true, unlimited: true },
+    },
+  ])("reads $name", ({ rateLimits, credits }) => {
+    expect(read(rateLimits).credits).toEqual(credits);
+  });
+
+  it.each([
+    { name: "extra usage is off", extra_usage: { ...extraUsage, is_enabled: false } },
+    { name: "the cap is $0", extra_usage: { ...extraUsage, monthly_limit: 0 } },
+    { name: "the cap is used up", extra_usage: { ...extraUsage, used_credits: 6_000 } },
+    {
+      name: "only a full utilization is known",
+      extra_usage: { ...extraUsage, used_credits: null, utilization: 100 },
+    },
+  ])("reports none when $name", ({ extra_usage }) => {
+    expect(read({ five_hour: fiveHour, extra_usage }).credits).toBeUndefined();
+  });
+
+  it("does not repeat an Enterprise budget, which its monthly window already shows", () => {
+    const limits = read({ five_hour: null, seven_day: null, spend, extra_usage: extraUsage });
+    expect(limits.windows.map(({ id }) => id)).toEqual(["monthly_spend"]);
+    expect(limits.credits).toBeUndefined();
+    const uncappedEnterprise = read({
+      five_hour: null,
+      seven_day: null,
+      spend: { ...spend, used: spend.limit },
+      extra_usage: { ...extraUsage, monthly_limit: null, utilization: null },
+    });
+    expect(uncappedEnterprise.windows).toEqual([
+      { id: "monthly_spend", kind: "monthly", label: "Monthly spend", usedPercent: 100 },
+    ]);
+    expect(uncappedEnterprise.credits).toBeUndefined();
+  });
+
+  describe("with a prepaid balance", () => {
+    const prepaid = { balance: 20, currency: "USD" };
+    const capped = read({ five_hour: fiveHour, extra_usage: extraUsage });
+    const uncapped = read({
+      five_hour: fiveHour,
+      extra_usage: { ...extraUsage, monthly_limit: null, utilization: null },
+    });
+
+    it("spends no more than the balance and the monthly cap both allow", () => {
+      expect(mergeClaudePrepaidCredits(capped, prepaid, true).credits).toEqual({
+        hasCredits: true,
+        ...prepaid,
+      });
+      expect(mergeClaudePrepaidCredits(capped, { ...prepaid, balance: 80 }, true).credits).toEqual({
+        hasCredits: true,
+        balance: 37.5,
+        currency: "USD",
+      });
+      expect(mergeClaudePrepaidCredits(uncapped, prepaid, true).credits).toEqual({
+        hasCredits: true,
+        ...prepaid,
+      });
+      expect(mergeClaudePrepaidCredits(uncapped, undefined, true)).toBe(uncapped);
+    });
+
+    it("shows a balance that extra usage settings keep from being spent", () => {
+      const blocked = { hasCredits: false, ...prepaid };
+      const zeroCap = read({
+        five_hour: fiveHour,
+        extra_usage: { ...extraUsage, monthly_limit: 0 },
+      });
+      const usedUp = read({
+        five_hour: fiveHour,
+        extra_usage: { ...extraUsage, used_credits: 5_000 },
+      });
+      const off = read({ five_hour: fiveHour });
+      expect(mergeClaudePrepaidCredits(off, prepaid, false).credits).toEqual(blocked);
+      expect(mergeClaudePrepaidCredits(zeroCap, prepaid, true).credits).toEqual(blocked);
+      expect(mergeClaudePrepaidCredits(usedUp, prepaid, true).credits).toEqual(blocked);
+    });
+
+    it("drops credits once the confirmed prepaid balance is empty, capped or not", () => {
+      const empty = { balance: 0, currency: "USD" };
+      expect(mergeClaudePrepaidCredits(uncapped, empty, true)).not.toHaveProperty("credits");
+      expect(mergeClaudePrepaidCredits(capped, empty, true)).not.toHaveProperty("credits");
+    });
   });
 });
 

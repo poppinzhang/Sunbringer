@@ -43,6 +43,19 @@ export const ServerProviderResetCredits = Schema.Struct({
 });
 export type ServerProviderResetCredits = typeof ServerProviderResetCredits.Type;
 
+/** Paid credits the account spends beyond its plan windows; banked limit resets are `resetCredits`. */
+export const ServerProviderUsageCredits = Schema.Struct({
+  /** Whether spendable credits are currently available beyond plan windows. */
+  hasCredits: Schema.Boolean,
+  /** True when the account has unlimited credit overage. */
+  unlimited: Schema.optional(Schema.Boolean),
+  /** Remaining balance in major units (credit units or currency major units like USD dollars). */
+  balance: Schema.optional(Schema.Finite.check(Schema.isGreaterThanOrEqualTo(0))),
+  /** ISO currency code (e.g. "USD") when `balance` is monetary; omitted for abstract credit units. */
+  currency: Schema.optional(TrimmedNonEmptyString),
+});
+export type ServerProviderUsageCredits = typeof ServerProviderUsageCredits.Type;
+
 /** Clear bars for unavailable accounts; retain last good bars after a failed probe. */
 export const ServerProviderUsageLimits = Schema.Struct({
   checkedAt: IsoDateTime,
@@ -51,6 +64,7 @@ export const ServerProviderUsageLimits = Schema.Struct({
   zeroSpendCap: Schema.optional(Schema.Boolean),
   credentialFingerprint: Schema.optional(TrimmedNonEmptyString),
   resetCredits: Schema.optional(ServerProviderResetCredits),
+  credits: Schema.optional(ServerProviderUsageCredits),
   externalUsage: Schema.optional(
     Schema.Struct({
       label: TrimmedNonEmptyString,
@@ -71,6 +85,8 @@ export type ServerProviderUsageLimits = typeof ServerProviderUsageLimits.Type;
 /** Partial updates merge windows by id; omitted windows remain unchanged. */
 export const ProviderUsageLimitsUpdate = Schema.Struct({
   windows: Schema.Array(ServerProviderUsageWindow),
+  /** Omitted credits remain unchanged; null clears them. */
+  credits: Schema.optional(Schema.NullOr(ServerProviderUsageCredits)),
 });
 export type ProviderUsageLimitsUpdate = typeof ProviderUsageLimitsUpdate.Type;
 

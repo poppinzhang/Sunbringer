@@ -1,12 +1,14 @@
 import type {
   ProviderConsumeResetCreditInput,
   ServerProviderResetCredits,
+  ServerProviderUsageCredits,
   ServerProviderUsageLimits,
   ServerProviderUsageWindow,
 } from "@t3tools/contracts";
 import { mSource, msg, plural, part, type Msg } from "gt-i18n";
 import type { M } from "gt-i18n";
 
+import { formatCreditAmount } from "./usageFormat.ts";
 import {
   collectExternalUsageLinks as collectExternalUsageLinksWith,
   cursorUsageWindowDetails as cursorUsageWindowDetailsBase,
@@ -72,7 +74,55 @@ export function limitsNotice(
   if (limits.unavailable?.reason === "probeFailed") {
     return limits.unavailable.message ?? resolve(msg("Could not read limits."));
   }
-  return limits.windows.length === 0 ? resolve(msg("No limits reported.")) : null;
+  return limits.windows.length === 0 && limits.credits === undefined
+    ? resolve(msg("No limits reported."))
+    : null;
+}
+
+/** @public */
+export const USAGE_CREDITS_LABEL = msg({ context: "paid credit balance" })`Credits`;
+/** @public */
+export const USAGE_CREDITS_BLOCKED = msg("Can't be spent right now");
+
+type CreditBalance = Pick<
+  ServerProviderUsageCredits,
+  "hasCredits" | "unlimited" | "balance" | "currency"
+>;
+
+/**
+ * "$12.50" for money, "1,250" for credit units, or a word when no balance is known. Rows name the
+ * unit in their label.
+ * @public
+ */
+export function formatUsageCreditsBalance(
+  credits: CreditBalance,
+  resolve: M = mSource,
+  locale?: string,
+): string {
+  if (credits.unlimited) {
+    return resolve(msg({ context: "unlimited credit balance" })`Unlimited`);
+  }
+  if (credits.balance === undefined) {
+    return credits.hasCredits
+      ? resolve(msg({ context: "credits available with unknown balance" })`Available`)
+      : resolve(msg({ context: "no credits available" })`Unavailable`);
+  }
+  return formatCreditAmount(credits.balance, credits.currency, locale);
+}
+
+/**
+ * "$12.50 left" when the balance is a number; the words stand alone.
+ * @public
+ */
+export function formatUsageCreditsLeft(
+  credits: CreditBalance,
+  resolve: M = mSource,
+  locale?: string,
+): string {
+  const balance = formatUsageCreditsBalance(credits, resolve, locale);
+  return credits.unlimited || credits.balance === undefined
+    ? balance
+    : resolve(msg`${{ balance }} left`);
 }
 
 /** @public */

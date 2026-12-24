@@ -13,7 +13,11 @@ import {
   usageReports,
   workspaceUsage,
 } from "@t3tools/provider-core/server/usageLimits";
-import { exhaustedUsageWindow, windowLimitsModel } from "@t3tools/shared/usageLimits";
+import {
+  exhaustedUsageWindow,
+  hasSpendableCredits,
+  windowLimitsModel,
+} from "@t3tools/shared/usageLimits";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
@@ -237,7 +241,7 @@ function reconcileQuota(
       typeof model !== "string" &&
       provider.driver === "opencode" &&
       usageLimits.credentialFingerprint?.startsWith("workspace:");
-    if (!workspace && !usageLimits.windows.length) continue;
+    if (!workspace && !usageLimits.windows.length && !usageLimits.credits) continue;
     const confirmed =
       !provider.partial &&
       (!usageLimits.unavailable || (workspace && usageLimits.unavailable.reason === "unsupported"));
@@ -252,6 +256,10 @@ function reconcileQuota(
     // A workspace lists its Go plan and all budgets. A gateway needs an explicit refill.
     if (model !== undefined && !window && !workspace) continue;
     if (confirmed) confirmedAt = Date.parse(usageLimits.checkedAt);
+    if (model === undefined && confirmed && hasSpendableCredits(provider, now)) {
+      next = undefined;
+      continue;
+    }
     const reset = Date.parse(window?.resetsAt ?? "");
     if (!window || window.usedPercent < 100 || reset <= now) {
       if (confirmed) next = undefined;

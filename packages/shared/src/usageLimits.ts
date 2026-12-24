@@ -11,6 +11,7 @@ import {
   isProviderAvailable,
   PROVIDER_DISPLAY_NAMES,
   type ServerProvider,
+  type ServerProviderUsageCredits,
   type ServerProviderUsageLimits,
   type ServerProviderUsageWindow,
   type UsageLimitSourceAccount,
@@ -60,13 +61,46 @@ export function exhaustedUsageWindow(
   return findUsageWindow(provider, now, model, (window) => (window.usedPercent ?? 0) >= 100);
 }
 
+const creditsSpendable = (credits: ServerProviderUsageCredits): boolean =>
+  credits.unlimited === true ||
+  (credits.hasCredits && (credits.balance === undefined || credits.balance > 0));
+
+function codexIndividualCapExhausted(
+  provider: ServerProvider | undefined,
+  now?: number,
+): ServerProviderUsageWindow | undefined {
+  if (provider?.driver !== "codex") return undefined;
+  return provider.usageLimits?.windows.find(
+    (window) =>
+      window.id === "individual" &&
+      window.usedPercent >= 100 &&
+      (now === undefined ||
+        !window.resetsAt ||
+        !Number.isFinite(Date.parse(window.resetsAt)) ||
+        Date.parse(window.resetsAt) > now),
+  );
+}
+
+/** Whether the account can pay for work past its plan windows. */
+export function hasSpendableCredits(provider: ServerProvider | undefined, now?: number): boolean {
+  const credits = provider?.usageLimits?.credits;
+  return (
+    credits !== undefined &&
+    creditsSpendable(credits) &&
+    codexIndividualCapExhausted(provider, now) === undefined
+  );
+}
+
+/** The window that keeps auto dispatch off this agent; with `allowCredits`, spendable credits lift it. */
 export function autoDispatchUsageWindow(
   provider: ServerProvider | undefined,
   now: number,
   model: string,
   minRemainingPercent: number,
+  allowCredits = false,
 ) {
   if (provider?.usageLimits?.unavailable !== undefined) return undefined;
+  if (allowCredits && hasSpendableCredits(provider, now)) return undefined;
   return findUsageWindow(provider, now, model, (window) => {
     const used = window.usedPercent;
     return (
@@ -518,11 +552,24 @@ export function collectHttpQuotaSources(presentations: LimitPresentations) {
   }));
 }
 
+// A native read without credits means the account has none; a hub read may just not report them.
+function mergedCredits(
+  native: ServerProviderUsageLimits | undefined,
+  hub: ServerProviderUsageLimits | undefined,
+): ServerProviderUsageCredits | undefined {
+  if (!native) return hub?.credits;
+  return hub?.credits && Date.parse(hub.checkedAt) > Date.parse(native.checkedAt)
+    ? hub.credits
+    : native.credits;
+}
+
 export function collectLimitAccounts(presentations: LimitPresentations): readonly LimitAccount[] {
   const accounts = new Map<string, LimitAccount>();
   const creditSources = new Map<string, LimitAccount>();
   const hubRedeems = new Map<string, LimitAccount>();
   const planSources = new Map<string, LimitAccount>();
+  const freshestNative = new Map<string, ServerProviderUsageLimits>();
+  const freshestHub = new Map<string, ServerProviderUsageLimits>();
   const merge = (key: string, next: LimitAccount) => {
     // Prefer hub redemption to clear its routing cooldown too; displayed balance still follows the freshest read.
     const previousHub = hubRedeems.get(key);
@@ -548,6 +595,11 @@ export function collectLimitAccounts(presentations: LimitPresentations): readonl
         Date.parse(next.limits.checkedAt) > Date.parse(previousPlan.limits.checkedAt))
     ) {
       planSources.set(key, next);
+    }
+    const freshest = next.environments.length > 0 ? freshestNative : freshestHub;
+    const previousRead = freshest.get(key);
+    if (!previousRead || Date.parse(next.limits.checkedAt) > Date.parse(previousRead.checkedAt)) {
+      freshest.set(key, next.limits);
     }
     const previous = accounts.get(key);
     if (!previous) {
@@ -590,6 +642,7 @@ export function collectLimitAccounts(presentations: LimitPresentations): readonl
         ...(creditSource?.limits.resetCredits
           ? { resetCredits: creditSource.limits.resetCredits }
           : { resetCredits: undefined }),
+        credits: mergedCredits(freshestNative.get(key), freshestHub.get(key)),
       },
     });
   };
@@ -685,6 +738,36 @@ export function unshownFailedHubAccounts(
     }
   }
   return failed;
+}
+
+/** The paid credits of a pool's accounts, or null when none reports any. */
+export function summarizePoolCredits(accounts: readonly LimitAccount[]) {
+  const entries = accounts.flatMap((account) =>
+    account.limits.credits ? [{ account, credits: account.limits.credits }] : [],
+  );
+  if (entries.length === 0) return null;
+  const spendable = entries.filter(({ credits }) => creditsSpendable(credits));
+  // A balance the account cannot spend only counts when the pool has nothing else to report.
+  const counted = (spendable.length > 0 ? spendable : entries).map(({ credits }) => credits);
+  const unlimited = counted.some((credits) => credits.unlimited === true);
+  const currency = counted[0]?.currency;
+  const balances = counted.flatMap((credits) =>
+    credits.balance !== undefined &&
+    Number.isFinite(credits.balance) &&
+    credits.currency === currency
+      ? [credits.balance]
+      : [],
+  );
+  // Credit units and currencies do not add up, and one unknown balance leaves the total unknown.
+  const totalBalance =
+    !unlimited && balances.length === counted.length ? compensatedSum(balances) : null;
+  return {
+    entries,
+    unlimited,
+    totalBalance,
+    currency: totalBalance === null ? undefined : currency,
+    hasSpendable: spendable.length > 0,
+  };
 }
 
 export interface LimitPoolMember {
@@ -1011,9 +1094,10 @@ function poolWindows(accounts: readonly LimitAccount[], now: number): readonly L
       kind: first.kind,
       label: first.label,
       members,
-      columns: accounts.map(
-        (account) => memberByAccount.get(account.key) ?? { account, window: null },
-      ),
+      // An account that only has credits would leave an empty slot in every bar.
+      columns: accounts
+        .filter((account) => account.limits.windows.length > 0)
+        .map((account) => memberByAccount.get(account.key) ?? { account, window: null }),
       usedPercent: Math.round(clampedUsed),
       remainingPercent: Math.round(100 - clampedUsed),
       pace: meanElapsed === null ? null : paceOfShares(timedUsed, meanElapsed),
@@ -1032,7 +1116,7 @@ function limitsNotice(limits: ServerProviderUsageLimits): string | null {
   if (limits.unavailable?.reason === "probeFailed") {
     return limits.unavailable.message ?? "Could not read limits.";
   }
-  return limits.windows.length === 0 ? "No limits reported." : null;
+  return limits.windows.length === 0 && limits.credits === undefined ? "No limits reported." : null;
 }
 
 export function remainingPercent(window: ServerProviderUsageWindow): number {
@@ -1283,7 +1367,7 @@ export function collectProviderUsageLimits(
   const nativeAccountKeys = new Set(
     native.flatMap(({ usage: { provider, limits } }) => {
       const key = resolveKey(nativeReport(provider));
-      return key && limits.windows.length && !limits.unavailable ? [key] : [];
+      return key && limitsNotice(limits) === null ? [key] : [];
     }),
   );
   const accounts: Array<UsageLimitsReport["accounts"][number]> = [];
@@ -1294,19 +1378,17 @@ export function collectProviderUsageLimits(
   } of native) {
     const key = resolveKey(nativeReport(provider));
     // Only a hub this instance reaches may redeem a credit for its thread.
-    const hubCredits = shownHubs
+    const hubReports = shownHubs
       .flatMap((source) => source.accounts.map((account) => ({ source, account })))
       .filter(
         ({ account }) =>
-          key !== null &&
-          resolveKey(account) === key &&
-          account.usageLimits.resetCredits &&
-          !limitsNotice(account.usageLimits),
+          key !== null && resolveKey(account) === key && !limitsNotice(account.usageLimits),
       )
       .sort(
         (a, b) =>
           Date.parse(b.account.usageLimits.checkedAt) - Date.parse(a.account.usageLimits.checkedAt),
-      )[0];
+      );
+    const hubCredits = hubReports.find(({ account }) => account.usageLimits.resetCredits);
     const hubCreditId = hubCredits?.account.usageLimits.resetCredits?.nextCreditId;
     const showHubCredits =
       hubCredits &&
@@ -1316,7 +1398,11 @@ export function collectProviderUsageLimits(
     const shownCredits = showHubCredits
       ? hubCredits.account.usageLimits.resetCredits
       : credits?.limits.resetCredits;
-    const orderedLimits = withOrderedWindows(provider.driver, limits);
+    // A failed native read keeps the hub's account, and its credits, as a row of its own.
+    const paidCredits =
+      limitsNotice(limits) === null
+        ? mergedCredits(limits, hubReports[0]?.account.usageLimits)
+        : limits.credits;
     accounts.push({
       id: provider.instanceId,
       driver: provider.driver,
@@ -1334,7 +1420,11 @@ export function collectProviderUsageLimits(
       ...(provider.displayName ? { displayName: provider.displayName } : {}),
       ...(provider.accentColor ? { accentColor: provider.accentColor } : {}),
       ...(provider.auth.email ? { email: provider.auth.email } : {}),
-      limits: shownCredits ? { ...orderedLimits, resetCredits: shownCredits } : orderedLimits,
+      limits: {
+        ...withOrderedWindows(provider.driver, limits),
+        ...(shownCredits ? { resetCredits: shownCredits } : {}),
+        ...(paidCredits ? { credits: paidCredits } : {}),
+      },
     });
   }
   for (const source of shownHubs) {

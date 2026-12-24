@@ -99,6 +99,16 @@ describe("subscription widget snapshots", () => {
     expect(snapshot.url).toBe(deepLink);
     expect(JSON.stringify(snapshot)).not.toContain("private@example.com");
   });
+  it("reports no limits for an account that only has paid credits", () => {
+    const usageLimits = { checkedAt, windows: [], credits: { hasCredits: true, balance: 300 } };
+    const snapshot = buildSubscriptionUsageSnapshot(
+      presentations([provider({ usageLimits })]),
+      deepLink,
+    );
+    expect(snapshot.providers).toMatchObject([
+      { name: "Codex", detail: "No limits available", windows: [], expiresAt: 0, totalWindows: 0 },
+    ]);
+  });
   it("splits a pooled window by account without exposing emails", () => {
     const claude = (id: string, overrides: Partial<ServerProvider>) =>
       provider({
@@ -400,6 +410,36 @@ describe("subscription widget expiry", () => {
       });
     },
   );
+
+  it("ignores credits-only accounts in the pooled window count", () => {
+    const snapshot = buildSubscriptionUsageSnapshot(
+      presentations([
+        provider({
+          instanceId: ProviderInstanceId.make("codex-windowed"),
+          auth: { status: "authenticated", email: "windowed@example.com" },
+          usageLimits: {
+            checkedAt,
+            windows: [{ ...window, resetsAt: "2026-09-05T13:00:00.000Z" }],
+          },
+        }),
+        provider({
+          instanceId: ProviderInstanceId.make("codex-credits"),
+          auth: { status: "authenticated", email: "credits@example.com" },
+          usageLimits: {
+            checkedAt: "2026-09-05T11:00:00.000Z",
+            windows: [],
+            credits: { hasCredits: true, balance: 500 },
+          },
+        }),
+      ]),
+      deepLink,
+    );
+    expect(snapshot.providers[0]).toMatchObject({
+      detail: "Subscription remaining",
+      expiresAt: maxAgeDeadline,
+      windows: [{ remaining: 60 }],
+    });
+  });
 });
 
 describe("widget refresh probes", () => {

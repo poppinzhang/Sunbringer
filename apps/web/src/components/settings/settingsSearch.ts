@@ -1333,6 +1333,17 @@ export const SETTINGS_SEARCH_ITEMS = [
     ],
   },
   {
+    id: "auto-dispatch-allow-credits",
+    title: msg("Allow spending credits"),
+    to: "/settings/auto-dispatch",
+    scope: "project-defaults",
+    searchTerms: [
+      msg(
+        "auto dispatch paid top-up credits balance spend money overage extra usage billing ignore minimum usage left",
+      ),
+    ],
+  },
+  {
     id: "scheduled-tasks",
     title: msg("Scheduled tasks"),
     to: "/settings/scheduled-tasks",

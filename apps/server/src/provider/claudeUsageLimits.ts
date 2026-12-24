@@ -1,6 +1,8 @@
 import type { SDKControlGetUsageResponse, SDKRateLimitInfo } from "@anthropic-ai/claude-agent-sdk";
 import type {
   ProviderUsageLimitsUpdate,
+  ServerProviderResetCredits,
+  ServerProviderUsageCredits,
   ServerProviderUsageLimits,
   ServerProviderUsageWindow,
 } from "@t3tools/contracts";
@@ -36,6 +38,7 @@ const SpendMoney = Schema.Struct({
   currency: Schema.NonEmptyString,
   exponent: Schema.Natural,
 });
+const isNatural = Schema.is(Schema.Natural);
 const decodeSpendBudget = Schema.decodeUnknownOption(
   Schema.Struct({ enabled: Schema.Boolean, used: SpendMoney, limit: SpendMoney }),
 );
@@ -78,17 +81,26 @@ function percentFromAmounts(used: number | null | undefined, limit: number | nul
   return Number.isFinite(percent) ? clampPercent(percent) : undefined;
 }
 
-function readSpendPercent(rateLimits: NonNullable<SDKControlGetUsageResponse["rate_limits"]>) {
+type ClaudeRateLimits = NonNullable<SDKControlGetUsageResponse["rate_limits"]>;
+
+/** The enabled spend budget, when its two amounts share a currency and scale and so can be compared. */
+function readSpendBudget(rateLimits: ClaudeRateLimits) {
   const spend = Option.getOrUndefined(
     decodeSpendBudget((rateLimits as { readonly spend?: unknown }).spend),
   );
-  // Minor-unit ratios require matching currency and scale; spend.percent is rounded.
-  if (
-    spend?.enabled &&
-    spend.used.currency.trim().length > 0 &&
-    spend.used.currency.trim() === spend.limit.currency.trim() &&
+  const currency = spend?.limit.currency.trim().toUpperCase();
+  return spend?.enabled &&
+    currency &&
+    spend.used.currency.trim().toUpperCase() === currency &&
     spend.used.exponent === spend.limit.exponent
-  ) {
+    ? { ...spend, currency }
+    : undefined;
+}
+
+function readSpendPercent(rateLimits: ClaudeRateLimits) {
+  const spend = readSpendBudget(rateLimits);
+  // spend.percent is rounded, so divide the amounts instead.
+  if (spend) {
     const percent = percentFromAmounts(spend.used.amount_minor, spend.limit.amount_minor);
     if (percent !== undefined) return percent;
   }
@@ -99,6 +111,49 @@ function readSpendPercent(rateLimits: NonNullable<SDKControlGetUsageResponse["ra
   return typeof percent === "number" && Number.isFinite(percent) && percent >= 0
     ? clampPercent(percent)
     : undefined;
+}
+
+/** What is left of the monthly extra usage cap, in major currency units. */
+function readExtraUsageRemaining(rateLimits: ClaudeRateLimits) {
+  const spend = readSpendBudget(rateLimits);
+  if (spend) {
+    const left = Math.max(0, spend.limit.amount_minor - spend.used.amount_minor);
+    return { balance: left / 10 ** spend.limit.exponent, currency: spend.currency };
+  }
+  const extra = rateLimits.extra_usage;
+  const used = extra?.used_credits;
+  const limit = extra?.monthly_limit;
+  if (!extra || percentFromAmounts(used, limit) === undefined) return undefined;
+  // The CLI reports the scale before the SDK typings we pin describe it.
+  const { decimal_places } = extra as { readonly decimal_places?: unknown };
+  const exponent = isNatural(decimal_places) ? decimal_places : 2;
+  return {
+    balance: Math.max(0, limit! - used!) / 10 ** exponent,
+    currency: extra.currency?.trim().toUpperCase() || "USD",
+  };
+}
+
+/**
+ * Extra usage pays for work past the rolling windows. An account without those windows spends its
+ * budget from the start, and its `monthly_spend` window already shows that.
+ */
+function readExtraUsageCredits(
+  rateLimits: ClaudeRateLimits,
+  hasRollingWindows: boolean,
+  hasMonthlySpend: boolean,
+): ServerProviderUsageCredits | undefined {
+  const extra = rateLimits.extra_usage;
+  if (extra?.is_enabled !== true || extra.monthly_limit === 0) return undefined;
+  if (!hasRollingWindows && hasMonthlySpend) return undefined;
+  if (extra.monthly_limit === null) {
+    return extra.utilization == null || extra.utilization < 100
+      ? { hasCredits: true, unlimited: true }
+      : undefined;
+  }
+  if (!hasRollingWindows) return undefined;
+  const remaining = readExtraUsageRemaining(rateLimits);
+  if (remaining) return remaining.balance > 0 ? { hasCredits: true, ...remaining } : undefined;
+  return extra.utilization != null && extra.utilization < 100 ? { hasCredits: true } : undefined;
 }
 
 /**
@@ -208,13 +263,76 @@ export function claudeUsageResponseToLimits(input: {
       usedPercent: spendPercent,
     });
   }
+  const credits = readExtraUsageCredits(
+    response.rate_limits,
+    windows.some(({ id }) => id === "five_hour" || id === "seven_day"),
+    spendPercent !== undefined,
+  );
   return {
     limits: {
       ...makeUsageLimits({ checkedAt, windows }),
+      ...(credits ? { credits } : {}),
       ...(extra?.is_enabled && extra.monthly_limit === 0 ? { zeroSpendCap: true } : {}),
     },
     names: { overageIncluded },
   };
+}
+
+export interface ClaudePrepaidCredits {
+  readonly balance: number;
+  readonly currency: string;
+}
+
+export interface ClaudeAccountCredits {
+  readonly resetCredits: ServerProviderResetCredits | undefined;
+  readonly prepaidCredits: ClaudePrepaidCredits | undefined;
+}
+
+/**
+ * Combines the prepaid balance with what the usage response says may be spent. `extraUsageEnabled`
+ * is undefined when that response did not say.
+ */
+export function mergeClaudePrepaidCredits(
+  limits: ServerProviderUsageLimits,
+  prepaid: ClaudePrepaidCredits | undefined,
+  extraUsageEnabled: boolean | undefined,
+): ServerProviderUsageLimits {
+  if (!prepaid) return limits;
+  if (prepaid.balance <= 0) {
+    // Confirmed zero prepaid balance leaves nothing to spend past plan windows, capped or not.
+    const { credits: _spent, ...rest } = limits;
+    return rest;
+  }
+  const capReached = limits.windows.some(
+    ({ id, usedPercent }) => id === "monthly_spend" && usedPercent >= 100,
+  );
+  if (extraUsageEnabled === false || limits.zeroSpendCap || capReached) {
+    return { ...limits, credits: { hasCredits: false, ...prepaid } };
+  }
+  const headroom = limits.credits;
+  const balance =
+    headroom?.balance !== undefined && headroom.currency === prepaid.currency
+      ? Math.min(prepaid.balance, headroom.balance)
+      : prepaid.balance;
+  return {
+    ...limits,
+    credits: { hasCredits: balance > 0, balance, currency: prepaid.currency },
+  };
+}
+
+/** Adds what the account's own endpoints say about credits to the limits from a usage response. */
+export function withClaudeAccountCredits(
+  limits: ServerProviderUsageLimits,
+  account: ClaudeAccountCredits | undefined,
+  response: Pick<SDKControlGetUsageResponse, "rate_limits"> | undefined,
+): ServerProviderUsageLimits {
+  if (!account) return limits;
+  const merged = mergeClaudePrepaidCredits(
+    limits,
+    account.prepaidCredits,
+    response?.rate_limits?.extra_usage?.is_enabled,
+  );
+  return account.resetCredits ? { ...merged, resetCredits: account.resetCredits } : merged;
 }
 
 export const recordClaudeUsageResponse = (

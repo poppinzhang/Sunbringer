@@ -155,6 +155,65 @@ describe("codexRateLimitsToLimits", () => {
     ]);
   });
 
+  it.each([
+    {
+      raw: { hasCredits: true, unlimited: false, balance: "1250" },
+      credits: { hasCredits: true, balance: 1250 },
+    },
+    {
+      raw: { hasCredits: true, unlimited: false, balance: " $12.50 " },
+      credits: { hasCredits: true, balance: 12.5, currency: "USD" },
+    },
+    {
+      raw: { hasCredits: true, unlimited: true, balance: null },
+      credits: { hasCredits: true, unlimited: true },
+    },
+    // The workspace holds credits that this member may not spend.
+    {
+      raw: { hasCredits: false, unlimited: false, balance: "40" },
+      credits: { hasCredits: false, balance: 40 },
+    },
+    // An unreadable balance is unknown, not empty.
+    { raw: { hasCredits: true, unlimited: false, balance: "" }, credits: { hasCredits: true } },
+    {
+      raw: { hasCredits: true, unlimited: false, balance: "plenty" },
+      credits: { hasCredits: true },
+    },
+    { raw: { hasCredits: true, unlimited: false, balance: "0" }, credits: undefined },
+    { raw: { hasCredits: false, unlimited: false, balance: "0" }, credits: undefined },
+    { raw: { hasCredits: false, unlimited: false }, credits: undefined },
+    { raw: null, credits: undefined },
+  ])("reads credits from $raw", ({ raw, credits }) => {
+    const limits = codexRateLimitsToLimits({
+      checkedAt,
+      snapshot: { limitId: "codex", credits: raw },
+    });
+    expect(limits).toEqual({ checkedAt, windows: [], ...(credits ? { credits } : {}) });
+  });
+
+  it("marks workspace credits unspendable when the member's credit cap is reached", () => {
+    expect(
+      codexRateLimitsToLimits({
+        checkedAt,
+        snapshot: {
+          limitId: "codex",
+          credits: { hasCredits: true, unlimited: false, balance: "250" },
+          individualLimit: { remainingPercent: 0, resetsAt: 1_784_500_000 },
+        },
+      }).credits,
+    ).toEqual({ hasCredits: false, balance: 250 });
+    expect(
+      codexRateLimitsToLimits({
+        checkedAt,
+        snapshot: {
+          limitId: "codex",
+          credits: { hasCredits: true, unlimited: true, balance: "250" },
+          rateLimitReachedType: "workspace_member_usage_limit_reached",
+        },
+      }).credits,
+    ).toEqual({ hasCredits: false, balance: 250 });
+  });
+
   it.each([undefined, null, {}])(
     "supports legacy reads with no bucket map: %j",
     (rateLimitsByLimitId) => {
@@ -232,6 +291,37 @@ describe("codexRateLimitsToUpdate", () => {
         windowDurationMins: 10080,
       },
     ]);
+  });
+});
+
+describe("live Codex credits", () => {
+  const funded = {
+    limitId: "codex",
+    primary: { usedPercent: 100, windowDurationMins: 300 },
+    credits: { hasCredits: true, unlimited: false, balance: "20" },
+  };
+  const spent = { credits: { hasCredits: false, unlimited: false, balance: "0" } };
+
+  it("reports a changed balance without a window, and clears one that ran out", () => {
+    expect(codexRateLimitsToUpdate(structuredClone(funded), funded)).toBeUndefined();
+    expect(
+      codexRateLimitsToUpdate({ credits: { ...funded.credits, balance: "19.5" } }, funded),
+    ).toEqual({ windows: [], credits: { hasCredits: true, balance: 19.5 } });
+    expect(codexRateLimitsToUpdate(spent, funded)).toEqual({ windows: [], credits: null });
+
+    const merged = mergeCodexRateLimits(funded, spent);
+    expect(merged).toEqual({ ...funded, ...spent });
+    expect(codexRateLimitsToUpdate(spent, merged)).toBeUndefined();
+  });
+
+  it("keeps the balance through updates that do not know it", () => {
+    for (const update of [{ primary: { usedPercent: 100 } }, { credits: null }]) {
+      expect(mergeCodexRateLimits(funded, update)?.credits).toEqual(funded.credits);
+      expect(codexRateLimitsToUpdate(update, funded)?.credits).toBeUndefined();
+    }
+    const spark = { limitId: "spark", ...spent };
+    expect(mergeCodexRateLimits(funded, spark)).toBe(funded);
+    expect(codexRateLimitsToUpdate(spark, funded)).toBeUndefined();
   });
 });
 

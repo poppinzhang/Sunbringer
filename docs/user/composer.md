@@ -98,6 +98,12 @@ model when its reported remaining allowance is below 5%. Change this percentage 
 **Settings → Auto dispatch**. Set it to 0% to use the full allowance. Models with unknown
 usage keep their place in the list.
 
+**Allow spending credits** is off by default. Turn it on in **Settings → Auto dispatch** (per
+environment or project override) to keep using a model whose account has paid
+[credits](./usage.md#subscription-limits) it can spend. Auto dispatch then ignores the
+**Minimum usage left** percentage and used-up plan windows for that model, so work continues on
+credits.
+
 If a provider reports that its allowance ran out during a subtask, the next eligible model
 continues in the same child thread and workspace. The parent receives one final result.
 If the group runs out of candidates, the subtask fails.

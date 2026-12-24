@@ -15,6 +15,7 @@ import {
 } from "@t3tools/contracts";
 import { withLegacyUltracodeEffort } from "@t3tools/shared/model";
 import { latestRootProviderFailure, runRanAfter } from "@t3tools/shared/orchestrationV2ThreadError";
+import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
 import { autoDispatchUsageWindow } from "@t3tools/shared/usageLimits";
 import * as Cause from "effect/Cause";
 import * as DateTime from "effect/DateTime";
@@ -425,6 +426,9 @@ export const continueAfterQuotaExhaustion = Effect.fn(
       turnItems: chainRecords.turnItems,
     });
     const settings = yield* serverSettings.getSettings;
+    const allowCredits =
+      fallback.allowCredits === true &&
+      resolveProjectSettings(settings, thread.projectId).settings.autoDispatchAllowCredits;
 
     for (let index = 0; index < fallback.remaining.length; index++) {
       const candidate = fallback.remaining[index]!;
@@ -520,6 +524,7 @@ export const continueAfterQuotaExhaustion = Effect.fn(
             nowMs,
             evaluated.usageModel,
             fallback.minRemainingPercent,
+            allowCredits,
           ) !== undefined
         ) {
           continue;
@@ -568,6 +573,7 @@ export const continueAfterQuotaExhaustion = Effect.fn(
           autoDispatchFallback: {
             remaining: remainingAfter,
             minRemainingPercent: fallback.minRemainingPercent,
+            ...(allowCredits ? { allowCredits: true } : {}),
           },
         })
         .pipe(

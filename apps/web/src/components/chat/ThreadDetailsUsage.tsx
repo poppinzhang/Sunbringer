@@ -17,7 +17,13 @@ import {
   remainingPercent,
   usageLimitDisplayPercent,
 } from "@t3tools/shared/usageLimits";
-import { formatDuration, limitsNotice } from "@t3tools/shared/usageLimitsCopy";
+import {
+  formatDuration,
+  formatUsageCreditsLeft,
+  limitsNotice,
+  USAGE_CREDITS_BLOCKED,
+  USAGE_CREDITS_LABEL,
+} from "@t3tools/shared/usageLimitsCopy";
 import { Link } from "@tanstack/react-router";
 import { groupBy } from "effect/Array";
 import * as Schema from "effect/Schema";
@@ -101,6 +107,7 @@ export function ThreadDetailsUsage({
 }) {
   const gt = useGT();
   const m = useMessages();
+  const locale = useFormattingLocale();
   const providers = resolveProvidersForCwd(
     useAtomValue(serverEnvironment.providersValueAtom(environmentId)) ?? EMPTY_SERVER_PROVIDERS,
     cwd,
@@ -122,6 +129,9 @@ export function ThreadDetailsUsage({
   const provider = providers.find((entry) => entry.instanceId === providerInstanceId);
   const limits = resolved?.kind === "instance" ? resolved.limits : undefined;
   const notice = limits && limitsNotice(limits, m);
+  const credits = notice ? undefined : limits?.credits;
+  const creditsLeft = credits && formatUsageCreditsLeft(credits, m, locale);
+  const creditsBlocked = credits && !credits.hasCredits ? m(USAGE_CREDITS_BLOCKED) : null;
   const windows =
     resolved?.kind === "pool" ? resolved.windows : notice ? [] : (limits?.windows ?? []);
   const rows = [
@@ -302,6 +312,26 @@ export function ThreadDetailsUsage({
             </Collapsible>
           );
         })}
+        {creditsLeft ? (
+          <UsageRow
+            label={m(USAGE_CREDITS_LABEL)}
+            fill={null}
+            tone={null}
+            value={creditsLeft}
+            description={creditsBlocked ? [creditsBlocked] : []}
+            tooltip={
+              <>
+                <span className="text-foreground">
+                  {gt`${{ label: m(USAGE_CREDITS_LABEL) }}: ${{ value: creditsLeft }}`}
+                </span>
+                {creditsBlocked ? (
+                  <span className="text-muted-foreground">{creditsBlocked}</span>
+                ) : null}
+              </>
+            }
+            opensUsage
+          />
+        ) : null}
       </div>
     </ThreadDetailsSection>
   );

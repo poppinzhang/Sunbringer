@@ -551,6 +551,8 @@ export type OrchestrationV2LimitRecoveryUpdate = typeof OrchestrationV2LimitReco
 export const OrchestrationV2AutoDispatchFallback = Schema.Struct({
   remaining: Schema.Array(ModelSelection).check(Schema.isMaxLength(MAX_AUTO_DISPATCH_GROUP_AGENTS)),
   minRemainingPercent: AutoDispatchMinRemainingPercent,
+  /** Absent on runs persisted before the setting existed, which may not spend credits. */
+  allowCredits: Schema.optional(Schema.Boolean),
 });
 export type OrchestrationV2AutoDispatchFallback = typeof OrchestrationV2AutoDispatchFallback.Type;
 

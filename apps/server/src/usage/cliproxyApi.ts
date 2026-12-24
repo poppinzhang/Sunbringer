@@ -72,6 +72,15 @@ const CodexUsage = Schema.Struct({
       secondary_window: Schema.optional(Schema.NullOr(CodexWindow)),
     }),
   ),
+  credits: Schema.optional(
+    Schema.NullOr(
+      Schema.Struct({
+        has_credits: Schema.Boolean,
+        unlimited: Schema.optional(Schema.Boolean),
+        balance: Schema.optional(Schema.NullOr(Schema.Union([Schema.String, Schema.Number]))),
+      }),
+    ),
+  ),
 });
 const OPTIONAL_HUB_CALL_TIMEOUT = "2 seconds";
 // The usage endpoint can report a window without a utilization, as the CLI's own schema allows.
@@ -90,6 +99,8 @@ const ClaudeUsage = Schema.Struct({
         monthly_limit: Schema.NullOr(Schema.Number),
         used_credits: Schema.NullOr(Schema.Number),
         utilization: Schema.NullOr(Schema.Number),
+        currency: Schema.optionalKey(Schema.NullOr(Schema.String)),
+        decimal_places: Schema.optionalKey(Schema.NullOr(Schema.Number)),
       }),
     ),
   ),
@@ -333,6 +344,13 @@ const CODEX_HUB: HubProvider = {
             planType: planType ?? null,
             primary: toWindow(usage.rate_limit?.primary_window),
             secondary: toWindow(usage.rate_limit?.secondary_window),
+            credits: usage.credits
+              ? {
+                  hasCredits: usage.credits.has_credits,
+                  unlimited: usage.credits.unlimited === true,
+                  balance: usage.credits.balance == null ? null : String(usage.credits.balance),
+                }
+              : null,
           },
         }),
         ...(available

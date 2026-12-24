@@ -106,6 +106,78 @@ describe("applyUsageLimitsUpdate", () => {
   });
 });
 
+describe("streamed credits", () => {
+  const credits = { hasCredits: true, balance: 20, currency: "USD" };
+  const funded = { ...published, credits };
+  const later = "2026-09-03T12:00:05.000Z";
+  const latest = "2026-09-03T12:00:10.000Z";
+
+  it("replaces, keeps or clears the balance without touching the windows", () => {
+    const apply = (update: Parameters<typeof applyUsageLimitsUpdate>[0]["update"]) =>
+      applyUsageLimitsUpdate({ previous: funded, checkedAt: later, update });
+
+    const spent = { hasCredits: true, balance: 19.5, currency: "USD" };
+    expect(apply({ windows: [], credits: spent })).toEqual({
+      ...published,
+      checkedAt: later,
+      credits: spent,
+    });
+    expect(apply({ windows: [{ ...session, usedPercent: 55 }] })?.credits).toEqual(credits);
+    expect(apply({ windows: [], credits: { ...credits } })).toBe(funded);
+
+    const cleared = apply({ windows: [], credits: null });
+    expect(cleared).toEqual({ ...published, checkedAt: later });
+    expect(
+      applyUsageLimitsUpdate({
+        previous: cleared,
+        checkedAt: latest,
+        update: { windows: [], credits: null },
+      }),
+    ).toBe(cleared);
+  });
+
+  it("outlive a probe that started before them, and yield to one that started after", () => {
+    const start = { ...funded, windows: [session, weekly] };
+    const live = applyUsageLimitsUpdate({
+      previous: start,
+      checkedAt: later,
+      update: { windows: [], credits: null },
+    })!;
+    const probe = (probedAt: string) => ({
+      ...funded,
+      checkedAt: probedAt,
+      windows: [{ ...session, usedPercent: 60 }, weekly],
+    });
+    const overlapped = resolveUsageLimitsAfterProbe({
+      published: live,
+      probed: probe("2026-09-03T12:00:02.000Z"),
+    });
+    expect(overlapped).not.toHaveProperty("credits");
+    expect(resolveUsageLimitsAfterProbe({ published: live, probed: probe(latest) })).toEqual(
+      probe(latest),
+    );
+  });
+
+  it("take the probe's balance when only a window moved during it", () => {
+    const live = applyUsageLimitsUpdate({
+      previous: { ...funded, windows: [session, weekly] },
+      checkedAt: later,
+      update: { windows: [{ ...session, usedPercent: 55 }] },
+    })!;
+    const topUp = { hasCredits: true, balance: 100, currency: "USD" };
+    const resolved = resolveUsageLimitsAfterProbe({
+      published: live,
+      probed: {
+        checkedAt: "2026-09-03T12:00:02.000Z",
+        windows: [{ ...session, usedPercent: 41 }, weekly],
+        credits: topUp,
+      },
+    });
+    expect(resolved?.credits).toEqual(topUp);
+    expect(resolved?.windows[0]?.usedPercent).toBe(55);
+  });
+});
+
 describe("resolveUsageLimitsAfterProbe", () => {
   it("uses read order for windows while taking metadata from the successful probe", () => {
     const live = {

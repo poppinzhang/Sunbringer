@@ -31,7 +31,11 @@ import {
 } from "../../orchestration-v2/Adapters/ClaudeAdapterSupport.ts";
 import { ProviderDriverError } from "../Errors.ts";
 import { claudeUsageReader } from "./claudeUsage.ts";
-import { makeClaudeScopedLimitNames, recordClaudeUsageResponse } from "../claudeUsageLimits.ts";
+import {
+  makeClaudeScopedLimitNames,
+  recordClaudeUsageResponse,
+  withClaudeAccountCredits,
+} from "../claudeUsageLimits.ts";
 import * as ClaudeResetCredits from "../claudeResetCredits.ts";
 import * as ResetCreditCoordinator from "../resetCreditCoordinator.ts";
 import {
@@ -350,12 +354,16 @@ export const ClaudeDriver: ProviderDriver<ClaudeSettings, ClaudeDriverEnv, Path.
               stateDir,
               catalog,
               scopedLimitNames,
-              // Reset credits need Claude's sign-in token, which Sunbringer reads only with usage access.
+              // Credits need Claude's sign-in token, which Sunbringer reads only with usage access.
               (version) =>
                 usageAccess.pipe(
                   Effect.flatMap((allowed) =>
                     allowed
-                      ? ClaudeResetCredits.readClaudeResetCredits(configDir, version)
+                      ? ClaudeResetCredits.readClaudeAccountCredits(
+                          configDir,
+                          accountConfigPath,
+                          version,
+                        )
                       : Effect.undefined,
                   ),
                   Effect.provideService(HttpClient.HttpClient, httpClient),
@@ -429,13 +437,17 @@ export const ClaudeDriver: ProviderDriver<ClaudeSettings, ClaudeDriverEnv, Path.
         response: capabilities.usage,
         checkedAt: capabilities.usageCheckedAt ?? checkedAt,
       });
-      // Reset credits need Claude's sign-in token, which Sunbringer reads only with usage access.
-      const resetCredits =
+      // Credits need Claude's sign-in token, which Sunbringer reads only with usage access.
+      const accountCredits =
         usesSavedOAuth && !usageLimits.unavailable && version && (yield* usageAccess)
-          ? yield* ClaudeResetCredits.readClaudeResetCredits(configDir, version)
+          ? yield* ClaudeResetCredits.readClaudeAccountCredits(
+              configDir,
+              accountConfigPath,
+              version,
+            )
           : undefined;
       return {
-        usageLimits: resetCredits ? { ...usageLimits, resetCredits } : usageLimits,
+        usageLimits: withClaudeAccountCredits(usageLimits, accountCredits, capabilities.usage),
         ...(auth ? { auth } : {}),
       };
     }).pipe(

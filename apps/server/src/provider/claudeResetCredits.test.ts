@@ -173,6 +173,62 @@ effectIt.layer(NodeServices.layer)("readClaudeResetCredits", (it) => {
   );
 });
 
+effectIt.layer(NodeServices.layer)("readClaudePrepaidCredits", (it) => {
+  const read = Effect.fn("readPrepaid")(function* (
+    client: HttpClient.HttpClient,
+    platform: NodeJS.Platform = "linux",
+  ) {
+    const { configDir, accountConfigPath } = yield* writeLogin;
+    return yield* ClaudeResetCredits.readClaudePrepaidCredits(
+      configDir,
+      accountConfigPath,
+      "2.1.0",
+    ).pipe(
+      Effect.provideService(HostProcess.Platform, platform),
+      Effect.provideService(HttpClient.HttpClient, client),
+    );
+  });
+
+  it.effect("reads the organization's balance with the CLI's request", () =>
+    Effect.gen(function* () {
+      const client = HttpClient.make((request) => {
+        expect(request.method).toBe("GET");
+        expect(request.url).toBe(
+          "https://api.anthropic.com/api/oauth/organizations/org-1/prepaid/credits",
+        );
+        expect(request.headers.authorization).toBe("Bearer oauth-token");
+        expect(request.headers["user-agent"]).toBe("claude-cli/2.1.0 (external, cli)");
+        return Effect.succeed(
+          HttpClientResponse.fromWeb(request, Response.json({ amount: 2_050, currency: "usd" })),
+        );
+      });
+      expect(yield* read(client)).toEqual({ balance: 20.5, currency: "USD" });
+    }),
+  );
+
+  it.effect.each([
+    {
+      body: { prepaid_credits: { amount_minor: 750, currency: "JPY", exponent: 0 } },
+      expected: { balance: 750, currency: "JPY" },
+    },
+    { body: { balance: 0 }, expected: { balance: 0, currency: "USD" } },
+    { body: { amount: -300 }, expected: { balance: 0, currency: "USD" } },
+    { body: { prepaid_credits: null }, expected: undefined },
+    { body: { amount: "2050" }, expected: undefined },
+  ])("maps $body", ({ body, expected }) =>
+    Effect.gen(function* () {
+      expect(yield* read(respond(200, body))).toEqual(expected);
+    }),
+  );
+
+  it.effect("reads nothing from keychain logins or failed requests", () =>
+    Effect.gen(function* () {
+      expect(yield* read(refuseRequests, "darwin")).toBeUndefined();
+      expect(yield* read(respond(404, {}))).toBeUndefined();
+    }),
+  );
+});
+
 const ClaimBody = Schema.fromJsonString(
   Schema.Struct({ program: Schema.String, grant_id: Schema.String, request_id: Schema.String }),
 );

@@ -241,6 +241,7 @@ const makeProviderInstance = (input: {
 const makeHarness = Effect.fn("autoDispatchFailoverTest.makeHarness")(function* (input: {
   readonly name: string;
   readonly cwd: string;
+  readonly settings?: Parameters<typeof ServerSettings.layerTest>[0];
   readonly providers: ReadonlyArray<{
     readonly snapshot: ServerProvider;
     readonly capabilities?: OrchestrationV2ProviderCapabilities;
@@ -288,6 +289,7 @@ const makeHarness = Effect.fn("autoDispatchFailoverTest.makeHarness")(function* 
     layerAdapters,
     {
       runEffectWorker: false,
+      ...(input.settings === undefined ? {} : { settings: input.settings }),
       providerInstances: {
         getInstance: (id) => Effect.succeed(instances.get(id)),
         listInstances: Effect.succeed([...instances.values()]),
@@ -298,7 +300,7 @@ const makeHarness = Effect.fn("autoDispatchFailoverTest.makeHarness")(function* 
     layerOrchestrator,
     ThreadManagementService.layer.pipe(
       Layer.provide(layerOrchestrator),
-      Layer.provide(ServerSettings.layerTest()),
+      Layer.provide(ServerSettings.layerTest(input.settings)),
       Layer.provide(CommandReceiptStore.layer.pipe(Layer.provide(SqlitePersistence.layerMemory))),
     ),
   );
@@ -329,7 +331,7 @@ const makeHarness = Effect.fn("autoDispatchFailoverTest.makeHarness")(function* 
       Layer.mergeAll(
         layerAdapters,
         layerProviderRegistry,
-        ServerSettings.layerTest(),
+        ServerSettings.layerTest(input.settings),
         Layer.succeed(ProviderInstanceRegistry.ProviderInstanceRegistry, {
           getInstance: (id) => Effect.succeed(instances.get(id)),
           listInstances: Effect.succeed([...instances.values()]),
@@ -836,6 +838,105 @@ it.effect("strips duplicate remaining candidates when failing over", () =>
       assert.deepEqual(run2.autoDispatchFallback, { remaining: [], minRemainingPercent: 10 });
     }).pipe(Effect.provide(harness.layerTest));
   }),
+);
+
+it.effect.each([
+  { allowCredits: true, liveSetting: true, hasCredits: true, next: codexInstanceId },
+  { allowCredits: true, liveSetting: true, hasCredits: false, next: opencodeInstanceId },
+  { allowCredits: true, liveSetting: false, hasCredits: true, next: opencodeInstanceId },
+  { allowCredits: undefined, liveSetting: true, hasCredits: true, next: opencodeInstanceId },
+])(
+  "fails over to a spent agent's credits only when allowed, live-enabled, and spendable: $allowCredits, $liveSetting, $hasCredits",
+  ({ allowCredits, liveSetting, hasCredits, next }) =>
+    Effect.gen(function* () {
+      const cwd = yield* checkpointWorkspace("auto-dispatch-failover-credits");
+      const nowIso = "2026-10-19T12:00:00.000Z";
+      yield* TestClock.setTime(Date.parse(nowIso));
+      const opencodeModel: ModelSelection = {
+        instanceId: opencodeInstanceId,
+        model: "opencode-base",
+      };
+      const harness = yield* makeHarness({
+        name: "failover-credits",
+        cwd,
+        settings: { autoDispatchAllowCredits: liveSetting },
+        providers: [
+          {
+            snapshot: makeServerProvider({
+              instanceId: claudeInstanceId,
+              driver: claudeDriver,
+              models: [makeModel("claude-opus-4-6", "Opus")],
+            }),
+          },
+          {
+            snapshot: makeServerProvider({
+              instanceId: codexInstanceId,
+              driver: codexDriver,
+              models: [makeModel("gpt-5.4", "GPT-5.4")],
+              usageLimits: {
+                checkedAt: nowIso,
+                windows: [
+                  {
+                    id: "5h",
+                    kind: "session",
+                    label: "5h",
+                    usedPercent: 100,
+                    resetsAt: "2026-10-19T13:00:00.000Z",
+                  },
+                ],
+                credits: { hasCredits, balance: 40 },
+              },
+            }),
+            capabilities: CodexProviderCapabilities,
+          },
+          {
+            snapshot: makeServerProvider({
+              instanceId: opencodeInstanceId,
+              driver: opencodeDriver,
+              models: [makeModel("opencode-base", "Base")],
+            }),
+            capabilities: CodexProviderCapabilities,
+          },
+        ],
+      });
+
+      yield* Effect.gen(function* () {
+        const orchestrator = yield* Orchestrator.OrchestratorV2;
+        const worker = yield* EffectWorker.OrchestrationEffectWorkerV2;
+        const setting = allowCredits === undefined ? {} : { allowCredits };
+        const { childThreadId, watch } = yield* startParentAndDelegate({
+          cwd,
+          taskPrompt: "Continue on credits",
+          childSelection: claudeOpus,
+          autoDispatchFallback: {
+            remaining: [codexModel, opencodeModel],
+            minRemainingPercent: 10,
+            ...setting,
+          },
+        });
+        const secondRunning = yield* watch(
+          (event) =>
+            event.type === "provider-turn.updated" &&
+            event.threadId === childThreadId &&
+            event.payload.status === "running",
+        );
+        yield* failTurnWithUsageLimit({
+          started: harness.turns.find((entry) => entry.turn.threadId === childThreadId)!,
+          quotaExhausted: true,
+        });
+        yield* worker.drain();
+        yield* Fiber.join(secondRunning);
+
+        const run2 = (yield* orchestrator.getThreadProjection(childThreadId)).runs[1]!;
+        const effectiveSetting = allowCredits === true && liveSetting ? { allowCredits: true } : {};
+        assert.equal(run2.providerInstanceId, next);
+        assert.deepEqual(run2.autoDispatchFallback, {
+          remaining: next === codexInstanceId ? [opencodeModel] : [],
+          minRemainingPercent: 10,
+          ...effectiveSetting,
+        });
+      }).pipe(Effect.provide(harness.layerTest));
+    }),
 );
 
 it.effect("does not fail over on a transient rate limit without confirmed quota exhaustion", () =>

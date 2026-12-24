@@ -247,6 +247,20 @@ describe("ServerSettings auto dispatch", () => {
   });
 });
 
+describe("ServerSettings auto dispatch credits", () => {
+  it("spends paid credits only once allowed, for the environment or one project", () => {
+    const projectId = ProjectId.make("project-a");
+    expect(decodeServerSettings({}).autoDispatchAllowCredits).toBe(false);
+    const patch = {
+      autoDispatchAllowCredits: true,
+      projectSettingsOverrides: { [projectId]: { autoDispatchAllowCredits: false } },
+    };
+    expect(decodeServerSettingsPatch(patch)).toEqual(patch);
+    expect(decodeServerSettings(patch)).toMatchObject(patch);
+    expect(PROJECT_SCOPED_SERVER_SETTING_KEYS).toContain("autoDispatchAllowCredits");
+  });
+});
+
 describe("ServerSettings secret providers", () => {
   const onePassword = (account: string) => ({
     kind: "one_password",

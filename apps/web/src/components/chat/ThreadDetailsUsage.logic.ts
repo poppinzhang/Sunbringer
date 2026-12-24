@@ -121,8 +121,9 @@ function hubPool(
       },
     ],
   ]);
-  const pools = collectEnvironmentLimitPools(presentations, now);
-  return pools.length > 0 ? { kind: "pool", windows: pools.flatMap(displayLimitWindows) } : null;
+  // The Usage page shows a hub's credits; the card pools windows only.
+  const windows = collectEnvironmentLimitPools(presentations, now).flatMap(displayLimitWindows);
+  return windows.length > 0 ? { kind: "pool", windows } : null;
 }
 
 export function poolSources(window: Pick<LimitPoolWindow, "members">) {

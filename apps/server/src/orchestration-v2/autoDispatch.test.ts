@@ -126,10 +126,12 @@ describe("pickAutoDispatchCandidate", () => {
     providers: ReadonlyMap<ProviderInstanceId, ServerProvider>,
     candidates: ReadonlyArray<typeof first>,
     minRemainingPercent: number,
+    allowCredits?: boolean,
   ) =>
     pickAutoDispatchCandidate({
       candidates,
       minRemainingPercent,
+      ...(allowCredits === undefined ? {} : { allowCredits }),
       now,
       checkCandidate: (candidate) =>
         Effect.succeed({
@@ -212,5 +214,43 @@ describe("pickAutoDispatchCandidate", () => {
           fallback: { remaining: [], minRemainingPercent: 5 },
         });
       }),
+  );
+
+  it.effect.each([
+    { name: "a balance", credits: { hasCredits: true, balance: 12.5 }, spendable: true },
+    { name: "an unknown balance", credits: { hasCredits: true }, spendable: true },
+    { name: "unlimited credits", credits: { hasCredits: true, unlimited: true }, spendable: true },
+    {
+      name: "a balance it may not spend",
+      credits: { hasCredits: false, balance: 12.5 },
+      spendable: false,
+    },
+    { name: "an empty balance", credits: { hasCredits: true, balance: 0 }, spendable: false },
+    { name: "no credits", credits: undefined, spendable: false },
+  ])("runs a spent agent with $name only as the setting allows", ({ credits, spendable }) =>
+    Effect.gen(function* () {
+      for (const usedPercent of [96, 100]) {
+        const spent = providerWithUsage(first.instanceId, "codex", usedPercent);
+        const providers = new Map([
+          [
+            first.instanceId,
+            { ...spent, usageLimits: { ...spent.usageLimits!, ...(credits ? { credits } : {}) } },
+          ],
+          [second.instanceId, providerWithUsage(second.instanceId, "claudeAgent", 10)],
+        ]);
+        expect((yield* pick(providers, [first, second], 5, false)).selected).toEqual({
+          resolved: second,
+          fallback: { remaining: [], minRemainingPercent: 5 },
+        });
+        expect((yield* pick(providers, [first, second], 5, true)).selected).toEqual({
+          resolved: spendable ? first : second,
+          fallback: {
+            remaining: spendable ? [second] : [],
+            minRemainingPercent: 5,
+            allowCredits: true,
+          },
+        });
+      }
+    }),
   );
 });

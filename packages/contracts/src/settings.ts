@@ -1337,6 +1337,7 @@ export const AutoDispatchMinRemainingPercent = Schema.Int.check(
   Schema.isBetween({ minimum: 0, maximum: MAX_AUTO_DISPATCH_MIN_REMAINING_PERCENT }),
 );
 export type AutoDispatchMinRemainingPercent = typeof AutoDispatchMinRemainingPercent.Type;
+const DEFAULT_AUTO_DISPATCH_ALLOW_CREDITS = false;
 
 export const PROJECT_SCOPED_SERVER_SETTING_KEYS = [
   "worktreeCleanup",
@@ -1371,6 +1372,7 @@ export const PROJECT_SCOPED_SERVER_SETTING_KEYS = [
   "autoDispatchEnabled",
   "autoDispatch",
   "autoDispatchMinRemainingPercent",
+  "autoDispatchAllowCredits",
 ] as const;
 export type ProjectScopedServerSettingKey = (typeof PROJECT_SCOPED_SERVER_SETTING_KEYS)[number];
 
@@ -1412,6 +1414,7 @@ export const ProjectSettingsOverrides = Schema.Struct({
   autoDispatchEnabled: Schema.optionalKey(Schema.Boolean),
   autoDispatch: Schema.optionalKey(AutoDispatchSettings),
   autoDispatchMinRemainingPercent: Schema.optionalKey(AutoDispatchMinRemainingPercent),
+  autoDispatchAllowCredits: Schema.optionalKey(Schema.Boolean),
   providerInstances: Schema.optionalKey(
     Schema.Record(ProviderInstanceId, ProjectProviderInstanceOverride),
   ),
@@ -1643,6 +1646,10 @@ export const ServerSettings = Schema.Struct({
   autoDispatch: AutoDispatchSettings.pipe(Schema.withDecodingDefault(Effect.succeed({}))),
   autoDispatchMinRemainingPercent: AutoDispatchMinRemainingPercent.pipe(
     Schema.withDecodingDefault(Effect.succeed(DEFAULT_AUTO_DISPATCH_MIN_REMAINING_PERCENT)),
+  ),
+  /** Lets auto dispatch pick an agent with paid credits left, whatever its plan usage. */
+  autoDispatchAllowCredits: Schema.Boolean.pipe(
+    Schema.withDecodingDefault(Effect.succeed(DEFAULT_AUTO_DISPATCH_ALLOW_CREDITS)),
   ),
 
   projectSettingsOverrides: Schema.Record(
@@ -2475,6 +2482,7 @@ export const ServerSettingsPatch = Schema.Struct({
     } satisfies Record<AutoDispatchGroup, unknown>),
   ),
   autoDispatchMinRemainingPercent: Schema.optionalKey(AutoDispatchMinRemainingPercent),
+  autoDispatchAllowCredits: Schema.optionalKey(Schema.Boolean),
   /** Replaces each project's override set; null removes it. Omitted providerInstances retains its stored value. */
   projectSettingsOverrides: Schema.optionalKey(
     Schema.Record(

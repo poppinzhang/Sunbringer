@@ -1,10 +1,12 @@
 import type {
   ProviderUsageLimitsUpdate,
   ServerProviderResetCredits,
+  ServerProviderUsageCredits,
   ServerProviderUsageLimits,
   ServerProviderUsageWindow,
 } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
+import * as Equal from "effect/Equal";
 import * as Option from "effect/Option";
 import type * as CodexErrors from "effect-codex-app-server/errors";
 
@@ -26,6 +28,11 @@ export interface CodexRateLimitSnapshot {
   readonly individualLimit?: {
     readonly remainingPercent: number;
     readonly resetsAt: number;
+  } | null;
+  readonly credits?: {
+    readonly hasCredits: boolean;
+    readonly unlimited: boolean;
+    readonly balance?: string | null;
   } | null;
 }
 
@@ -57,12 +64,44 @@ function labelForKind(kind: ServerProviderUsageWindow["kind"]): string {
   return kind === "session" ? "Session" : kind === "weekly" ? "Weekly" : "Monthly";
 }
 
+// Model-specific snapshots describe their own limits, not the main allowance; older CLIs omit limit IDs.
+const isMainAllowance = (snapshot: CodexRateLimitSnapshot) =>
+  !snapshot.limitId || snapshot.limitId === "codex";
+
+/** Codex sends the balance as text: "$12.50" for money, "1250" for credit units. */
+function codexCreditsToContract(
+  snapshot: CodexRateLimitSnapshot,
+): ServerProviderUsageCredits | undefined {
+  const raw = snapshot.credits;
+  if (!raw || !isMainAllowance(snapshot)) return undefined;
+  const text = raw.balance?.trim() ?? "";
+  const monetary = text.startsWith("$");
+  const amount = (monetary ? text.slice(1) : text).trim();
+  const parsed = amount === "" ? Number.NaN : Number(amount);
+  const balance = Number.isFinite(parsed) && parsed >= 0 ? parsed : undefined;
+  const creditCapReached =
+    (snapshot.individualLimit != null &&
+      Number.isFinite(snapshot.individualLimit.remainingPercent) &&
+      snapshot.individualLimit.remainingPercent <= 0) ||
+    snapshot.rateLimitReachedType === "workspace_member_usage_limit_reached" ||
+    snapshot.rateLimitReachedType?.endsWith("_credits_depleted") === true;
+  const unlimited = Boolean(raw.unlimited) && !creditCapReached;
+  const hasCredits =
+    !creditCapReached &&
+    (raw.unlimited || (raw.hasCredits && (balance === undefined || balance > 0)));
+  if (!hasCredits && !balance) return undefined;
+  return {
+    hasCredits,
+    ...(unlimited ? { unlimited: true } : {}),
+    ...(balance !== undefined ? { balance, ...(monetary ? { currency: "USD" } : {}) } : {}),
+  };
+}
+
 /** primary/secondary are positions; without windowDurationMins, paid plans use 5-hour/weekly windows and Free/Go use monthly. */
 function codexRateLimitsToWindows(
   snapshot: CodexRateLimitSnapshot,
 ): ReadonlyArray<ServerProviderUsageWindow> {
-  // Keep model-specific limits out of main allowance rows; older CLIs omit limit IDs.
-  if (snapshot.limitId && snapshot.limitId !== "codex") return [];
+  if (!isMainAllowance(snapshot)) return [];
   const isMonthlyPlan = snapshot.planType === "free" || snapshot.planType === "go";
   const positions = [
     ["primary", snapshot.primary, isMonthlyPlan ? MONTH_MINS : SESSION_MINS],
@@ -124,13 +163,16 @@ export function codexRateLimitsToLimits(input: {
   readonly checkedAt: string;
 }): ServerProviderUsageLimits {
   const resetCredits = codexResetCreditsToContract(input.resetCredits);
-  const windows = codexRateLimitsToWindows(input.rateLimitsByLimitId?.codex ?? input.snapshot);
+  const snapshot = input.rateLimitsByLimitId?.codex ?? input.snapshot;
+  const windows = codexRateLimitsToWindows(snapshot);
+  const credits = codexCreditsToContract(snapshot);
   return {
     ...makeUsageLimits({
       checkedAt: input.checkedAt,
       windows,
     }),
     ...(resetCredits ? { resetCredits } : {}),
+    ...(credits ? { credits } : {}),
   };
 }
 
@@ -150,7 +192,17 @@ export function codexRateLimitsToUpdate(
       existing.windowDurationMins !== window.windowDurationMins
     );
   });
-  return windows.length > 0 ? { windows } : undefined;
+  // A null here means the update did not carry credits, not that they are gone.
+  const credits =
+    snapshot.credits && isMainAllowance(snapshot)
+      ? (codexCreditsToContract(snapshot) ?? null)
+      : undefined;
+  const creditsChanged =
+    credits !== undefined &&
+    !(previous?.credits && Equal.equals(credits, codexCreditsToContract(previous) ?? null));
+  return windows.length > 0 || creditsChanged
+    ? { windows, ...(creditsChanged ? { credits } : {}) }
+    : undefined;
 }
 
 export function codexRateLimitsFailureMessage(error: CodexErrors.CodexAppServerError): string {
@@ -172,7 +224,7 @@ export function mergeCodexRateLimits(
   update: CodexRateLimitSnapshot,
 ): CodexRateLimitSnapshot | undefined {
   // Model-specific snapshots must not overwrite the main allowance.
-  if (update.limitId && update.limitId !== "codex") return previous;
+  if (!isMainAllowance(update)) return previous;
   if (!previous) return update;
   return {
     ...previous,
@@ -184,6 +236,8 @@ export function mergeCodexRateLimits(
     ...(update.primary !== undefined ? { primary: update.primary } : {}),
     ...(update.secondary !== undefined ? { secondary: update.secondary } : {}),
     ...(update.individualLimit !== undefined ? { individualLimit: update.individualLimit } : {}),
+    // Codex sends null credits when an update does not know them; spent credits arrive as an object.
+    ...(update.credits ? { credits: update.credits } : {}),
   };
 }
 

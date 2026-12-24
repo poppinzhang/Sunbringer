@@ -311,6 +311,108 @@ describe("Antigravity usage limits", () => {
       }).pipe(Effect.scoped),
     );
 
+    const creditsOutput = (data: object) =>
+      JSON.stringify({ status: "SUCCESS", command: { name: "credits", data } });
+    const answering = (usage: object, credits: string) =>
+      [
+        `if [ "$3 $4 $5 $6" = "-p /credits --output-format json" ]; then`,
+        `  [ "$(cat "$HOME/.gemini/antigravity-cli/antigravity-oauth-token")" = instance-token ] || exit 8`,
+        `  ${credits}`,
+        "  exit",
+        "fi",
+        `[ "$3 $4" = "usage --json" ] || exit 9`,
+        `printf '%s' ${shellQuote(JSON.stringify(usage))}`,
+      ].join("\n");
+    const reporting = (data: object) => `printf '%s' ${shellQuote(creditsOutput(data))}`;
+    const withoutGroups = {
+      ...USAGE_OUTPUT,
+      command: { name: "usage", data: { groups: [] } },
+    };
+
+    it.effect.each([
+      {
+        name: "a balance",
+        credits: reporting({ remaining_credits: 1250.5, overage_enabled: true }),
+        expected: { hasCredits: true, balance: 1250.5 },
+      },
+      {
+        name: "a balance that overage settings keep from being spent",
+        credits: reporting({ remaining_credits: 40, overage_enabled: false }),
+        expected: { hasCredits: false, balance: 40 },
+      },
+      {
+        name: "an empty balance",
+        credits: reporting({ remaining_credits: 0 }),
+        expected: undefined,
+      },
+      { name: "a failed read", credits: "exit 1", expected: undefined },
+      { name: "an unreadable answer", credits: "echo 'You have 40 credits'", expected: undefined },
+    ])("adds $name from `/credits` to the quota windows", ({ credits, expected }) =>
+      Effect.gen(function* () {
+        if (yield* HostProcess.isWindows) return;
+        const usage = yield* probeWith({
+          version: "1.6.4",
+          script: answering(USAGE_OUTPUT, credits),
+        });
+        const limits = yield* usage.probe;
+        expect(limits.unavailable).toBeUndefined();
+        expect(limits.windows).toHaveLength(3);
+        expect(limits.credits).toEqual(expected);
+      }).pipe(Effect.scoped),
+    );
+
+    it.effect("reads a pay-as-you-go account, which has credits and no quota groups", () =>
+      Effect.gen(function* () {
+        if (yield* HostProcess.isWindows) return;
+        const funded = yield* probeWith({
+          version: "1.6.4",
+          script: answering(withoutGroups, reporting({ remaining_credits: 300 })),
+        });
+        expect(yield* funded.probe).toMatchObject({
+          windows: [],
+          credits: { hasCredits: true, balance: 300 },
+        });
+        const empty = yield* probeWith({
+          version: "1.6.4",
+          script: answering(withoutGroups, reporting({ remaining_credits: 0 })),
+        });
+        expect((yield* empty.probe).unavailable?.reason).toBe("probeFailed");
+      }).pipe(Effect.scoped),
+    );
+
+    it.effect.each([
+      { name: "a known version", version: "1.6.3", reported: "1.6.4" },
+      { name: "an unversioned runtime", version: null, reported: "1.6.3" },
+    ])("never sends `/credits` to $name that could prompt a model with it", (input) =>
+      Effect.gen(function* () {
+        if (yield* HostProcess.isWindows) return;
+        const usage = yield* probeWith({
+          version: input.version,
+          script: [
+            `[ "$1" = "--version" ] && { echo ${input.reported}; exit; }`,
+            answering(USAGE_OUTPUT, reporting({ remaining_credits: 5 })),
+          ].join("\n"),
+        });
+        const limits = yield* usage.probe;
+        expect(limits.windows).toHaveLength(3);
+        expect(limits.credits).toBeUndefined();
+      }).pipe(Effect.scoped),
+    );
+
+    it.effect("reads credits from an unversioned runtime that reports a supported version", () =>
+      Effect.gen(function* () {
+        if (yield* HostProcess.isWindows) return;
+        const usage = yield* probeWith({
+          version: null,
+          script: [
+            `[ "$1" = "--version" ] && { echo 1.6.4; exit; }`,
+            answering(USAGE_OUTPUT, reporting({ remaining_credits: 5 })),
+          ].join("\n"),
+        });
+        expect((yield* usage.probe).credits).toEqual({ hasCredits: true, balance: 5 });
+      }).pipe(Effect.scoped),
+    );
+
     it.effect.each([
       {
         name: "a runtime older than 1.5.22",

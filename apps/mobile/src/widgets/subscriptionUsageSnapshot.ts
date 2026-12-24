@@ -238,7 +238,8 @@ function subscriptionUsageProps(
         const name = driver === "codex" ? "Codex" : "Claude";
         const kind = driver === "codex" ? "codex" : "claude";
         const colors = { light: providerColors("light")[kind], dark: providerColors("dark")[kind] };
-        if (!pool)
+        // The widget shows windows only, so accounts that only have credits count as no limits.
+        if (!pool || pool.windows.length === 0)
           return {
             name,
             colors,
@@ -247,7 +248,8 @@ function subscriptionUsageProps(
             expiresAt: 0,
             totalWindows: 0,
           };
-        const checkedAt = Math.min(...pool.accounts.map((a) => Date.parse(a.limits.checkedAt)));
+        const windowedAccounts = pool.accounts.filter((a) => a.limits.windows.length > 0);
+        const checkedAt = Math.min(...windowedAccounts.map((a) => Date.parse(a.limits.checkedAt)));
         const expiresAt = Math.min(
           checkedAt + SNAPSHOT_MAX_AGE,
           ...pool.windows.flatMap((window) =>
@@ -273,13 +275,13 @@ function subscriptionUsageProps(
           colors,
           detail: !fresh
             ? resolve(msg`Open ${{ app: "T3" }} to refresh`)
-            : pool.accounts.length > 1
+            : windowedAccounts.length > 1
               ? resolve(
                   msg`${plural(
-                    { count: pool.accounts.length },
+                    { count: windowedAccounts.length },
                     {
-                      one: part`${{ count: pool.accounts.length }} account · pooled`,
-                      other: part`${{ count: pool.accounts.length }} accounts · pooled`,
+                      one: part`${{ count: windowedAccounts.length }} account · pooled`,
+                      other: part`${{ count: windowedAccounts.length }} accounts · pooled`,
                     },
                   )}`,
                 )

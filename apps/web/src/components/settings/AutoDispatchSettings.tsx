@@ -161,6 +161,7 @@ export function AutoDispatchSettingsPanel() {
   };
   const enabledSetting = setting("auto-dispatch-enabled");
   const groups = setting("auto-dispatch-groups");
+  const allowCredits = setting("auto-dispatch-allow-credits");
 
   return (
     <SettingsPageContainer>
@@ -193,6 +194,22 @@ export function AutoDispatchSettingsPanel() {
       </SettingsSection>
       <SettingsSection id={groups.id} title={groups.title} {...lock}>
         <AutoDispatchMinRemainingRow />
+        <SettingsRow
+          serverScoped
+          settingKeys={["autoDispatchAllowCredits"]}
+          {...allowCredits}
+          description={gt`New tasks can use a model that is below Minimum usage left, or out of usage, while its account has paid credits. Work past the plan limit spends them.`}
+          control={
+            <ScopedSwitch
+              settingKeys={["autoDispatchAllowCredits"]}
+              checked={settings.autoDispatchAllowCredits}
+              onCheckedChange={(checked) =>
+                updateSettings({ autoDispatchAllowCredits: Boolean(checked) })
+              }
+              aria-label={allowCredits.title}
+            />
+          }
+        />
         {TASK_GROUPS.map((group) => (
           <AutoDispatchGroupRow
             key={group}

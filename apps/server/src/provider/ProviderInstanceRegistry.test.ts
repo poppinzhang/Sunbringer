@@ -778,6 +778,10 @@ describe("ProviderInstanceRegistry — multi-instance codex slice", () => {
               }),
             );
           }
+          if (request.url.endsWith("/organizations/fake-org/prepaid/credits")) {
+            usageReads += 1;
+            return HttpClientResponse.fromWeb(request, Response.json({ amount: 1_500 }));
+          }
           if (request.url.endsWith("/reset_rate_limits")) {
             yield* fs.writeFileString(marker, "redeemed").pipe(Effect.orDie);
             return HttpClientResponse.fromWeb(request, Response.json({ result: "reset" }));
@@ -805,7 +809,7 @@ describe("ProviderInstanceRegistry — multi-instance codex slice", () => {
     });
 
   it.live.skipIf(windowsHost)(
-    "reads Claude's sign-in for its organization and reset credits only once usage access is allowed",
+    "reads Claude's sign-in for its organization and credits only once usage access is allowed",
     () =>
       Effect.gen(function* () {
         const { registry, mutator, instanceId, entry, usageReads } =
@@ -814,6 +818,7 @@ describe("ProviderInstanceRegistry — multi-instance codex slice", () => {
         const before = yield* instance!.snapshot.refresh;
         expect(before.usageLimits?.windows[0]?.usedPercent).toBe(100);
         expect(before.usageLimits?.resetCredits).toBeUndefined();
+        expect(before.usageLimits?.credits).toBeUndefined();
         expect(before.auth.workspaceId).toBeUndefined();
         expect(usageReads()).toBe(0);
 
@@ -829,6 +834,7 @@ describe("ProviderInstanceRegistry — multi-instance codex slice", () => {
         expect(yield* registry.getInstance(instanceId)).toBe(instance);
         const after = yield* instance!.snapshot.refresh;
         expect(after.usageLimits?.resetCredits?.nextCreditId).toBe("grant_a");
+        expect(after.usageLimits?.credits).toMatchObject({ balance: 15, currency: "USD" });
         expect(after.auth.workspaceId).toBe("fake-org");
       }).pipe(Effect.provideService(HostProcess.Platform, "linux"), Effect.provide(layerTest)),
   );

@@ -10,6 +10,7 @@ import {
   HTTP_USAGE_LIMIT_SOURCES_CAPABILITY,
   ProviderDriverKind,
   ProviderInstanceId,
+  ServerProviderUsageCredits,
   UsageDay,
   ORCHESTRATION_PROTOCOL_QUERY_PARAM,
   ORCHESTRATION_PROTOCOL_VERSION,
@@ -87,6 +88,7 @@ const limits = {
     },
   ],
   resetCredits: { availableCount: 2, nextCreditId: "test-credit" },
+  credits: { hasCredits: true, balance: 12.5, currency: "USD" },
 };
 const config: ServerConfig = {
   environment: {
@@ -308,6 +310,7 @@ const decodeLimits = Schema.decodeUnknownEffect(
           limits: Schema.Struct({
             windows: Schema.Array(Schema.Struct({ remainingPercent: Schema.Number })),
             resetCredits: Schema.Struct({ availableCount: Schema.Number }),
+            credits: ServerProviderUsageCredits,
           }),
         }),
       ),
@@ -405,6 +408,7 @@ describe("sunbringer usage", () => {
         assert.equal(output.accounts.length, 2);
         assert.equal(output.accounts[0]?.limits.windows[0]?.remainingPercent, 20);
         assert.equal(output.accounts[0]?.limits.resetCredits.availableCount, 2);
+        assert.deepEqual(output.accounts[0]?.limits.credits, limits.credits);
         assert.notInclude(text, "redeem");
         assert.notInclude(text, "test-credit");
         assert.deepEqual(

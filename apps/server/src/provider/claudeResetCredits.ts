@@ -12,6 +12,8 @@ import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 import { HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http";
 
+import type { ClaudeAccountCredits, ClaudePrepaidCredits } from "./claudeUsageLimits.ts";
+
 const API_BASE = "https://api.anthropic.com";
 const PROGRAM = "cedar_ember";
 const GRANT_ID = /^[a-z0-9_-]{1,40}$/;
@@ -47,6 +49,18 @@ const CedarEmber = Schema.Struct({
 });
 const UsageResponse = Schema.Struct({
   cedar_ember: Schema.optional(Schema.NullOr(Schema.Unknown)),
+});
+const PrepaidAmount = Schema.Struct({
+  amount: Schema.optional(Schema.NullOr(Schema.Finite)),
+  amount_minor: Schema.optional(Schema.NullOr(Schema.Finite)),
+  balance: Schema.optional(Schema.NullOr(Schema.Finite)),
+  currency: Schema.optional(Schema.NullOr(Schema.String)),
+  exponent: Schema.optional(Schema.NullOr(Schema.Natural)),
+  decimal_places: Schema.optional(Schema.NullOr(Schema.Natural)),
+});
+const PrepaidResponse = Schema.Struct({
+  ...PrepaidAmount.fields,
+  prepaid_credits: Schema.optional(Schema.NullOr(PrepaidAmount)),
 });
 const decodeCedarEmber = Schema.decodeUnknownOption(CedarEmber);
 const ClaimResponse = Schema.Struct({
@@ -238,6 +252,50 @@ export const readClaudeOauthAccount = (accountConfigPath: string) =>
 export const readClaudeOrganizationId = (accountConfigPath: string) =>
   readClaudeOauthAccount(accountConfigPath).pipe(
     Effect.map((account) => account?.organizationUuid?.trim() || undefined),
+  );
+
+/** Reads the paid balance left for extra usage. Anthropic's billing endpoints send minor units. */
+export const readClaudePrepaidCredits = Effect.fn("readClaudePrepaidCredits")(
+  function* (configDir: string, accountConfigPath: string, version: string) {
+    const token = yield* readAccessToken(configDir);
+    const organization = token ? yield* readClaudeOrganizationId(accountConfigPath) : undefined;
+    if (!token || !organization) return undefined;
+    const client = yield* HttpClient.HttpClient;
+    const response = yield* client.execute(
+      HttpClientRequest.get(
+        `${API_BASE}/api/oauth/organizations/${encodeURIComponent(organization)}/prepaid/credits`,
+      ).pipe(withClaudeHeaders(token, version)),
+    );
+    const body = yield* HttpClientResponse.schemaBodyJson(PrepaidResponse)(
+      yield* HttpClientResponse.filterStatusOk(response),
+    );
+    const prepaid = body.prepaid_credits ?? body;
+    const amount = prepaid.amount_minor ?? prepaid.amount ?? prepaid.balance;
+    if (amount == null) return undefined;
+    return {
+      balance: Math.max(0, amount) / 10 ** (prepaid.exponent ?? prepaid.decimal_places ?? 2),
+      currency: prepaid.currency?.trim().toUpperCase() || "USD",
+    } satisfies ClaudePrepaidCredits;
+  },
+  Effect.timeout("10 seconds"),
+  Effect.orElseSucceed(() => undefined),
+);
+
+export const readClaudeAccountCredits = (
+  configDir: string,
+  accountConfigPath: string,
+  version: string,
+): Effect.Effect<
+  ClaudeAccountCredits,
+  never,
+  FileSystem.FileSystem | Path.Path | HttpClient.HttpClient
+> =>
+  Effect.all(
+    {
+      resetCredits: readClaudeResetCredits(configDir, version),
+      prepaidCredits: readClaudePrepaidCredits(configDir, accountConfigPath, version),
+    },
+    { concurrency: "unbounded" },
   );
 
 export const claudeAccountConfigPath = Effect.fn("claudeAccountConfigPath")(function* (

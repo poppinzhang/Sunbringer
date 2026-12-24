@@ -3915,6 +3915,10 @@ it.layer(layerMcpSupportBase)("OrchestratorMcpService provider resolution", (it)
       windows,
       ...(unavailable === undefined ? {} : { unavailable }),
     });
+    const funded = {
+      ...usageLimits([usageWindow("five_hour", 100)]),
+      credits: { hasCredits: true, balance: 20, currency: "USD" },
+    };
     const codex = (limits?: ServerProvider["usageLimits"]): ServerProvider => ({
       ...providerSnapshot({
         instanceId: codexInstanceId,
@@ -4182,6 +4186,25 @@ it.layer(layerMcpSupportBase)("OrchestratorMcpService provider resolution", (it)
         call: { group: "coding" },
         child: mini,
         fallback: { remaining: [], minRemainingPercent: 10 },
+      },
+      {
+        name: "the next agent when credits could pay for the first but may not be spent",
+        settings: on({ coding: [sonnet, mini] }),
+        providers: [codex(), claude(true, funded)],
+        call: { group: "coding" },
+        child: mini,
+        fallback: { remaining: [], minRemainingPercent: 5 },
+      },
+      {
+        name: "the first agent on paid credits when the project allows them",
+        settings: {
+          ...on({ coding: [sonnet, mini] }),
+          projectSettingsOverrides: { [projectId]: { autoDispatchAllowCredits: true } },
+        },
+        providers: [codex(), claude(true, funded)],
+        call: { group: "coding" },
+        child: sonnet,
+        fallback: { remaining: [mini], minRemainingPercent: 5, allowCredits: true },
       },
       {
         name: "a non-blocked Claude model when only a scoped Claude weekly bucket is low",

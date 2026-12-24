@@ -1,6 +1,7 @@
 import {
   ProviderDriverKind,
   type AntigravitySettings,
+  type ServerProviderUsageCredits,
   type ServerProviderUsageLimits,
   type ServerProviderUsageWindow,
 } from "@t3tools/contracts";
@@ -30,12 +31,22 @@ import {
   antigravityUsageEnvironment,
   resolveAntigravityCaBundle,
 } from "./antigravityAuthSupport.ts";
-import type { AntigravityInstallationError } from "./AntigravityInstallation.ts";
+import {
+  type AntigravityInstallationError,
+  parseAntigravityCliVersion,
+} from "./AntigravityInstallation.ts";
 
 /** The first release with `agy usage`. */
 const ANTIGRAVITY_USAGE_MIN_VERSION = "1.5.22";
 
+/**
+ * The first release known to answer `/credits` itself. An older CLI could send the text to a model
+ * as a prompt, which spends the user's quota on every read.
+ */
+const ANTIGRAVITY_CREDITS_MIN_VERSION = "1.6.4";
+
 const PROBE_TIMEOUT_MS = 30_000;
+const CREDITS_TIMEOUT_MS = 15_000;
 
 const UPDATE_MESSAGE = `Update Antigravity to ${ANTIGRAVITY_USAGE_MIN_VERSION} or newer to see limits.`;
 const SIGN_IN_MESSAGE = "Sign in with Google to see Antigravity limits.";
@@ -60,10 +71,26 @@ const UsageOutput = Schema.Struct({
           buckets: Schema.optional(Schema.Array(UsageBucket)),
         }),
       ),
+      credits: Schema.optional(Schema.Unknown),
+      remaining_credits: Schema.optional(Schema.Unknown),
+      overage_enabled: Schema.optional(Schema.Unknown),
     }),
   }),
 });
 const decodeUsageOutput = Schema.decodeUnknownOption(Schema.fromJsonString(UsageOutput));
+const CreditsData = Schema.Struct({
+  remaining_credits: Schema.optional(Schema.Number),
+  overage_enabled: Schema.optional(Schema.Boolean),
+});
+const decodeCreditsData = Schema.decodeUnknownOption(CreditsData);
+const decodeCreditsOutput = Schema.decodeUnknownOption(
+  Schema.fromJsonString(
+    Schema.Struct({
+      status: Schema.Literal("SUCCESS"),
+      command: Schema.Struct({ name: Schema.Literal("credits"), data: Schema.Unknown }),
+    }),
+  ),
+);
 const decodeTokenEmail = Schema.decodeUnknownOption(
   Schema.fromJsonString(Schema.Struct({ id_token_email: Schema.optional(Schema.String) })),
 );
@@ -76,10 +103,18 @@ const WINDOWS: Record<
   weekly: { kind: "weekly", label: "Weekly", mins: 7 * 24 * 60 },
 };
 
+function antigravityCredits(data: unknown): ServerProviderUsageCredits | undefined {
+  const decoded = Option.getOrUndefined(decodeCreditsData(data));
+  const balance = decoded?.remaining_credits;
+  if (balance === undefined || !Number.isFinite(balance) || balance <= 0) return undefined;
+  return { hasCredits: decoded?.overage_enabled !== false, balance };
+}
+
 /** Maps `agy usage --json` output; groups such as Gemini and Claude/GPT are metered apart. */
 function antigravityUsageOutputToLimits(
   stdout: string,
   checkedAt: string,
+  reportedCredits: ServerProviderUsageCredits | undefined,
 ): ServerProviderUsageLimits {
   const decoded = decodeUsageOutput(stdout.trim());
   if (Option.isNone(decoded) || decoded.value.status !== "SUCCESS") {
@@ -122,8 +157,15 @@ function antigravityUsageOutputToLimits(
       });
     }
   }
-  return windows.length > 0
-    ? { checkedAt, windows: sortUsageWindows(ProviderDriverKind.make("antigravity"), windows) }
+  const { data } = decoded.value.command;
+  const credits = reportedCredits ?? antigravityCredits(data.credits ?? data);
+  // A pay-as-you-go workspace has credits and no quota groups.
+  return windows.length > 0 || credits
+    ? {
+        checkedAt,
+        windows: sortUsageWindows(ProviderDriverKind.make("antigravity"), windows),
+        ...(credits ? { credits } : {}),
+      }
     : makeUnavailableUsageLimits({
         checkedAt,
         reason: "probeFailed",
@@ -185,6 +227,72 @@ export const makeAntigravityUsageProbe = Effect.fn("makeAntigravityUsageProbe")(
     })
     .pipe(Effect.ignore);
 
+  // Each invocation gets its own home, so two running together never share CLI state or sockets.
+  const makeHome = Effect.fn("AntigravityUsage.makeHome")(function* (
+    token: string,
+    contents: Uint8Array,
+  ) {
+    const home = yield* fs.makeTempDirectoryScoped({ prefix: "sunbringer-agy-usage-" });
+    const dir = path.join(home, ".gemini", "antigravity-cli");
+    yield* fs.makeDirectory(dir, { recursive: true, mode: 0o700 });
+    const copy = path.join(dir, token);
+    yield* fs.writeFile(copy, contents, { mode: 0o600 });
+    if (token === unified) yield* fs.writeFileString(path.join(dir, marker), "");
+    return { home, copy };
+  });
+  const runCli = Effect.fn("AntigravityUsage.runCli")(function* (
+    executablePath: string,
+    home: string,
+    args: ReadonlyArray<string>,
+  ) {
+    const env = antigravityUsageEnvironment(platform, input.environment, home, caBundlePath);
+    const resolved = yield* resolveSpawnCommand(executablePath, args, { env });
+    const child = yield* spawner.spawn(
+      ChildProcess.make(resolved.command, resolved.args, {
+        cwd: home,
+        env,
+        extendEnv: false,
+        shell: resolved.shell,
+        stdin: "ignore",
+      }),
+    );
+    return yield* Effect.all(
+      {
+        stdout: collectUint8StreamText({ stream: child.stdout, maxBytes: 256 * 1024 }),
+        stderr: collectUint8StreamText({ stream: child.stderr, maxBytes: 16 * 1024 }),
+        exitCode: Effect.map(child.exitCode, Number),
+      },
+      { concurrency: "unbounded" },
+    );
+  });
+  /** Credits are extra detail: whatever goes wrong here must not cost the account its quota windows. */
+  const readCredits = Effect.fn("AntigravityUsage.readCredits")(
+    function* (
+      executable: { readonly executablePath: string; readonly version: string | null },
+      home: string,
+    ) {
+      const supported = (version: string | null) =>
+        version !== null && compareSemverVersions(version, ANTIGRAVITY_CREDITS_MIN_VERSION) >= 0;
+      if (executable.version !== null && !supported(executable.version)) return undefined;
+      if (executable.version === null) {
+        const reported = yield* runCli(executable.executablePath, home, ["--version"]);
+        if (!supported(parseAntigravityCliVersion(reported.stdout.text))) return undefined;
+      }
+      const { stdout, exitCode } = yield* runCli(executable.executablePath, home, [
+        "--log-file",
+        path.join(home, "credits.log"),
+        "-p",
+        "/credits",
+        "--output-format",
+        "json",
+      ]);
+      const output = exitCode === 0 ? decodeCreditsOutput(stdout.text.trim()) : Option.none();
+      return Option.isSome(output) ? antigravityCredits(output.value.command.data) : undefined;
+    },
+    Effect.timeout(CREDITS_TIMEOUT_MS),
+    Effect.orElseSucceed(() => undefined),
+  );
+
   const read = Effect.gen(function* () {
     const checkedAt = DateTime.formatIso(yield* DateTime.now);
     // API-key and Agent Platform sign-ins have no account quota.
@@ -213,35 +321,18 @@ export const makeAntigravityUsageProbe = Effect.fn("makeAntigravityUsageProbe")(
         message: UPDATE_MESSAGE,
       });
     }
-    const usageHome = yield* fs.makeTempDirectoryScoped({ prefix: "sunbringer-agy-usage-" });
-    const logFile = path.join(usageHome, "usage.log");
-    const dir = path.join(usageHome, ".gemini", "antigravity-cli");
-    yield* fs.makeDirectory(dir, { recursive: true, mode: 0o700 });
-    const copy = path.join(dir, token);
-    yield* fs.copyFile(path.join(profile, token), copy);
-    yield* fs.chmod(copy, 0o600);
-    if (token === unified) yield* fs.writeFileString(path.join(dir, marker), "");
+    // Reuse one private home sequentially so agy does not unpack two runtimes concurrently.
+    const contents = yield* fs.readFile(path.join(profile, token));
+    const { home, copy } = yield* makeHome(token, contents);
+    const logFile = path.join(home, "usage.log");
     const stored = yield* tokenIdentity(copy);
-    const env = antigravityUsageEnvironment(platform, input.environment, usageHome, caBundlePath);
-    const args = ["--log-file", logFile, "usage", "--json"];
-    const resolved = yield* resolveSpawnCommand(executable.executablePath, args, { env });
-    const child = yield* spawner.spawn(
-      ChildProcess.make(resolved.command, resolved.args, {
-        cwd: usageHome,
-        env,
-        extendEnv: false,
-        shell: resolved.shell,
-        stdin: "ignore",
-      }),
-    );
-    const [stdout, stderr, exitCode] = yield* Effect.all(
-      [
-        collectUint8StreamText({ stream: child.stdout, maxBytes: 256 * 1024 }),
-        collectUint8StreamText({ stream: child.stderr, maxBytes: 16 * 1024 }),
-        child.exitCode,
-      ],
-      { concurrency: "unbounded" },
-    );
+    const { stdout, stderr, exitCode } = yield* runCli(executable.executablePath, home, [
+      "--log-file",
+      logFile,
+      "usage",
+      "--json",
+    ]);
+    const credits = exitCode === 0 ? yield* readCredits(executable, home) : undefined;
 
     // The CLI used a private copy. A session may have replaced the original while it ran,
     // even when neither credential carries an email.
@@ -252,9 +343,9 @@ export const makeAntigravityUsageProbe = Effect.fn("makeAntigravityUsageProbe")(
       lastRead = undefined;
       return yield* Effect.fail("credentialChanged" as const);
     }
-    if (Number(exitCode) === 0) {
-      const limits = antigravityUsageOutputToLimits(stdout.text, checkedAt);
-      if (!limits.windows.length) return limits;
+    if (exitCode === 0) {
+      const limits = antigravityUsageOutputToLimits(stdout.text, checkedAt, credits);
+      if (limits.unavailable) return limits;
 
       // The JSON omits identity; prefer this invocation's auth log over a token file without an email.
       const log = yield* collectUint8StreamText({
@@ -284,7 +375,7 @@ export const makeAntigravityUsageProbe = Effect.fn("makeAntigravityUsageProbe")(
       });
     }
     return yield* Effect.logWarning("Antigravity usage read failed.", {
-      exitCode: Number(exitCode),
+      exitCode,
     }).pipe(
       Effect.as(
         makeUnavailableUsageLimits({ checkedAt, reason: "probeFailed", message: FAILED_MESSAGE }),

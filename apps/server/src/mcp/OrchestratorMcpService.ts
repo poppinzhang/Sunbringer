@@ -2093,12 +2093,17 @@ const make = Effect.gen(function* () {
   /** The project's auto dispatch agents for a kind of task, in the user's order; an empty group uses `other`'s. */
   const autoDispatchGroupConfig = Effect.fn("OrchestratorMcpService.autoDispatchGroupConfig")(
     function* (projectId: ProjectId, group: AutoDispatchTaskGroup) {
-      const { autoDispatchEnabled, autoDispatch, autoDispatchMinRemainingPercent } =
-        yield* projectSettings(projectId);
+      const {
+        autoDispatchEnabled,
+        autoDispatch,
+        autoDispatchMinRemainingPercent,
+        autoDispatchAllowCredits,
+      } = yield* projectSettings(projectId);
       const groupAgents = autoDispatch[group].length > 0 ? autoDispatch[group] : autoDispatch.other;
       return {
         agents: autoDispatchEnabled ? groupAgents : [],
         minRemainingPercent: autoDispatchMinRemainingPercent,
+        allowCredits: autoDispatchAllowCredits,
       };
     },
   );
@@ -2118,7 +2123,7 @@ const make = Effect.gen(function* () {
     if (namesModel) {
       return yield* resolveTargetRechecking(input);
     }
-    const { agents, minRemainingPercent } = yield* autoDispatchGroupConfig(
+    const { agents, minRemainingPercent, allowCredits } = yield* autoDispatchGroupConfig(
       input.parent.thread.projectId,
       group,
     );
@@ -2129,6 +2134,7 @@ const make = Effect.gen(function* () {
     const { selected, refusals } = yield* pickAutoDispatchCandidate({
       candidates: agents,
       minRemainingPercent,
+      allowCredits,
       now,
       skipUsageCheck: input.skipUsageLimitFilter === true,
       // Covered by the enclosing resolveGroupTarget and resolveTarget spans.

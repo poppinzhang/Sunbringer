@@ -5,6 +5,7 @@ import {
   ProviderConsumeResetCreditInput,
   ServerProvider,
   ServerProviderResetCredits,
+  type ServerProviderUsageCredits,
   ServerProviderUsageWindow,
   UsageProviderKind,
 } from "@t3tools/contracts";
@@ -24,7 +25,9 @@ import { msg, T, useGT, useMessages } from "gt-react";
 import { Fragment, useLayoutEffect, useState } from "react";
 
 import { useClientSettings, usePrimarySettings } from "../../hooks/useSettings";
+import { useFormattingLocale } from "../../i18n/I18nProvider";
 import { observeResize } from "../../lib/observeResize";
+import { cn } from "../../lib/utils";
 import { environmentPresentations } from "../../state/presentation";
 import { useEnvironmentScope, readEnvironmentScope } from "../../state/session";
 import { serverEnvironment } from "../../state/server";
@@ -41,7 +44,13 @@ import {
 } from "../ui/alert-dialog";
 import { Button } from "../ui/button";
 import { UsageLimitsPooled } from "./UsageLimitsPooled";
-import { formatResetsIn, resetCreditChoices } from "@t3tools/shared/usageLimitsCopy";
+import {
+  formatResetsIn,
+  formatUsageCreditsLeft,
+  resetCreditChoices,
+  USAGE_CREDITS_BLOCKED,
+  USAGE_CREDITS_LABEL,
+} from "@t3tools/shared/usageLimitsCopy";
 import { PROVIDER_PRESENTATION } from "./usageProviders";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 
@@ -225,12 +234,14 @@ export function LimitWindows({
   driver,
   accentColor,
   windows,
+  credits,
   now,
   compact = false,
 }: {
   readonly driver: ServerProvider["driver"];
   readonly accentColor?: string | undefined;
   readonly windows: ReadonlyArray<ServerProviderUsageWindow>;
+  readonly credits?: ServerProviderUsageCredits | undefined;
   readonly now: number;
   readonly compact?: boolean;
 }) {
@@ -238,6 +249,7 @@ export function LimitWindows({
   const color = normalizeProviderAccentColor(accentColor) ?? barColor(driver);
   const gt = useGT();
   const m = useMessages();
+  const locale = useFormattingLocale();
   return (
     <div
       className={
@@ -267,6 +279,24 @@ export function LimitWindows({
           </Fragment>
         );
       })}
+      {credits ? (
+        <span className="col-span-full flex min-h-6 min-w-0 items-center gap-3 text-xs">
+          <span className="flex min-w-36 shrink-0 items-center gap-2">
+            <span className="text-muted-foreground">{m(USAGE_CREDITS_LABEL)}</span>
+            <span
+              className={cn(
+                "ms-auto font-medium tabular-nums",
+                credits.hasCredits ? "text-foreground" : "text-muted-foreground",
+              )}
+            >
+              {formatUsageCreditsLeft(credits, m, locale)}
+            </span>
+          </span>
+          {credits.hasCredits ? null : (
+            <span className="min-w-0 text-muted-foreground">{m(USAGE_CREDITS_BLOCKED)}</span>
+          )}
+        </span>
+      ) : null}
     </div>
   );
 }

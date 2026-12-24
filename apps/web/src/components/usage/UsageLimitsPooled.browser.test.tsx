@@ -4,6 +4,8 @@ import {
   ProviderDriverKind,
   ProviderInstanceId,
   type ServerProvider,
+  type ServerProviderUsageCredits,
+  type ServerProviderUsageWindow,
 } from "@t3tools/contracts";
 import { CHATGPT_USAGE_URL } from "@t3tools/shared/usageLimits";
 import { describe, expect, it } from "vite-plus/test";
@@ -184,4 +186,90 @@ it.each([
     default: await popoverBadge(/12% left/, "12%"),
     second: await popoverBadge(/100% left/, "100%"),
   }).toEqual({ default: defaultBadge, second: secondBadge });
+});
+
+describe("UsageLimitsPooled credits", () => {
+  const session = { id: "session", label: "Session", kind: "session", usedPercent: 40 } as const;
+
+  function codex(
+    displayName: string,
+    credits: ServerProviderUsageCredits,
+    windows: readonly ServerProviderUsageWindow[] = [],
+  ): ServerProvider {
+    return {
+      ...managedChatGpt(displayName, displayName),
+      usageLimits: { checkedAt, windows, credits },
+    };
+  }
+
+  const pooled = (...providers: readonly ServerProvider[]) => (
+    <RegistryContext.Provider value={appAtomRegistry}>
+      <UsageLimitsPooled
+        now={Date.parse(checkedAt)}
+        presentations={
+          new Map([
+            [
+              EnvironmentId.make("desk"),
+              { entry: { target: { label: "Desk" } }, serverConfig: { providers } },
+            ],
+          ])
+        }
+      />
+    </RegistryContext.Provider>
+  );
+
+  it.each([
+    {
+      name: "a balance beside the plan windows",
+      provider: codex("Work", { hasCredits: true, balance: 1234.5, currency: "USD" }, [session]),
+      card: "Credits$1,234.50left",
+    },
+    {
+      name: "a balance with no plan windows",
+      provider: codex("Work", { hasCredits: true, balance: 1250 }),
+      card: "Credits1,250left",
+    },
+    {
+      name: "a balance that cannot be spent",
+      provider: codex("Work", { hasCredits: false, balance: 25 }),
+      card: "Credits25leftCan't be spent right now",
+    },
+    {
+      name: "unlimited credits",
+      provider: codex("Work", { hasCredits: true, unlimited: true }),
+      card: "CreditsUnlimited",
+    },
+  ])("shows one account $name, without a bar", async ({ provider, card }) => {
+    await using screen = await render(pooled(provider));
+    await expect.element(screen.getByRole("heading", { name: "Codex" })).toBeVisible();
+    const shown = screen.getByText("Credits", { exact: true }).element()
+      .parentElement?.parentElement;
+    expect(shown?.textContent).toBe(card);
+    expect(shown?.querySelector("button, [style]")).toBeNull();
+  });
+
+  it("totals what a pool can spend and explains each account's balance", async () => {
+    await using screen = await render(
+      pooled(
+        codex("Work", { hasCredits: true, balance: 1250 }, [session]),
+        codex("Side", { hasCredits: true, balance: 50 }),
+        codex("Personal", { hasCredits: false, balance: 40 }),
+      ),
+    );
+    await expect.element(screen.getByText("1,300", { exact: true })).toBeVisible();
+    const balances = screen.getByRole("list", { name: "Credits" }).getByRole("listitem");
+    expect(balances.elements().map((balance) => balance.textContent)).toEqual([
+      "Personal40Can't be spent right now",
+      "Side50",
+      "Work1,250",
+    ]);
+    // Accounts without a session window leave no empty slot in its bar.
+    expect(screen.getByRole("button", { name: /^Work: 60% left/ }).elements()).toHaveLength(1);
+
+    await balances.getByRole("button", { name: /^Work/ }).hover();
+    // The whole text: credits belong to the account, so no window facts follow them.
+    await expect
+      .element(page.getByRole("dialog"))
+      .toHaveTextContent("WOWorkCredits1,250 leftSigned inDesk");
+  });
 });
