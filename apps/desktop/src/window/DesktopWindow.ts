@@ -1117,6 +1117,7 @@ export const make = Effect.gen(function* () {
     window.on("move", scheduleBoundsPersist);
     window.on("maximize", scheduleBoundsPersist);
     window.on("unmaximize", scheduleBoundsPersist);
+    let hideOnFullScreenExit = false;
     window.on("close", (event) => {
       runFork(flushBoundsPersist);
       if (
@@ -1126,7 +1127,14 @@ export const make = Effect.gen(function* () {
       ) {
         // The renderer keeps the menu in sync while the Mac app has no visible window.
         event.preventDefault();
-        window.hide();
+        if (hideOnFullScreenExit) return;
+        // Hiding before macOS finishes leaving full screen strands the user in an empty Space.
+        if (window.isFullScreen()) {
+          hideOnFullScreenExit = true;
+          window.setFullScreen(false);
+        } else {
+          window.hide();
+        }
       }
     });
     // While a pop-out holds throttling off, this page reads as visible even when minimized or hidden.
@@ -1158,6 +1166,10 @@ export const make = Effect.gen(function* () {
       window.on("leave-full-screen", () => {
         syncMacosWindowButtons(window);
         window.webContents.send(WINDOW_FULLSCREEN_STATE_CHANNEL, false);
+        if (hideOnFullScreenExit) {
+          hideOnFullScreenExit = false;
+          window.hide();
+        }
       });
     }
 

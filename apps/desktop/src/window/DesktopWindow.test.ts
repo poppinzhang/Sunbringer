@@ -691,10 +691,31 @@ describe("DesktopWindow", () => {
           expect(event.preventDefault).toHaveBeenCalledTimes(platform === "darwin" ? 1 : 0);
           expect(fake.window.hide).toHaveBeenCalledTimes(platform === "darwin" ? 1 : 0);
           if (platform === "darwin") {
+            yield* windows.activate;
+            const hide = vi.mocked(fake.window.hide).mockClear();
+            fake.isFullScreen.mockReturnValue(true);
+            fake.windowListeners.get("enter-full-screen")!();
+            event.preventDefault.mockClear();
+            close(event);
+            expect(event.preventDefault).toHaveBeenCalledOnce();
+            expect(fake.setFullScreen).toHaveBeenCalledWith(false);
+
+            // Electron can report false while the native transition is still in progress.
+            fake.isFullScreen.mockReturnValue(false);
+            close(event);
+            expect(event.preventDefault).toHaveBeenCalledTimes(2);
+            expect(fake.setFullScreen).toHaveBeenCalledOnce();
+            expect(hide).not.toHaveBeenCalled();
+            fake.windowListeners.get("leave-full-screen")!();
+            expect(hide).toHaveBeenCalledOnce();
+
             reveal.mockClear();
             yield* windows.activate;
             expect(reveal).toHaveBeenLastCalledWith(fake.window);
             assert.equal(yield* Ref.get(createCount), 1);
+            fake.windowListeners.get("enter-full-screen")!();
+            fake.windowListeners.get("leave-full-screen")!();
+            expect(hide).toHaveBeenCalledOnce();
           }
           yield* Ref.set(state.quitting, true);
           event.preventDefault.mockClear();
