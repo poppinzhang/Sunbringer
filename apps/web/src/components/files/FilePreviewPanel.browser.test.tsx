@@ -1090,7 +1090,9 @@ describe("Markdown editor", () => {
 
   it("leaves a file that is too long to its source, and still renders it", async () => {
     using _settings = setup();
-    const contents = `# Changes\n\n${"A line of the changelog.\n\n".repeat(12_000)}`;
+    // Few but long paragraphs, because each one is slow to render.
+    const paragraph = "A line of the changelog. ".repeat(100);
+    const contents = `# Changes\n\n${`${paragraph}\n\n`.repeat(110)}`;
     await using screen = await render(markdownPreview(false, contents, "changes.md", true));
     await vi.waitFor(() =>
       expect(screen.container.querySelector("diffs-container")).not.toBeNull(),
