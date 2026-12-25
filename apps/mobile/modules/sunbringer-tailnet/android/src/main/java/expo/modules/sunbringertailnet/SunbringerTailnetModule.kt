@@ -31,10 +31,13 @@ class SunbringerTailnetModule : Module() {
       List(services.length()) { services.getJSONObject(it).toStringMap() }
     }.runOnQueue(networkQueue)
 
-    AsyncFunction("openRoute") { routeId: String -> Tailnet.openRoute(routeId) }.runOnQueue(networkQueue)
+    AsyncFunction("openRoute") { routeId: String ->
+      Tailnet.openRoute(routeId)
+    }.runOnQueue(networkQueue)
   }
 
   @Synchronized
+  @Suppress("TooGenericExceptionCaught") // gobind throws Exception; unwind before rethrowing.
   private fun start(controlURL: String) {
     val context = requireNotNull(appContext.reactContext).applicationContext
     Seq.setContext(context)
