@@ -4,6 +4,7 @@ import * as NodePath from "node:path";
 import * as NodeOS from "node:os";
 import * as NodeModule from "node:module";
 import * as NodeVM from "node:vm";
+import { ProjectTrustStore, SettingsManager } from "@earendil-works/pi-coding-agent";
 import { assert, describe, it } from "@effect/vitest";
 import { t3CodeOrchestrationSections } from "@t3tools/provider-core/server/orchestrationInstructions";
 import { PULL_REQUEST_LINKING_INSTRUCTIONS } from "@t3tools/provider-core/server/runtimeInstructions";
@@ -13,6 +14,8 @@ import {
   PI_T3_COMPACTION_POINT_COMMAND,
   PI_T3_COMPACTION_POINT_STATUS,
   PI_T3_PREPARED_COMPACTION_COMMAND,
+  PI_T3_PROJECT_TRUST_COMMAND,
+  PI_T3_PROJECT_TRUST_STATUS,
   PI_T3_SERVICE_TIER_COMMAND,
 } from "./mcpExtensionSource.ts";
 import { loadMcpBridge, mcpExtensionScript } from "./mcpBridge.testkit.ts";
@@ -146,29 +149,133 @@ describe("Pi orchestration prompt section", () => {
 });
 
 describe("Pi project trust", () => {
-  it.each([
-    { name: "a trusted folder", trusted: true, argv: [], notices: 0 },
-    { name: "an untrusted folder", trusted: false, argv: [], notices: 1 },
-    { name: "--no-approve", trusted: false, argv: ["--approve", "-na"], notices: 0 },
-  ])("sends $notices trust notice per session for $name", async ({ trusted, argv, notices }) => {
-    const sent: string[] = [];
+  // Pi's own store and settings, so a decision saved here is one the next Pi process reads.
+  const openFolder = async (
+    directory: string,
+    options: {
+      readonly trusted?: boolean;
+      readonly argv?: ReadonlyArray<string>;
+      readonly settings?: Record<string, unknown>;
+      readonly answer?: string;
+    } = {},
+  ) => {
+    const agentDir = NodePath.join(directory, "agent");
+    const cwd = NodePath.join(directory, "repos", "project");
+    await NodeFSP.mkdir(agentDir, { recursive: true });
+    await NodeFSP.mkdir(cwd, { recursive: true });
+    await NodeFSP.writeFile(
+      NodePath.join(agentDir, "settings.json"),
+      JSON.stringify(options.settings ?? {}),
+    );
+    const handlers: Array<readonly [string, (event: unknown, ctx: unknown) => unknown]> = [];
+    const commands = new Map<string, (args: string, ctx: unknown) => Promise<void>>();
+    await mcpExtensionScript.runInNewContext({
+      process: { env: {}, argv: ["node", "pi", ...(options.argv ?? [])] },
+      NodeFSP,
+      NodePath,
+      ProjectTrustStore,
+      SettingsManager,
+      getAgentDir: () => agentDir,
+      pi: {
+        on: (name: string, handler: (event: unknown, ctx: unknown) => unknown) =>
+          handlers.push([name, handler]),
+        registerCommand: (
+          name: string,
+          command: { handler: (args: string, ctx: unknown) => Promise<void> },
+        ) => commands.set(name, command.handler),
+      },
+    });
+    const statuses: Array<string | undefined> = [];
+    const notices: string[] = [];
     const ctx = {
-      cwd: "/repo",
-      isProjectTrusted: () => trusted,
-      ui: { notify: (message: string) => sent.push(message) },
+      cwd,
+      isProjectTrusted: () => options.trusted === true,
+      ui: {
+        notify: (message: string) => notices.push(message),
+        setStatus: (key: string, text?: string) => {
+          if (key === PI_T3_PROJECT_TRUST_STATUS) statuses.push(text);
+        },
+        select: async (_title: string, choices: ReadonlyArray<string>) =>
+          choices.find((choice) => choice.split(" (")[0] === options.answer),
+      },
     };
-    // Pi reruns extension factories on session replacement without asking about trust again.
-    for (const _session of [1, 2]) {
-      const handlers = (await loadHooks([], ["node", "pi", ...argv])) as Map<
-        string,
-        (event: unknown, ctx: unknown) => unknown
-      >;
-      for (const _turn of [1, 2]) await handlers.get("before_agent_start")!({}, ctx);
+    const emit = async (name: string) => {
+      for (const [event, handler] of handlers) if (event === name) await handler({}, ctx);
+    };
+    return {
+      cwd,
+      statuses,
+      store: new ProjectTrustStore(agentDir),
+      start: () => emit("session_start"),
+      turn: () => emit("before_agent_start"),
+      trust: () => commands.get(PI_T3_PROJECT_TRUST_COMMAND)!("", ctx),
+      untrustedNotices: () => notices.filter((notice) => notice.includes("is not trusted")),
+    };
+  };
+  const inTemporaryDirectory = async (run: (directory: string) => Promise<void>) => {
+    const directory = await NodeFSP.realpath(
+      await NodeFSP.mkdtemp(NodePath.join(NodeOS.tmpdir(), "pi-project-trust-")),
+    );
+    try {
+      await run(directory);
+    } finally {
+      await NodeFSP.rm(directory, { recursive: true });
     }
-    assert.equal(sent.length, notices * 2);
-    for (const message of sent)
-      assert.include(message, "for /repo because the folder is not trusted");
-  });
+  };
+
+  it.each([
+    { name: "an undecided folder", undecided: true },
+    { name: "a trusted folder", trusted: true, undecided: false },
+    { name: "a folder saved as not trusted", saved: ".", undecided: false },
+    { name: "a folder in one saved as not trusted", saved: "..", undecided: false },
+    {
+      name: "defaultProjectTrust never",
+      settings: { defaultProjectTrust: "never" },
+      undecided: false,
+    },
+    { name: "--no-approve", argv: ["--approve", "-na"], undecided: false },
+  ])("reports $name as undecided: $undecided", ({ undecided, saved, ...options }) =>
+    inTemporaryDirectory(async (directory) => {
+      const folder = await openFolder(directory, options);
+      if (saved !== undefined) folder.store.set(NodePath.join(folder.cwd, saved), false);
+      await folder.start();
+      assert.deepEqual(folder.statuses, undecided ? ["undecided"] : []);
+      // One notice per session, on the first turn that ran without anyone being asked.
+      await folder.turn();
+      await folder.turn();
+      assert.lengthOf(folder.untrustedNotices(), undecided ? 1 : 0);
+    }),
+  );
+
+  it.each([
+    { before: null, answer: "Trust", after: { path: ".", decision: true } },
+    { before: null, answer: "Trust parent folder", after: { path: "..", decision: true } },
+    { before: false, answer: "Trust parent folder", after: { path: "..", decision: true } },
+    { before: null, answer: "Not now", after: null },
+    { before: null, answer: undefined, after: null },
+    { before: true, answer: "Stop trusting", after: { path: ".", decision: false } },
+    { before: true, answer: "Keep trusting", after: { path: ".", decision: true } },
+  ])("saves only a choice made in /trust ($before, $answer)", ({ before, answer, after }) =>
+    inTemporaryDirectory(async (directory) => {
+      const folder = await openFolder(directory, answer === undefined ? {} : { answer });
+      folder.store.set(folder.cwd, before);
+      await folder.start();
+      const reported = folder.statuses.length;
+      await folder.trust();
+      const saved = folder.store.getEntry(folder.cwd);
+      assert.deepEqual(
+        saved,
+        after === null ? null : { ...after, path: NodePath.join(folder.cwd, after.path) },
+      );
+      assert.deepEqual(
+        folder.statuses.slice(reported),
+        (saved?.decision ?? null) === before ? [] : ["saved"],
+      );
+      // Whoever answered already knows, so the turn that follows has nothing to add.
+      await folder.turn();
+      assert.lengthOf(folder.untrustedNotices(), 0);
+    }),
+  );
 });
 
 describe("Pi image media types", () => {

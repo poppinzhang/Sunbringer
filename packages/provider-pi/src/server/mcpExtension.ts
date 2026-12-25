@@ -1,5 +1,8 @@
 // oxlint-disable effecttsgo/node-builtin-import, effecttsgo/global-fetch, t3code/no-global-process-runtime -- Pi runs this extension in its own Node process without Effect.
 import {
+  getAgentDir,
+  ProjectTrustStore,
+  SettingsManager,
   stripFrontmatter,
   type AgentToolResult,
   type CompactionResult,
@@ -333,20 +336,60 @@ function createMcpClient(endpoint: string, token: string) {
 }
 
 export default async function t3McpExtension(pi: ExtensionAPI) {
-  // RPC has no trust prompt, so Pi skips an untrusted folder's protected resources. Session
-  // replacement reruns this factory without project_trust, and Sunbringer drops notices outside a turn,
-  // so check each session's first turn. An explicit --no-approve is deliberate and stays quiet.
-  let projectTrustChecked = false;
+  // RPC has no trust prompt, so Pi skips an untrusted folder's protected resources. Report a folder
+  // nobody decided on, so Sunbringer can ask before a person's first turn. A saved decision,
+  // `defaultProjectTrust` and --no-approve stay quiet.
+  let projectTrustUndecided = false;
+  pi.on("session_start", (_event, ctx) => {
+    projectTrustUndecided =
+      !ctx.isProjectTrusted() &&
+      !process.argv.some((arg) => arg === "--no-approve" || arg === "-na") &&
+      new ProjectTrustStore(getAgentDir()).get(ctx.cwd) === null &&
+      SettingsManager.create(ctx.cwd, getAgentDir(), {
+        projectTrusted: false,
+      }).getDefaultProjectTrust() === "ask";
+    if (projectTrustUndecided) ctx.ui.setStatus(piMcpConfig.PROJECT_TRUST_STATUS, "undecided");
+  });
+  pi.registerCommand(piMcpConfig.PROJECT_TRUST_COMMAND, {
+    description: "Choose whether Pi loads this folder's project files",
+    handler: async (_args, ctx) => {
+      projectTrustUndecided = false;
+      const store = new ProjectTrustStore(getAgentDir());
+      // Pi looks decisions up from the real path, so a symlink's own parent would not cover it.
+      const folder = await NodeFSP.realpath(ctx.cwd);
+      const parent = NodePath.dirname(folder);
+      const trusted = store.get(folder) ?? ctx.isProjectTrusted();
+      // The first choice changes nothing: Sunbringer sends it when a person moves on without answering.
+      const [question, effect, choices] = trusted
+        ? ([
+            piMcpConfig.PROJECT_UNTRUST_TITLE,
+            "Pi will skip its settings, extensions, skills, prompts, MCP servers and system prompt files.",
+            ["Keep trusting", "Stop trusting"],
+          ] as const)
+        : ([
+            piMcpConfig.PROJECT_TRUST_TITLE,
+            "Pi will load its settings, skills, prompts, MCP servers and system prompt files, install its missing Pi packages, and run its extensions without asking.",
+            ["Not now", "Trust", `Trust parent folder (${parent})`],
+          ] as const);
+      const choice = await ctx.ui.select(`${question}\n${folder}\n\n${effect}`, [...choices]);
+      if (choice === undefined || choice === choices[0]) return;
+      store.setMany(
+        choice === choices[2]
+          ? [
+              { path: parent, decision: true },
+              { path: folder, decision: null },
+            ]
+          : [{ path: folder, decision: !trusted }],
+      );
+      ctx.ui.setStatus(piMcpConfig.PROJECT_TRUST_STATUS, "saved");
+    },
+  });
+  // The first turn that went ahead without asking, such as a scheduled or delegated one.
   pi.on("before_agent_start", (_event, ctx) => {
-    if (projectTrustChecked) return;
-    projectTrustChecked = true;
-    if (
-      ctx.isProjectTrusted() ||
-      process.argv.some((arg) => arg === "--no-approve" || arg === "-na")
-    )
-      return;
+    if (!projectTrustUndecided) return;
+    projectTrustUndecided = false;
     ctx.ui.notify(
-      `Pi did not load project settings, extensions, skills, prompts, MCP servers or system prompt files for ${ctx.cwd} because the folder is not trusted. To load them, run the configured Pi binary there with the same PI_CODING_AGENT_DIR (if set), trust the folder or its parent with /trust, then start a new thread in that same worktree. To trust every project, add --approve to Pi's launch arguments in Sunbringer settings; to keep them off without this notice, add --no-approve.`,
+      "Pi skipped this folder's project files because it is not trusted. Send /trust to load its settings, extensions, skills, prompts, MCP servers and system prompt files, then start a new thread in the same folder.",
       "warning",
     );
   });

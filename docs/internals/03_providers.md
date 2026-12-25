@@ -48,6 +48,8 @@ and permission claims match what the protocol can enforce.
   not fake a mode by auto-answering approvals in T3. Unoffered stored modes fall back to Supervised.
   Pass native approval and question option IDs through unchanged, and ensure every request can be
   declined.
+- **What only a person may grant is an approval, never a question.** Agents can answer a
+  thread's `user_input` requests over MCP, but not its approvals.
 - **Hide plan mode unless it produces proposed-plan cards.**
 - **Startup phases come from real signals.** An adapter reports the step a starting turn is on as
   `startupPhase` on its provider session, and only when the protocol says so: a notification or an
@@ -103,6 +105,9 @@ Traps that have broken multiple adapters:
   session's model selection instead.
 - **Early Stop.** Cancelling before the provider registers the prompt can be ignored or strand a
   session. Gate cancellation on the provider's turn-started signal.
+- **Waiting for a person in `startTurn`.** A thread's effects run one at a time, so an answer cannot
+  reach the adapter until `startTurn` returns. Start the turn, hold its prompt, and report it as
+  `promptDropped` until it leaves, so a Stop or a restart does not lose the message.
 - **Work outliving a turn.** Background tasks, subagents, and provider-initiated continuations can
   report after T3's turn settles. Route subagent updates by subagent (not active run), request
   continuations when needed, and report pending background work so idle cleanup does not kill the

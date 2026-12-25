@@ -1,12 +1,21 @@
 import { type ServerProviderSkill, type ServerProviderSlashCommand } from "@t3tools/contracts";
 import * as Predicate from "effect/Predicate";
 
-// Pi RPC get_commands omits TUI builtins. Advertise /compact so T3 can map it to RPC compact.
-const PI_COMPACT_SLASH_COMMAND: ServerProviderSlashCommand = {
-  name: "compact",
-  description: "Summarize the conversation and reduce context usage",
-  input: { hint: "Optional instructions" },
-};
+import { PI_T3_PROJECT_TRUST_COMMAND } from "./mcpExtensionSource.ts";
+
+// Pi RPC get_commands omits TUI builtins. Advertise the ones Sunbringer runs itself: /compact through
+// RPC compact, /trust through the extension it adds to a session.
+const PI_BUILTIN_SLASH_COMMANDS: ReadonlyArray<ServerProviderSlashCommand> = [
+  {
+    name: "compact",
+    description: "Summarize the conversation and reduce context usage",
+    input: { hint: "Optional instructions" },
+  },
+  {
+    name: PI_T3_PROJECT_TRUST_COMMAND,
+    description: "Choose whether Pi loads this folder's project files",
+  },
+];
 
 export interface PiCompactCommand {
   readonly customInstructions?: string;
@@ -26,7 +35,12 @@ export function parsePiCompactCommand(text: string): PiCompactCommand | null {
 export function withPiBuiltinSlashCommands(
   commands: ReadonlyArray<ServerProviderSlashCommand>,
 ): ReadonlyArray<ServerProviderSlashCommand> {
-  return [PI_COMPACT_SLASH_COMMAND, ...commands.filter((command) => command.name !== "compact")];
+  return [
+    ...PI_BUILTIN_SLASH_COMMANDS,
+    ...commands.filter(
+      (command) => !PI_BUILTIN_SLASH_COMMANDS.some((builtin) => builtin.name === command.name),
+    ),
+  ];
 }
 
 export interface PiDiscoveredCommands {

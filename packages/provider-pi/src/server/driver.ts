@@ -1,10 +1,13 @@
 // User-wide ~/.pi/agent state makes continuation identity use default instance grouping.
 import { ProviderDriverKind, type ServerProvider } from "@t3tools/contracts";
 import { PiSettings } from "../settings.ts";
+import type * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
+import * as Queue from "effect/Queue";
 import * as Schema from "effect/Schema";
+import * as Stream from "effect/Stream";
 import * as HttpClient from "effect/http/HttpClient";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
@@ -122,6 +125,9 @@ export const PiDriver: ProviderDriver<PiSettings, PiDriverEnv, PiUsageReaderEnv>
       ),
     );
 
+    // Trusting a folder adds its skills and commands, so the composer's catalog is read again.
+    const workspaceRescans = yield* Queue.unbounded<string, Cause.Done>();
+    yield* Effect.addFinalizer(() => Queue.end(workspaceRescans));
     const orchestrationAdapter = yield* makeLazyProviderAdapter({
       instanceId,
       driver: DRIVER_KIND,
@@ -136,6 +142,7 @@ export const PiDriver: ProviderDriver<PiSettings, PiDriverEnv, PiUsageReaderEnv>
           environment,
           enabled,
           config,
+          onProjectTrustSaved: (cwd) => Queue.offer(workspaceRescans, cwd).pipe(Effect.asVoid),
         }),
     });
     const textGeneration = yield* makeLazyProviderTextGeneration({
@@ -225,6 +232,7 @@ export const PiDriver: ProviderDriver<PiSettings, PiDriverEnv, PiUsageReaderEnv>
                 slashCommandsPending: false,
               })),
             ),
+      workspaceRescans: Stream.fromQueue(workspaceRescans),
       orchestrationAdapter,
       textGeneration,
     } satisfies ProviderInstance;

@@ -24,6 +24,12 @@ export const PI_T3_PREPARED_COMPACTION_COMMAND = "t3-prepared-compaction";
 export const PI_T3_COMPACTION_POINT_STATUS = "t3-compaction-point";
 // Turns that status on; Sunbringer sends it before each turn while background compaction is on.
 export const PI_T3_COMPACTION_POINT_COMMAND = "t3-compaction-point";
+// Pi's TUI name for it. Sunbringer also runs it before the first turn in a folder nobody decided on.
+export const PI_T3_PROJECT_TRUST_COMMAND = "trust";
+// "undecided" when Pi skipped a folder's project files without a decision, "saved" after an answer.
+export const PI_T3_PROJECT_TRUST_STATUS = "t3-project-trust";
+export const PI_T3_PROJECT_TRUST_TITLE = "Trust project folder?";
+export const PI_T3_PROJECT_UNTRUST_TITLE = "Stop trusting project folder?";
 // Pi's built-in compaction.reserveTokens.
 const PI_DEFAULT_COMPACTION_RESERVE_TOKENS = 16_384;
 // Anthropic models with fast mode (the \`speed\` field, no beta header); Pi's catalog lists no tiers for them.
@@ -113,6 +119,10 @@ export const piMcpConfig = {
   PREPARED_COMPACTION_COMMAND: PI_T3_PREPARED_COMPACTION_COMMAND,
   COMPACTION_POINT_STATUS: PI_T3_COMPACTION_POINT_STATUS,
   COMPACTION_POINT_COMMAND: PI_T3_COMPACTION_POINT_COMMAND,
+  PROJECT_TRUST_COMMAND: PI_T3_PROJECT_TRUST_COMMAND,
+  PROJECT_TRUST_STATUS: PI_T3_PROJECT_TRUST_STATUS,
+  PROJECT_TRUST_TITLE: PI_T3_PROJECT_TRUST_TITLE,
+  PROJECT_UNTRUST_TITLE: PI_T3_PROJECT_UNTRUST_TITLE,
   DEFAULT_COMPACTION_RESERVE_TOKENS: PI_DEFAULT_COMPACTION_RESERVE_TOKENS,
   ANTHROPIC_FAST_MODE_MODELS: PI_ANTHROPIC_FAST_MODE_MODELS,
   SKILL_MENTION_PATTERN: String.raw`(?<=(?:^|\s|${SCRIPT_PUNCTUATION.source})[*~]*)\p{Sc}((?:(?!${SCRIPT_PUNCTUATION.source})\S)+)`,

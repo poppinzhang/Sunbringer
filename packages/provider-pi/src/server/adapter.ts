@@ -28,6 +28,7 @@ import {
   type OrchestrationV2TurnItem,
   type OrchestrationV2UserInputQuestion,
   type ProviderApprovalDecision,
+  type ProviderApprovalOption,
   type ProviderInstanceId,
   type MessageId,
   type OrchestrationV2ProviderTurnTokenUsage,
@@ -105,6 +106,10 @@ import {
   PI_T3_COMPACTION_POINT_COMMAND,
   PI_T3_COMPACTION_POINT_STATUS,
   PI_T3_PREPARED_COMPACTION_COMMAND,
+  PI_T3_PROJECT_TRUST_COMMAND,
+  PI_T3_PROJECT_TRUST_STATUS,
+  PI_T3_PROJECT_TRUST_TITLE,
+  PI_T3_PROJECT_UNTRUST_TITLE,
   PI_T3_SERVICE_TIER_COMMAND,
 } from "./mcpExtensionSource.ts";
 import { PI_STANDARD_SERVICE_TIER } from "./modelCapabilities.ts";
@@ -147,6 +152,8 @@ export interface PiAdapterOptions {
       request: ProviderContinuationRequests.ProviderContinuationRequest,
     ) => Effect.Effect<void>;
   };
+  /** Someone decided whether Pi loads this folder's project files, so its skills may have changed. */
+  readonly onProjectTrustSaved?: (cwd: string) => Effect.Effect<void>;
 }
 
 function contentText(content: unknown): string {
@@ -382,6 +389,8 @@ interface PendingPiPrompt {
   readonly node: OrchestrationV2ExecutionNode;
   readonly turnItem: OrchestrationV2TurnItem;
   readonly customAnswerRoute: PiCustomAnswerRoute | undefined;
+  /** The choices of Sunbringer's folder trust dialog, shown as an approval. */
+  readonly trustOptions: ReadonlyArray<ProviderApprovalOption> | undefined;
 }
 
 /**
@@ -439,6 +448,8 @@ export const makePiAdapter = Effect.fn("makePiAdapter")(function* (options: PiAd
   const host = yield* ProviderHost.ProviderHost;
   const mcpSessions = yield* McpProviderSessions.McpProviderSessions;
   const { continuationRequests } = options;
+  // Folders a person left undecided. Their next threads start without asking again; /trust still does.
+  const trustPostponedFolders = new Set<string>();
 
   const protocolError = (detail: string, payload?: unknown) =>
     new ProviderAdapter.ProviderAdapterProtocolError({
@@ -665,8 +676,8 @@ export const makePiAdapter = Effect.fn("makePiAdapter")(function* (options: PiAd
       let unsolicitedActivityDetected = false;
       // Turn failures can leave Pi alive; pump termination retires the runtime.
       let runtimeRetired = false;
-      // Open while registration's lifecycle request may terminate Pi, so the pump awaits its replacement.
-      let registrationLifecycle: Deferred.Deferred<void> | null = null;
+      // Open while the current Pi may be terminated for a new one, so the pump awaits its replacement.
+      let replacementGate: Deferred.Deferred<void> | null = null;
       let pendingWake: PiWake | null = null;
       let extensionStatusReset: {
         previous: NonNullable<OrchestrationV2ProviderSession["extensionStatuses"]>;
@@ -742,13 +753,17 @@ export const makePiAdapter = Effect.fn("makePiAdapter")(function* (options: PiAd
       const preparedHandOffPermit = Semaphore.makeUnsafe(1);
       // Whether this adapter turned on the extension's compaction point reports.
       let compactionPointReporting = false;
+      // Whether this Pi skipped the folder's project files without a decision. Its first turn asks
+      // and holds its prompt meanwhile: replacing Pi any later could end work it still runs.
+      let projectTrust: "unreported" | "undecided" | "asking" | "settled" = "unreported";
+      let projectTrustGranted = false;
       const heldPrompts: Array<PiPromptSend> = [];
       // Prompts sent before the pump observed compaction_start are rejected
       // after it; they precede every prompt held since.
       let rejectedHeldCount = 0;
 
       const sendPrompt = Effect.fnUntraced(function* (prompt: PiPromptSend) {
-        if (nativeCompacting) {
+        if (nativeCompacting || projectTrust === "asking") {
           heldPrompts.push(prompt);
           return;
         }
@@ -759,6 +774,19 @@ export const makePiAdapter = Effect.fn("makePiAdapter")(function* (options: PiAd
           ProviderAdapter.ProviderAdapterProtocolError
         >();
         pendingPromptResponses.push({ ...prompt, id });
+      });
+      /** Sends what was held, in order. A stopping turn keeps its prompt, to report it undelivered. */
+      const releaseHeldPrompts = Effect.fnUntraced(function* () {
+        if (stopRequested) return null;
+        let releasedTurnId: OrchestrationV2ProviderTurn["id"] | null = null;
+        rejectedHeldCount = 0;
+        for (const held of heldPrompts.splice(0)) {
+          const turn = threadState?.activeTurn;
+          if (turn?.providerTurn.id !== held.providerTurnId || turn.interrupted) continue;
+          yield* sendPrompt(held);
+          releasedTurnId = held.providerTurnId;
+        }
+        return releasedTurnId;
       });
       // A just-released prompt has not started its run yet, so a settle probe
       // racing it would see Pi idle. Its ack re-arms the probe instead.
@@ -918,10 +946,10 @@ export const makePiAdapter = Effect.fn("makePiAdapter")(function* (options: PiAd
         return ordinal;
       };
 
-      const replaceConnection = Effect.fnUntraced(function* () {
+      const replaceConnection = Effect.fnUntraced(function* (sessionPath?: string) {
         yield* Scope.close(started.scope, Exit.void);
         yield* sessionEventPermit.withPermits(1)(cancelPendingPrompts(yield* DateTime.now));
-        started = yield* startConnection().pipe(
+        started = yield* startConnection(sessionPath).pipe(
           Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
         );
         connection = started.connection;
@@ -932,9 +960,28 @@ export const makePiAdapter = Effect.fn("makePiAdapter")(function* (options: PiAd
             preparedMayBeInstalled = false;
             compactionPointReporting = false;
             rejectedHeldCount = 0;
-            heldPrompts.length = 0;
+            // A prompt held for folder trust is what this replacement is for.
+            if (projectTrust !== "asking") {
+              projectTrust = "unreported";
+              heldPrompts.length = 0;
+            }
             if (threadState !== null) threadState.settledTurn = null;
           }),
+        );
+      });
+
+      const holdingEventPump = Effect.fnUntraced(function* <A, E, R>(
+        effect: Effect.Effect<A, E, R>,
+      ) {
+        const gate = yield* Deferred.make<void>();
+        replacementGate = gate;
+        return yield* effect.pipe(
+          Effect.ensuring(
+            Effect.suspend(() => {
+              if (replacementGate === gate) replacementGate = null;
+              return Deferred.succeed(gate, undefined);
+            }),
+          ),
         );
       });
 
@@ -2070,6 +2117,9 @@ export const makePiAdapter = Effect.fn("makePiAdapter")(function* (options: PiAd
         });
         const nodeId = idAllocator.derive.approvalNode({ requestId });
         const title = recordString(event, "title") ?? method;
+        const trustOptions = method === "select" ? piProjectTrustOptions(title, event) : undefined;
+        const approvalKind =
+          trustOptions !== undefined ? "permission" : method === "confirm" ? "command" : undefined;
         const threadId =
           turn?.turnInput.threadId ?? state?.providerThread.appThreadId ?? input.threadId;
         const providerThreadId = state?.providerThread.id ?? null;
@@ -2079,7 +2129,7 @@ export const makePiAdapter = Effect.fn("makePiAdapter")(function* (options: PiAd
           nodeId,
           providerTurnId,
           nativeRequestRef: providerRef(nativeRequestId),
-          kind: method === "confirm" ? "command" : "user_input",
+          kind: approvalKind ?? "user_input",
           status: "pending",
           responseCapability: { type: "live", providerSessionId: input.providerSessionId },
           createdAt,
@@ -2091,7 +2141,7 @@ export const makePiAdapter = Effect.fn("makePiAdapter")(function* (options: PiAd
           runId: turn?.turnInput.runId ?? null,
           parentNodeId: turn?.turnInput.rootNodeId ?? null,
           rootNodeId: turn?.turnInput.rootNodeId ?? nodeId,
-          kind: method === "confirm" ? "approval_request" : "user_input_request",
+          kind: approvalKind === undefined ? "user_input_request" : "approval_request",
           status: "waiting",
           countsForRun: false,
           providerThreadId,
@@ -2113,7 +2163,7 @@ export const makePiAdapter = Effect.fn("makePiAdapter")(function* (options: PiAd
           parentItemId: null,
           ordinal: turn === null ? 0 : itemOrdinal(turn, nativeRequestId),
           status: "waiting" as const,
-          title,
+          title: trustOptions === undefined ? title : title.split("\n", 1)[0]!,
           startedAt: createdAt,
           completedAt: null,
           updatedAt: createdAt,
@@ -2123,13 +2173,15 @@ export const makePiAdapter = Effect.fn("makePiAdapter")(function* (options: PiAd
             ? piAskUserSingleSelectQuestion(nativeRequestId, title, event, turn.toolArgs)
             : undefined;
         const turnItem: OrchestrationV2TurnItem =
-          method === "confirm"
+          method === "confirm" || trustOptions !== undefined
             ? {
                 ...itemBase,
                 type: "approval_request",
                 requestId,
-                requestKind: piApprovalRequestKind(title),
+                requestKind:
+                  trustOptions === undefined ? piApprovalRequestKind(title) : "permission",
                 prompt: recordString(event, "message") ?? title,
+                ...(trustOptions === undefined ? {} : { appName: "Pi", options: trustOptions }),
               }
             : {
                 ...itemBase,
@@ -2148,6 +2200,7 @@ export const makePiAdapter = Effect.fn("makePiAdapter")(function* (options: PiAd
           node,
           turnItem,
           customAnswerRoute: askUser?.customAnswerRoute,
+          trustOptions,
         };
         pendingPrompts.set(String(requestId), pending);
         yield* emit({
@@ -2301,6 +2354,12 @@ export const makePiAdapter = Effect.fn("makePiAdapter")(function* (options: PiAd
         const tokenUsage = readUsage ? yield* readTokenUsage(turn, completedAt) : undefined;
         const failure = interrupted ? null : (turn.rejectedPromptFailure ?? turn.failure);
         const status = interrupted ? "interrupted" : failure !== null ? "failed" : "completed";
+        // A prompt still held never reached Pi, so the thread's next turn has to carry it.
+        const dropped = heldPrompts.some(
+          (held) => held.kind === "turn_start" && held.providerTurnId === turn.providerTurn.id,
+        )
+          ? { promptDropped: true as const }
+          : {};
         yield* emit({
           type: "provider_turn.updated",
           driver: PI_PROVIDER,
@@ -2315,6 +2374,7 @@ export const makePiAdapter = Effect.fn("makePiAdapter")(function* (options: PiAd
               : { nativeThreadRef: state.providerThread.nativeThreadRef }),
             status,
             completedAt,
+            ...dropped,
             ...(tokenUsage === undefined ? {} : { tokenUsage }),
             turnTokenUsage: turnTokenUsage(turn, status),
             ...(turn.reportedModel === undefined ? {} : { model: turn.reportedModel }),
@@ -2369,6 +2429,7 @@ export const makePiAdapter = Effect.fn("makePiAdapter")(function* (options: PiAd
             failureItemOrdinal: itemOrdinal(turn, failureItemId),
             status: "failed",
             failure,
+            ...dropped,
             ...(!closed &&
             ([...piAsyncRuns.values()].some((run) => run.turn === turn) ||
               [...openTools.values()].some((toolTurn) => toolTurn === turn))
@@ -2391,6 +2452,7 @@ export const makePiAdapter = Effect.fn("makePiAdapter")(function* (options: PiAd
             runOrdinal: turn.turnInput.runOrdinal,
             status: interrupted ? "interrupted" : "completed",
             failure: null,
+            ...dropped,
             threadDisposition: "reusable",
           });
           const sessionFile = state.providerThread.nativeThreadRef?.nativeId;
@@ -2490,6 +2552,23 @@ export const makePiAdapter = Effect.fn("makePiAdapter")(function* (options: PiAd
               model === undefined || tokens === undefined || tokens === 0
                 ? null
                 : { model, tokens };
+            return;
+          }
+          if (recordString(event, "statusKey") === PI_T3_PROJECT_TRUST_STATUS) {
+            if (recordString(event, "statusText") !== "saved") {
+              if (projectTrust === "unreported") projectTrust = "undecided";
+              return;
+            }
+            if (options.onProjectTrustSaved !== undefined) yield* options.onProjectTrustSaved(cwd);
+            const trustTurn = threadState?.activeTurn ?? null;
+            // The first turn's own request restarts Pi, so its answer already applies.
+            if (trustTurn !== null && projectTrust !== "asking")
+              yield* emitSystemNotice(
+                trustTurn,
+                `project-trust:${trustTurn.providerTurn.id}`,
+                "Saved. Pi applies it when it next starts, so start a new thread in this folder to use it now.",
+                "info",
+              );
             return;
           }
           yield* updateExtensionStatus(event);
@@ -3090,6 +3169,7 @@ export const makePiAdapter = Effect.fn("makePiAdapter")(function* (options: PiAd
             }
             if (
               turn.manualCompactInFlight ||
+              heldPrompts.some((held) => held.providerTurnId === turn.providerTurn.id) ||
               pendingCompactResponses.some(
                 (pending) => pending.providerTurnId === turn.providerTurn.id,
               ) ||
@@ -3142,7 +3222,7 @@ export const makePiAdapter = Effect.fn("makePiAdapter")(function* (options: PiAd
               PiRpcError: Effect.fnUntraced(function* (error: PiRpcError) {
                 // Let activation replace the failed startup before publishing its transport error.
                 if (initialActivationPending) yield* Deferred.await(initialActivationDone);
-                if (registrationLifecycle !== null) yield* Deferred.await(registrationLifecycle);
+                if (replacementGate !== null) yield* Deferred.await(replacementGate);
                 if (activeConnection !== connection) return undefined;
                 return yield* error;
               }),
@@ -3166,20 +3246,8 @@ export const makePiAdapter = Effect.fn("makePiAdapter")(function* (options: PiAd
                     Effect.forkIn(scope),
                   );
                 }
-                // Send before the handler can probe settlement, so Pi sees the
-                // prompt first. Prompts whose turn ended or is stopping are dropped.
-                rejectedHeldCount = 0;
-                for (const held of heldPrompts.splice(0)) {
-                  const turn = threadState?.activeTurn;
-                  if (
-                    turn?.providerTurn.id !== held.providerTurnId ||
-                    turn.interrupted ||
-                    stopRequested
-                  )
-                    continue;
-                  yield* sendPrompt(held);
-                  releasedPromptTurnId = held.providerTurnId;
-                }
+                // Send before the handler can probe settlement, so Pi sees the prompt first.
+                releasedPromptTurnId = yield* releaseHeldPrompts();
               }
               yield* handleSessionEvent(event).pipe(
                 Effect.ensuring(Effect.sync(() => (releasedPromptTurnId = null))),
@@ -3875,6 +3943,42 @@ export const makePiAdapter = Effect.fn("makePiAdapter")(function* (options: PiAd
         return yield* forkSessionIntoCwd(sessionFile, { type: "nothing" }, providerThreadCreatedAt);
       });
 
+      const forgetNativeSettings = () => {
+        appliedModel = null;
+        appliedThinking = null;
+        appliedSessionName = null;
+        baselineModel = null;
+        baselineThinking = null;
+        contextWindow = null;
+        compactionPoint = null;
+      };
+
+      const captureNativeDefaults = Effect.fnUntraced(function* (stateData: unknown) {
+        if (discoveredModels === null) yield* discoverModels();
+        contextWindow = rememberModelContextWindow(recordField(stateData, "model"));
+        // Capture each baseline before applying selections so our own choices cannot become Pi defaults.
+        if (baselineModel === null && appliedModel === null) {
+          const stateModel = recordField(stateData, "model");
+          const provider = recordString(stateModel, "provider");
+          const modelId = recordString(stateModel, "id");
+          if (provider !== undefined && modelId !== undefined) {
+            baselineModel = { provider, modelId };
+          }
+        }
+        if (baselineThinking === null && appliedThinking === null) {
+          baselineThinking = recordString(stateData, "thinkingLevel") ?? null;
+          appliedThinking = baselineThinking;
+        }
+      });
+
+      const captureLeafCursor = Effect.fnUntraced(function* () {
+        const baselineEntries = yield* request({ type: "get_entries" }).pipe(
+          Effect.orElseSucceed(() => undefined),
+        );
+        lastKnownLeaf = recordString(baselineEntries, "leafId") ?? null;
+        leafCursorStale = baselineEntries === undefined;
+      });
+
       const registerThread = Effect.fnUntraced(
         function* (threadInput: ProviderAdapter.ProviderAdapterEnsureThreadInput, publish = true) {
           if (rollbackBarrier !== null)
@@ -3922,13 +4026,7 @@ export const makePiAdapter = Effect.fn("makePiAdapter")(function* (options: PiAd
             lastNativeThreadId = resumeId ?? lastNativeThreadId;
             // Failed lifecycle operations can still change native sessions; invalidate bindings and defaults.
             threadState = null;
-            appliedModel = null;
-            appliedThinking = null;
-            appliedSessionName = null;
-            baselineModel = null;
-            baselineThinking = null;
-            contextWindow = null;
-            compactionPoint = null;
+            forgetNativeSettings();
             const lifecycle =
               resumeId != null && existing !== undefined
                 ? reportingResume(
@@ -3938,23 +4036,17 @@ export const makePiAdapter = Effect.fn("makePiAdapter")(function* (options: PiAd
                     }),
                   )
                 : lifecycleRequest({ type: "new_session" });
-            const gate = yield* Deferred.make<void>();
-            registrationLifecycle = gate;
-            const result = yield* lifecycle.pipe(
-              // The failed request terminated Pi; a fresh-session fallback needs a live one.
-              Effect.tapError((error) =>
-                (error._tag === "PiRpcError" || error._tag === "PiRpcTimeoutError") &&
-                !closed &&
-                !stopRequested &&
-                !unsolicitedActivityDetected
-                  ? replaceConnection().pipe(Effect.ignore)
-                  : Effect.void,
-              ),
-              Effect.ensuring(
-                Effect.suspend(() => {
-                  if (registrationLifecycle === gate) registrationLifecycle = null;
-                  return Deferred.succeed(gate, undefined);
-                }),
+            const result = yield* holdingEventPump(
+              lifecycle.pipe(
+                // The failed request terminated Pi; a fresh-session fallback needs a live one.
+                Effect.tapError((error) =>
+                  (error._tag === "PiRpcError" || error._tag === "PiRpcTimeoutError") &&
+                  !closed &&
+                  !stopRequested &&
+                  !unsolicitedActivityDetected
+                    ? replaceConnection().pipe(Effect.ignore)
+                    : Effect.void,
+                ),
               ),
             );
             if (recordField(result, "cancelled") === true) {
@@ -3963,21 +4055,7 @@ export const makePiAdapter = Effect.fn("makePiAdapter")(function* (options: PiAd
             stateData = undefined;
           }
           stateData ??= yield* request({ type: "get_state" });
-          if (discoveredModels === null) yield* discoverModels();
-          contextWindow = rememberModelContextWindow(recordField(stateData, "model"));
-          // Capture each baseline before applying selections so our own choices cannot become Pi defaults.
-          if (baselineModel === null && appliedModel === null) {
-            const stateModel = recordField(stateData, "model");
-            const provider = recordString(stateModel, "provider");
-            const modelId = recordString(stateModel, "id");
-            if (provider !== undefined && modelId !== undefined) {
-              baselineModel = { provider, modelId };
-            }
-          }
-          if (baselineThinking === null && appliedThinking === null) {
-            baselineThinking = recordString(stateData, "thinkingLevel") ?? null;
-            appliedThinking = baselineThinking;
-          }
+          yield* captureNativeDefaults(stateData);
           // switch_session accepts a file path, not Pi's display session UUID.
           const nativeId = stateSessionFile(stateData);
           if (nativeId === undefined) {
@@ -4042,11 +4120,7 @@ export const makePiAdapter = Effect.fn("makePiAdapter")(function* (options: PiAd
               supersededSessionFiles: new Set(),
             };
           }
-          const baselineEntries = yield* request({ type: "get_entries" }).pipe(
-            Effect.orElseSucceed(() => undefined),
-          );
-          lastKnownLeaf = recordString(baselineEntries, "leafId") ?? null;
-          leafCursorStale = baselineEntries === undefined;
+          yield* captureLeafCursor();
           if (publish)
             yield* emit({
               type: "provider_thread.updated",
@@ -4185,6 +4259,91 @@ export const makePiAdapter = Effect.fn("makePiAdapter")(function* (options: PiAd
           Effect.ignore,
         );
       });
+
+      const prepareTurn = Effect.fnUntraced(function* (
+        turnInput: ProviderAdapter.ProviderAdapterTurnInput,
+        continuation: boolean,
+      ) {
+        if (!continuation) yield* applySelection(turnInput.modelSelection);
+        yield* syncBackgroundCompaction(continuation);
+        if (turnInput.appThread.title !== appliedSessionName) {
+          yield* request({
+            type: "set_session_name",
+            name: turnInput.appThread.title,
+          }).pipe(
+            Effect.tap(() => Effect.sync(() => (appliedSessionName = turnInput.appThread.title))),
+            Effect.ignore,
+          );
+        }
+      });
+
+      // Pi decides trust when it launches, so a folder trusted now needs a new process.
+      const restartInTrustedFolder = Effect.fnUntraced(function* (
+        state: PiThreadState,
+        turnInput: ProviderAdapter.ProviderAdapterTurnInput,
+      ) {
+        yield* sessionEventPermit.withPermits(1)(clearExtensionStatuses());
+        yield* holdingEventPump(
+          connection.terminate.pipe(
+            // Pi keeps this path even for a session it has not written yet.
+            Effect.andThen(
+              replaceConnection(state.providerThread.nativeThreadRef?.nativeId ?? undefined),
+            ),
+          ),
+        );
+        // A Stop that came between the two processes had none to terminate.
+        if (closed || stopRequested) return yield* connection.terminate;
+        // Project settings and extensions can change Pi's defaults and models.
+        forgetNativeSettings();
+        discoveredModels = null;
+        const stateData = yield* request({ type: "get_state" }, PI_SESSION_TIMEOUT_MS);
+        adoptLiveSessionFile(state, stateData);
+        yield* captureNativeDefaults(stateData);
+        yield* captureLeafCursor();
+        yield* prepareTurn(turnInput, false);
+      });
+
+      // Runs beside startTurn, which must return first: the server delivers a thread's answers only
+      // once its turn has started.
+      const askProjectTrust = Effect.fn("PiAdapter.askProjectTrust")(
+        function* (state: PiThreadState, turn: ActivePiTurn) {
+          projectTrustGranted = false;
+          // No deadline: a person answers in their own time.
+          yield* request(
+            { type: "prompt", message: `/${PI_T3_PROJECT_TRUST_COMMAND}` },
+            Number.POSITIVE_INFINITY,
+          );
+          if (projectTrustGranted) yield* restartInTrustedFolder(state, turn.turnInput);
+          else trustPostponedFolders.add(cwd);
+          yield* sessionEventPermit.withPermits(1)(
+            Effect.gen(function* () {
+              projectTrust = "settled";
+              if ((yield* releaseHeldPrompts()) === null) return;
+              // The prompt has left for Pi, so the turn no longer counts as undelivered.
+              yield* emit({
+                type: "provider_turn.updated",
+                driver: PI_PROVIDER,
+                threadId: turn.turnInput.threadId,
+                providerTurn: turn.providerTurn,
+              });
+            }),
+          );
+        },
+        (effect, state, turn) =>
+          effect.pipe(
+            Effect.catchCause((cause) =>
+              sessionEventPermit.withPermits(1)(
+                Effect.suspend(() => {
+                  projectTrust = "settled";
+                  // Stop and a closed session end the turn themselves.
+                  if (state.activeTurn !== turn || closed || stopRequested) return Effect.void;
+                  turn.failure = makeProviderFailure({ cause, class: "provider_error" });
+                  return finalizeTurn(state);
+                }),
+              ),
+            ),
+          ),
+      );
 
       const resolvePromptPayload = Effect.fnUntraced(function* (
         text: string,
@@ -4333,19 +4492,7 @@ export const makePiAdapter = Effect.fn("makePiAdapter")(function* (options: PiAd
             const continuation =
               turnInput.message.createdBy === "agent" &&
               turnInput.message.creationSource === "provider";
-            if (!continuation) yield* applySelection(turnInput.modelSelection);
-            yield* syncBackgroundCompaction(continuation);
-            if (turnInput.appThread.title !== appliedSessionName) {
-              yield* request({
-                type: "set_session_name",
-                name: turnInput.appThread.title,
-              }).pipe(
-                Effect.tap(() =>
-                  Effect.sync(() => (appliedSessionName = turnInput.appThread.title)),
-                ),
-                Effect.ignore,
-              );
-            }
+            yield* prepareTurn(turnInput, continuation);
             // Resolve attachments before turn installation so failures cannot strand activeTurn.
             // Inject instructions through before_agent_start; wrapping user text breaks slash-command expansion.
             const compactCommand = continuation
@@ -4435,6 +4582,15 @@ export const makePiAdapter = Effect.fn("makePiAdapter")(function* (options: PiAd
                 };
                 state.activeTurn = activeTurn;
                 activeTurn.adoptedWake = wake !== null && !continuation;
+                // Turns no person sent go on without project files, and Pi's extension says so.
+                const asksProjectTrust =
+                  projectTrust === "undecided" &&
+                  !trustPostponedFolders.has(cwd) &&
+                  wake === null &&
+                  payload !== null &&
+                  canSuggestPrompt(turnInput) &&
+                  turnInput.message.text.trim() !== `/${PI_T3_PROJECT_TRUST_COMMAND}`;
+                projectTrust = asksProjectTrust ? "asking" : "settled";
                 yield* releaseAsyncCompletionWakeHolds();
                 if (compactCommand !== null) {
                   yield* connection.send(compactRpcRecord(compactCommand));
@@ -4454,11 +4610,16 @@ export const makePiAdapter = Effect.fn("makePiAdapter")(function* (options: PiAd
                     },
                   });
                 }
+                if (asksProjectTrust)
+                  yield* askProjectTrust(state, activeTurn).pipe(Effect.forkIn(scope));
                 yield* emit({
                   type: "provider_turn.updated",
                   driver: PI_PROVIDER,
                   threadId: turnInput.threadId,
-                  providerTurn,
+                  // Until the held prompt leaves, a server restart must send it again.
+                  providerTurn: asksProjectTrust
+                    ? { ...providerTurn, promptDropped: true }
+                    : providerTurn,
                 });
                 yield* updateProviderThread(state, {
                   status: "active",
@@ -4587,7 +4748,8 @@ export const makePiAdapter = Effect.fn("makePiAdapter")(function* (options: PiAd
               turn.settleWhenIdle ||
               turn.activeCompaction !== null ||
               turn.manualCompactInFlight ||
-              nativeCompacting
+              nativeCompacting ||
+              projectTrust === "asking"
             ) {
               // Generic abort misses manual compaction; terminate so Stop covers /compact and recovery.
               stopRequested = true;
@@ -4666,6 +4828,9 @@ export const makePiAdapter = Effect.fn("makePiAdapter")(function* (options: PiAd
               ]);
               response = { value: route.sentinel };
             }
+            if (pending.trustOptions !== undefined)
+              projectTrustGranted =
+                requestInput.decision === "accept" || requestInput.decision === "acceptAlways";
             yield* connection.send({
               type: "extension_ui_response",
               id: pending.nativeRequestId,
@@ -5724,11 +5889,37 @@ function piAskUserSingleSelectQuestion(
   return undefined;
 }
 
+const PI_PROJECT_TRUST_DECISIONS = ["decline", "accept", "acceptAlways"] as const;
+
+/**
+ * Sunbringer's folder trust dialog becomes an approval, not a question: agents can answer a thread's
+ * questions over MCP, but only a person may let a folder's extensions run.
+ */
+function piProjectTrustOptions(
+  title: string,
+  event: PiRpcRecord,
+): ReadonlyArray<ProviderApprovalOption> | undefined {
+  const labels = event["options"];
+  if (
+    !Array.isArray(labels) ||
+    !(title.startsWith(PI_T3_PROJECT_TRUST_TITLE) || title.startsWith(PI_T3_PROJECT_UNTRUST_TITLE))
+  )
+    return undefined;
+  return PI_PROJECT_TRUST_DECISIONS.slice(0, labels.length).map((decision, index) => ({
+    decision,
+    label: String(labels[index]),
+  }));
+}
+
 function piUiResponse(
   pending: PendingPiPrompt,
   decision: ProviderApprovalDecision | undefined,
   answers: Record<string, unknown> | undefined,
 ): PiRpcRecord {
+  if (pending.trustOptions !== undefined) {
+    const option = pending.trustOptions.find((candidate) => candidate.decision === decision);
+    return option === undefined ? { cancelled: true } : { value: option.label };
+  }
   if (pending.method === "confirm") {
     if (decision === "accept" || decision === "acceptForSession") return { confirmed: true };
     if (decision === "decline") return { confirmed: false };
@@ -5748,9 +5939,12 @@ export type PiAdapterDriverEnv =
   | McpProviderSessions.McpProviderSessions
   | ProviderHost.ProviderHost;
 
-export const PiAdapterDriver: ProviderAdapterDriver<PiSettings, PiAdapterDriverEnv> = {
+export const PiAdapterDriver = {
   create: Effect.fn("PiAdapterDriver.create")(
-    function* (input: ProviderAdapterDriverCreateInput<PiSettings>) {
+    function* (
+      input: ProviderAdapterDriverCreateInput<PiSettings> &
+        Pick<PiAdapterOptions, "onProjectTrustSaved">,
+    ) {
       const hostEnvironment = yield* HostProcess.Environment;
       const continuationRequests = yield* ProviderContinuationRequests.ProviderContinuationRequests;
       return yield* makePiAdapter({
@@ -5758,6 +5952,9 @@ export const PiAdapterDriver: ProviderAdapterDriver<PiSettings, PiAdapterDriverE
         settings: { ...input.config, enabled: input.enabled },
         environment: yield* mergeProviderInstanceEnvironment(input.environment, hostEnvironment),
         continuationRequests,
+        ...(input.onProjectTrustSaved === undefined
+          ? {}
+          : { onProjectTrustSaved: input.onProjectTrustSaved }),
       });
     },
     (effect, input) =>
@@ -5773,4 +5970,4 @@ export const PiAdapterDriver: ProviderAdapterDriver<PiSettings, PiAdapterDriverE
         ),
       ),
   ),
-};
+} satisfies ProviderAdapterDriver<PiSettings, PiAdapterDriverEnv>;

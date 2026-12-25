@@ -27,8 +27,24 @@ Run your existing [Pi](https://pi.dev) (**0.84.3+**, Node.js **22.19+**) install
 
 **Auto** is not supported (behaves as Supervised). Changing modes restarts the Pi session and resumes the same conversation. Note that permissions govern Pi tool calls—not an OS sandbox.
 
+## Project trust
+
+A project can bring its own Pi settings, extensions, skills, prompts, MCP servers, and system prompt files. Pi loads them only from folders you trust, because project extensions run code on the server machine in every permission mode.
+
+When you send the first message in a folder with such files, the thread asks what to do:
+
+- **Trust** loads them, starting with that message.
+- **Trust parent folder** also covers the other folders in it. Choose it in a worktree thread to trust all of that project's worktrees at once.
+- **Not now** continues without them. Sunbringer asks again after it restarts.
+
+Send `/trust` to trust a folder later, or to stop trusting one, then start a new thread in the same folder. Pi in a terminal shares these decisions.
+
+Scheduled tasks and delegated agents don't wait for an answer. In a folder you have not trusted, they run without its project files and say so in the thread.
+
+To skip the question for every project, add `--approve` to **Launch arguments**, or `--no-approve` to keep project files off.
+
 ## Troubleshooting
 
-- **Untrusted project folder**: If Pi skips project extensions/skills/MCP, run `pi` in that folder on the server (with the same `PI_CODING_AGENT_DIR` if set), run `/trust`, and start a new thread in that worktree. Add `--no-approve` to launch arguments to keep project files disabled without the notice.
+- **Project skills or extensions are missing**: Send `/trust` in the project, then start a new thread in the same folder.
 - **Discovery fails**: Sunbringer keeps Pi usable with `Pi default` so an interactive session can handle startup prompts.
 - **Context window**: Enable **Settings → Appearance → Thread details → Context window** (some model providers report usage only after the first reply completes).

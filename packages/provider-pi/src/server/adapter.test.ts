@@ -21,6 +21,7 @@ import {
   type OrchestrationV2Subagent,
   type OrchestrationV2TurnItem,
   OrchestrationV2UserInputQuestion,
+  type ProviderApprovalDecision,
 } from "@t3tools/contracts";
 import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderSessions";
 import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
@@ -51,6 +52,7 @@ import * as Scope from "effect/Scope";
 import * as Sink from "effect/Sink";
 import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
+import * as ChildProcess from "effect/process/ChildProcess";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
 import { turnItemOutputText } from "../../../client-runtime/src/work-log/itemDetail.ts";
@@ -77,6 +79,9 @@ import {
   PI_T3_COMPACTION_POINT_STATUS,
   PI_T3_MCP_EXTENSION_FILENAME,
   PI_T3_PREPARED_COMPACTION_COMMAND,
+  PI_T3_PROJECT_TRUST_COMMAND,
+  PI_T3_PROJECT_TRUST_STATUS,
+  PI_T3_PROJECT_TRUST_TITLE,
   PI_T3_SERVICE_TIER_COMMAND,
 } from "./mcpExtensionSource.ts";
 import { makePiRpcConnection, PiRpcTimeoutError } from "./rpc.ts";
@@ -214,6 +219,49 @@ const openPiSession = Effect.fn("PiTest.openSession")(function* (options: OpenPi
 const openPi = Effect.fn("PiTest.open")(function* (options: OpenPiOptions = {}) {
   const opened = yield* openPiSession(options);
   return { ...opened, thread: yield* opened.harness.ensureThread() };
+});
+
+/** A Pi that skipped its folder's project files because nobody decided whether to trust it. */
+const openUndecidedFolder = Effect.fn("PiTest.openUndecidedFolder")(function* () {
+  const fake = yield* makeFakePi();
+  const restarted = yield* makeFakePi();
+  const launches: Array<ReadonlyArray<string>> = [];
+  const { harness } = yield* openPiSession({
+    fake,
+    model: "test/model",
+    spawner: ChildProcessSpawner.make((command) => {
+      if (ChildProcess.isStandardCommand(command)) launches.push(command.args.map(String));
+      return (launches.length === 1 ? fake : restarted).spawner.spawn(command);
+    }),
+  });
+  yield* fake.emit(pi.status(PI_T3_PROJECT_TRUST_STATUS, "undecided"));
+  return { fake, restarted, launches, harness, thread: yield* harness.ensureThread() };
+});
+
+/** Starts a turn that waits at the folder trust dialog Pi's extension shows for `/trust`. */
+const askFolderTrust = Effect.fn("PiTest.askFolderTrust")(function* (
+  thread: AdapterHarness.ThreadHandle,
+  fake: FakePi,
+) {
+  fake.deferNextLifecycle("prompt");
+  const turn = yield* thread.startTurn("Hello pi");
+  const command = yield* fake.takeRequest("prompt");
+  assert.equal(command["message"], `/${PI_T3_PROJECT_TRUST_COMMAND}`);
+  yield* fake.emit(
+    pi.select("ui-folder", `${PI_T3_PROJECT_TRUST_TITLE}\n/repo`, [
+      "Not now",
+      "Trust",
+      "Trust parent folder (/)",
+    ]),
+  );
+  const request = yield* turn.awaitRequest();
+  const answer = Effect.fnUntraced(function* (decision: ProviderApprovalDecision) {
+    yield* turn.respond({ requestId: request.id, decision });
+    const response = yield* fake.takeRequest("extension_ui_response");
+    yield* fake.emit(pi.promptAck({ id: command["id"], data: { disposition: "handled" } }));
+    return response;
+  });
+  return { turn, request, answer };
 });
 
 const beginTurn = Effect.fn("PiTest.beginTurn")(function* (
@@ -6348,6 +6396,124 @@ describe("PiAdapter", () => {
       yield* fake.emit(pi.confirm("ui-other", "Run project extensions?", "A different project."));
       const other = yield* harness.awaitRequest((r) => r.nativeRequestRef?.nativeId === "ui-other");
       assert.equal(other.nativeRequestRef?.nativeId, "ui-other");
+    }),
+  );
+
+  piEach(
+    [
+      { decision: "accept", answer: { value: "Trust" }, restarts: true },
+      { decision: "acceptAlways", answer: { value: "Trust parent folder (/)" }, restarts: true },
+      { decision: "decline", answer: { value: "Not now" }, restarts: false },
+      { decision: "cancel", answer: { cancelled: true }, restarts: false },
+    ] as const,
+    "asks to trust an undecided folder before a person's first prompt ($decision)",
+    Effect.fnUntraced(function* ({ decision, answer: expected, restarts }) {
+      const { fake, restarted, launches, harness, thread } = yield* openUndecidedFolder();
+      const { turn, request, answer } = yield* askFolderTrust(thread, fake);
+      const item = yield* awaitItem(harness, "approval_request");
+      // Agents can answer a user_input request over MCP; this one must stay an approval.
+      assert.equal(request.kind, "permission");
+      assert.deepEqual(item.options, [
+        { decision: "decline", label: "Not now" },
+        { decision: "accept", label: "Trust" },
+        { decision: "acceptAlways", label: "Trust parent folder (/)" },
+      ]);
+      yield* turn.steer("And check the tests");
+      assert.isTrue((yield* turn.awaitStarted()).promptDropped);
+
+      assert.deepEqual(yield* answer(decision), {
+        type: "extension_ui_response",
+        id: "ui-folder",
+        ...expected,
+      });
+      const running = restarts ? restarted : fake;
+      const sent = [yield* running.takeRequest("prompt"), yield* running.takeRequest("prompt")];
+      assert.deepEqual(
+        sent.map((prompt) => prompt["message"]),
+        ["Hello pi", "And check the tests"],
+      );
+      assert.equal(running.promptModels[0], "test/model");
+      assert.equal(launches.length, restarts ? 2 : 1);
+      if (restarts) assert.include(launches[1]!.join(" "), `--session ${FAKE_SESSION_FILE}`);
+
+      yield* running.emitTurnEnd("Done");
+      const terminal = yield* turn.awaitTerminal();
+      assert.equal(terminal.status, "completed");
+      assert.isUndefined(terminal.promptDropped);
+      assert.isUndefined(harness.providerTurns()[0]?.promptDropped);
+      yield* finishTurn(thread, running, "Again");
+      assert.equal(launches.length, restarts ? 2 : 1);
+    }),
+  );
+
+  piTest(
+    "does not ask about a postponed folder again in the next thread",
+    Effect.gen(function* () {
+      const { fake, restarted: next, harness, thread } = yield* openUndecidedFolder();
+      const { answer } = yield* askFolderTrust(thread, fake);
+      yield* answer("decline");
+      yield* fake.takeRequest("prompt");
+
+      const nextHarness = yield* AdapterHarness.open(harness.adapter, {
+        threadId: ThreadId.make("thread-pi-next"),
+        providerSessionId: ProviderSessionId.make("provider-session-pi-next"),
+        modelSelection: sel("test/model"),
+        runtimePolicy: BASE_POLICY,
+      });
+      yield* next.emit(pi.status(PI_T3_PROJECT_TRUST_STATUS, "undecided"));
+      yield* finishTurn(yield* nextHarness.ensureThread(), next, "Next thread");
+      assert.deepEqual(
+        next.requestsOf("prompt").map((prompt) => prompt["message"]),
+        ["Next thread"],
+      );
+    }),
+  );
+
+  piEach(
+    [
+      { ending: "Stop while it asks", status: "interrupted" },
+      { ending: "Stop while the trusted Pi starts", status: "interrupted" },
+      { ending: "a trusted Pi that cannot start", status: "failed" },
+    ] as const,
+    "reports the held prompt as undelivered after $ending",
+    Effect.fnUntraced(function* ({ ending, status }) {
+      const { fake, restarted, harness, thread } = yield* openUndecidedFolder();
+      const { turn, request, answer } = yield* askFolderTrust(thread, fake);
+      if (ending === "Stop while the trusted Pi starts") {
+        const starting = yield* Deferred.make<void>();
+        restarted.deferNextState(starting);
+        yield* answer("accept");
+        yield* Deferred.await(starting);
+      }
+      if (status === "interrupted") {
+        yield* turn.interrupt({ requestRuntimeRestart: true });
+      } else {
+        yield* restarted.closeStdout;
+        yield* answer("accept");
+      }
+      const terminal = yield* turn.awaitTerminal();
+      assert.equal(terminal.status, status);
+      assert.isTrue(terminal.promptDropped);
+      assert.notEqual(harness.requests().find(({ id }) => id === request.id)?.status, "pending");
+      for (const process of [fake, restarted])
+        assert.notInclude(
+          process.requestsOf("prompt").map((prompt) => prompt["message"]),
+          "Hello pi",
+        );
+    }),
+  );
+
+  piTest(
+    "starts a turn no person sent without asking to trust the folder",
+    Effect.gen(function* () {
+      const { fake, harness, thread } = yield* openUndecidedFolder();
+      const terminal = yield* finishTurn(thread, fake, "Nightly check", { createdBy: "agent" });
+      assert.equal(terminal.status, "completed");
+      assert.deepEqual(
+        fake.requestsOf("prompt").map((request) => request["message"]),
+        ["Nightly check"],
+      );
+      assert.lengthOf(harness.requests(), 0);
     }),
   );
 
