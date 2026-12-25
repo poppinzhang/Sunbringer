@@ -1,12 +1,10 @@
+import { PROVIDER_SEND_TURN_MAX_INPUT_CHARS } from "@t3tools/contracts/chatAttachment";
+import { EnvironmentId, MessageId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import {
-  PROVIDER_SEND_TURN_MAX_INPUT_CHARS,
   ComposerContextId,
-  EnvironmentId,
-  MessageId,
-  ThreadId,
   type OrchestrationMessageContext,
-  type ServerProviderSkill,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/composerContext";
+import type { ServerProviderSkill } from "@t3tools/contracts/server";
 import { collectComposerInlineTokens } from "@t3tools/shared/composerInlineTokens";
 import { markdownMathRanges } from "@t3tools/shared/markdownMath";
 import { serializeAssistantCitation } from "@t3tools/shared/assistantCitations";

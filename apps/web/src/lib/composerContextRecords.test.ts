@@ -1,43 +1,38 @@
+import { EnvironmentId, MessageId, ThreadId, TurnItemId } from "@t3tools/contracts/baseSchemas";
 import {
-  type ComposerContextId,
-  EnvironmentId,
-  MessageId,
   OrchestrationMessageContext,
-  ThreadId,
-  TurnItemId,
   type PreviewAnnotationContextRecord,
-  type PreviewAnnotationPayload,
-} from "@t3tools/contracts";
+  type ComposerContextId,
+} from "@t3tools/contracts/composerContext";
+import type { PreviewAnnotationPayload } from "@t3tools/contracts/ipc";
 import * as Schema from "effect/Schema";
+import { describe, expect, it } from "vite-plus/test";
+import {
+  buildMessageContext,
+  previewAnnotationContextRecord,
+  previewAnnotationFromRecord,
+  previewAnnotationTargetText,
+  resolveUserMessageContext,
+  selectedMessageContextFragment,
+  reviewCommentContextRecord,
+  terminalContextRecord,
+  uploadedAttachmentContextRecord,
+  asKnownContextRecord,
+  composerContextImportLookupIds,
+  isSameComposerContextPayload,
+  pullRequestContextKindLabel,
+  responseContextRecord,
+  reviewCommentContextLabel,
+  terminalContextReference,
+  terminalContextDraftFromRecord,
+} from "./composerContextRecords";
+import { mSource } from "gt-react";
 import { decodeComposerContextFragment } from "@t3tools/shared/composerContextClipboard";
 import { upgradeLegacyContextMessage } from "@t3tools/shared/composerContextLegacy";
-
 import {
   formatInlineContextReference,
   removeInlineContextReference,
 } from "@t3tools/client-runtime/composer-editor/inline-context-references";
-import { describe, expect, it } from "vite-plus/test";
-
-import {
-  asKnownContextRecord,
-  buildMessageContext,
-  composerContextImportLookupIds,
-  isSameComposerContextPayload,
-  previewAnnotationContextRecord,
-  previewAnnotationFromRecord,
-  pullRequestContextKindLabel,
-  previewAnnotationTargetText,
-  resolveUserMessageContext,
-  responseContextRecord,
-  reviewCommentContextLabel,
-  selectedMessageContextFragment,
-  reviewCommentContextRecord,
-  terminalContextRecord,
-  terminalContextReference,
-  terminalContextDraftFromRecord,
-  uploadedAttachmentContextRecord,
-} from "./composerContextRecords";
-import { mSource } from "gt-react";
 
 const decodeMessageContext = Schema.decodeUnknownSync(OrchestrationMessageContext);
 

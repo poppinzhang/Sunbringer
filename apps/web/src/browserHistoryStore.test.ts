@@ -1,14 +1,25 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
-
-import { scopeProjectRef } from "@t3tools/client-runtime/environment";
+import { EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import {
   type BrowserProfileId,
-  EnvironmentId,
   INCOGNITO_BROWSER_PROFILE_ID,
-  type PreviewSessionSnapshot,
-  ProjectId,
-  ThreadId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/browserProfile";
+import type { PreviewSessionSnapshot } from "@t3tools/contracts/preview";
+import { useComposerDraftStore, DraftId } from "./composerDraftStore";
+import {
+  normalizeHistoryUrl,
+  recordVisitForThread,
+  resetBrowserHistoryForTests,
+  startPreviewTitleRecording,
+  upsertHistoryEntry,
+  useBrowserHistoryStore,
+  BROWSER_HISTORY_MAX_PROJECTS,
+  type BrowserHistoryEntry,
+  mergeBrowserHistoryState,
+  migratePersistedBrowserHistoryState,
+} from "./browserHistoryStore";
+import { applyPreviewServerSnapshot, resetPreviewStateForTests } from "./previewStateStore";
+import { scopeProjectRef } from "@t3tools/client-runtime/environment";
 
 const { readPreparedConnection, entities, settingsHydration } = vi.hoisted(() => ({
   readPreparedConnection: vi.fn<() => { httpBaseUrl: string } | null>(() => null),
@@ -47,21 +58,6 @@ vi.mock("~/state/environments", () => ({
   readPrimaryEnvironmentId: () => null,
   usePrimaryEnvironmentId: () => null,
 }));
-
-import { DraftId, useComposerDraftStore } from "./composerDraftStore";
-import {
-  BROWSER_HISTORY_MAX_PROJECTS,
-  type BrowserHistoryEntry,
-  mergeBrowserHistoryState,
-  migratePersistedBrowserHistoryState,
-  normalizeHistoryUrl,
-  recordVisitForThread,
-  resetBrowserHistoryForTests,
-  startPreviewTitleRecording,
-  upsertHistoryEntry,
-  useBrowserHistoryStore,
-} from "./browserHistoryStore";
-import { applyPreviewServerSnapshot, resetPreviewStateForTests } from "./previewStateStore";
 
 function entry(overrides: Partial<BrowserHistoryEntry> = {}): BrowserHistoryEntry {
   return { url: "http://localhost:3000/", lastVisitedAt: 1000, ...overrides };

@@ -1,5 +1,6 @@
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
+import { assert, it } from "@effect/vitest";
 import * as Context from "effect/Context";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
@@ -8,7 +9,17 @@ import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
 import * as Queue from "effect/Queue";
 import * as Tracer from "effect/Tracer";
+import { ProjectId } from "@t3tools/contracts/baseSchemas";
+import type { RepositoryIdentity } from "@t3tools/contracts/environment";
+import { TextGenerationError } from "@t3tools/contracts/git";
+import type { PullRequestActivity, PullRequestRef } from "@t3tools/contracts/pullRequest";
+import { SourceControlProviderKind } from "@t3tools/contracts/sourceControl";
 import * as TextGenerationOperations from "@t3tools/provider-core/server/textGenerationOperations";
+import type {
+  ProviderChangeRequestDetail,
+  ProviderChangeRequestStack,
+} from "@t3tools/source-control-core/server/PullRequestProvider";
+import { fakePullRequestProvider } from "@t3tools/source-control-testing/fakeSourceControlDriver";
 import * as ServerConfig from "../config.ts";
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import * as PullRequestReviewGuides from "../persistence/PullRequestReviewGuides.ts";
@@ -18,23 +29,9 @@ import * as ServerSettings from "../serverSettings.ts";
 import * as TextGeneration from "../textGeneration/TextGeneration.ts";
 import * as GitVcsDriver from "../vcs/GitVcsDriver.ts";
 import * as VcsProcess from "../vcs/VcsProcess.ts";
+import { makePullRequestServiceHarness } from "../../testkit/PullRequestServiceHarness.ts";
 import * as PullRequestReviewGuideService from "./PullRequestReviewGuideService.ts";
 import * as Ref from "effect/Ref";
-import { assert, it } from "@effect/vitest";
-import {
-  ProjectId,
-  SourceControlProviderKind,
-  TextGenerationError,
-  type PullRequestActivity,
-  type PullRequestRef,
-  type RepositoryIdentity,
-} from "@t3tools/contracts";
-import type {
-  ProviderChangeRequestDetail,
-  ProviderChangeRequestStack,
-} from "@t3tools/source-control-core/server/PullRequestProvider";
-import { fakePullRequestProvider } from "@t3tools/source-control-testing/fakeSourceControlDriver";
-import { makePullRequestServiceHarness } from "../../testkit/PullRequestServiceHarness.ts";
 import { reviewGuideInputFromPullRequest } from "./pullRequestReviewGuideInput.ts";
 
 const projectId = ProjectId.make("project-1");
@@ -186,6 +183,7 @@ const makeService = (input: {
   readonly generate: TextGeneration.TextGeneration["Service"]["generateReviewGuide"];
   readonly stored: Deferred.Deferred<void>;
   readonly activity?: PullRequestActivity;
+  readonly detail?: Partial<ProviderChangeRequestDetail>;
   readonly identity?: RepositoryIdentity;
   readonly locator?: RepositoryIdentity["locator"];
   readonly worktreesDirectory?: string;
@@ -210,7 +208,8 @@ const makeService = (input: {
       ],
       providers: [
         fakePullRequestProvider(SourceControlProviderKind.make("github"), {
-          getChangeRequest: () => Effect.succeed(changeRequestDetail(input.headSha)),
+          getChangeRequest: () =>
+            Effect.succeed({ ...changeRequestDetail(input.headSha), ...input.detail }),
           getChangeRequestActivity: () => Effect.succeed(input.activity ?? activity),
           getChangeRequestStack: () => Effect.succeed(stack(input)),
         }),
@@ -743,5 +742,28 @@ it.layer(layerBase, { excludeTestServices: true })("PullRequestReviewGuideServic
       );
       yield* Deferred.await(stored);
     }),
+  );
+
+  it.effect.each(["feature", "upper"] as const)(
+    "measures a pull request landed by merging %s from before the merge",
+    (branch) =>
+      Effect.gen(function* () {
+        const repositories = yield* makeRepositories;
+        const { remote } = repositories;
+        yield* git(remote, ["checkout", "--quiet", "stack-base"]);
+        yield* git(remote, ["merge", "--quiet", "--no-ff", "-m", "Land it", branch]);
+        const stored = yield* Deferred.make<void>();
+        const service = yield* makeService({
+          ...repositories,
+          stored,
+          detail: { state: "merged", mergedAt: "2026-07-03T00:00:00Z" },
+          generate: () => Effect.succeed({ stops: [] }),
+        });
+        const runs = yield* watchRuns;
+        yield* runs.generate(service, reference);
+        const result = yield* runs.settled(service, reference);
+        assert.notStrictEqual(result.run?._tag, "Failed", JSON.stringify(result.run));
+        assert.deepStrictEqual(result.guide?.stops[0]?.files, [{ path: "feature.txt" }]);
+      }),
   );
 });

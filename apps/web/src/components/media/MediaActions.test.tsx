@@ -1,12 +1,9 @@
-import {
-  AuthFilesystemReadScope,
-  EnvironmentId,
-  ThreadId,
-  type AuthSessionState,
-} from "@t3tools/contracts";
-import { AsyncResult } from "effect/reactivity";
+import { type AuthSessionState, AuthFilesystemReadScope } from "@t3tools/contracts/auth";
+import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { createElement, isValidElement, type ReactNode } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vite-plus/test";
+import { MediaActions, useMediaActions, type MediaActionSource } from "./MediaActions";
 
 function deferred<T>() {
   let resolve!: (value: T | PromiseLike<T>) => void;
@@ -78,8 +75,6 @@ vi.mock("../ui/toast", () => ({
     update: () => state.menuFinished?.(),
   },
 }));
-
-import { MediaActions, useMediaActions, type MediaActionSource } from "./MediaActions";
 
 const environmentId = EnvironmentId.make("media-environment");
 const threadId = ThreadId.make("media-thread");

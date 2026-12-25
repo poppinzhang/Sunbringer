@@ -1,23 +1,23 @@
 import { act, render, type Screen } from "../../test/render";
-import { EnvironmentId, type ProjectScript } from "@t3tools/contracts";
-import { AsyncResult } from "effect/reactivity";
+import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { ProjectScript } from "@t3tools/contracts/project";
 import { StrictMode } from "react";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
 import { isMacPlatform } from "~/lib/utils";
+import {
+  EMPTY_PROJECT_SCRIPT_INPUT,
+  ProjectScriptEditorDialog,
+  type ProjectScriptEditorRequest,
+  type ProjectScriptActionResult,
+} from "./projectScriptEditor";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 
 vi.mock(import("~/state/session"), async (original) => ({
   ...(await original()),
   readEnvironmentScope: () => true,
   useEnvironmentScope: () => true,
 }));
-
-import {
-  EMPTY_PROJECT_SCRIPT_INPUT,
-  ProjectScriptEditorDialog,
-  type ProjectScriptActionResult,
-  type ProjectScriptEditorRequest,
-} from "./projectScriptEditor";
 
 const onSubmit = vi.fn<Parameters<typeof ProjectScriptEditorDialog>[0]["onSubmit"]>();
 const onClose = vi.fn();

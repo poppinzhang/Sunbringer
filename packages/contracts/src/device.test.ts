@@ -1,10 +1,10 @@
 import { describe, expect, it } from "@effect/vitest";
-import { Schema } from "effect";
+import * as Schema from "effect/Schema";
 import {
-  DeviceBootError,
   DeviceServiceState,
   EasDeviceHostConfig,
   SimlockDeviceHostConfig,
+  DeviceBootError,
   EasDeviceHostConfigs,
   SshDeviceHostConfigs,
 } from "./device.ts";

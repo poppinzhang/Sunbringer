@@ -1,13 +1,13 @@
-import { SourceControlProviderKind, type VcsStatusResult } from "@t3tools/contracts";
+import type { VcsStatusResult } from "@t3tools/contracts/git";
 import { describe, expect, it } from "vite-plus/test";
-
-import { sourceControlClients } from "../sourceControlClients.ts";
 import {
   buildMenuItems,
   getGitActionDisabledReason,
-  resolveDefaultBranchActionDialogCopy,
   resolveQuickAction,
+  resolveDefaultBranchActionDialogCopy,
 } from "./gitActions.ts";
+import { SourceControlProviderKind } from "@t3tools/contracts/sourceControl";
+import { sourceControlClients } from "../sourceControlClients.ts";
 
 function status(overrides: Partial<VcsStatusResult> = {}): VcsStatusResult {
   return {

@@ -2,18 +2,20 @@ import { describe, expect, it } from "@effect/vitest";
 import {
   AuthAccessTokenType,
   AuthStandardClientScopes,
-  EnvironmentId,
+  type AuthSessionState,
+} from "@t3tools/contracts/auth";
+import { EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import {
   ORCHESTRATION_PROTOCOL_HEADER,
   ORCHESTRATION_PROTOCOL_VERSION_TEXT,
-  ProjectId,
-  ThreadId,
-  type AuthSessionState,
+} from "@t3tools/contracts/environment";
+import {
   type OrchestrationV2ShellSnapshot,
   OrchestrationV2ThreadDetailSnapshot,
   OrchestrationV2ThreadBoundedSnapshot,
   OrchestrationV2ThreadTranscript,
   type OrchestrationV2ThreadHistoryPage,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/orchestrationV2";
 import * as Cause from "effect/Cause";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
@@ -26,8 +28,8 @@ import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
 import * as SubscriptionRef from "effect/SubscriptionRef";
 import * as TestClock from "effect/testing/TestClock";
-import type { HttpClient } from "effect/http";
-import { AsyncResult } from "effect/reactivity";
+import type * as HttpClient from "effect/http/HttpClient";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 
 import { layerPendingConnectionDriver, makeFakePlatform } from "../../testkit/FakePlatform.ts";
 import * as RemoteEnvironmentAuthorization from "../authorization/service.ts";

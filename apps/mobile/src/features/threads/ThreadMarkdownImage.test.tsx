@@ -2,6 +2,20 @@ import type { ReactNode } from "react";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { expect, it, vi } from "vite-plus/test";
+import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { parse, type JsxAST, type XmlAST } from "react-native-svg";
+import { FilePreviewGallery } from "../../components/ui/FilePreviewGallery";
+import { filePreviewSourceIdentifier } from "../../lib/filePreviewGallery";
+import { useImageAssetUrlState } from "../../state/assets";
+import {
+  MarkdownImageAvailableWidthContext,
+  ThreadMarkdownImage,
+  ThreadMarkdownImageView,
+} from "./ThreadMarkdownImage";
+import { RegistryContext } from "@effect/atom-react";
+import * as AtomRegistry from "effect/reactivity/AtomRegistry";
+import { fetch } from "expo/fetch";
+import type { FilePreviewSource } from "../../components/ui/FilePreviewModal.types";
 
 type HandlerProps = Record<string, ((event: unknown) => void) | undefined>;
 type GestureHandlers = Record<string, (event: unknown, manager?: unknown) => void>;
@@ -100,22 +114,6 @@ vi.mock("../../components/ui/NativePresentation", () => ({
 }));
 vi.mock("../../state/mediaActions", () => ({ useMediaActions: () => ({ actions: [] }) }));
 vi.mock("../../state/assets", () => ({ useImageAssetUrlState: vi.fn() }));
-
-import { RegistryContext } from "@effect/atom-react";
-import { EnvironmentId, ThreadId } from "@t3tools/contracts";
-import { AtomRegistry } from "effect/reactivity";
-import { fetch } from "expo/fetch";
-import { parse, type JsxAST, type XmlAST } from "react-native-svg";
-
-import { FilePreviewGallery } from "../../components/ui/FilePreviewGallery";
-import { filePreviewSourceIdentifier } from "../../lib/filePreviewGallery";
-import type { FilePreviewSource } from "../../components/ui/FilePreviewModal.types";
-import { useImageAssetUrlState } from "../../state/assets";
-import {
-  MarkdownImageAvailableWidthContext,
-  ThreadMarkdownImage,
-  ThreadMarkdownImageView,
-} from "./ThreadMarkdownImage";
 
 it("keeps the tapped workspace image fragment on its gallery page", async () => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;

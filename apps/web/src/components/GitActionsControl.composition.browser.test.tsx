@@ -1,14 +1,11 @@
 import "~/index.css";
 
-import {
-  EnvironmentId,
-  SourceControlProviderKind,
-  ThreadId,
-  type VcsStatusResult,
-} from "@t3tools/contracts";
+import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { VcsStatusResult } from "@t3tools/contracts/git";
+import { SourceControlProviderKind } from "@t3tools/contracts/sourceControl";
 import type { RunVcsStackedActionInput } from "@t3tools/client-runtime/state/vcs";
 import * as Cause from "effect/Cause";
-import { AsyncResult } from "effect/reactivity";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Option from "effect/Option";
 import { useState } from "react";
 import { expect, it, vi } from "vite-plus/test";

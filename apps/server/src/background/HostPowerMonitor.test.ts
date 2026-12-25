@@ -1,16 +1,16 @@
-import type { DesktopHostTelemetrySnapshot } from "@t3tools/contracts";
 import { describe, expect, it } from "@effect/vitest";
+import type { DesktopHostTelemetrySnapshot } from "@t3tools/contracts/resourceTelemetry";
 import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
-import * as PubSub from "effect/PubSub";
 import * as Stream from "effect/Stream";
+import * as TestClock from "effect/testing/TestClock";
 import * as DesktopTelemetryReceiver from "../resourceTelemetry/DesktopTelemetryReceiver.ts";
 import * as HostPowerMonitor from "./HostPowerMonitor.ts";
-import * as TestClock from "effect/testing/TestClock";
+import * as PubSub from "effect/PubSub";
 
 describe("HostPowerMonitor", () => {
   it.effect("follows desktop power frame order when the wall clock goes backward", () =>

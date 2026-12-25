@@ -1,9 +1,5 @@
-import {
-  ProviderSetupError,
-  type ProviderDriverKind,
-  type ProviderInstallState,
-  type ProviderInstanceId,
-} from "@t3tools/contracts";
+import type { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import { ProviderSetupError, type ProviderInstallState } from "@t3tools/contracts/providerSetup";
 import * as Cache from "effect/Cache";
 import * as Stream from "effect/Stream";
 import * as Cause from "effect/Cause";

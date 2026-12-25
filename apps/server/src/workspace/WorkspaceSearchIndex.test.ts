@@ -1,29 +1,29 @@
+import * as NodeModule from "node:module";
+import {
+  FileFinder,
+  type GrepResult,
+  type WatchEvent,
+  type FileItem,
+  type GrepCursor,
+  type GrepOptions,
+} from "@ff-labs/fff-node";
 import * as NodeServices from "@effect/platform-node/NodeServices";
+import { afterEach, expect, it } from "@effect/vitest";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
+import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
 import * as Scope from "effect/Scope";
+import * as TestClock from "effect/testing/TestClock";
+import { vi } from "vite-plus/test";
 import * as VcsProcess from "../vcs/VcsProcess.ts";
 import * as WorkspaceSearchIndex from "./WorkspaceSearchIndex.ts";
 import * as Deferred from "effect/Deferred";
-import * as TestClock from "effect/testing/TestClock";
-import {
-  FileFinder,
-  type GrepResult,
-  type FileItem,
-  type GrepCursor,
-  type GrepOptions,
-  type WatchEvent,
-} from "@ff-labs/fff-node";
-import { afterEach, expect, it } from "@effect/vitest";
-import { ChildProcessSpawner } from "effect/process";
-import { vi } from "vite-plus/test";
 import { isProjectFaviconPath, PROJECT_FAVICON_EXTENSIONS } from "@t3tools/shared/projectFavicon";
-import * as NodeModule from "node:module";
 
 const testLayer = VcsProcess.layer.pipe(Layer.provideMerge(NodeServices.layer));
 
@@ -1506,6 +1506,11 @@ it.live("finds non-ASCII capitals as typed with match case off", () =>
     );
     yield* fileSystem.writeFileString(path.join(cwd, "élan.txt"), "!élan\nhello\n");
     yield* fileSystem.writeFileString(path.join(cwd, "other.txt"), "!élan\nhello\nfunción {a,b}\n");
+    const loneWords = ["!lone", "src/*", "*.md", "!x\\new"];
+    const loneFiles = ["lone.md", "other.md", "src/lone.rs"];
+    for (const file of loneFiles) {
+      yield* fileSystem.writeFileString(path.join(cwd, file), loneWords.join("\n"));
+    }
     const searchIndex = yield* WorkspaceSearchIndex.make(cwd, "content");
     // fff reads files newest first, so words.md's 100 capped matches can come before notes.md.
     const search = (query: string, wholeWord = false, caseSensitive = false) =>
@@ -1594,7 +1599,14 @@ it.live("finds non-ASCII capitals as typed with match case off", () =>
       ["café  au", [["src/notes.rs", 4]]],
       ["é\n*foo", []],
       ["É\u00a0*FOO", [["notes.md", 10]]],
-      ["!élan", [["other.txt", 1]]],
+      // A lone word is text, so it finds the file it would leave out as a filter.
+      [
+        "!élan",
+        [
+          ["other.txt", 1],
+          ["élan.txt", 1],
+        ],
+      ],
       ["élan !ÉLAN.TXT", [["other.txt", 1]]],
       ["FUNCIÓN {A,B}", [["other.txt", 3]]],
     ] as const) {
@@ -1605,7 +1617,22 @@ it.live("finds non-ASCII capitals as typed with match case off", () =>
         wholeWord: false,
         useRegex: false,
       });
-      expect(result.matches.map(({ path, lineNumber }) => [path, lineNumber])).toEqual(expected);
+      expect(result.matches.map(({ path, lineNumber }) => [path, lineNumber]).toSorted()).toEqual(
+        expected,
+      );
+    }
+    for (const query of loneWords) {
+      for (const caseSensitive of [false, true]) {
+        const result = yield* searchIndex.searchContents({
+          query,
+          limit: 10,
+          caseSensitive,
+          wholeWord: false,
+          useRegex: false,
+        });
+        const files = result.matches.map((match) => match.path).toSorted();
+        expect({ query, caseSensitive, files }).toEqual({ query, caseSensitive, files: loneFiles });
+      }
     }
   }).pipe(Effect.scoped, Effect.provide(testLayer)),
 );

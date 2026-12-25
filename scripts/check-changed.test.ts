@@ -12,7 +12,8 @@ import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as Sink from "effect/Sink";
 import * as Stream from "effect/Stream";
-import { ChildProcess, ChildProcessSpawner } from "effect/process";
+import * as ChildProcess from "effect/process/ChildProcess";
+import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import * as TestClock from "effect/testing/TestClock";
 
 import {
@@ -583,7 +584,8 @@ it("checks an Astro component's package and runs knip when only it changed", () 
 
 it("checks the i18n catalogs once a client app is affected", () => {
   using project = launcherFixture();
-  const i18n = () => project.calls().filter(({ args }) => args.join(" ") === "run i18n:check");
+  const i18n = () =>
+    project.calls().filter(({ args }) => args.slice(0, 2).join(" ") === "run i18n:check");
   project.write(project.source, "export const value = 2;\n");
   const unrelated = project.run();
   expect(unrelated.status, unrelated.stdout + unrelated.stderr).toBe(0);
@@ -591,7 +593,7 @@ it("checks the i18n catalogs once a client app is affected", () => {
 
   project.write("packages/web/src/i18n/translations/de.json", "{}\n");
   const result = project.run("run");
-  expect(i18n()).toEqual([{ args: ["run", "i18n:check"], cwd: project.root }]);
+  expect(i18n()).toEqual([{ args: ["run", "i18n:check", "apps/web"], cwd: project.root }]);
   expect(result.stdout).toContain("FAIL  i18n");
 });
 

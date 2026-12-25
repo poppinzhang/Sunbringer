@@ -1,31 +1,28 @@
+import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
+import * as NodeServices from "@effect/platform-node/NodeServices";
+import { assert, it } from "@effect/vitest";
+import * as NetService from "@t3tools/shared/Net";
+import * as Effect from "effect/Effect";
+import type * as Command from "effect/cli/Command";
+import * as FetchHttpClient from "effect/http/FetchHttpClient";
+import * as Layer from "effect/Layer";
+import * as TestConsole from "effect/testing/TestConsole";
+import { makeCli, runCliWith } from "./binCli.ts";
 // oxlint-disable effecttsgo/node-builtin-import -- Exercises the CLI's real stdout and stderr through a subprocess and an HTTP fixture.
 import * as NodeHttp from "node:http";
 import * as NodeURL from "node:url";
-
-import * as NodeServices from "@effect/platform-node/NodeServices";
-import { assert, it } from "@effect/vitest";
 import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
-import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Stream from "effect/Stream";
-import { ChildProcess, ChildProcessSpawner } from "effect/process";
+import * as ChildProcess from "effect/process/ChildProcess";
+import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import * as SqlClient from "effect/sql/SqlClient";
-
 import packageJson from "../package.json" with { type: "json" };
 import { runMigrations } from "./persistence/Migrations.ts";
 import {
   makePersistedServerRuntimeState,
   persistServerRuntimeState,
 } from "./serverRuntimeState.ts";
-
-import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
-import * as NetService from "@t3tools/shared/Net";
-import type { Command } from "effect/cli";
-import * as FetchHttpClient from "effect/http/FetchHttpClient";
-import * as Layer from "effect/Layer";
-import * as TestConsole from "effect/testing/TestConsole";
-
-import { makeCli, runCliWith } from "./binCli.ts";
 
 const CliTestLayer = Layer.mergeAll(
   NodeServices.layer,

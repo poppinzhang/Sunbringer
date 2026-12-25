@@ -1,7 +1,6 @@
 import { Image } from "expo-image";
 import { T } from "gt-react-native";
 import { View } from "react-native";
-
 import { AppText as Text } from "./ui/AppText";
 
 export function BrandMark(props: { readonly compact?: boolean; readonly stageLabel?: string }) {
@@ -24,8 +23,8 @@ export function BrandMark(props: { readonly compact?: boolean; readonly stageLab
           <Text className="text-lg font-t3-bold tracking-[-0.4px] text-foreground">Sunbringer</Text>
           {props.stageLabel ? (
             <View className="rounded-full bg-subtle px-2 py-1">
-              <Text className="text-3xs font-t3-bold tracking-[1.1px] uppercase text-foreground-muted">
-                {props.stageLabel}
+              <Text className="text-3xs font-t3-bold tracking-[1.1px] text-foreground-muted">
+                {props.stageLabel.toUpperCase()}
               </Text>
             </View>
           ) : null}

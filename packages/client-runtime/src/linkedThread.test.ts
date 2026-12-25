@@ -1,18 +1,18 @@
-// oxlint-disable-next-line effecttsgo/node-builtin-import -- The probe fixture uses a Node macrotask boundary.
-import * as NodeTimersPromises from "node:timers/promises";
 import {
   EnvironmentId,
   EventId,
-  TurnItemId,
-  type OrchestrationV2ProjectedTurnItem,
   MessageId,
-  type OrchestrationV2ConversationMessage,
-  type OrchestrationV2ThreadHistoryPage,
-  type OrchestrationV2ThreadStreamItem,
-  type OrchestrationV2TurnItem,
-  type PeerLinkClientPairingResult,
   RunId,
-} from "@t3tools/contracts";
+  TurnItemId,
+} from "@t3tools/contracts/baseSchemas";
+import type {
+  OrchestrationV2ConversationMessage,
+  OrchestrationV2ThreadHistoryPage,
+  OrchestrationV2ThreadStreamItem,
+  OrchestrationV2TurnItem,
+  OrchestrationV2ProjectedTurnItem,
+} from "@t3tools/contracts/orchestrationV2";
+import type { PeerLinkClientPairingResult } from "@t3tools/contracts/peerLink";
 import { describe, expect, it } from "@effect/vitest";
 import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
@@ -21,16 +21,17 @@ import * as Fiber from "effect/Fiber";
 import * as Option from "effect/Option";
 import * as Queue from "effect/Queue";
 import * as Stream from "effect/Stream";
-import { TestClock } from "effect/testing";
-
+import * as TestClock from "effect/testing/TestClock";
 import {
   connectLinkedEnvironment,
   followLinkedThread,
-  keepLinkedThreadView,
   LINKED_THREAD_RETRY_MS,
   type LinkedThreadView,
+  keepLinkedThreadView,
 } from "./linkedThread.ts";
-import { v2MessageRow, v2Now, v2Projection } from "./state/orchestrationV2TestFixtures.ts";
+import { v2Now, v2Projection, v2MessageRow } from "./state/orchestrationV2TestFixtures.ts";
+// oxlint-disable-next-line effecttsgo/node-builtin-import -- The probe fixture uses a Node macrotask boundary.
+import * as NodeTimersPromises from "node:timers/promises";
 import { MAX_AUTO_CONTINUE_HISTORY_PAGES } from "./state/threadHistoryMerge.ts";
 
 const snapshot = (

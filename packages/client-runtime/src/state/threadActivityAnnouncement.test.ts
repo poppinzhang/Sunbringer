@@ -1,20 +1,15 @@
-import {
-  MessageId,
-  type OrchestrationV2Run,
-  ProviderInstanceId,
-  RunId,
-  ThreadId,
-} from "@t3tools/contracts";
+import { RunId, MessageId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { OrchestrationV2Run } from "@t3tools/contracts/orchestrationV2";
 import * as DateTime from "effect/DateTime";
 import { describe, expect, it } from "vite-plus/test";
-
 import {
-  announcedRun,
   nextThreadAnnouncement,
   offeredPromptSuggestion,
   type ThreadActivitySnapshot,
   type ThreadAnnouncementMemory,
+  announcedRun,
 } from "./threadActivityAnnouncement.ts";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 
 const firstRun = RunId.make("run-1");
 const secondRun = RunId.make("run-2");

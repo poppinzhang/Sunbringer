@@ -1,7 +1,8 @@
 // Secrets a person typed into a message are stored here and leave a placeholder in the text, so
 // transcripts, projections, clients and model context never hold the value.
 // `run_with_secrets` is the only reader.
-import { type OrchestrationV2Command, type ProjectId, type ThreadId } from "@t3tools/contracts";
+import type { ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { OrchestrationV2Command } from "@t3tools/contracts/orchestrationV2";
 import { detectSecrets, type SecretKind } from "@t3tools/shared/secretDetection";
 import { isSecretName, secretName, secretPlaceholder } from "@t3tools/shared/secretPlaceholders";
 import * as Clock from "effect/Clock";

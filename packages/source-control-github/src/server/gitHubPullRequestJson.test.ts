@@ -23,6 +23,7 @@ import {
   toCanWrite,
   toReviewThreadPage,
   toViewerPermissions,
+  toHeadWorkflowRuns,
 } from "./gitHubPullRequestJson.ts";
 import { PullRequestWatchFingerprint } from "./pullRequestBatches.graphql.ts";
 import {
@@ -70,6 +71,7 @@ const row = (fields: Record<string, unknown>) => ({
   isDraft: false,
   mergeable: "UNKNOWN",
   reviewDecision: null,
+  latestOpinionatedReviews: { nodes: [] },
   latestReviews: { nodes: [] },
   createdAt: "2026-07-01T00:00:00Z",
   updatedAt: "2026-07-02T00:00:00Z",
@@ -289,6 +291,13 @@ describe("pull request list decoding", () => {
               { author: user("drive-by"), state: "CHANGES_REQUESTED", isMinimized: true },
             ],
           },
+          {
+            reviewDecision: null,
+            latestReviews: [{ author: user("macroscopeapp"), state: "COMMENTED" }],
+            latestOpinionatedReviews: {
+              nodes: [{ state: "APPROVED", isMinimized: false }],
+            },
+          },
         ]),
       ),
     );
@@ -297,6 +306,7 @@ describe("pull request list decoding", () => {
       "changes-requested",
       "approved",
       null,
+      "approved",
       "approved",
     ]);
   });
@@ -542,9 +552,24 @@ describe("pull request detail decoding", () => {
     const detail = detailOf([
       check({ name: "build", status: "COMPLETED", conclusion: "SUCCESS" }),
       check({ name: "contributor tests", status: "COMPLETED", conclusion: "ACTION_REQUIRED" }),
+      check({
+        name: "deploy after review",
+        status: "WAITING",
+        pendingDeploymentRequest: { reviewers: { totalCount: 1 } },
+      }),
+      check({
+        name: "deploy after timer",
+        status: "WAITING",
+        pendingDeploymentRequest: { reviewers: { totalCount: 0 } },
+      }),
     ]);
 
-    expect(detail.checks.map((check) => check.status)).toEqual(["success", "action-required"]);
+    expect(detail.checks.map((check) => check.status)).toEqual([
+      "success",
+      "action-required",
+      "action-required",
+      "pending",
+    ]);
     expect(detail.checksState).toBe("pending");
   });
 
@@ -645,6 +670,26 @@ describe("pull request detail decoding", () => {
       [running, finished],
       [finished, queued],
       [queued, finished],
+    ]) {
+      expect(checksOf(rollup)).toEqual([[["check", "pending"]], "pending"]);
+    }
+    const held = {
+      ...running,
+      status: "WAITING",
+      pendingDeploymentRequest: { reviewers: { totalCount: 1 } },
+    };
+    for (const rollup of [
+      [finished, held],
+      [held, finished],
+    ]) {
+      expect(checksOf(rollup)).toEqual([[["check", "action-required"]], "pending"]);
+    }
+    const timer = { ...held, pendingDeploymentRequest: { reviewers: { totalCount: 0 } } };
+    for (const rollup of [
+      [timer, held],
+      [held, timer],
+      [running, held],
+      [held, running],
     ]) {
       expect(checksOf(rollup)).toEqual([[["check", "pending"]], "pending"]);
     }
@@ -2056,5 +2101,39 @@ describe("pull request watch fingerprints", () => {
     // GitHub's totalCount counts every timeline item, whatever itemTypes asks for.
     const queued = fingerprint({ ...base, timelineItems: 4 });
     expect(queued.status).toBe(before.status);
+  });
+});
+
+describe("head workflow runs", () => {
+  const url = "https://github.com/acme/web/actions/runs/51531903326";
+  const run = { __typename: "WorkflowRun", id: "WFR_1", url, workflow: { name: "CI" } };
+  const suite = { status: "COMPLETED", conclusion: "SUCCESS", workflowRun: run };
+  const read = (suites: ReadonlyArray<Record<string, unknown>>, totalCount = suites.length) =>
+    toHeadWorkflowRuns({
+      repository: {
+        pullRequest: {
+          commits: { nodes: [{ commit: { checkSuites: { totalCount, nodes: suites } } }] },
+        },
+      },
+    } as unknown as Parameters<typeof toHeadWorkflowRuns>[0]);
+
+  // Undefined sends the caller to the runs API, which alone can tell these apart.
+  it.each([
+    { name: "a run the credential may not see", runs: read([{ ...suite, workflowRun: null }]) },
+    { name: "more suites than one page", runs: read([suite], 101) },
+  ])("does not vouch for $name", ({ runs }) => {
+    expect(runs).toBeUndefined();
+  });
+
+  it("reports a queued run that has no jobs yet and one held for approval", () => {
+    const queued = { ...suite, status: "QUEUED", conclusion: null };
+    expect(read([suite, queued])).toEqual({
+      awaitingApproval: false,
+      unfinished: [{ pullRequestNumbers: [], id: 51531903326, name: "CI", url, status: "pending" }],
+    });
+    expect(read([{ ...suite, conclusion: "ACTION_REQUIRED" }])).toEqual({
+      awaitingApproval: true,
+      unfinished: [],
+    });
   });
 });

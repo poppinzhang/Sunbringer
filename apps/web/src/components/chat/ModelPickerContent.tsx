@@ -1,14 +1,12 @@
 import { T, useGT, useLocale, useMessages, plural, part } from "gt-react";
 import { useLegendListRef } from "~/hooks/useLegendListRef";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import {
-  ANTIGRAVITY_DEFAULT_MODEL,
-  type ModelSelection,
-  type ProviderInstanceId,
-  type EnvironmentId,
-  type ProviderDriverKind,
   type ResolvedKeybindingsConfig,
   MODEL_PICKER_JUMP_KEYBINDING_COMMANDS,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/keybindings";
+import { ANTIGRAVITY_DEFAULT_MODEL } from "@t3tools/contracts/model";
+import type { ProviderInstanceId, ProviderDriverKind } from "@t3tools/contracts/providerInstance";
 import { resolveSelectableModel } from "@t3tools/shared/model";
 import { useAtomValue } from "@effect/atom-react";
 import {
@@ -31,11 +29,10 @@ import {
 import { ChevronRightIcon } from "lucide-react";
 import { ModelListRow } from "./ModelListRow";
 import {
-  AUTO_DISPATCH_PICKER_TAB,
   ModelPickerSidebar,
+  AUTO_DISPATCH_PICKER_TAB,
   type ModelPickerTab,
 } from "./ModelPickerSidebar";
-import { APP_BASE_NAME } from "../../branding";
 import { useProviderWorkspaceSnapshotRefresh } from "./useProviderWorkspaceSnapshotRefresh";
 import { getProviderStatusMessage, hasProviderSetup } from "./ProviderStatusBanner";
 import {
@@ -81,8 +78,10 @@ import {
   shouldShowInstanceBadge,
   type ProviderInstanceEntry,
 } from "../../providerInstances";
-import { providerModelKey, sortProviderModelItems } from "../../modelOrdering";
+import { providerModelKey, sortProviderModelItems } from "@t3tools/client-runtime/model-ordering";
 import { hasRuntimeModelCatalog } from "../../providerModels";
+import type { ModelSelection } from "@t3tools/contracts/modelSelection";
+import { APP_BASE_NAME } from "../../branding";
 
 type ModelPickerItem = {
   slug: string;
@@ -1065,6 +1064,7 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
           inline
           items={allItemKeys}
           filteredItems={filteredItemKeys}
+          inputValue={searchQuery}
           filter={null}
           autoHighlight
           open

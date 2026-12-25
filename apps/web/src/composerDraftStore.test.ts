@@ -10,7 +10,9 @@ import {
 } from "@t3tools/client-runtime/state/shell";
 import { makeThreadProjectionFixture } from "./test-fixtures";
 import * as Option from "effect/Option";
-import { AsyncResult, Atom, AtomRegistry } from "effect/reactivity";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import * as Atom from "effect/reactivity/Atom";
+import * as AtomRegistry from "effect/reactivity/AtomRegistry";
 import {
   scopedProjectKey,
   scopedThreadKey,
@@ -18,26 +20,76 @@ import {
   scopeThreadRef,
 } from "@t3tools/client-runtime/environment";
 import { DEFAULT_UNIFIED_SETTINGS } from "@t3tools/contracts/settings";
+import { EnvironmentId, ProjectId, RunId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { PROVIDER_SEND_TURN_MAX_ATTACHMENTS } from "@t3tools/contracts/chatAttachment";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import type { PreviewAnnotationPayload } from "@t3tools/contracts/ipc";
+import {
+  DEFAULT_MODEL_BY_PROVIDER,
+  type ProviderOptionSelection,
+  DEFAULT_MODEL,
+} from "@t3tools/contracts/model";
+import type { ModelSelection } from "@t3tools/contracts/modelSelection";
+import type {
+  OrchestrationV2ThreadShell,
+  OrchestrationV2ShellSnapshot,
+} from "@t3tools/contracts/orchestrationV2";
 import {
   defaultInstanceIdForDriver,
-  DEFAULT_MODEL,
-  DEFAULT_MODEL_BY_PROVIDER,
-  EnvironmentId,
-  ProjectId,
   ProviderDriverKind,
   ProviderInstanceId,
-  PROVIDER_SEND_TURN_MAX_ATTACHMENTS,
-  RunId,
-  ThreadId,
-  type OrchestrationV2ThreadShell,
-  type OrchestrationV2ShellSnapshot,
-  type ModelSelection,
-  type PreviewAnnotationPayload,
-  type ProviderOptionSelection,
-  type ScopedThreadRef,
-  type ServerProvider,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/providerInstance";
+import type { ServerProvider } from "@t3tools/contracts/server";
 import { createModelSelection } from "@t3tools/shared/model";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vite-plus/test";
+import {
+  clearAllComposerDraftHistory,
+  getOrCreateComposerDraftPayloads,
+} from "@t3tools/client-runtime/composer-editor/draft-history-cache";
+import { createMemoryStorage } from "./lib/storage";
+import {
+  COMPOSER_DRAFT_STORAGE_KEY,
+  subscribeComposerDraftModelReconciliation,
+  deriveEffectiveComposerModelState,
+  checkoutPullRequestUrlToLink,
+  clearComposerDraftsEnvironment,
+  composerTargetKey,
+  beginBackgroundDraftSubmissionByRef,
+  clearBackgroundDraftSubmissionByRef,
+  markPromotedDraftThreadByRef,
+  resolveDraftPromotionNavigationTarget,
+  restoreFailedDraftThread,
+  subscribeDraftThreadPromotion,
+  subscribeMovedComposerDrafts,
+  type ComposerFileAttachment,
+  type ComposerImageAttachment,
+  composerFileNeedsReattach,
+  hydrateImagesFromPersisted,
+  partializeComposerDraftStoreState,
+  queuedRunEditDraftId,
+  useComposerDraftStore,
+  DraftId,
+  finalizePromotedDraftThreadByRef,
+} from "./composerDraftStore";
+import { waitForDraftHeroTransition } from "./components/chat/draftHeroTransition";
+import {
+  addPreparingComposerImages,
+  getPreparingComposerImages,
+} from "./components/chat/preparingComposerImages";
+import { insertInlineContextReference } from "@t3tools/client-runtime/composer-editor/inline-context-references";
+import { buildMessageContext, terminalContextReference } from "./lib/composerContextRecords";
+import {
+  environmentContextRecord,
+  threadContextRecord,
+} from "@t3tools/shared/composerContextReferences";
+import { formatTerminalContextReference, type TerminalContextDraft } from "./lib/terminalContext";
+import { createDeferredStorage } from "./lib/storage";
+import { questionAttachmentDraftId } from "./questionAttachments";
+import {
+  copiedComposerAttachmentFile,
+  rememberCopiedComposerAttachments,
+} from "./lib/copiedComposerAttachments";
+import { applyPreviewServerSnapshot, resetPreviewStateForTests } from "./previewStateStore";
 
 const CODEX_INSTANCE = ProviderInstanceId.make("codex");
 const CODEX_SECONDARY_INSTANCE = ProviderInstanceId.make("codex_secondary");
@@ -74,52 +126,6 @@ function selectionsByProvider(
   }
   return result;
 }
-import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vite-plus/test";
-import {
-  clearAllComposerDraftHistory,
-  getOrCreateComposerDraftPayloads,
-} from "@t3tools/client-runtime/composer-editor/draft-history-cache";
-import { createMemoryStorage } from "./lib/storage";
-
-import {
-  COMPOSER_DRAFT_STORAGE_KEY,
-  subscribeComposerDraftModelReconciliation,
-  deriveEffectiveComposerModelState,
-  checkoutPullRequestUrlToLink,
-  clearComposerDraftsEnvironment,
-  composerTargetKey,
-  beginBackgroundDraftSubmissionByRef,
-  clearBackgroundDraftSubmissionByRef,
-  finalizePromotedDraftThreadByRef,
-  markPromotedDraftThreadByRef,
-  resolveDraftPromotionNavigationTarget,
-  restoreFailedDraftThread,
-  subscribeDraftThreadPromotion,
-  subscribeMovedComposerDrafts,
-  type ComposerFileAttachment,
-  type ComposerImageAttachment,
-  composerFileNeedsReattach,
-  hydrateImagesFromPersisted,
-  partializeComposerDraftStoreState,
-  queuedRunEditDraftId,
-  useComposerDraftStore,
-  DraftId,
-} from "./composerDraftStore";
-import { waitForDraftHeroTransition } from "./components/chat/draftHeroTransition";
-import { insertInlineContextReference } from "@t3tools/client-runtime/composer-editor/inline-context-references";
-import { buildMessageContext, terminalContextReference } from "./lib/composerContextRecords";
-import {
-  environmentContextRecord,
-  threadContextRecord,
-} from "@t3tools/shared/composerContextReferences";
-import {
-  copiedComposerAttachmentFile,
-  rememberCopiedComposerAttachments,
-} from "./lib/copiedComposerAttachments";
-import { formatTerminalContextReference, type TerminalContextDraft } from "./lib/terminalContext";
-import { createDeferredStorage } from "./lib/storage";
-import { applyPreviewServerSnapshot, resetPreviewStateForTests } from "./previewStateStore";
-import { questionAttachmentDraftId } from "./questionAttachments";
 
 function makeImage(input: {
   id: string;
@@ -1911,7 +1917,7 @@ function draftPromotionHarness() {
   };
 }
 
-it("takes an unsent draft along when its thread moves to another machine", () => {
+it("takes an unsent draft along when its thread moves to another machine", async () => {
   resetComposerDraftStore();
   const here = scopeThreadRef(TEST_ENVIRONMENT_ID, ThreadId.make("thread-moving"));
   const there = scopeThreadRef(EnvironmentId.make("environment-there"), ThreadId.make("moved"));
@@ -1935,6 +1941,13 @@ it("takes an unsent draft along when its thread moves to another machine", () =>
   );
   const store = useComposerDraftStore.getState();
   store.setPrompt(here, "Half-written message");
+  const preparing = {
+    id: "preparing",
+    name: "shot.png",
+    file: new File(["image"], "shot.png", { type: "image/png" }),
+    hidden: false,
+  };
+  addPreparingComposerImages(composerTargetKey(here), [preparing]);
   expect(store.getComposerDraft(here)?.prompt).toBe("Half-written message");
 
   registry.set(shellAtom, {
@@ -1943,6 +1956,10 @@ it("takes an unsent draft along when its thread moves to another machine", () =>
 
   expect(store.getComposerDraft(there)?.prompt).toBe("Half-written message");
   expect(store.getComposerDraft(here)).toBeNull();
+  // The placeholder follows in a microtask, after any finished image has joined.
+  await Promise.resolve();
+  expect(getPreparingComposerImages(composerTargetKey(here))).toEqual([]);
+  expect(getPreparingComposerImages(composerTargetKey(there))).toEqual([preparing]);
 });
 
 describe("composerDraftStore draft promotion", () => {

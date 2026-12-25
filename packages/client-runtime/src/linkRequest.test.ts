@@ -1,7 +1,7 @@
-import { EnvironmentId, type ServerConfig, ThreadId, TurnItemId } from "@t3tools/contracts";
+import { EnvironmentId, ThreadId, TurnItemId } from "@t3tools/contracts/baseSchemas";
+import type { ServerConfig } from "@t3tools/contracts/server";
 import * as Option from "effect/Option";
 import { describe, expect, it } from "vite-plus/test";
-
 import { BearerConnectionProfile } from "./connection/catalog.ts";
 import { BearerConnectionTarget, SshConnectionTarget } from "./connection/model.ts";
 import type { EnvironmentPresentation } from "./connection/presentation.ts";
@@ -12,13 +12,13 @@ import {
   linkedEnvironmentNames,
   linkPairing,
   linkRequestAnswerInput,
-  linkRequestDisplay,
   linkRequestFailureMessage,
-  linkRequestInitialMachine,
   linkRequestTarget,
   linkRequestTargetName,
-  rankMachinesByHint,
   staleLinkChoices,
+  linkRequestDisplay,
+  linkRequestInitialMachine,
+  rankMachinesByHint,
 } from "./linkRequest.ts";
 
 const item = {

@@ -1,11 +1,11 @@
 import { assert, it } from "@effect/vitest";
-import { WS_METHODS } from "@t3tools/contracts";
+import { WS_METHODS } from "@t3tools/contracts/rpc";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import type * as Tracer from "effect/Tracer";
 import * as Headers from "effect/http/Headers";
 import * as Rpc from "effect/rpc/Rpc";
-import { RequestId } from "effect/rpc/RpcMessage";
+import * as RpcMessage from "effect/rpc/RpcMessage";
 
 import { RpcInstrumentation, makeRpcInstrumentationLayer } from "./RpcInstrumentation.ts";
 
@@ -21,7 +21,7 @@ it.effect("starts each RPC in its own trace, linked to the connection span", () 
       const span = yield* Effect.currentSpan;
       yield* middleware(handler as never, {
         client: new Rpc.ServerClient(0),
-        requestId: RequestId(1),
+        requestId: RpcMessage.RequestId(1),
         remoteParentSpan: undefined,
         rpc: Rpc.make(WS_METHODS.reviewGetDiffPreview),
         payload: {},

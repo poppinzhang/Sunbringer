@@ -2,18 +2,11 @@ import * as DocumentText from "../provider/DocumentText.ts";
 // oxlint-disable effecttsgo/node-builtin-import -- seeds and lists attachment files synchronously to assert what a claim keeps
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
-
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { describe, expect, it } from "@effect/vitest";
-import { ChatAttachmentId, type ChatAttachment } from "@t3tools/contracts";
-import * as Deferred from "effect/Deferred";
+import { ChatAttachmentId, type ChatAttachment } from "@t3tools/contracts/chatAttachment";
 import * as Effect from "effect/Effect";
-import * as Exit from "effect/Exit";
-import * as Fiber from "effect/Fiber";
-import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
-
-import { extractedTextPath } from "../attachmentPaths.ts";
 import {
   createPendingAttachmentId,
   parseThreadSegmentFromAttachmentId,
@@ -25,6 +18,11 @@ import {
   claimPendingAttachments,
   releaseClaimedAttachments,
 } from "./AttachmentClaims.ts";
+import * as Deferred from "effect/Deferred";
+import * as Exit from "effect/Exit";
+import * as Fiber from "effect/Fiber";
+import * as FileSystem from "effect/FileSystem";
+import { extractedTextPath } from "../attachmentPaths.ts";
 
 const layerTest = Layer.mergeAll(NodeServices.layer).pipe(
   Layer.provideMerge(

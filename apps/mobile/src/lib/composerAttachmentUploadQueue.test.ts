@@ -1,12 +1,6 @@
-import { ApprovalRequestId, EnvironmentId, ThreadId } from "@t3tools/contracts";
+import { EnvironmentId, ApprovalRequestId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import { describe, expect, it } from "@effect/vitest";
 import { vi } from "vite-plus/test";
-import {
-  questionAttachmentDraftKey,
-  questionAttachmentDraftPrefix,
-} from "../state/question-attachments";
-vi.mock("../state/atom-registry", () => ({ appAtomRegistry: {} }));
-
 import {
   composerAttachmentUploadBlockReason,
   composerAttachmentsStillUploading,
@@ -14,6 +8,12 @@ import {
   composerDraftEnvironmentId,
   type ComposerAttachmentUploadRequest,
 } from "./composerAttachmentUploadQueue";
+import {
+  questionAttachmentDraftKey,
+  questionAttachmentDraftPrefix,
+} from "../state/question-attachments";
+
+vi.mock("../state/atom-registry", () => ({ appAtomRegistry: {} }));
 
 const environmentId = EnvironmentId.make("environment-1");
 function request(id: string, environment = environmentId): ComposerAttachmentUploadRequest {

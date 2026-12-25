@@ -1,6 +1,6 @@
-import type { EnvironmentAuthInvalidError, EnvironmentId } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { EnvironmentAuthInvalidError } from "@t3tools/contracts/environmentHttp";
 import { msg } from "gt-i18n";
-import { dpopFailureText } from "../dpop/errorText.ts";
 import type { RemoteEnvironmentAuthError } from "../authorization/remote.ts";
 import { detailFromError, translatableDetail } from "../errors/translatable.ts";
 import {
@@ -8,6 +8,7 @@ import {
   type ConnectionAttemptError,
   ConnectionTransientError,
 } from "./model.ts";
+import { dpopFailureText } from "../dpop/errorText.ts";
 
 export function profileMissingError(connectionId: string): ConnectionBlockedError {
   return new ConnectionBlockedError({
@@ -145,6 +146,8 @@ export function mapRemoteEnvironmentError(
         ...translatableDetail(msg("The environment could not authorize the connection.")),
         traceId: error.traceId,
         hop: "server",
+        failureCause: "server_error",
+        httpStatus: 500,
       });
     case "RemoteEnvironmentAuthInvalidJsonError":
     case "RemoteEnvironmentAuthUndeclaredStatusError":

@@ -1,4 +1,7 @@
-import { EMBEDDED_TAILNET_SERVICE_PORT, type EmbeddedTailnetStatus } from "@t3tools/contracts";
+import {
+  EMBEDDED_TAILNET_SERVICE_PORT,
+  type EmbeddedTailnetStatus,
+} from "@t3tools/contracts/tailnet";
 import { describe, expect, it } from "vite-plus/test";
 
 import {

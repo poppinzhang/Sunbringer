@@ -1,4 +1,5 @@
-import type { ProviderInstanceEnvironment, ServerProviderModel } from "@t3tools/contracts";
+import type { ProviderInstanceEnvironment } from "@t3tools/contracts/providerInstance";
+import type { ServerProviderModel } from "@t3tools/contracts/server";
 import { mergeProviderInstanceEnvironment } from "@t3tools/provider-core/server/instanceEnvironment";
 import { expandHomePath } from "@t3tools/provider-core/server/pathExpansion";
 import { buildSelectOptionDescriptor } from "@t3tools/provider-core/server/snapshotProbe";

@@ -1,6 +1,7 @@
 import { useAtomValue } from "@effect/atom-react";
 import { Selection } from "@milkdown/prose/state";
-import type { EnvironmentId, ScopedThreadRef } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { isHostPath } from "@t3tools/shared/path";
 import { useGT } from "gt-react";
 import { useContext, useEffect, useEffectEvent, useState } from "react";

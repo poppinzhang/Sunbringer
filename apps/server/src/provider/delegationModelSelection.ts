@@ -1,10 +1,6 @@
-import {
-  isProviderAvailable,
-  ProviderDriverKind,
-  type ProviderOptionDescriptor,
-  type ProviderOptionSelection,
-  type ServerProvider,
-} from "@t3tools/contracts";
+import type { ProviderOptionDescriptor, ProviderOptionSelection } from "@t3tools/contracts/model";
+import { ProviderDriverKind } from "@t3tools/contracts/providerInstance";
+import { isProviderAvailable, type ServerProvider } from "@t3tools/contracts/server";
 
 const ACP_DRIVER_KIND = ProviderDriverKind.make("acpRegistry");
 

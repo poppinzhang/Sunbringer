@@ -19,19 +19,14 @@ import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as PlatformError from "effect/PlatformError";
 import * as Queue from "effect/Queue";
-import * as Tracer from "effect/Tracer";
-import {
-  HttpBody,
-  HttpClient,
-  HttpClientRequest,
-  HttpClientResponse,
-  HttpPlatform,
-  HttpRouter,
-  HttpServerRequest,
-  HttpServerResponse,
-} from "effect/http";
-import { openMediaFile } from "./assets/MediaFile.ts";
-
+import * as HttpBody from "effect/http/HttpBody";
+import * as HttpClient from "effect/http/HttpClient";
+import * as HttpClientRequest from "effect/http/HttpClientRequest";
+import * as HttpClientResponse from "effect/http/HttpClientResponse";
+import * as HttpPlatform from "effect/http/HttpPlatform";
+import * as HttpRouter from "effect/http/HttpRouter";
+import * as HttpServerRequest from "effect/http/HttpServerRequest";
+import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import {
   injectMcpAppCsp,
   injectMcpAppCookieBootstrap,
@@ -39,14 +34,15 @@ import {
   injectMcpAppThemeBootstrap,
   MCP_APP_MAX_HTML_BYTES,
 } from "@t3tools/shared/mcpApp";
-import { AuthOrchestrationOperateScope, ORCHESTRATION_PROTOCOL_HEADER } from "@t3tools/contracts";
+import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
+import { ORCHESTRATION_PROTOCOL_HEADER } from "@t3tools/contracts/environment";
 import { layerOtlpSerialization } from "@t3tools/shared/observability";
 import {
   DESKTOP_READINESS_PROOF_PATH,
   isValidDesktopReadinessProof,
 } from "@t3tools/shared/desktopReadinessProof";
 import { FILE_PREVIEW_SCROLL_SCRIPT } from "@t3tools/shared/htmlRender";
-
+import { openMediaFile } from "./assets/MediaFile.ts";
 import * as EnvironmentAuth from "./auth/EnvironmentAuth.ts";
 import * as ServerSecretStore from "./auth/ServerSecretStore.ts";
 import * as ServerConfig from "./config.ts";
@@ -54,9 +50,9 @@ import * as ServerEnvironment from "./environment/ServerEnvironment.ts";
 import * as BrowserTraceCollector from "./observability/BrowserTraceCollector.ts";
 import * as SqlitePersistence from "./persistence/Sqlite.ts";
 import * as ManagedPolicy from "./policy/ManagedPolicy.ts";
-
 import { assetResponseHeaders, assetFileResponse, downloadContentDisposition } from "./http.ts";
 import * as ServerHttp from "./http.ts";
+import * as Tracer from "effect/Tracer";
 
 describe("MCP app asset responses", () => {
   it.effect(
@@ -160,6 +156,17 @@ describe("workspace page preview responses", () => {
       expect(yield* read({ path: page, renderIntent: "file-preview", download: true })).toBe(html);
       expect(yield* read({ path: page })).toBe(html);
       expect(yield* read({ path: style, renderIntent: "file-preview" })).toBe("body{}");
+
+      const render = { path: page, htmlRenderScript: "<script>1</script>" };
+      const rendered = HttpServerResponse.toWeb(yield* assetFileResponse(render));
+      const ifNoneMatch = rendered.headers.get("etag")!;
+      expect(yield* Effect.promise(() => rendered.text())).toBe(html + render.htmlRenderScript);
+      const revalidate = (asset: Parameters<typeof assetFileResponse>[0]) =>
+        assetFileResponse(asset, undefined, undefined, "GET", false, { ifNoneMatch });
+      expect((yield* revalidate(render)).status).toBe(304);
+      expect(
+        (yield* revalidate({ ...render, htmlRenderScript: "<script>2</script>" })).status,
+      ).toBe(200);
     }).pipe(Effect.provide(layerFileResponse)),
   );
 

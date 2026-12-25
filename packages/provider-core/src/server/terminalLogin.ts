@@ -1,9 +1,6 @@
-import {
-  ProviderSetupError,
-  type ProviderAuthMethod,
-  type ProviderInstanceId,
-  type ServerProvider,
-} from "@t3tools/contracts";
+import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import { ProviderSetupError, type ProviderAuthMethod } from "@t3tools/contracts/providerSetup";
+import type { ServerProvider } from "@t3tools/contracts/server";
 import { graphemePrefix } from "@t3tools/shared/graphemes";
 import * as PtyAdapter from "@t3tools/shared/PtyAdapter";
 import { resolveSpawnCommand } from "@t3tools/shared/shell";
@@ -12,7 +9,8 @@ import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Queue from "effect/Queue";
-import { ChildProcess, ChildProcessSpawner } from "effect/process";
+import * as ChildProcess from "effect/process/ChildProcess";
+import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
 import type { ProviderAuthController } from "./auth.ts";
 import * as ProviderAuthFlow from "./providerAuthFlow.ts";

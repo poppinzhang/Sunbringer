@@ -1,5 +1,6 @@
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
+import { assert, it } from "@effect/vitest";
 import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
 import * as Context from "effect/Context";
 import * as Deferred from "effect/Deferred";
@@ -13,6 +14,8 @@ import * as Queue from "effect/Queue";
 import * as Path from "effect/Path";
 import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
+import * as ChildProcess from "effect/process/ChildProcess";
+import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import WorkflowsMigration from "../persistence/Migrations/110_Workflows.ts";
 import WorkflowSkippedRunsMigration from "../persistence/Migrations/113_WorkflowSkippedRuns.ts";
 import WorkflowRunTagsMigration from "../persistence/Migrations/115_WorkflowRunTags.ts";
@@ -21,16 +24,15 @@ import WorkflowPoolsMigration from "../persistence/Migrations/118_WorkflowPools.
 import WorkflowRunSubjectMigration from "../persistence/Migrations/119_WorkflowRunSubject.ts";
 import WorkflowOpenedRunReceiptsMigration from "../persistence/Migrations/122_WorkflowOpenedRunReceipts.ts";
 import WorkflowRunTagIndexMigration from "../persistence/Migrations/123_WorkflowRunTagIndex.ts";
-import WorkflowRunResultPreviewsMigration from "../persistence/Migrations/132_WorkflowRunResultPreviews.ts";
+import WorkflowStepMessageMigration from "../persistence/Migrations/182_WorkflowStepMessage.ts";
+import { type AgentResult, WorkflowAgents, WorkflowAgentError } from "./WorkflowAgents.ts";
 import * as WorkflowEngine from "./WorkflowEngine.ts";
 import * as WorkflowRuntime from "./WorkflowRuntime.ts";
 import * as Workflows from "./Workflows.ts";
 import * as WorkflowStore from "./WorkflowStore.ts";
+import WorkflowRunResultPreviewsMigration from "../persistence/Migrations/132_WorkflowRunResultPreviews.ts";
 import * as Latch from "effect/Latch";
 import * as PlatformError from "effect/PlatformError";
-import { assert, it } from "@effect/vitest";
-import { ChildProcess, ChildProcessSpawner } from "effect/process";
-import { type AgentResult, WorkflowAgents, WorkflowAgentError } from "./WorkflowAgents.ts";
 import { engineTag, type WorkflowDefinition } from "./workflow.ts";
 
 /** Waits to be let go. */
@@ -127,6 +129,7 @@ const setup = Effect.fn("setup")(function* (
       Effect.andThen(WorkflowOpenedRunReceiptsMigration),
       Effect.andThen(WorkflowRunTagIndexMigration),
       Effect.andThen(WorkflowRunResultPreviewsMigration),
+      Effect.andThen(WorkflowStepMessageMigration),
     ),
     database,
   );

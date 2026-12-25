@@ -1,16 +1,13 @@
 import { describe, expect, it } from "vite-plus/test";
 import {
+  type AssistantCitation,
   ASSISTANT_CITATION_CONTEXT_LENGTH,
   ASSISTANT_CITATION_MAX_COMMENT_LENGTH,
   ASSISTANT_CITATION_MAX_ID_LENGTH,
   ASSISTANT_CITATION_MAX_TEXT_LENGTH,
-  EnvironmentId,
-  MessageId,
-  ThreadId,
-  type AssistantCitation,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/assistantCitations";
+import { EnvironmentId, MessageId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import {
-  assistantCitationLabel,
   assistantCitationsToPlainText,
   collectAssistantCitations,
   expandAssistantCitationsForProvider,
@@ -18,6 +15,7 @@ import {
   parseAssistantCitationHref,
   serializeAssistantCitation,
   withAssistantCitationComment,
+  assistantCitationLabel,
 } from "./assistantCitations.ts";
 
 const citation: AssistantCitation = {

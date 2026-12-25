@@ -1,4 +1,20 @@
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
+import { EventId, ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { OrchestrationProjectShell } from "@t3tools/contracts/orchestrationProject";
+import type {
+  OrchestrationV2AppThread,
+  OrchestrationV2ServerCommand as OrchestrationCommand,
+} from "@t3tools/contracts/orchestrationV2";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import {
+  type PullRequestSummary,
+  PullRequestUnavailableError,
+} from "@t3tools/contracts/pullRequest";
+import { SourceControlProviderKind } from "@t3tools/contracts/sourceControl";
+import type { ThreadPullRequestLink } from "@t3tools/contracts/threadPullRequest";
+import { PullRequestProviderError } from "@t3tools/source-control-core/server/PullRequestProvider";
+import { fakePullRequestProvider } from "@t3tools/source-control-testing/fakeSourceControlDriver";
+import { describe, expect, it } from "@effect/vitest";
 import * as Context from "effect/Context";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as DateTime from "effect/DateTime";
@@ -10,28 +26,12 @@ import * as Orchestrator from "../orchestration-v2/Orchestrator.ts";
 import * as ProviderAdapterRegistry from "../orchestration-v2/ProviderAdapterRegistry.ts";
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import * as ProviderReplayHarness from "../../testkit/ProviderReplayHarness.ts";
-import * as PullRequestService from "./PullRequestService.ts";
+import { makePullRequestServiceHarness } from "../../testkit/PullRequestServiceHarness.ts";
 import * as PullRequestWatchService from "./PullRequestWatchService.ts";
+import type { PullRequestTarget } from "./pullRequestTarget.ts";
+import * as PullRequestService from "./PullRequestService.ts";
 import * as Deferred from "effect/Deferred";
 import * as Fiber from "effect/Fiber";
-import {
-  EventId,
-  ProjectId,
-  ProviderInstanceId,
-  SourceControlProviderKind,
-  ThreadId,
-  type OrchestrationProjectShell,
-  type OrchestrationV2AppThread,
-  type OrchestrationV2ServerCommand as OrchestrationCommand,
-  type PullRequestSummary,
-  type ThreadPullRequestLink,
-  PullRequestUnavailableError,
-} from "@t3tools/contracts";
-import { PullRequestProviderError } from "@t3tools/source-control-core/server/PullRequestProvider";
-import { fakePullRequestProvider } from "@t3tools/source-control-testing/fakeSourceControlDriver";
-import { describe, expect, it } from "@effect/vitest";
-import { makePullRequestServiceHarness } from "../../testkit/PullRequestServiceHarness.ts";
-import type { PullRequestTarget } from "./pullRequestTarget.ts";
 
 const PROJECT_ID = ProjectId.make("project-1");
 const THREAD_ID = ThreadId.make("thread-1");
@@ -355,6 +355,38 @@ describe("PullRequestWatchService", () => {
         { type: "thread.pull-request.watch", watching: false },
       ]);
     }),
+  );
+
+  it.effect("watches and unwatches the branch's PR when the call names none", () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const harness = yield* makeHarness({
+          thread: makeThread([makeLink(7)], {
+            branch: "feature",
+            branchPullRequest: {
+              projectId: PROJECT_ID,
+              repository: "acme/app",
+              number: 9,
+              url: "https://github.com/acme/app/pull/9",
+            },
+          }),
+        });
+        expect(yield* harness.setWatching(true, {})).toMatchObject({ number: 9, watching: true });
+        expect(yield* harness.setWatching(false, {})).toMatchObject({
+          number: 9,
+          wasWatching: true,
+        });
+        // A repository alone names no pull request, and may not be the branch's.
+        expect(
+          yield* harness.setWatching(false, { repository: "acme/web" }).pipe(Effect.flip),
+        ).toMatchObject({ _tag: "PullRequestTargetIncompleteError" });
+
+        const none = yield* makeHarness({ thread: makeThread([makeLink(7)]) });
+        expect(yield* none.setWatching(false, {}).pipe(Effect.flip)).toMatchObject({
+          _tag: "PullRequestBranchHasNoneError",
+        });
+      }),
+    ),
   );
 
   it.effect("reports merged PRs without watching and keeps an active watch usable offline", () =>

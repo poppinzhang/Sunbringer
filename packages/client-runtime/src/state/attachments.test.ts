@@ -1,21 +1,21 @@
 import { describe, expect, it } from "@effect/vitest";
-import {
-  EnvironmentId,
-  type AttachmentCreateUploadUrlInput,
-  type AttachmentCreateUploadUrlResult,
-  type AttachmentDeleteInput,
-} from "@t3tools/contracts";
+import type {
+  AttachmentCreateUploadUrlInput,
+  AttachmentCreateUploadUrlResult,
+  AttachmentDeleteInput,
+} from "@t3tools/contracts/assets";
+import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
-import { Atom, AtomRegistry } from "effect/reactivity";
-
+import * as AtomRegistry from "effect/reactivity/AtomRegistry";
 import type { AtomCommand } from "./runtime.ts";
 import {
-  formatAttachmentSize,
   previewFileMimeType,
   runAttachmentUploadCycle,
+  formatAttachmentSize,
   verifyPersistedAttachmentUpload,
 } from "./attachments.ts";
+import * as Atom from "effect/reactivity/Atom";
 
 const environmentId = EnvironmentId.make("environment-1");
 const registry = {} as AtomRegistry.AtomRegistry;

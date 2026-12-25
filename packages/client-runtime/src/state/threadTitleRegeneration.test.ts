@@ -1,8 +1,9 @@
 import { describe, expect, it } from "@effect/vitest";
-import { CommandId } from "@t3tools/contracts";
+import { CommandId } from "@t3tools/contracts/baseSchemas";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
-import { Atom, AtomRegistry } from "effect/reactivity";
+import * as Atom from "effect/reactivity/Atom";
+import * as AtomRegistry from "effect/reactivity/AtomRegistry";
 
 import { v2ShellSnapshot, v2ThreadShell } from "./orchestrationV2TestFixtures.ts";
 import { waitForTitleRegenerationOutcome } from "./threadTitleRegeneration.ts";

@@ -1,23 +1,20 @@
+import { canUpdateProvider } from "@t3tools/client-runtime/provider-update";
 import { describe, expect, it } from "vite-plus/test";
-import {
-  EnvironmentId,
-  ProviderDriverKind,
-  ProviderInstanceId,
-  type ServerProvider,
-} from "@t3tools/contracts";
-import * as Cause from "effect/Cause";
-import { AsyncResult } from "effect/reactivity";
-
+import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import type { ServerProvider } from "@t3tools/contracts/server";
 import {
   canOneClickUpdateProviderCandidate,
   getProviderUpdateRunToastView,
-  getProviderUpdateSidebarPillView,
-  hasOneClickUpdateProviderCandidate,
   isProviderUpdateCandidate,
-  isProviderSettingsUpdateCandidate,
-  reuseProviderUpdateCandidates,
   type ProviderUpdateCandidate,
+} from "@t3tools/client-runtime/provider-update-all";
+import {
+  getProviderUpdateSidebarPillView,
+  reuseProviderUpdateCandidates,
 } from "./ProviderUpdateLaunchNotification.logic";
+import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import * as Cause from "effect/Cause";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 
 const checkedAt = "2026-04-23T10:00:00.000Z";
 const sessionStartedAt = "2026-04-23T09:59:00.000Z";
@@ -102,7 +99,7 @@ describe("provider update launch notification logic", () => {
     });
 
     expect(
-      hasOneClickUpdateProviderCandidate(candidate, [
+      canOneClickUpdateProviderCandidate(candidate, [
         candidate,
         provider({
           driver: driver("claudeAgent"),
@@ -172,11 +169,11 @@ describe("provider update launch notification logic", () => {
 
     expect(canOneClickUpdateProviderCandidate(candidate, [candidate])).toBe(true);
     expect(canOneClickUpdateProviderCandidate(manual, [manual])).toBe(false);
-    expect(isProviderSettingsUpdateCandidate(candidate)).toBe(true);
-    expect(isProviderSettingsUpdateCandidate(manual)).toBe(false);
+    expect(canUpdateProvider(candidate)).toBe(true);
+    expect(canUpdateProvider(manual)).toBe(false);
   });
 
-  it("keeps the inline update action available while a provider update is already running", () => {
+  it("does not offer a second update while one is already running", () => {
     const candidate = updateCandidate({
       driver: driver("codex"),
       updateState: {
@@ -188,7 +185,6 @@ describe("provider update launch notification logic", () => {
       },
     });
 
-    expect(hasOneClickUpdateProviderCandidate(candidate, [candidate])).toBe(true);
     expect(canOneClickUpdateProviderCandidate(candidate, [candidate])).toBe(false);
   });
 
@@ -390,7 +386,7 @@ it("does not offer incompatible latest versions and restores suggestions after p
     };
     const expected = latestVersionStatus === "supported" || latestVersionStatus === "unknown";
     expect(isProviderUpdateCandidate(snapshot)).toBe(expected);
-    expect(isProviderSettingsUpdateCandidate(snapshot)).toBe(expected);
+    expect(canUpdateProvider(snapshot)).toBe(expected);
   }
 });
 

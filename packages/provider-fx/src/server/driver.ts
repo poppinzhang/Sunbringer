@@ -1,4 +1,4 @@
-import { TextGenerationError, type ServerProvider } from "@t3tools/contracts";
+import { TextGenerationError } from "@t3tools/contracts/git";
 import { FxSettings } from "../settings.ts";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import type * as SecureRandom from "effect/crypto/SecureRandom";
@@ -8,7 +8,6 @@ import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 import * as HttpClient from "effect/http/HttpClient";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
-
 import * as ProviderHost from "@t3tools/provider-core/server/ProviderHost";
 import * as ProviderLatestVersions from "@t3tools/provider-core/server/ProviderLatestVersions";
 import { makeLazyProviderAdapter } from "@t3tools/provider-core/server/lazyAdapter";
@@ -16,13 +15,12 @@ import { acpSelectionTransition } from "@t3tools/provider-core/server/selectionT
 import type { FxAdapterDriverEnv } from "./adapter.ts";
 import { ProviderDriverError } from "@t3tools/provider-core/server/errors";
 import {
-  FX_BUILT_IN_BACKENDS,
   buildInitialFxProviderSnapshot,
   checkFxProviderStatus,
   readFxDefaultChoice,
+  FX_BUILT_IN_BACKENDS,
 } from "./status.ts";
 import { makeManagedServerProvider } from "@t3tools/provider-core/server/managedProvider";
-import { makeTerminalLoginAuth } from "@t3tools/provider-core/server/terminalLogin";
 import {
   defaultProviderContinuationIdentity,
   type ProviderDriver,
@@ -45,6 +43,8 @@ import {
 } from "@t3tools/provider-core/server/snapshotSettings";
 import type { ProviderTextGeneration } from "@t3tools/provider-core/server/textGeneration";
 import { FX_DRIVER_KIND, FxProviderCapabilities } from "./constants.ts";
+import type { ServerProvider } from "@t3tools/contracts/server";
+import { makeTerminalLoginAuth } from "@t3tools/provider-core/server/terminalLogin";
 
 const decodeFxSettings = Schema.decodeSync(FxSettings);
 

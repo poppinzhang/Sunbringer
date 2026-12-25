@@ -3,15 +3,19 @@ import {
   AuthAccessWriteScope,
   AuthOrchestrationReadScope,
   AuthStandardClientScopes,
-  EMBEDDED_TAILNET_SERVICE_PORT,
-  EnvironmentId,
   type AuthEnvironmentScope,
   type AuthPairingCredentialResult,
+} from "@t3tools/contracts/auth";
+import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import {
+  EMBEDDED_TAILNET_SERVICE_PORT,
   type EmbeddedTailnetStatus,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/tailnet";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
-import { AsyncResult, Atom, AtomRegistry } from "effect/reactivity";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import * as Atom from "effect/reactivity/Atom";
+import * as AtomRegistry from "effect/reactivity/AtomRegistry";
 import { describe, expect, it, vi } from "vite-plus/test";
 
 import "~/index.css";

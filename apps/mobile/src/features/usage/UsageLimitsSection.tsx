@@ -3,16 +3,16 @@ import { environmentIdsKey, resetCreditFailureText } from "@t3tools/client-runti
 import * as Dialog from "../../components/ui/Dialog";
 import { RegistryContext, useAtomMount, useAtomValue } from "@effect/atom-react";
 import { normalizeProviderAccentColor } from "@t3tools/client-runtime/state/provider-instance-display";
-import {
-  AuthProvidersManageScope,
-  type EnvironmentId,
-  type ProviderConsumeResetCreditOutcome,
-  type ProviderConsumeResetCreditInput,
-  type ServerProvider,
-  type ServerProviderResetCredits,
-  type ServerProviderUsageCredits,
-  type ServerProviderUsageWindow,
-} from "@t3tools/contracts";
+import { AuthProvidersManageScope } from "@t3tools/contracts/auth";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type {
+  ProviderConsumeResetCreditOutcome,
+  ProviderConsumeResetCreditInput,
+  ServerProviderResetCredits,
+  ServerProviderUsageWindow,
+  ServerProviderUsageCredits,
+} from "@t3tools/contracts/providerUsageLimits";
+import type { ServerProvider } from "@t3tools/contracts/server";
 import {
   type ResetCreditChoice,
   paceOf,
@@ -23,22 +23,20 @@ import {
 } from "@t3tools/shared/usageLimits";
 import {
   formatDuration,
-  formatUsageCreditsLeft,
   limitsNotice,
   resetCreditChoices,
+  formatUsageCreditsLeft,
   USAGE_CREDITS_BLOCKED,
   USAGE_CREDITS_LABEL,
 } from "@t3tools/shared/usageLimitsCopy";
 import { msg, T, useGT, useMessages, Var } from "gt-react-native";
 import { type ReactNode, use, useContext, useRef, useState } from "react";
-import { Atom } from "effect/reactivity";
+import * as Atom from "effect/reactivity/Atom";
 import { Pressable, View } from "react-native";
 import { tryOpenExternalUrl } from "../../lib/openExternalUrl";
-
 import { AppText as Text } from "../../components/ui/AppText";
 import { ProviderIcon } from "../../components/ProviderIcon";
-import { useFormattingLocale } from "../../i18n/formattingLocale";
-import { type MessageResolver } from "../../i18n/messages";
+import type { MessageResolver } from "../../i18n/messages";
 import { environmentPresentations } from "../../state/presentation";
 import { serverEnvironment } from "../../state/server";
 import { readEnvironmentScope, useEnvironmentScope } from "../../state/session";
@@ -52,6 +50,7 @@ import {
   refreshEnvironmentLimits,
 } from "./usageLimitsRefresh";
 import { usageProviderKind, useProviderColors } from "./usageProviders";
+import { useFormattingLocale } from "../../i18n/formattingLocale";
 
 const PACE_LABEL = {
   ahead: msg("ahead of pace"),
@@ -302,7 +301,7 @@ export function ResetCredits(props: {
   const consume = useAtomCommand(serverEnvironment.consumeResetCredit, {
     reportFailure: false,
   });
-  const [busy, setBusy] = useState(false);
+  const [busyKey, setBusyKey] = useState<string | null>(null);
   const [status, setStatus] = useState<string | null>(null);
   const gt = useGT();
   const m = useMessages();
@@ -310,10 +309,10 @@ export function ResetCredits(props: {
 
   const redeem = async (choice: ResetCreditChoice) => {
     if (!readEnvironmentScope(environmentId, AuthProvidersManageScope)) return;
-    setBusy(true);
+    setBusyKey(choice.key);
     setStatus(null);
     const result = await consume({ environmentId, input: choice.input });
-    setBusy(false);
+    setBusyKey(null);
     if (result._tag === "Success") {
       setStatus(result.value.warning ?? m(OUTCOME_TEXT[result.value.outcome]));
       return;
@@ -337,8 +336,8 @@ export function ResetCredits(props: {
           {choice.availableCount > 0 ? (
             <Pressable
               accessibilityRole="button"
-              accessibilityState={{ disabled: busy || !canManageProviders }}
-              disabled={busy || !canManageProviders}
+              accessibilityState={{ disabled: busyKey !== null || !canManageProviders }}
+              disabled={busyKey !== null || !canManageProviders}
               onPress={() => confirm(choice)}
               className={
                 dense
@@ -353,7 +352,9 @@ export function ResetCredits(props: {
                     : "text-sm font-t3-medium text-foreground"
                 }
               >
-                {busy ? gt({ context: "reset credit is being used" })`Using…` : choice.actionLabel}
+                {busyKey === choice.key
+                  ? gt({ context: "reset credit is being used" })`Using…`
+                  : choice.actionLabel}
               </Text>
             </Pressable>
           ) : null}

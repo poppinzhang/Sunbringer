@@ -7,11 +7,11 @@ import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
-import { Command, Flag } from "effect/cli";
-import sharp from "sharp";
-
+import * as Command from "effect/cli/Command";
+import * as Flag from "effect/cli/Flag";
 import { BRAND_ASSET_PATHS, WEB_PNG_ICONS } from "./lib/brand-assets.ts";
 import { encodePngIco, WINDOWS_ICON_SIZES } from "./lib/icon-export.ts";
+import sharp from "sharp";
 
 class IconRenderError extends Schema.TaggedError<IconRenderError>()("IconRenderError", {
   size: Schema.Int,

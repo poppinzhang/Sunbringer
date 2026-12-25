@@ -1,4 +1,10 @@
-import { SourceControlProviderKind } from "@t3tools/contracts";
+import type { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
+import type {
+  PullRequestAction,
+  PullRequestListEntry,
+  PullRequestSummary,
+} from "@t3tools/contracts/pullRequest";
+import { SourceControlProviderKind } from "@t3tools/contracts/sourceControl";
 import {
   comparePullRequestsByRecency,
   mergePullRequestLists,
@@ -6,57 +12,49 @@ import {
 } from "@t3tools/client-runtime/pull-request-list-merge";
 import { toSortableTimestamp } from "@t3tools/client-runtime/state/thread-sort";
 import { pullRequestMergeReadinessTier } from "@t3tools/client-runtime/thread-pull-requests";
-import type {
-  EnvironmentId,
-  ProjectId,
-  PullRequestAction,
-  PullRequestListEntry,
-  PullRequestSummary,
-  ThreadPullRequestSnapshot,
-} from "@t3tools/contracts";
+import { matchesPullRequestQuery } from "@t3tools/shared/pullRequestComposerTrigger";
 import { describe, expect, it, vi } from "vite-plus/test";
-
 import {
   pullRequestHostActions,
-  largestPullRequestReadCount,
   pullRequestQuickActions,
   filterPullRequestsByInvolvement,
   findProjectForRepository,
-  findScopedProject,
-  linkedPullRequestRowDetails,
-  UNDATED_PULL_REQUEST_UPDATED_AT,
   matchesPullRequestFilters,
-  matchesPullRequestQuery,
   samePullRequestListCursors,
   pullRequestEntryKey,
-  pullRequestListAnsweredEmpty,
   groupPullRequestsByInvolvement,
   pullRequestStatsBatches,
   pullRequestStatsKeysToRequest,
-  pullRequestStatsRefreshBatches,
   mergePullRequestDiffStats,
-  withDiffStat,
   partitionPullRequestsWithPriority,
   pullRequestAuthorChoices,
+  rankPullRequestMatches,
+  rankPullRequestsByMergeReadiness,
+  sortPullRequestGroups,
+  applyPullRequestOverrides,
+  settlePullRequestOverrides,
+  isPullRequestSearchShortcut,
+  largestPullRequestReadCount,
+  findScopedProject,
+  linkedPullRequestRowDetails,
+  UNDATED_PULL_REQUEST_UPDATED_AT,
+  pullRequestListAnsweredEmpty,
+  pullRequestStatsRefreshBatches,
+  withDiffStat,
   selectedPullRequestAuthor,
   selectedPullRequestLabels,
   pullRequestLabelChoices,
   rememberPullRequestAuthors,
   rememberPullRequestLabels,
-  rankPullRequestMatches,
   rankPullRequestsBlockedOnAuthor,
-  rankPullRequestsByMergeReadiness,
-  sortPullRequestGroups,
   resolveQueryEnvironmentIds,
   resolveSelectedEnvironmentId,
-  applyPullRequestOverrides,
   pullRequestOverrideAfterAction,
   reusePullRequestEntries,
-  settlePullRequestOverrides,
-  isPullRequestSearchShortcut,
 } from "./pullRequestList.logic";
 import { pullRequestSurfaceId } from "~/rightPanelStore";
 import { pullRequestGroups } from "./pullRequestListGroups.logic";
+import type { ThreadPullRequestSnapshot } from "@t3tools/contracts/threadPullRequest";
 import {
   readPullRequestListPreferences,
   writePullRequestListPreferences,

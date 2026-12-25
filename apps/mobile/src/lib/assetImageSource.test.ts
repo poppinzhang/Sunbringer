@@ -1,8 +1,8 @@
 import { assetImageCacheKey } from "@t3tools/client-runtime/state/asset-image-cache-key";
-import { EnvironmentId, SOURCE_CONTROL_MEDIA_ASSET, ThreadId } from "@t3tools/contracts";
+import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import { describe, expect, it } from "vite-plus/test";
-
 import { assetImageSource } from "./assetImageSource";
+import { SOURCE_CONTROL_MEDIA_ASSET } from "@t3tools/contracts/assets";
 
 const environmentId = EnvironmentId.make("environment-1");
 

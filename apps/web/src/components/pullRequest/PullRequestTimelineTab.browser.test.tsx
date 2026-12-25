@@ -1,11 +1,10 @@
-import {
-  EnvironmentId,
-  ProjectId,
-  SourceControlProviderKind,
-  ThreadId,
-  type PullRequestDetailView,
-} from "@t3tools/contracts";
+import { EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { PullRequestDetailView } from "@t3tools/contracts/pullRequest";
+import { SourceControlProviderKind } from "@t3tools/contracts/sourceControl";
 import { expect, it, vi } from "vite-plus/test";
+import { render } from "../../../test/render";
+import "../../index.css";
+import { PullRequestTimelineTab } from "./PullRequestTimelineTab";
 import { userEvent } from "vite-plus/test/browser";
 
 const linkState = vi.hoisted(() => ({
@@ -18,10 +17,6 @@ vi.mock(import("~/browser/useOpenLink"), () => ({
     return linkState.openLink;
   },
 }));
-
-import { render } from "../../../test/render";
-import "../../index.css";
-import { PullRequestTimelineTab } from "./PullRequestTimelineTab";
 
 const COMMITS = 2000;
 

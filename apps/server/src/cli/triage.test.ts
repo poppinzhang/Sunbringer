@@ -1,28 +1,27 @@
 // oxlint-disable effecttsgo/node-builtin-import -- Exercise the CLI with isolated executable fixtures.
 import * as NodeChildProcess from "node:child_process";
-import * as NodeFS from "node:fs";
 import * as NodeFSP from "node:fs/promises";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 import * as NodeStream from "node:stream";
 import * as NodeURL from "node:url";
-
+import { assert, it } from "@effect/vitest";
+import { TRIAGE_PROMPT_FILE_NAME } from "@t3tools/contracts/server";
+import * as HostProcess from "@t3tools/shared/HostProcess";
+import * as Effect from "effect/Effect";
+import { expect, vi } from "vite-plus/test";
+import { hostShellWord } from "./invocation.ts";
+import { matchAgentAnswer, pickAgent } from "./triage.ts";
+import * as NodeFS from "node:fs";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
-import { assert, it } from "@effect/vitest";
-import { TRIAGE_PROMPT_FILE_NAME } from "@t3tools/contracts";
-import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as NetService from "@t3tools/shared/Net";
-import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as TestConsole from "effect/testing/TestConsole";
-import { expect, vi } from "vite-plus/test";
-
 import { runCliWith } from "../binCli.ts";
 import { buildTriageLaunchPrompt } from "../triage/triagePrompt.ts";
-import { matchAgentAnswer, pickAgent } from "./triage.ts";
 
 const cliPath = NodeURL.fileURLToPath(new URL("../bin.ts", import.meta.url));
 
@@ -298,4 +297,36 @@ it.live.skipIf(HostProcess.Platform.defaultValue() === "win32")(
         ),
       ),
     ),
+);
+
+it.live(
+  "requires an explicit choice when Codex and Antigravity are installed without a terminal",
+  () =>
+    Effect.promise(async () => {
+      await using setup = await fixture(["agy", "codex"]);
+      const result = await setup.run(["--model", "test model"]);
+      const output = result.stdout + result.stderr;
+      expect(result.code).toBe(1);
+      const rerun = (agent: string) =>
+        [
+          "triage",
+          "--base-dir",
+          NodePath.join(setup.root, "home with spaces"),
+          "--agent",
+          agent,
+          "--model",
+          "test model",
+        ]
+          .map((word, index) =>
+            index === 0 ? word : hostShellWord(HostProcess.Platform.defaultValue(), word),
+          )
+          .join(" ");
+      expect(output).toContain(rerun("antigravity"));
+      expect(output).toContain(rerun("codex"));
+      expect(output).not.toContain("--agent claude");
+      expect(output).toContain(TRIAGE_PROMPT_FILE_NAME);
+      expect(output).not.toContain("Starting");
+      expect(output).not.toContain("ERROR (");
+      await expect(NodeFSP.stat(setup.record)).rejects.toMatchObject({ code: "ENOENT" });
+    }),
 );

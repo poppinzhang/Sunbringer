@@ -1,6 +1,6 @@
 import { layerPendingConnectionDriver, makeFakePlatform } from "../../testkit/FakePlatform.ts";
 import { assert, describe, it } from "@effect/vitest";
-import { EnvironmentId } from "@t3tools/contracts";
+import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as SubscriptionRef from "effect/SubscriptionRef";

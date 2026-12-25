@@ -25,6 +25,7 @@ test(
       await t3.open(thread);
       await screen.getByRole("button", /^Agent See/).tap();
       await screen.getByRole("link", /^quarterly-handoff\.txt/).tap();
+      await screen.getByRole("button", "Open in panel").tap();
 
       try {
         await expect

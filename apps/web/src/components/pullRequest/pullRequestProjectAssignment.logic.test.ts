@@ -1,21 +1,19 @@
+import type { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
 import {
-  PullRequestListInput,
-  SourceControlProviderKind,
-  type EnvironmentId,
-  type ProjectId,
   type PullRequestProviderSummary,
-} from "@t3tools/contracts";
-import * as Schema from "effect/Schema";
+  PullRequestListInput,
+} from "@t3tools/contracts/pullRequest";
 import {
   assignProjectsToEnvironments,
   rememberPullRequestHosts,
+  type AssignableProject,
   resetPullRequestHosts,
   pullRequestProjectQueries,
-  type AssignableProject,
 } from "@t3tools/client-runtime/pull-request-list-merge";
 import { describe, expect, it } from "vite-plus/test";
-
 import { resolvePickableEnvironments } from "./pullRequestProjectAssignment.logic";
+import { SourceControlProviderKind } from "@t3tools/contracts/sourceControl";
+import * as Schema from "effect/Schema";
 
 const project = (
   id: string,

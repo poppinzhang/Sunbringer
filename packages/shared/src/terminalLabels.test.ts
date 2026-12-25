@@ -1,11 +1,8 @@
 import { describe, expect, it } from "vite-plus/test";
-
-import { DEFAULT_TERMINAL_ID, TerminalOpenInput } from "@t3tools/contracts";
+import { DEFAULT_TERMINAL_ID, TerminalOpenInput } from "@t3tools/contracts/terminal";
+import { nextTerminalId, getTerminalLabel } from "./terminalLabels.ts";
 import * as Schema from "effect/Schema";
-import { mSource } from "gt-i18n";
-import type { M } from "gt-i18n";
-
-import { getTerminalLabel, nextTerminalId } from "./terminalLabels.ts";
+import { mSource, type M } from "gt-i18n";
 import { resolveTerminalSessionLabel } from "./terminalLabelsCopy.ts";
 
 const decodeTerminalOpen = Schema.decodeUnknownSync(TerminalOpenInput);

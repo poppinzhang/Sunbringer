@@ -1,19 +1,18 @@
-import {
-  SourceControlProviderKind,
-  type PullRequestDetail,
-  type PullRequestReaction,
-  type PullRequestReactionContent,
-} from "@t3tools/contracts";
+import type {
+  PullRequestReaction,
+  PullRequestReactionContent,
+  PullRequestDetail,
+} from "@t3tools/contracts/pullRequest";
 import { describe, expect, it } from "vite-plus/test";
-
 import {
   applyPendingPullRequestReactions,
-  canReactPullRequestComment,
   EMPTY_PENDING_REACTIONS,
   retainPendingPullRequestReactions,
   togglePullRequestReaction,
+  canReactPullRequestComment,
 } from "./pullRequestReactions.ts";
 import { reuseUnchanged } from "./state/serverConfigProjection.ts";
+import { SourceControlProviderKind } from "@t3tools/contracts/sourceControl";
 
 function reaction(overrides: Partial<PullRequestReaction> = {}): PullRequestReaction {
   return {

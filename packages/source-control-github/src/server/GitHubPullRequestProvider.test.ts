@@ -1,26 +1,25 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
+import * as TestClock from "effect/testing/TestClock";
 import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
-import * as TestClock from "effect/testing/TestClock";
-import { SourceControlProviderKind } from "@t3tools/contracts";
-
+import { SourceControlProviderKind } from "@t3tools/contracts/sourceControl";
 import * as GitHubRequestPolicy from "./GitHubRequestPolicy.ts";
 import * as SourceControlRateLimit from "@t3tools/source-control-core/server/SourceControlRateLimit";
 import * as GitHubPullRequestApi from "./GitHubPullRequestApi.ts";
 import type {
   GitHubPullRequestCore,
   GitHubPullRequestSearchItem,
+  GitHubReviewThreadComments,
 } from "./gitHubPullRequestJson.ts";
-import { gitHubViewerPermissions, loginAvatarUrl, make } from "./GitHubPullRequestProvider.ts";
-import type { GitHubReviewThreadComments } from "./gitHubPullRequestJson.ts";
+import { gitHubViewerPermissions, make, loginAvatarUrl } from "./GitHubPullRequestProvider.ts";
 
 const mockGitHubPullRequestApi = Layer.mock(GitHubPullRequestApi.GitHubPullRequestApi);
 /** The API with a policy that runs every call as it is: these tests map answers, not accounts. */
 const mockApi = (api: Parameters<typeof mockGitHubPullRequestApi>[0]) =>
   Layer.merge(
-    mockGitHubPullRequestApi(api),
+    mockGitHubPullRequestApi({ getPullRequestChecks: () => Effect.succeed(null), ...api }),
     Layer.mock(GitHubRequestPolicy.GitHubRequestPolicy)({
       withRepositoryAccount: (_input, effect) => effect,
     }),
@@ -493,15 +492,11 @@ const sameRepositoryChecks = [
   },
 ];
 
-it.effect("adds unstarted same-repository workflow runs as pending, not as approvals", () =>
+it.effect("shows deployment reviewer holds without adding fork workflow approvals", () =>
   Effect.gen(function* () {
     const provider = yield* make;
-    const detail = yield* provider.getChangeRequest({
-      cwd: "/w",
-      repository: "acme/web",
-      host: "github.com",
-      number: 7,
-    });
+    const input = { cwd: "/w", repository: "acme/web", host: "github.com", number: 7 };
+    const detail = yield* provider.getChangeRequest(input);
 
     expect(detail.workflowApprovalsRequired).toBe(0);
     expect(detail.checks).toEqual([
@@ -512,14 +507,31 @@ it.effect("adds unstarted same-repository workflow runs as pending, not as appro
         description: "This workflow run has not finished.",
         url: "https://github.com/acme/web/actions/runs/202",
       },
+      {
+        name: "deploy",
+        status: "action-required",
+        description: "This job is waiting for its environment's reviewers.",
+        url: "https://github.com/acme/web/actions/runs/203/job/9",
+      },
     ]);
+    // Reading the checks alone keeps the same unfinished runs.
+    const refreshed = yield* provider.getChangeRequestChecks!(input);
+    expect(refreshed.checks).toEqual(detail.checks);
   }).pipe(
     Effect.provide(
       mockApi({
         revalidateChecks: (_input, read) => read,
         getPullRequestDetail: () =>
           Effect.succeed({ ...openDetail, isCrossRepository: false, checks: sameRepositoryChecks }),
-        // Run 201 is represented by its running job; run 202 is queued before any job exists.
+        getPullRequestChecks: () =>
+          Effect.succeed({
+            state: "open",
+            headSha: openDetail.headSha,
+            checks: sameRepositoryChecks,
+            workflowRuns: { awaitingApproval: false, unfinished: [] },
+          }),
+        // Run 201 is represented by its running job; run 202 is queued before any job exists; run
+        // 203 has a job held by its environment.
         listUnfinishedWorkflowRuns: () =>
           Effect.succeed([
             {
@@ -527,12 +539,21 @@ it.effect("adds unstarted same-repository workflow runs as pending, not as appro
               id: 201,
               name: "Lint",
               url: "https://github.com/acme/web/actions/runs/201",
+              status: "pending",
             },
             {
               pullRequestNumbers: [],
               id: 202,
               name: "CI",
               url: "https://github.com/acme/web/actions/runs/202",
+              status: "pending",
+            },
+            {
+              pullRequestNumbers: [],
+              id: 203,
+              name: "deploy",
+              url: "https://github.com/acme/web/actions/runs/203/job/9",
+              status: "action-required",
             },
           ]),
         listWorkflowRunsRequiringApproval: () => Effect.succeed([]),
@@ -1104,10 +1125,18 @@ describe("listChangeRequestsAcross", () => {
 
   it.effect("leaves a repository search does not cover to be read on its own", () =>
     Effect.gen(function* () {
+      const checks: Array<string> = [];
+      const page = { items: [searched("acme/web")], truncated: false };
       const read = yield* providerAnswering({
-        pages: [{ items: [searched("acme/web")], truncated: false }],
+        pages: [page, page, page],
         covered: (repository) => repository !== "acme/docs",
+        checks,
       });
+      // Its own read of a text or a cursor is the same search again.
+      const cursor = { updatedBefore: "2026-07-02T00:00:00Z", delivered: 1, seenAt: [] };
+      expect((yield* read({ ...across, query: "scroll" })).unresolved).toEqual([]);
+      expect((yield* read({ ...across, cursor })).unresolved).toEqual([]);
+      expect(checks).toEqual([]);
       expect((yield* read(across)).unresolved).toEqual(["acme/docs"]);
     }),
   );
@@ -1153,23 +1182,6 @@ describe("listChangeRequestsAcross", () => {
       expect(reviewing.items[0]!.reviewRequestLogins).toEqual(["viewer"]);
       const all = yield* read(across);
       expect(all.items[0]!.reviewRequestLogins).toEqual([]);
-    }),
-  );
-
-  it.effect("past the first slice, believes a covered repository and not an uncovered one", () =>
-    Effect.gen(function* () {
-      const read = yield* providerAnswering({
-        pages: [
-          { items: [searched("acme/web")], truncated: true },
-          { items: [searched("acme/web")], truncated: true },
-        ],
-        covered: (repository) => repository !== "acme/renamed",
-      });
-      const later = { ...across, cursor: { updatedBefore: "2026-07-02T00:00:00Z", delivered: 1 } };
-      expect((yield* read(later)).unresolved).toEqual([]);
-      expect(
-        (yield* read({ ...later, repositories: ["acme/web", "acme/renamed"] })).unresolved,
-      ).toEqual(["acme/renamed"]);
     }),
   );
 

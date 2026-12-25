@@ -5,7 +5,17 @@ import {
 import { AntigravityDriver, type AntigravityDriverEnv } from "./Drivers/AntigravityDriver.ts";
 import { ClaudeDriver, type ClaudeDriverEnv } from "./Drivers/ClaudeDriver.ts";
 import { CodexDriver, type CodexDriverEnv } from "./Drivers/CodexDriver.ts";
+import { CopilotDriver, type CopilotDriverEnv } from "@t3tools/provider-copilot/server";
 import { CursorDriver, type CursorDriverEnv } from "@t3tools/provider-cursor/server";
+import { FxDriver, type FxDriverEnv } from "@t3tools/provider-fx/server";
+import { OpenCodeDriver, type OpenCodeDriverEnv } from "@t3tools/provider-opencode/server/driver";
+import { MuseDriver, type MuseDriverEnv } from "@t3tools/provider-muse/server/driver";
+import { PiDriver, type PiDriverEnv } from "@t3tools/provider-pi/server/driver";
+import type {
+  AnyProviderDriver,
+  ProviderUsageReaderEnv,
+} from "@t3tools/provider-core/server/driver";
+import { KiroDriver, type KiroDriverEnv } from "@t3tools/provider-kiro/server";
 import {
   DeepSeekHarnessDriver,
   type DeepSeekHarnessDriverEnv,
@@ -14,18 +24,8 @@ import {
   MiniMaxCodeDriver,
   type MiniMaxCodeDriverEnv,
 } from "@t3tools/provider-minimax-code/server";
-import { FxDriver, type FxDriverEnv } from "@t3tools/provider-fx/server";
 import { GlmZcodeDriver, type GlmZcodeDriverEnv } from "@t3tools/provider-glm-zcode/server";
-import { OpenCodeDriver, type OpenCodeDriverEnv } from "@t3tools/provider-opencode/server/driver";
-import { MuseDriver, type MuseDriverEnv } from "@t3tools/provider-muse/server/driver";
-import { PiDriver, type PiDriverEnv } from "@t3tools/provider-pi/server/driver";
-import type {
-  AnyProviderDriver,
-  ProviderUsageReaderEnv,
-} from "@t3tools/provider-core/server/driver";
 import { KimiCodeDriver, type KimiCodeDriverEnv } from "@t3tools/provider-kimi-code/server";
-import { KiroDriver, type KiroDriverEnv } from "@t3tools/provider-kiro/server";
-
 import { withHostCliInstallation } from "./hostCliDriver.ts";
 
 export type BuiltInDriversEnv =
@@ -33,6 +33,7 @@ export type BuiltInDriversEnv =
   | AntigravityDriverEnv
   | ClaudeDriverEnv
   | CodexDriverEnv
+  | CopilotDriverEnv
   | CursorDriverEnv
   | MiniMaxCodeDriverEnv
   | DeepSeekHarnessDriverEnv
@@ -50,6 +51,7 @@ export const BUILT_IN_DRIVERS: ReadonlyArray<AnyProviderDriver<BuiltInDriversEnv
   CursorDriver,
   withHostCliInstallation(FxDriver),
   withHostCliInstallation(OpenCodeDriver),
+  CopilotDriver,
   AntigravityDriver,
   withHostCliInstallation(KimiCodeDriver),
   withHostCliInstallation(KiroDriver),
@@ -68,6 +70,7 @@ export type BuiltInUsageReadersEnv =
   | ProviderUsageReaderEnv<typeof AntigravityDriver>
   | ProviderUsageReaderEnv<typeof CursorDriver>
   | ProviderUsageReaderEnv<typeof PiDriver>
+  | ProviderUsageReaderEnv<typeof CopilotDriver>
   | ProviderUsageReaderEnv<typeof MuseDriver>;
 
 /** Order matters: aggregation keeps the first duplicate record. */
@@ -77,6 +80,7 @@ export const BUILT_IN_USAGE_DRIVERS: ReadonlyArray<
   ClaudeDriver,
   CodexDriver,
   PiDriver,
+  CopilotDriver,
   OpenCodeDriver,
   MuseDriver,
   AntigravityDriver,

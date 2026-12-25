@@ -102,6 +102,7 @@ function bundledPath(viewBox) {
 }
 const packageClients = await Promise.all(
   [
+    "copilot",
     "cursor",
     "deepseek-harness",
     "minimax-code",

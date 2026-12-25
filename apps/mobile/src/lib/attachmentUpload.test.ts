@@ -1,8 +1,19 @@
-import { EnvironmentId, PROVIDER_SEND_TURN_MAX_IMAGE_BYTES } from "@t3tools/contracts";
+import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { shouldRetryThreadOutboxDelivery } from "@t3tools/client-runtime/state/thread-outbox";
 import * as Option from "effect/Option";
 import { describe, expect, it } from "@effect/vitest";
 import { beforeEach, vi } from "vite-plus/test";
+import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
+import * as Fiber from "effect/Fiber";
+import {
+  prepareTurnAttachments as prepareWithUploads,
+  uploadComposerAttachment,
+  releasePendingAttachmentUploads,
+  withUploadedMobileAttachmentReferences,
+} from "./attachmentUpload";
+import type { DraftComposerAttachment } from "./composerImages";
+import { PROVIDER_SEND_TURN_MAX_IMAGE_BYTES } from "@t3tools/contracts/chatAttachment";
 
 const mocks = vi.hoisted(() => ({
   canOperate: true,
@@ -128,16 +139,6 @@ vi.mock("expo-file-system", () => ({
   UploadType: { BINARY_CONTENT: 0 },
 }));
 
-import * as Effect from "effect/Effect";
-import * as Exit from "effect/Exit";
-import * as Fiber from "effect/Fiber";
-import {
-  prepareTurnAttachments as prepareWithUploads,
-  releasePendingAttachmentUploads,
-  uploadComposerAttachment,
-  withUploadedMobileAttachmentReferences,
-} from "./attachmentUpload";
-
 /** Uploads each attachment directly, as the shared registry does for one holder. */
 function prepare(
   input: Omit<Parameters<typeof prepareWithUploads>[0], "uploadAttachment"> & {
@@ -156,7 +157,6 @@ function prepare(
       ),
   });
 }
-import type { DraftComposerAttachment } from "./composerImages";
 
 const environmentId = EnvironmentId.make("environment-1");
 const MINTED_ID = "pending-00000000-0000-4000-8000-000000000001-pdf";

@@ -1,4 +1,4 @@
-import { EnvironmentId, MessageId, ThreadId } from "@t3tools/contracts";
+import { EnvironmentId, MessageId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import { expect, it } from "vite-plus/test";
 import { serializeAssistantCitation } from "./assistantCitations.ts";
 import { ATTACHMENT_ONLY_BOOTSTRAP_PROMPT } from "./composerContextReferences.ts";
@@ -510,12 +510,16 @@ it.each([
   ],
   ["See [docs](x) now", ["See docs now"], ["See docs now"]],
   ["See [docs] now\n\n[docs]: x", ["See docs now"], ["See docs now"]],
-])("keeps literal brackets in %j and still parses links", (text, user, assistant) => {
-  expect(searchableMessageSegments({ role: "user", text, streaming: false })).toEqual(user);
-  expect(searchableMessageSegments({ role: "assistant", text, streaming: false })).toEqual(
-    assistant,
-  );
-});
+  ['Try :codex-followup[Run]{prompt="retry"}', ["Try Run"], ["Try Run"]],
+])(
+  "keeps literal brackets in %j and still parses links and directives",
+  (text, user, assistant) => {
+    expect(searchableMessageSegments({ role: "user", text, streaming: false })).toEqual(user);
+    expect(searchableMessageSegments({ role: "assistant", text, streaming: false })).toEqual(
+      assistant,
+    );
+  },
+);
 
 it.each([
   ["+12 ms\n-3 ms", ["+12 ms", " -3 ms"], ["+12 ms -3 ms"]],

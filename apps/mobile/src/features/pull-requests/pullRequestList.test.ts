@@ -1,30 +1,26 @@
 import { describe, expect, it } from "vite-plus/test";
-import {
-  EnvironmentId,
-  ProjectId,
-  SourceControlProviderKind,
-  type PullRequestListEntry,
-  type PullRequestListResult,
-} from "@t3tools/contracts";
+import { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
+import type { PullRequestListEntry, PullRequestListResult } from "@t3tools/contracts/pullRequest";
+import { SourceControlProviderKind } from "@t3tools/contracts/sourceControl";
 import {
   appendPullRequestListPage,
   DEFAULT_PR_LIST_CONTROLS,
-  EMPTY_PULL_REQUEST_STATS_CACHE,
   filterPullRequestList,
   mergePullRequestListEntries,
   mergeEnvironmentPullRequestPages,
   nextPullRequestListInput,
   PR_LIST_PAGE_SIZE,
+  pullRequestListCoveredRepositories,
+  pullRequestListHead,
+  pullRequestListInput,
+  scopedPullRequestListKey,
+  EMPTY_PULL_REQUEST_STATS_CACHE,
   patchPullRequestListEntry,
   pullRequestFilterChoices,
   pullRequestLabelColors,
   pullRequestListDiffStatsLabel,
   pullRequestListFacets,
-  pullRequestListCoveredRepositories,
-  pullRequestListHead,
-  pullRequestListInput,
   readPullRequestStat,
-  scopedPullRequestListKey,
   shownPullRequestListPages,
   pullRequestListRowsAreEqual,
   withAnsweredPullRequestStats,

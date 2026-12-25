@@ -1,26 +1,25 @@
-import * as NodeServices from "@effect/platform-node/NodeServices";
+import { expect, vi } from "vite-plus/test";
 import { it } from "@effect/vitest";
-import { DEFAULT_SPEECH_TRANSCRIPTION_OPTIONS } from "@t3tools/contracts";
-import * as HostProcess from "@t3tools/shared/HostProcess";
-import * as Deferred from "effect/Deferred";
+import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as Effect from "effect/Effect";
-import * as Exit from "effect/Exit";
+import * as Deferred from "effect/Deferred";
+import * as TestClock from "effect/testing/TestClock";
 import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
-import * as PlatformError from "effect/PlatformError";
 import * as Result from "effect/Result";
-import * as Scheduler from "effect/Scheduler";
-import * as Scope from "effect/Scope";
-import * as TestClock from "effect/testing/TestClock";
-import { expect, vi } from "vite-plus/test";
-
+import * as Exit from "effect/Exit";
+import * as PlatformError from "effect/PlatformError";
+import { DEFAULT_SPEECH_TRANSCRIPTION_OPTIONS } from "@t3tools/contracts/speech";
 import * as ServerSettings from "../serverSettings.ts";
 import * as SpeechCleanupTagger from "./cleanup/CleanupTagger.ts";
-import { getSpeechModel } from "./model.ts";
-import type { listNativeSpeechGpuDevices, loadNativeSpeechModel } from "./native.ts";
-import { SILERO_VAD } from "./silero.ts";
 import * as SpeechModelStore from "./SpeechModelStore.ts";
 import * as SpeechService from "./SpeechService.ts";
+import type { loadNativeSpeechModel, listNativeSpeechGpuDevices } from "./native.ts";
+import { SILERO_VAD } from "./silero.ts";
+import * as HostProcess from "@t3tools/shared/HostProcess";
+import * as Scheduler from "effect/Scheduler";
+import * as Scope from "effect/Scope";
+import { getSpeechModel } from "./model.ts";
 
 const PRIMARY_MODEL_ID = "handy-computer/parakeet-unified-en-0.6b-gguf";
 const MULTILINGUAL_STREAMING_MODEL_ID = "handy-computer/nemotron-3.5-asr-streaming-0.6b-gguf";
@@ -166,6 +165,16 @@ it("rejects empty, misaligned, and non-finite PCM as invalid audio", () => {
       expect.objectContaining({ _tag: "SpeechInvalidAudioError" }),
     );
   }
+});
+
+it.effect("reports a linked path that holds no catalog model", () => {
+  const { layer } = makeHarness();
+  return Effect.gen(function* () {
+    const speech = yield* SpeechService.SpeechService;
+    expect(yield* Effect.flip(speech.linkModels("/models/other.gguf"))).toMatchObject({
+      _tag: "SpeechModelUnmatchedError",
+    });
+  }).pipe(Effect.provide(layer));
 });
 
 it.effect("sends the chosen language in the spelling the loaded model advertises", () => {

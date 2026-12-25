@@ -128,6 +128,7 @@ export type CustomModelSetting = typeof CustomModelSetting.Type;
 
 const CODEX_DRIVER_KIND = ProviderDriverKind.make("codex");
 const CLAUDE_DRIVER_KIND = ProviderDriverKind.make("claudeAgent");
+const COPILOT_DRIVER_KIND = ProviderDriverKind.make("githubCopilot");
 const CURSOR_DRIVER_KIND = ProviderDriverKind.make("cursor");
 const DEEPSEEK_HARNESS_DRIVER_KIND = ProviderDriverKind.make("deepseekHarness");
 const MINIMAX_CODE_DRIVER_KIND = ProviderDriverKind.make("minimaxCode");
@@ -164,6 +165,7 @@ export const DEFAULT_MODEL_BY_PROVIDER: Partial<Record<ProviderDriverKind, strin
   [CURSOR_DRIVER_KIND]: "auto",
   [DEEPSEEK_HARNESS_DRIVER_KIND]: "default",
   [MINIMAX_CODE_DRIVER_KIND]: "default",
+  [COPILOT_DRIVER_KIND]: "auto",
   [FX_DRIVER_KIND]: "default",
   [GLM_ZCODE_DRIVER_KIND]: "default",
   [KIMI_CODE_DRIVER_KIND]: "default",
@@ -220,6 +222,7 @@ export const PROVIDER_DISPLAY_NAMES: Partial<Record<ProviderDriverKind, string>>
   [CURSOR_DRIVER_KIND]: "Grok Build",
   [DEEPSEEK_HARNESS_DRIVER_KIND]: "DeepSeek Harness",
   [MINIMAX_CODE_DRIVER_KIND]: "MiniMax Code",
+  [COPILOT_DRIVER_KIND]: "GitHub Copilot",
   [GROK_DRIVER_KIND]: "Grok Build (legacy ACP)",
   [FX_DRIVER_KIND]: "fx",
   [GLM_ZCODE_DRIVER_KIND]: "GLM ZCode",

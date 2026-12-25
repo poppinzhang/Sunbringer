@@ -178,7 +178,7 @@ vi.mock("../../state/use-remote-environment-registry", () => ({
   }),
 }));
 
-import { EnvironmentId } from "@t3tools/contracts";
+import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 
 import { ConnectionsNewRouteScreen } from "./ConnectionsNewRouteScreen";
 

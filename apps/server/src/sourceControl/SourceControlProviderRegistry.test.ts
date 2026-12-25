@@ -1,3 +1,7 @@
+import { DEFAULT_SERVER_SETTINGS } from "@t3tools/contracts/settings";
+import { SourceControlProviderKind } from "@t3tools/contracts/sourceControl";
+import { VcsProcessSpawnError, VcsProcessTimeoutError } from "@t3tools/contracts/vcs";
+import { assert, it } from "@effect/vitest";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as Deferred from "effect/Deferred";
@@ -9,28 +13,21 @@ import * as PlatformError from "effect/PlatformError";
 import * as PubSub from "effect/PubSub";
 import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
+import type {
+  SourceControlCliDiscoverySpec,
+  SourceControlManagedCliDiscoverySpec,
+  SourceControlProviderDiscoverySpec,
+} from "@t3tools/source-control-core/server/discovery";
 import type * as SourceControlHost from "@t3tools/source-control-core/server/SourceControlHost";
+import { fakeSourceControlProvider } from "@t3tools/source-control-testing/fakeSourceControlDriver";
 import * as TestSourceControlHost from "@t3tools/source-control-testing/TestSourceControlHost";
+import { SpawnExecutableResolution } from "@t3tools/shared/shell";
 import * as ServerSettings from "../serverSettings.ts";
 import * as ServerConfig from "../config.ts";
 import * as VcsDriverRegistry from "../vcs/VcsDriverRegistry.ts";
 import * as VcsProcess from "../vcs/VcsProcess.ts";
 import * as SourceControlProviderRegistry from "./SourceControlProviderRegistry.ts";
 import * as Schema from "effect/Schema";
-import {
-  SourceControlProviderKind,
-  DEFAULT_SERVER_SETTINGS,
-  VcsProcessSpawnError,
-  VcsProcessTimeoutError,
-} from "@t3tools/contracts";
-import { assert, it } from "@effect/vitest";
-import type {
-  SourceControlCliDiscoverySpec,
-  SourceControlManagedCliDiscoverySpec,
-  SourceControlProviderDiscoverySpec,
-} from "@t3tools/source-control-core/server/discovery";
-import { fakeSourceControlProvider } from "@t3tools/source-control-testing/fakeSourceControlDriver";
-import { SpawnExecutableResolution } from "@t3tools/shared/shell";
 
 const kind = SourceControlProviderKind.make;
 

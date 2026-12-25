@@ -1,4 +1,4 @@
-import { OrchestratorMcpFailure } from "@t3tools/contracts";
+import { OrchestratorMcpFailure } from "@t3tools/contracts/orchestratorMcp";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import { isSecretName, secretPlaceholder } from "@t3tools/shared/secretPlaceholders";
 import * as Duration from "effect/Duration";

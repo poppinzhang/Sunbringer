@@ -1,7 +1,10 @@
-import { act } from "react";
+import { act, type ReactElement } from "react";
 import { createRoot } from "react-dom/client";
 import type { KeyboardEventData } from "react-native-keyboard-controller";
 import { expect, it, vi } from "vite-plus/test";
+import { useKeyboardState } from "react-native-keyboard-controller/src/hooks/useKeyboardState";
+import { KeyboardController } from "react-native-keyboard-controller/src/module";
+import { useSoftKeyboardShowing } from "./useSoftKeyboardShowing";
 
 const listeners = vi.hoisted(() => new Map<string, Set<(event: KeyboardEventData) => void>>());
 
@@ -17,9 +20,11 @@ vi.mock("react-native-keyboard-controller/src/bindings", () => ({
   },
   KeyboardControllerNative: { dismiss: () => {} },
 }));
-
-import { useKeyboardState } from "react-native-keyboard-controller/src/hooks/useKeyboardState";
-import { KeyboardController } from "react-native-keyboard-controller/src/module";
+// Vite cannot load the package root, so serve its real module over the same bindings.
+vi.mock("react-native-keyboard-controller", async () => ({
+  ...(await import("react-native-keyboard-controller/src/bindings")),
+  ...(await import("react-native-keyboard-controller/src/module")),
+}));
 
 function emit(name: string, height: number) {
   const event: KeyboardEventData = {
@@ -40,16 +45,20 @@ function KeyboardState() {
   return <output>{JSON.stringify({ isVisible, height })}</output>;
 }
 
+function SoftKeyboardShowing() {
+  return <output>{String(useSoftKeyboardShowing())}</output>;
+}
+
 // The library keeps keyboard state at module scope; every test starts and ends hidden.
 function setup() {
   emit("keyboardDidHide", 0);
   return { [Symbol.dispose]: () => emit("keyboardDidHide", 0) };
 }
 
-function renderKeyboardState() {
+function render(element: ReactElement) {
   const container = document.createElement("div");
   const root = createRoot(container);
-  act(() => root.render(<KeyboardState />));
+  act(() => root.render(element));
   return { container, [Symbol.dispose]: () => act(() => root.unmount()) };
 }
 
@@ -57,7 +66,7 @@ function renderKeyboardState() {
 // keyboardDidHide then keyboardDidShow, and no keyboardWillShow.
 it("reports the keyboard shown after Android repairs the IME inset without keyboardWillShow", () => {
   using _keyboard = setup();
-  using screen = renderKeyboardState();
+  using screen = render(<KeyboardState />);
 
   emit("keyboardDidShow", 376);
 
@@ -81,4 +90,15 @@ it("waits for the native hide before dismiss resolves after a didShow-only repai
   expect(dismissed).toBe(false);
   emit("keyboardDidHide", 0);
   await dismissal;
+});
+
+// The bottom navigation unmounts while this hook reports a keyboard, so a stuck value hides it.
+it("reports the soft keyboard hidden after Android skips keyboardWillHide", () => {
+  using _keyboard = setup();
+  using screen = render(<SoftKeyboardShowing />);
+
+  emit("keyboardWillShow", 376);
+  expect(screen.container.textContent).toBe("true");
+  emit("keyboardDidHide", 0);
+  expect(screen.container.textContent).toBe("false");
 });

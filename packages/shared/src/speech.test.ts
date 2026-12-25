@@ -3,9 +3,7 @@ import {
   DEFAULT_SPEECH_TRANSCRIPTION_OPTIONS,
   SPEECH_MAX_OPTIONS_BYTES,
   SpeechTranscriptionOptions,
-} from "@t3tools/contracts";
-import { Schema } from "effect";
-
+} from "@t3tools/contracts/speech";
 import {
   chooseSetupSpeechModel,
   m4aRecordingName,
@@ -18,6 +16,7 @@ import {
   resolveSpeechVocabulary,
   speechModelDownloadPercent,
 } from "./speech.ts";
+import * as Schema from "effect/Schema";
 
 const isSpeechTranscriptionOptions = Schema.is(SpeechTranscriptionOptions);
 

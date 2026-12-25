@@ -10,10 +10,9 @@ import * as FileSystem from "effect/FileSystem";
 import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
-import { CliError } from "effect/cli";
-import { HttpClient } from "effect/http";
+import * as CliError from "effect/cli/CliError";
+import * as HttpClient from "effect/http/HttpClient";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
-
 import * as ProcessRunner from "../processRunner.ts";
 import { restoreMarkerPath, serviceLauncherLockPath } from "../serviceLauncher.ts";
 import * as BootService from "./bootService.ts";

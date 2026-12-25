@@ -1,8 +1,13 @@
-import { scopedThreadKey } from "@t3tools/client-runtime/environment";
-import { settlePromise } from "@t3tools/client-runtime/state/runtime";
-import { EnvironmentId, ThreadId } from "@t3tools/contracts";
+import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import { expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
+import { RegistryContext } from "@effect/atom-react";
+import { appAtomRegistry } from "~/rpc/atomRegistry";
+import { act, render } from "../../../test/render";
+import { LinkPullRequestDialogHost, openLinkPullRequestDialog } from "./LinkPullRequestDialog";
+import { scopedThreadKey } from "@t3tools/client-runtime/environment";
+import { settlePromise } from "@t3tools/client-runtime/state/runtime";
+import { retainThreadOverlaysForThread } from "~/components/chat/threadOverlayRetention";
 
 const linking = vi.hoisted(() => ({
   changeLink: vi.fn<(...args: unknown[]) => Promise<void>>(),
@@ -20,13 +25,6 @@ vi.mock(import("~/state/entities"), async (original) => ({
   ...(await original()),
   useProjects: () => [],
 }));
-
-import { RegistryContext } from "@effect/atom-react";
-
-import { retainThreadOverlaysForThread } from "~/components/chat/threadOverlayRetention";
-import { appAtomRegistry } from "~/rpc/atomRegistry";
-import { act, render } from "../../../test/render";
-import { LinkPullRequestDialogHost, openLinkPullRequestDialog } from "./LinkPullRequestDialog";
 
 const PR_URL = "https://github.com/acme/demo-app/pull/7";
 

@@ -1,4 +1,3 @@
-import { filterVisibleThreadListThreads } from "@t3tools/client-runtime/state/thread-list";
 import { presentThreadShell } from "@t3tools/client-runtime/state/models";
 import { threadKey } from "@t3tools/client-runtime/state/entities";
 import {
@@ -6,10 +5,8 @@ import {
   sortInboxThreadsByReturn,
 } from "@t3tools/client-runtime/state/thread-inbox";
 import * as DateTime from "effect/DateTime";
-import { deriveActiveWorkStartedAt } from "../session-logic.ts";
 import { describe, expect, it } from "vite-plus/test";
-import * as Cause from "effect/Cause";
-import { AsyncResult } from "effect/reactivity";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import {
   hasUnseenCompletion,
   resolveThreadListStatus,
@@ -20,12 +17,9 @@ import {
   resolveScopedNewThreadProjectRef,
   deleteSelectedThreadEntries,
   getFallbackThreadIdAfterDelete,
-  orderItemsByPreferredIds,
   pinOrderKeyBetween,
   resolveSidebarSweepKeys,
   resolveThreadStatusPill,
-  resolveWindowTitleThreadStatus,
-  resolveWorkingStartedAt,
   resolveSidebarDropTarget,
   sidebarMarkerId,
   planSidebarGroupMove,
@@ -33,17 +27,20 @@ import {
   applySidebarThreadDrop,
   resolveSidebarReorderableThreadKeys,
   sortPinnedThreadsForSidebar,
-  sortScopedProjectsForSidebar,
   shouldNavigateAfterThreadPark,
   type SidebarListItem,
   type SidebarListMarker,
   type SidebarSection,
   resolveSidebarDropVerb,
   groupSidebarThreadsByProject,
-  resolveSidebarFolderDot,
-  sidebarFolderExpansionKeys,
   threadGroupDestinations,
   withoutRemovedCheckout,
+  orderItemsByPreferredIds,
+  resolveWindowTitleThreadStatus,
+  resolveWorkingStartedAt,
+  sortScopedProjectsForSidebar,
+  resolveSidebarFolderDot,
+  sidebarFolderExpansionKeys,
 } from "./Sidebar.logic";
 import { scopeThreadRef, scopedThreadKey } from "@t3tools/client-runtime/environment";
 import {
@@ -51,25 +48,28 @@ import {
   sortActiveThreadsByOrderKey,
   sortPinnedThreadsByOrderKey,
 } from "@t3tools/client-runtime/state/thread-sort";
-import { resolveProjectExpanded } from "../uiStateStore";
 import {
   adjacentGroupMembers,
   placePinnedGroups,
 } from "@t3tools/client-runtime/state/thread-groups";
-import { EnvironmentId, ProjectId, ProviderInstanceId, RunId, ThreadId } from "@t3tools/contracts";
-
+import { EnvironmentId, ProjectId, RunId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import {
   DEFAULT_INTERACTION_MODE,
   DEFAULT_RUNTIME_MODE,
-  type Project,
   type Thread,
+  type Project,
 } from "../types";
 import { makeThreadFixture, type ThreadFixtureOverrides } from "../test-fixtures";
 import {
+  resolveSidebarRouteReveal,
   completeSidebarRouteReveal,
   pendingSidebarRouteReveal,
-  resolveSidebarRouteReveal,
 } from "./sidebar/routeReveal";
+import { filterVisibleThreadListThreads } from "@t3tools/client-runtime/state/thread-list";
+import { deriveActiveWorkStartedAt } from "../session-logic.ts";
+import * as Cause from "effect/Cause";
+import { resolveProjectExpanded } from "../uiStateStore";
 
 const localEnvironmentId = EnvironmentId.make("environment-local");
 
@@ -1793,7 +1793,7 @@ describe("resolveSidebarRouteReveal", () => {
         delegatedUnderParent: new Set(),
         findThread,
       }),
-    ).toEqual({ pendingKey: hiddenKey, widensScope: true });
+    ).toEqual({ pendingKey: hiddenKey, hiddenThread: hidden });
   });
 
   it("never widens for a thread whose reveal already completed", () => {
@@ -1808,7 +1808,7 @@ describe("resolveSidebarRouteReveal", () => {
         delegatedUnderParent: new Set(),
         findThread,
       }),
-    ).toEqual({ pendingKey: null, widensScope: false });
+    ).toEqual({ pendingKey: null, hiddenThread: null });
   });
 
   it("widens again for a thread reopened before the thread between them listed its row", () => {
@@ -1826,7 +1826,7 @@ describe("resolveSidebarRouteReveal", () => {
         findThread,
       });
     resolve("environment-test:unlisted");
-    expect(resolve(hiddenKey)).toEqual({ pendingKey: hiddenKey, widensScope: true });
+    expect(resolve(hiddenKey)).toEqual({ pendingKey: hiddenKey, hiddenThread: hidden });
   });
 
   it("holds a pending reveal without widening while searching", () => {
@@ -1840,7 +1840,7 @@ describe("resolveSidebarRouteReveal", () => {
         delegatedUnderParent: new Set(),
         findThread,
       }),
-    ).toEqual({ pendingKey: hiddenKey, widensScope: false });
+    ).toEqual({ pendingKey: hiddenKey, hiddenThread: null });
   });
 });
 

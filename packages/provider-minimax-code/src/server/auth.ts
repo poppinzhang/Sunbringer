@@ -1,4 +1,4 @@
-import type { ServerProviderAuth } from "@t3tools/contracts";
+import type { ServerProviderAuth } from "@t3tools/contracts/server";
 import * as Digest from "effect/crypto/Digest";
 import * as Base64Url from "effect/encoding/Base64Url";
 import * as Path from "effect/Path";

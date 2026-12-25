@@ -5,12 +5,12 @@ import * as NodePath from "node:path";
 import * as NodeUtil from "node:util";
 import { assert, it } from "@effect/vitest";
 import * as NodeServices from "@effect/platform-node/NodeServices";
-import { ProviderInstanceId } from "@t3tools/contracts";
-import * as Deferred from "effect/Deferred";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import * as Effect from "effect/Effect";
-import * as Fiber from "effect/Fiber";
 import * as FileSystem from "effect/FileSystem";
 import { withChatGptSessionLock } from "./CodexChatGptSessionLock.ts";
+import * as Deferred from "effect/Deferred";
+import * as Fiber from "effect/Fiber";
 
 const execFile = NodeUtil.promisify(NodeChildProcess.execFile);
 const lockModule = NodeModule.createRequire(import.meta.url).resolve("proper-lockfile");

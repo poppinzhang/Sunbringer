@@ -1,20 +1,17 @@
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
-import { isWebhookDedupeTemplate } from "@t3tools/contracts";
+import { EnvironmentId, ScheduledTaskId, type ProjectId } from "@t3tools/contracts/baseSchemas";
+import type { ModelSelection } from "@t3tools/contracts/modelSelection";
+import type { RuntimeMode, ProviderInteractionMode } from "@t3tools/contracts/providerPolicy";
 import {
-  EnvironmentId,
-  type ProjectId,
-  ScheduledTaskId,
+  isWebhookDedupeTemplate,
+  scheduledTaskThreadMode,
   type ScheduledTask,
   type ScheduledTaskSchedule,
   type ScheduledTaskThreadMode,
   type ScheduledTaskSendMode,
   type ScheduledTaskUpsertSchedule,
-  scheduledTaskThreadMode,
-  type ModelSelection,
-  type RuntimeMode,
-  type ProviderInteractionMode,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/scheduledTask";
 import {
   parseWebhookFilterDrafts,
   webhookDedupeDraft,
@@ -28,11 +25,9 @@ import { scheduleTimeZoneLabel } from "@t3tools/client-runtime/scheduled-task-ti
 import { weekdayShortLabel as sharedWeekdayShortLabel } from "@t3tools/client-runtime/weekday-label";
 import type { TimestampFormat } from "@t3tools/contracts/settings";
 import { type M, mSource, getLocale, msg, type Msg } from "gt-react";
-
 import type { MessageResolver } from "../../i18n/messages";
 import { formatRelativeTimeLabel } from "@t3tools/client-runtime/relative-time";
 import { formatDateTimeTimestamp, formatTimeOfDay } from "../../timestampFormat";
-
 import type { ResolvedSettingsScope } from "./settingsScope";
 
 /** Abbreviated weekday name, 0 = Sunday. */

@@ -1,23 +1,24 @@
 import { graphemePrefix } from "@t3tools/shared/graphemes";
-
+import type {
+  NodeId,
+  ProviderThreadId,
+  ProviderTurnId,
+  RunId,
+  ThreadId,
+  TurnItemId,
+} from "@t3tools/contracts/baseSchemas";
 import {
   GoogleAccountVerificationUrl,
-  type NodeId,
+  ORCHESTRATION_V2_BACKGROUND_WORK_RUNNING_CODE,
   type OrchestrationV2ProviderFailure,
   type OrchestrationV2ProviderFailureClass,
   type OrchestrationV2ProviderRetry,
   type OrchestrationV2TurnItem,
-  type ProviderDriverKind,
-  type ProviderThreadId,
-  type ProviderTurnId,
-  type RunId,
-  type ThreadId,
-  type TurnItemId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/orchestrationV2";
+import type { ProviderDriverKind } from "@t3tools/contracts/providerInstance";
 import * as DateTime from "effect/DateTime";
 import * as Cause from "effect/Cause";
 import * as Option from "effect/Option";
-
 import * as IdAllocator from "./IdAllocator.ts";
 import type { ProviderAdapterFailureReason } from "./ProviderAdapter.ts";
 import * as Schema from "effect/Schema";
@@ -79,12 +80,13 @@ const PERMISSION_DENIED_OUTPUT = /\bEPERM\b|Operation not permitted/u;
 
 /**
  * What to do after a provider CLI exits on its own. Only recognises the
- * output; the output itself stays out of the message.
+ * output; the output itself stays out of the message. `reason` is what the CLI
+ * said through its protocol, if anything.
  */
-export function providerProcessExitGuidance(output: unknown): string {
+export function providerProcessExitGuidance(output: unknown, reason?: string): string {
   return typeof output === "string" && PERMISSION_DENIED_OUTPUT.test(output)
     ? "It was denied access to a file or folder (EPERM). On macOS, allow Sunbringer under System Settings > Privacy & Security > Files and Folders, or move the project out of Desktop, Documents, or Downloads, then retry the turn."
-    : "Check the server logs for the provider's output, then retry the turn.";
+    : (reason ?? "Check the server logs for the provider's output, then retry the turn.");
 }
 
 // codex_protocol::protocol::validate_thread_goal_objective
@@ -116,6 +118,7 @@ const PROVIDER_FAILURE_REASONS: Record<ProviderAdapterFailureReason, string> = {
 function curatedCauseMessages(cause: unknown): {
   readonly known: string | undefined;
   readonly category: string | undefined;
+  readonly code?: string;
 } {
   const seen = new Set<unknown>();
   let category: (typeof PROVIDER_FAILURE_CATEGORIES)[string];
@@ -142,9 +145,15 @@ function curatedCauseMessages(cause: unknown): {
           return {
             known: new ContextHandoffBackgroundWorkError().message,
             category: categoryMessage(),
+            code: ORCHESTRATION_V2_BACKGROUND_WORK_RUNNING_CODE,
+          };
+        case "ClaudeBackgroundWorkBlocksQueryReplacementError":
+          return {
+            known: stringField(cause, "message"),
+            category: categoryMessage(),
+            code: ORCHESTRATION_V2_BACKGROUND_WORK_RUNNING_CODE,
           };
         case "AcpModelSelectionError":
-        case "ClaudeBackgroundWorkBlocksQueryReplacementError":
         case "ClaudeAppendSystemPromptFileError":
         case "ClaudeAppendSystemPromptMissingValueError":
         case "ClaudeSettingsLaunchArgError":
@@ -153,6 +162,8 @@ function curatedCauseMessages(cause: unknown): {
         case "ClaudeCodeStartupExitError":
         case "ClaudeConversationNotFoundError":
         case "CursorModelUnavailableError":
+        case "CursorSandboxUnavailableError":
+        case "CopilotSdkError":
         case "CodexGoalObjectiveTooLongError":
         case "CodexAppServerUnresponsiveError":
         case "CodexAppServerRetiredError":
@@ -222,9 +233,29 @@ function curatedCauseMessages(cause: unknown): {
           }
           break;
         // ACP reserves -32000 for auth_required; the agent's own text is not shown.
-        case "AcpRequestError":
-          if ((cause as Record<string, unknown>).code !== -32000) break;
+        case "AcpRequestError": {
+          const request = cause as Record<string, unknown>;
+          if (
+            request.code === -32603 &&
+            (request.method === "session/new" ||
+              request.method === "session/load" ||
+              request.method === "session/resume" ||
+              request.method === "session/fork")
+          ) {
+            // The server name and diagnostic can contain private configuration.
+            // Recognize the failure without echoing either into the thread.
+            const details = stringField(request.data, "details");
+            if (details && /^MCP .+ initialize failed:/u.test(details)) {
+              return {
+                known:
+                  "The agent could not initialize an MCP server. Check the agent's MCP server settings and reconnect.",
+                category: categoryMessage(),
+              };
+            }
+          }
+          if (request.code !== -32000) break;
           return { known: SIGN_IN_REQUIRED_MESSAGE, category: categoryMessage() };
+        }
         case "ContextHandoffDeliveryUncertainError":
           return {
             known:
@@ -273,7 +304,7 @@ export function knownProviderFailureMessage(cause: unknown): string | undefined 
   return curatedCauseMessages(cause).known;
 }
 
-function stringField(value: unknown, key: "message" | "code"): string | undefined {
+function stringField(value: unknown, key: "message" | "code" | "details"): string | undefined {
   if (typeof value !== "object" || value === null) return undefined;
   try {
     const candidate = (value as Record<string, unknown>)[key];
@@ -341,6 +372,8 @@ const decodeVerificationUrl = Schema.decodeUnknownOption(GoogleAccountVerificati
 export function makeProviderFailure(input: {
   readonly cause?: unknown;
   readonly message?: string | undefined;
+  /** Names the CLI that wrote `message`, so its words don't read as Sunbringer's. */
+  readonly quotedFrom?: string | undefined;
   readonly code?: string | null | undefined;
   readonly class?: OrchestrationV2ProviderFailureClass;
   readonly quotaExhausted?: boolean;
@@ -352,11 +385,15 @@ export function makeProviderFailure(input: {
   const requestTooLarge =
     input.message !== undefined &&
     (REQUEST_TOO_LARGE_STATUS.test(input.message) || REQUEST_TOO_LARGE_REASON.test(input.message));
+  const quoted =
+    input.quotedFrom !== undefined && input.message?.trim()
+      ? `${input.quotedFrom}: ${input.message.trim()}`
+      : input.message;
   const rawMessage = requestTooLarge
     ? REQUEST_TOO_LARGE_MESSAGE
-    : (input.message ?? curated.known ?? curated.category ?? DEFAULT_PROVIDER_FAILURE_MESSAGE);
+    : (quoted ?? curated.known ?? curated.category ?? DEFAULT_PROVIDER_FAILURE_MESSAGE);
   const message = boundedText(rawMessage, MAX_PROVIDER_FAILURE_MESSAGE_LENGTH);
-  const rawCode = input.code ?? stringField(input.cause, "code") ?? null;
+  const rawCode = input.code ?? stringField(input.cause, "code") ?? curated.code ?? null;
   const code =
     rawCode === null ? null : boundedText(rawCode, MAX_PROVIDER_FAILURE_CODE_LENGTH) || null;
   const verificationUrl = Option.getOrUndefined(decodeVerificationUrl(input.verificationUrl));

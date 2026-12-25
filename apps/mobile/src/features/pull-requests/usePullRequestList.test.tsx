@@ -1,16 +1,17 @@
 import { RegistryContext } from "@effect/atom-react";
-import {
-  EnvironmentId,
-  ProjectId,
-  SourceControlProviderKind,
-  type PullRequestListEntry,
-  type PullRequestListInput,
-  type PullRequestListResult,
-} from "@t3tools/contracts";
-import { AtomRegistry } from "effect/reactivity";
+import { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
+import type {
+  PullRequestListInput,
+  PullRequestListResult,
+  PullRequestListEntry,
+} from "@t3tools/contracts/pullRequest";
+import * as AtomRegistry from "effect/reactivity/AtomRegistry";
 import { act, useLayoutEffect } from "react";
 import { createRoot } from "react-dom/client";
 import { expect, it, vi } from "vite-plus/test";
+import { composerPullRequests } from "../../state/pull-requests";
+import { usePullRequestList } from "./usePullRequestList";
+import { SourceControlProviderKind } from "@t3tools/contracts/sourceControl";
 
 type ListOverride = (
   input: PullRequestListInput,
@@ -78,9 +79,6 @@ vi.mock("../../state/pull-requests", async () => {
     },
   };
 });
-
-import { composerPullRequests } from "../../state/pull-requests";
-import { usePullRequestList } from "./usePullRequestList";
 
 const entry = (number: number, repository = "ok/repo"): PullRequestListEntry => ({
   number,

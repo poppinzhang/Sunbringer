@@ -2,53 +2,52 @@ import {
   TurnItemId,
   NodeId,
   MessageId,
-  ProviderInstanceId,
   ProviderThreadId,
   ProviderSessionId,
-  ProviderDriverKind,
   ProviderTurnId,
   RunAttemptId,
   RunId,
   RuntimeRequestId,
   ThreadId,
+} from "@t3tools/contracts/baseSchemas";
+import {
   WORKSPACE_MISSING_ERROR_CODE,
-  type OrchestrationV2ExecutionNode,
   type OrchestrationV2RunStatus,
   type OrchestrationV2RuntimeRequest,
-} from "@t3tools/contracts";
+  type OrchestrationV2ExecutionNode,
+} from "@t3tools/contracts/orchestrationV2";
+import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import * as DateTime from "effect/DateTime";
-import { createModelCapabilities, createModelSelection } from "@t3tools/shared/model";
 import {
   usageLimitBlockedRun,
   usageLimitNoticeResetAt,
 } from "@t3tools/shared/orchestrationV2ThreadError";
-import { mSource, type Msg } from "gt-i18n";
-import type { M } from "gt-i18n";
 import { describe, expect, it } from "vite-plus/test";
-
 import { v2Projection } from "./orchestrationV2TestFixtures.ts";
 import {
   canResumeThread,
-  deriveReportedModelSelection,
   deriveLatestThreadRun,
-  deriveProviderSubagentStatus,
-  deriveProviderExtensionStatuses,
   deriveResumableRunId,
-  deriveRunlessWorkStartedAt,
   deriveThreadActivityRun,
-  pendingProviderStartup,
   deriveThreadRuntime,
-  formatModelSelectionEffort,
-  formatProviderSubagentStatus,
-  formatSubagentEffort,
   formatSelectedEffort,
   isBackgroundWorkStopPending,
-  presentPendingBackgroundWork,
-  presentProviderGoal,
   presentRunStop,
   threadRuntimeHasInterruptibleRun,
   deriveThreadPendingBackgroundTasks,
+  deriveReportedModelSelection,
+  deriveProviderSubagentStatus,
+  deriveProviderExtensionStatuses,
+  deriveRunlessWorkStartedAt,
+  pendingProviderStartup,
+  formatModelSelectionEffort,
+  formatProviderSubagentStatus,
+  formatSubagentEffort,
+  presentPendingBackgroundWork,
+  presentProviderGoal,
 } from "./threadExecution.ts";
+import { createModelCapabilities, createModelSelection } from "@t3tools/shared/model";
+import { mSource, type Msg, type M } from "gt-i18n";
 
 const now = DateTime.makeUnsafe("2026-07-28T10:00:00.000Z");
 

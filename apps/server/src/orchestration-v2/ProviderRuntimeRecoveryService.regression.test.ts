@@ -1,11 +1,7 @@
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
-import {
-  ProviderInstanceId,
-  RunId,
-  ThreadId,
-  TurnItemId,
-  type OrchestrationV2ThreadProjection,
-} from "@t3tools/contracts";
+import { RunId, ThreadId, TurnItemId } from "@t3tools/contracts/baseSchemas";
+import type { OrchestrationV2ThreadProjection } from "@t3tools/contracts/orchestrationV2";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { expect, it } from "vite-plus/test";
@@ -15,6 +11,7 @@ import * as EffectOutbox from "./EffectOutbox.ts";
 import * as EventSink from "./EventSink.ts";
 import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
 import * as ProjectionStore from "./ProjectionStore.ts";
+import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import * as ProviderRuntimeRecovery from "./ProviderRuntimeRecoveryService.ts";
 import * as ServerSettings from "../serverSettings.ts";
 
@@ -54,6 +51,7 @@ it("uses the thread provider for stale background work without provider threads"
         Layer.mock(ProjectionStore.ProjectionStoreV2)({
           getRecoveryThreadIds: () => Effect.succeed([threadId]),
           getRuntimeRecoveryProjection: () => Effect.succeed(projection),
+          endDeletedThreadProviderWork: Effect.void,
         }),
         Layer.mock(EventSink.EventSinkV2)({
           commitCommand: (input) => {
@@ -79,5 +77,8 @@ it("uses the thread provider for stale background work without provider threads"
     );
     expect(event?.providerInstanceId).toBe(providerInstanceId);
     expect(event?.type === "turn-item.updated" ? event.payload.status : null).toBe("cancelled");
-  }).pipe(Effect.provide(layer), Effect.runPromise);
+  }).pipe(
+    Effect.provide(layer.pipe(Layer.provideMerge(SqlitePersistence.layerMemory))),
+    Effect.runPromise,
+  );
 });

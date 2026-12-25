@@ -6,19 +6,19 @@ import {
   EnvironmentId,
   MessageId,
   ProjectId,
-  ProviderDriverKind,
-  ProviderInstanceId,
   ProviderThreadId,
   ProviderTurnId,
   ThreadId,
   TurnItemId,
-  type ModelSelection,
-  type OrchestrationV2AutoDispatchFallback,
-  type OrchestrationV2DomainEvent,
-  type OrchestrationV2ProviderCapabilities,
-  type ServerProvider,
-  type ServerProviderModel,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/baseSchemas";
+import type { ModelSelection } from "@t3tools/contracts/modelSelection";
+import type {
+  OrchestrationV2AutoDispatchFallback,
+  OrchestrationV2DomainEvent,
+  OrchestrationV2ProviderCapabilities,
+} from "@t3tools/contracts/orchestrationV2";
+import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import type { ServerProvider, ServerProviderModel } from "@t3tools/contracts/server";
 import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
 import type { ProviderInstance } from "@t3tools/provider-core/server/driver";
 import { checkpointWorkspace } from "@t3tools/provider-testing/replayWorkspace";
@@ -42,6 +42,7 @@ import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
 import * as ScheduledTaskService from "../scheduledTasks/ScheduledTaskService.ts";
 import * as Scheduler from "../scheduling/Scheduler.ts";
 import * as SecretRequests from "../secrets/SecretRequests.ts";
+import * as ServerConfig from "../config.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as GitVcsDriver from "../vcs/GitVcsDriver.ts";
 import { ClaudeProviderCapabilities } from "./Adapters/ClaudeAdapter.ts";
@@ -350,6 +351,9 @@ const makeHarness = Effect.fn("autoDispatchFailoverTest.makeHarness")(function* 
         Layer.mock(SecretRequests.SecretRequests)({}),
         Layer.mock(RemoteDelegation.RemoteDelegation)({}),
         Layer.mock(ScheduledTaskService.ScheduledTaskService)({}),
+        ServerConfig.layerTest(process.cwd(), { prefix: "sunbringer-auto-dispatch-" }).pipe(
+          Layer.provide(NodeServices.layer),
+        ),
         NodeServices.layer,
         NodeCrypto.layer,
       ),

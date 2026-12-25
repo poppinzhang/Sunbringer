@@ -1,25 +1,26 @@
+import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import {
-  EnvironmentId,
-  ProviderInstanceId,
-  ProviderSetupError,
   UsageDay,
   USAGE_CONTRACT_VERSION,
   type UsageModelFilter,
   type UsageSummary,
   type UsageSummaryInput,
-} from "@t3tools/contracts";
-import * as Cause from "effect/Cause";
+} from "@t3tools/contracts/usage";
 import * as Effect from "effect/Effect";
-import { AsyncResult, Atom, AtomRegistry } from "effect/reactivity";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import * as Atom from "effect/reactivity/Atom";
+import * as AtomRegistry from "effect/reactivity/AtomRegistry";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
-
 import type { EnvironmentPresentation } from "../connection/presentation.ts";
 import {
-  environmentIdsKey,
   refreshUsage,
   refreshUsageLimits,
+  environmentIdsKey,
   resetCreditFailureText,
 } from "./usage.ts";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import { ProviderSetupError } from "@t3tools/contracts/providerSetup";
+import * as Cause from "effect/Cause";
 
 const input = {
   sinceDay: UsageDay.make("2026-09-05"),

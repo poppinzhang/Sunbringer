@@ -1,8 +1,5 @@
-import type {
-  ServerProvider,
-  ServerProviderModel,
-  ServerProviderUsageLimits,
-} from "@t3tools/contracts";
+import type { ServerProviderUsageLimits } from "@t3tools/contracts/providerUsageLimits";
+import type { ServerProvider, ServerProviderModel } from "@t3tools/contracts/server";
 import { enrichProviderSnapshotWithVersionAdvisory } from "@t3tools/provider-core/server/maintenanceResolver";
 import { makeManagedServerProvider } from "@t3tools/provider-core/server/managedProvider";
 import * as ProviderHost from "@t3tools/provider-core/server/ProviderHost";

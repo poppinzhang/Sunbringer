@@ -1,21 +1,25 @@
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import type { AtomCommandResult } from "@t3tools/client-runtime/state/runtime";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
-import {
-  EnvironmentId,
-  ProviderDriverKind,
-  type ModelSelection,
-  ProviderInstanceId,
-  RunId,
-  ThreadId,
-  type ServerProvider,
-} from "@t3tools/contracts";
+import { EnvironmentId, RunId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import type { ServerProvider } from "@t3tools/contracts/server";
 import { DEFAULT_UNIFIED_SETTINGS, type UnifiedSettings } from "@t3tools/contracts/settings";
 import { createModelSelection } from "@t3tools/shared/model";
 import * as Cause from "effect/Cause";
-import { AsyncResult, Atom } from "effect/reactivity";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import * as Atom from "effect/reactivity/Atom";
 import { expect, it, vi } from "vite-plus/test";
 import { page } from "vite-plus/test/browser";
+import { render } from "../../../test/render";
+import {
+  queuedRunEditDraftId,
+  useComposerDraftStore,
+  deriveEffectiveComposerModelState,
+} from "../../composerDraftStore";
+import { AppAtomRegistryProvider, appAtomRegistry } from "../../rpc/atomRegistry";
+import { useComposerSelection } from "./useComposerSelection";
+import type { ModelSelection } from "@t3tools/contracts/modelSelection";
 
 const mocks = vi.hoisted(() => ({
   setModelSelection: null as ((value: unknown) => Promise<AtomCommandResult<void, unknown>>) | null,
@@ -36,15 +40,6 @@ vi.mock(import("../../state/threads"), async (original) => {
     },
   };
 });
-
-import { render } from "../../../test/render";
-import {
-  deriveEffectiveComposerModelState,
-  queuedRunEditDraftId,
-  useComposerDraftStore,
-} from "../../composerDraftStore";
-import { AppAtomRegistryProvider, appAtomRegistry } from "../../rpc/atomRegistry";
-import { useComposerSelection } from "./useComposerSelection";
 
 // Kept alive so a shell set before the hook mounts is still there when it saves a pick.
 const shellAtom = Atom.family((_threadId: string) => Atom.make<unknown>(null).pipe(Atom.keepAlive));

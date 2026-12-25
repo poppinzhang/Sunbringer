@@ -5,9 +5,9 @@ import {
   isTailnetHost,
   normalizeHostname,
 } from "@t3tools/shared/hostClassification";
-import type { DesktopSshEnvironmentTarget } from "@t3tools/contracts";
+import { parseUrl } from "@t3tools/shared/url";
+import type { DesktopSshEnvironmentTarget } from "@t3tools/contracts/ipc";
 import * as Option from "effect/Option";
-
 import {
   BearerConnectionProfile,
   type ConnectionCatalogEntry,
@@ -20,9 +20,9 @@ import {
   PrimaryConnectionTarget,
   SshConnectionTarget,
 } from "./model.ts";
-import { isEmbeddedTailnetHostname, isEmbeddedTailnetOrigin } from "./embeddedTailnet.ts";
 import { mSource, msg } from "gt-i18n";
 import type { M } from "gt-i18n";
+import { isEmbeddedTailnetHostname, isEmbeddedTailnetOrigin } from "./embeddedTailnet.ts";
 
 export type ConnectionRouteKind = "loopback" | "lan" | "tailnet" | "vpn" | "public" | "ssh";
 
@@ -112,7 +112,7 @@ function routeHostname(route: ConnectionRoute): string | null {
   }
 }
 
-function directAddressKind(hostname: string, tailscale = false) {
+export function directAddressKind(hostname: string, tailscale = false) {
   if (isLocalLoopbackHost(hostname)) return "loopback";
   if (tailscale || isTailnetHost(hostname) || isEmbeddedTailnetHostname(hostname)) return "tailnet";
   if (isSharedAddressSpaceHost(hostname)) return "vpn";
@@ -248,9 +248,13 @@ function routeAddressKey(route: ConnectionRoute): string | null {
   }
 }
 
-/** @public */
-export function connectionRouteLabelText(route: ConnectionRoute, resolve: M = mSource): string {
-  switch (connectionRouteKind(route)) {
+/** What a direct address is called; a public one by its hostname. */
+export function addressLabelText(
+  kind: ReturnType<typeof directAddressKind>,
+  httpBaseUrl: string | null,
+  resolve: M = mSource,
+): string {
+  switch (kind) {
     case "loopback":
       return resolve(msg("This device"));
     case "lan":
@@ -258,20 +262,32 @@ export function connectionRouteLabelText(route: ConnectionRoute, resolve: M = mS
     case "tailnet":
       // Tailscale Serve answers over HTTPS on the machine's name; the same machine's
       // plain address is another route, so the two are told apart.
-      if (isEmbeddedTailnetOrigin(routeHttpBaseUrl(route))) return "Tailscale";
-      return routeHttpBaseUrl(route)?.startsWith("https:") === true
+      if (isEmbeddedTailnetOrigin(httpBaseUrl)) return "Tailscale";
+      return httpBaseUrl?.startsWith("https:") === true
         ? resolve(msg("Tailscale HTTPS"))
         : "Tailscale";
     case "vpn":
       return "VPN";
+    case "public":
+      return (
+        (httpBaseUrl === null ? null : (parseUrl(httpBaseUrl)?.hostname ?? null)) ??
+        resolve(msg("Remote link"))
+      );
+  }
+}
+
+/** @public */
+export function connectionRouteLabelText(route: ConnectionRoute, resolve: M = mSource): string {
+  const kind = connectionRouteKind(route);
+  switch (kind) {
     case "ssh": {
       const profile = Option.getOrNull(route.profile);
       return profile?._tag === "SshConnectionProfile"
         ? `SSH ${profile.target.username ? `${profile.target.username}@` : ""}${profile.target.hostname}`
         : "SSH";
     }
-    case "public":
-      return routeHostname(route) ?? resolve(msg("Remote link"));
+    default:
+      return addressLabelText(kind, routeHttpBaseUrl(route), resolve);
   }
 }
 

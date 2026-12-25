@@ -1,4 +1,7 @@
-import { type EmbeddedTailnetConfigureInput, type EmbeddedTailnetStatus } from "@t3tools/contracts";
+import type {
+  EmbeddedTailnetConfigureInput,
+  EmbeddedTailnetStatus,
+} from "@t3tools/contracts/tailnet";
 import { formatHostForUrl } from "@t3tools/shared/hostClassification";
 import { parseUrl } from "@t3tools/shared/url";
 import { msg, mSource } from "gt-react";

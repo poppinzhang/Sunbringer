@@ -501,7 +501,7 @@ describe("BlendFilePreview two-stage .blend support", () => {
       if (requestUrl === assetUrl) {
         rawCalls += 1;
         if (rawCalls === 1) {
-          return Promise.resolve(new Response("boom", { status: 500 }));
+          return Promise.resolve(new Response("gone", { status: 404 }));
         }
         return Promise.resolve(
           new Response(blendBytes, {

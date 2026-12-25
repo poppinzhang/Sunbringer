@@ -1,13 +1,13 @@
-import { assert, expect, it } from "vite-plus/test";
-import { DEFAULT_CLIENT_SETTINGS, type DesktopSnapShotState } from "@t3tools/contracts";
-
+import { expect, it, assert } from "vite-plus/test";
+import type { DesktopSnapShotState } from "@t3tools/contracts/ipc";
+import { DEFAULT_CLIENT_SETTINGS } from "@t3tools/contracts/settings";
 import {
-  createRecordingRequestTracker,
   snapShotStatus,
-  snapShotShortcutStatus,
-  snapShotSetupSummary,
   snapShotSetupButtonLabel,
   snapShotSetupComplete,
+  createRecordingRequestTracker,
+  snapShotShortcutStatus,
+  snapShotSetupSummary,
 } from "./SnapShotSettings.logic";
 
 it("ignores a stale request after a newer request starts", () => {

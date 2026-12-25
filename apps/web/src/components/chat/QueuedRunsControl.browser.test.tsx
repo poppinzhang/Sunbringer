@@ -1,13 +1,25 @@
 import { RegistryContext } from "@effect/atom-react";
 import type { EnvironmentThreadState } from "@t3tools/client-runtime/state/threads";
 import {
+  RunId,
   CommandId,
   EnvironmentId,
   MessageId,
-  OrchestrationV2DispatchCommandError,
-  RunId,
   ThreadId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/baseSchemas";
+import * as Option from "effect/Option";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import type * as Atom from "effect/reactivity/Atom";
+import * as AtomRegistry from "effect/reactivity/AtomRegistry";
+import { createRef, Profiler, type ComponentProps, useState } from "react";
+import { expect, it, vi } from "vite-plus/test";
+import { page, userEvent } from "vite-plus/test/browser";
+import "~/index.css";
+import { EMPTY_ENVIRONMENT_THREAD_STATE } from "@t3tools/client-runtime/state/threads";
+import { act, render as renderUi, fakeTimers } from "../../../test/render";
+import { makeStreamingTimelineFixture, makeThreadProjectionFixture } from "../../test-fixtures";
+import { QueuedRunsControl, type QueuedRunsControlHandle } from "./QueuedRunsControl";
+import { OrchestrationV2DispatchCommandError } from "@t3tools/contracts/orchestrationV2";
 import { serializeAssistantCitation } from "@t3tools/shared/assistantCitations";
 import {
   formatComposerContextReference,
@@ -15,11 +27,10 @@ import {
 } from "@t3tools/shared/composerContextReferences";
 import * as Cause from "effect/Cause";
 import * as DateTime from "effect/DateTime";
-import * as Option from "effect/Option";
-import { AsyncResult, type Atom, AtomRegistry } from "effect/reactivity";
-import { createRef, Profiler, useState, type ComponentProps } from "react";
-import { expect, it, vi } from "vite-plus/test";
-import { page, userEvent } from "vite-plus/test/browser";
+import { SharedTooltipProvider } from "../ui/shared-tooltip";
+import { ToastProvider } from "../ui/toast";
+import { ExpandedImageDialog } from "./ExpandedImageDialog";
+import type { ExpandedImagePreview } from "./ExpandedImagePreview";
 
 const state = vi.hoisted(() => ({
   threadState: null as unknown as Atom.Writable<AsyncResult.AsyncResult<EnvironmentThreadState>>,
@@ -118,17 +129,6 @@ vi.mock(import("../../assets/assetUrls"), async (importOriginal) => ({
   useAssetUrls: ((_environmentId: never, resources: ReadonlyArray<{ attachmentId: string }>) =>
     resources.map((resource) => `https://assets.test/${resource.attachmentId}`)) as never,
 }));
-
-import "~/index.css";
-import { EMPTY_ENVIRONMENT_THREAD_STATE } from "@t3tools/client-runtime/state/threads";
-
-import { act, fakeTimers, render as renderUi } from "../../../test/render";
-import { makeStreamingTimelineFixture, makeThreadProjectionFixture } from "../../test-fixtures";
-import { SharedTooltipProvider } from "../ui/shared-tooltip";
-import { ToastProvider } from "../ui/toast";
-import { QueuedRunsControl, type QueuedRunsControlHandle } from "./QueuedRunsControl";
-import { ExpandedImageDialog } from "./ExpandedImageDialog";
-import type { ExpandedImagePreview } from "./ExpandedImagePreview";
 
 function setup() {
   state.workflow = null;

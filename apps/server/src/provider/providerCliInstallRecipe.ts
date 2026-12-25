@@ -1,4 +1,4 @@
-import { ProviderDriverKind } from "@t3tools/contracts";
+import { ProviderDriverKind } from "@t3tools/contracts/providerInstance";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import { miniMaxCodeInstaller } from "@t3tools/shared/vendorCliInstall";
 import { resolveCommandPath } from "@t3tools/shared/shell";

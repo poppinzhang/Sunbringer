@@ -1,9 +1,9 @@
-import {
-  TrimmedNonEmptyString,
-  ProviderSetupError,
-  type ProviderInstanceId,
-  type ResolvedProviderInstanceEnvironment,
-} from "@t3tools/contracts";
+import { TrimmedNonEmptyString } from "@t3tools/contracts/baseSchemas";
+import type {
+  ProviderInstanceId,
+  ResolvedProviderInstanceEnvironment,
+} from "@t3tools/contracts/providerInstance";
+import { ProviderSetupError } from "@t3tools/contracts/providerSetup";
 import { ProviderHost } from "@t3tools/provider-core/server/ProviderHost";
 import { collectUint8StreamText } from "@t3tools/provider-core/server/collectStreamText";
 import * as Context from "effect/Context";

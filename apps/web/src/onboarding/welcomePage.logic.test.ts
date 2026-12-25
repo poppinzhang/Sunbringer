@@ -1,20 +1,15 @@
-import {
-  ProjectId,
-  resolveProviderInstanceEnabled,
-  ProviderDriverKind,
-  ProviderInstanceId,
-  type ServerProvider,
-  type ServerSettings,
-} from "@t3tools/contracts";
+import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import type { ServerProvider } from "@t3tools/contracts/server";
+import { withProviderEnabled } from "@t3tools/client-runtime/provider-instance-settings";
 import { describe, expect, it } from "vite-plus/test";
-
 import {
+  groupWelcomeAgents,
   cliTerminalStep,
   codexCardProvider,
   codexNeedsSetup,
-  groupWelcomeAgents,
-  turnedOnInstance,
 } from "./welcomePage.logic";
+import { ProjectId } from "@t3tools/contracts/baseSchemas";
+import { resolveProviderInstanceEnabled, type ServerSettings } from "@t3tools/contracts/settings";
 
 function provider(name: string, overrides: Partial<ServerProvider> = {}): ServerProvider {
   return {
@@ -209,11 +204,14 @@ describe("cliTerminalStep", () => {
   });
 });
 
-describe("turnedOnInstance", () => {
+describe("withProviderEnabled", () => {
   it("turns an agent on even when older settings keep it off inside its config", () => {
     const pi = ProviderDriverKind.make("pi");
-    expect(resolveProviderInstanceEnabled(turnedOnInstance({ driver: pi }))).toBe(true);
-    const migrated = turnedOnInstance({ driver: pi, config: { enabled: false, binaryPath: "pi" } });
+    expect(resolveProviderInstanceEnabled(withProviderEnabled({ driver: pi }, true))).toBe(true);
+    const migrated = withProviderEnabled(
+      { driver: pi, config: { enabled: false, binaryPath: "pi" } },
+      true,
+    );
     expect(resolveProviderInstanceEnabled(migrated)).toBe(true);
     expect(migrated.config).toEqual({ enabled: true, binaryPath: "pi" });
   });

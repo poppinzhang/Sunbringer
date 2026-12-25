@@ -4,9 +4,11 @@ import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as Schema from "effect/Schema";
 import * as TestClock from "effect/testing/TestClock";
-import { FetchHttpClient, HttpClient, HttpClientError, HttpClientResponse } from "effect/http";
-
+import * as FetchHttpClient from "effect/http/FetchHttpClient";
+import * as HttpClient from "effect/http/HttpClient";
+import * as HttpClientResponse from "effect/http/HttpClientResponse";
 import { makeCliproxyApi } from "./cliproxyApi.ts";
+import * as HttpClientError from "effect/http/HttpClientError";
 
 const config = {
   kind: "cliproxy",

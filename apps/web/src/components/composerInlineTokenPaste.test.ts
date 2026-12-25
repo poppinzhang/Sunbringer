@@ -1,12 +1,12 @@
 import { threadChipCopyTarget } from "@t3tools/client-runtime/thread-reference";
-import { type ComposerContextClipboardFragment, EnvironmentId, ThreadId } from "@t3tools/contracts";
+import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { ComposerContextClipboardFragment } from "@t3tools/contracts/composerContextClipboard";
 import {
   COMPOSER_CONTEXT_CLIPBOARD_MIME,
   encodeComposerContextFragment,
 } from "@t3tools/shared/composerContextClipboard";
 import { threadContextRecord } from "@t3tools/shared/composerContextReferences";
 import { describe, expect, it } from "vite-plus/test";
-
 import { importPastedComposerText, readPastedComposerClipboard } from "./composerInlineTokenPaste";
 
 const thread = {
@@ -30,18 +30,30 @@ describe("importPastedComposerText", () => {
   it("pastes a copied thread link back as the chip it was copied from", () => {
     const target = threadChipCopyTarget(thread, "Fix the login flow");
     const imported: Array<ComposerContextClipboardFragment> = [];
-    const text = importPastedComposerText(
-      clipboard({
-        "text/plain": `See ${target.value}`,
-        [COMPOSER_CONTEXT_CLIPBOARD_MIME]: encodeComposerContextFragment(target.fragment!)!,
-      }),
-      importAll(imported),
-    );
+    const paste = clipboard({
+      "text/plain": `See ${target.value}`,
+      [COMPOSER_CONTEXT_CLIPBOARD_MIME]: encodeComposerContextFragment(target.fragment!)!,
+    });
+    expect(paste.hasCopiedContext).toBe(true);
+    const text = importPastedComposerText(paste, importAll(imported));
     expect(text).toBe(`See ${chip("Fix the login flow")}`);
     expect(imported.map((fragment) => fragment.records)).toEqual([target.fragment!.records]);
   });
 
-  it("makes a chip of a v2 link pasted without T3's clipboard format", () => {
+  it("only keeps the paste inline when it references the copied thread on its machine", () => {
+    const target = threadChipCopyTarget(thread, "Fix the login flow");
+    const other = "sunbringer://threads/env-2/thread-1";
+    const paste = (text: string) =>
+      clipboard({
+        "text/plain": text,
+        [COMPOSER_CONTEXT_CLIPBOARD_MIME]: encodeComposerContextFragment(target.fragment!)!,
+      });
+    expect(paste(other).hasCopiedContext).toBe(false);
+    expect(paste(`${target.value} ${other}`).hasCopiedContext).toBe(true);
+    expect(paste(`${other} ${target.value}`).hasCopiedContext).toBe(true);
+  });
+
+  it("makes a chip of a v2 link pasted without Sunbringer's clipboard format", () => {
     const text = importPastedComposerText(
       clipboard({ "text/plain": "[Login](t3-thread://v2/env-1/thread-1)" }),
       importAll([]),

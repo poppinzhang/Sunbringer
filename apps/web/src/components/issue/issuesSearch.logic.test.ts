@@ -1,9 +1,7 @@
 import { describe, expect, it } from "vite-plus/test";
-
+import { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
+import { issueListTargets, issueFilterProjects, issuesSearchFromUrl } from "./issuesSearch.logic";
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/models";
-import { EnvironmentId, ProjectId } from "@t3tools/contracts";
-
-import { issueFilterProjects, issueListTargets, issuesSearchFromUrl } from "./issuesSearch.logic";
 
 describe("issuesSearchFromUrl", () => {
   it("replaces a malformed filter instead of letting the raw value through", () => {

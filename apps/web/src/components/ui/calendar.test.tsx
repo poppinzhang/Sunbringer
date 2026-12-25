@@ -3,6 +3,10 @@ import { expect, it, vi } from "vite-plus/test";
 
 const locale = vi.hoisted(() => ({ current: "fr" }));
 vi.mock(import("~/i18n/I18nProvider"), () => ({ useFormattingLocale: () => locale.current }));
+vi.mock(import("gt-react"), async (importOriginal) => ({
+  ...(await importOriginal()),
+  useLocale: () => new Intl.Locale(locale.current).language,
+}));
 
 import { Calendar } from "./calendar";
 

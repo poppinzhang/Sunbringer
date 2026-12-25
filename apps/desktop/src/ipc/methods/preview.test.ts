@@ -2,17 +2,16 @@ import { it as effectIt } from "@effect/vitest";
 import {
   DEFAULT_BROWSER_PROFILE_ID,
   INCOGNITO_BROWSER_PROFILE_ID,
-  PreviewCaptureFailure,
-} from "@t3tools/contracts";
-import * as Cause from "effect/Cause";
+} from "@t3tools/contracts/browserProfile";
+import { PreviewCaptureFailure } from "@t3tools/contracts/previewCapture";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
-
 import * as PreviewManager from "../../preview/Manager.ts";
 import * as PreviewIpc from "./preview.ts";
 import * as DesktopIpc from "../DesktopIpc.ts";
 import * as DesktopClientSettings from "../../settings/DesktopClientSettings.ts";
+import * as Cause from "effect/Cause";
 
 const { fromPartition } = vi.hoisted(() => ({
   fromPartition: vi.fn(() => {

@@ -1,5 +1,5 @@
 import { scopedProjectKey } from "@t3tools/client-runtime/environment";
-import type { ScopedProjectRef } from "@t3tools/contracts";
+import type { ScopedProjectRef } from "@t3tools/contracts/environment";
 import { useGT } from "gt-react";
 import { useState, useSyncExternalStore } from "react";
 import { Button } from "../ui/button";

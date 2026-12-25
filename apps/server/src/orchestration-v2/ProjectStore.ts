@@ -1,18 +1,17 @@
+import type { ApplicationProjectEvent } from "@t3tools/contracts/applicationEvent";
+import { IsoDateTime, ProjectId } from "@t3tools/contracts/baseSchemas";
+import { ThreadEnvMode } from "@t3tools/contracts/environment";
+import { ModelSelection } from "@t3tools/contracts/modelSelection";
+import type { OrchestrationProjectShell } from "@t3tools/contracts/orchestrationProject";
 import {
-  type ApplicationProjectEvent,
-  IsoDateTime,
-  ModelSelection,
-  type OrchestrationProjectShell,
   StoredProjectIcon,
-  ProjectId,
+  ProjectScript,
+  ProjectTrackedFolders,
   type ProjectNote,
   ProjectNoteError,
   type ProjectSaveNoteInput,
   type ProjectSaveNoteResult,
-  ProjectScript,
-  ProjectTrackedFolders,
-  ThreadEnvMode,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/project";
 import * as Context from "effect/Context";
 import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
 import { isWindowsAbsolutePath, normalizeProjectPathForComparison } from "@t3tools/shared/path";

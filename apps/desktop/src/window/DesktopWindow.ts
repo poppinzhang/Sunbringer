@@ -9,17 +9,11 @@ import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
 import * as Schedule from "effect/Schedule";
 import * as Semaphore from "effect/Semaphore";
-
 import * as Electron from "electron";
 import { msg } from "gt-i18n";
-
-import {
-  type DatabaseMigrationProgress,
-  type DesktopSnapShotEvent,
-  DEFAULT_CLIENT_SETTINGS,
-  type DesktopTrayTaskSelection,
-} from "@t3tools/contracts";
-
+import type { DesktopSnapShotEvent, DesktopTrayTaskSelection } from "@t3tools/contracts/ipc";
+import type { DatabaseMigrationProgress } from "@t3tools/contracts/server";
+import { DEFAULT_CLIENT_SETTINGS } from "@t3tools/contracts/settings";
 import * as DesktopAssets from "../app/DesktopAssets.ts";
 import * as DesktopEnvironment from "../app/DesktopEnvironment.ts";
 import * as DesktopPrimaryPaste from "../app/DesktopPrimaryPaste.ts";
@@ -38,9 +32,9 @@ import {
   SYSTEM_RESUME_CHANNEL,
   TRACKPAD_SCROLL_BEGIN_CHANNEL,
   TRACKPAD_SCROLL_END_CHANNEL,
-  TRAY_TASK_SELECTED_CHANNEL,
   WINDOW_FULLSCREEN_STATE_CHANNEL,
   WINDOW_HIDDEN_STATE_CHANNEL,
+  TRAY_TASK_SELECTED_CHANNEL,
 } from "../ipc/channels.ts";
 import {
   PASSKEY_BRIDGE_ARGUMENT,
@@ -1489,7 +1483,14 @@ export const make = Effect.gen(function* () {
     if (Option.isNone(window) || window.value.isDestroyed()) return;
     const targetWindow = window.value;
     const send = Effect.sync(() => {
-      if (!targetWindow.isDestroyed()) targetWindow.webContents.send(channel, payload);
+      if (targetWindow.isDestroyed()) return;
+      if (Option.isNone(existingWindow) && payload === "open-settings") {
+        // A new window starts listening only after this load, so its address carries the request.
+        const url = `${getDesktopUrl(environment.isDevelopment)}#/settings`;
+        void targetWindow.loadURL(url).catch(() => undefined);
+        return;
+      }
+      targetWindow.webContents.send(channel, payload);
     });
     // Send before best-effort reveal; another process may refuse to yield foreground focus.
     const dispatch = reveal

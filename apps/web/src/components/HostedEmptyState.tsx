@@ -1,7 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { T } from "gt-react";
-import { type ReactNode } from "react";
-
+import type { ReactNode } from "react";
 import { APP_DISPLAY_NAME, DESKTOP_DOWNLOAD_URL } from "~/branding";
 import { isElectron } from "../env";
 import { isLocalEnvironmentDisabled } from "../localEnvironment";

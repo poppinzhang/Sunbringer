@@ -1,7 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as DateTime from "effect/DateTime";
 import * as Schema from "effect/Schema";
-
 import {
   EnvironmentId,
   MessageId,
@@ -13,27 +12,28 @@ import {
   ThreadId,
   TrimmedNonEmptyString,
   TurnItemId,
-} from "./index.ts";
+} from "./baseSchemas.ts";
 import { ThreadTurnRepositoryDiff } from "./checkpointDiff.ts";
 import {
   latestProviderTurnForAttempt,
-  OrchestrationV2CheckpointFileSummary,
-  OrchestrationV2FileSearchResult,
   repositoryRewindCheckpoint,
   OrchestrationV2CheckpointScopeJson,
   OrchestrationV2ProviderCapabilities,
   OrchestrationV2ProviderThread,
   OrchestrationV2ProviderThreadJson,
   OrchestrationV2RpcSchemas,
-  OrchestrationV2Subagent,
-  OrchestrationV2ThreadShellJson,
-  OrchestrationV2SubagentJson,
   OrchestrationV2ShellStreamItem,
   OrchestrationV2SubscribeThreadInput,
   OrchestrationV2ThreadHistoryPage,
+  OrchestrationV2ThreadLaunchWorkspaceStrategy,
   OrchestrationV2TurnItem,
   OrchestrationV2TurnItemJson,
   withMessageSenderNote,
+  OrchestrationV2CheckpointFileSummary,
+  OrchestrationV2FileSearchResult,
+  OrchestrationV2Subagent,
+  OrchestrationV2ThreadShellJson,
+  OrchestrationV2SubagentJson,
 } from "./orchestrationV2.ts";
 
 const now = DateTime.makeUnsafe("2026-04-20T00:00:00.000Z");
@@ -64,6 +64,19 @@ describe("orchestration V2 contracts", () => {
     const encoded = Schema.encodeSync(codec)(result);
     expect(encoded).toEqual(result);
     expect(Schema.decodeSync(codec)(result)).toEqual(result);
+  });
+
+  it("preserves trailing spaces in picked repository paths", () => {
+    const codec = Schema.toCodecJson(OrchestrationV2ThreadLaunchWorkspaceStrategy);
+    const decode = Schema.decodeUnknownSync(codec);
+    const encode = Schema.encodeSync(codec);
+    const strategy = {
+      type: "worktree",
+      baseRef: "main",
+      repositories: [{ path: "/shop/ui " }],
+    };
+
+    expect(encode(decode(strategy))).toEqual(strategy);
   });
 
   it("decodes thread event types from a newer server as skippable items", () => {

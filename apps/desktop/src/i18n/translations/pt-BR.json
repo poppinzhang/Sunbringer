@@ -17,6 +17,7 @@
   "2a1bb6d6e945a5e9": "Copiar detalhes",
   "36376190a4b2e0fa": "Sair",
   "8ac85f6f6b935f15": "O servidor não gerou saída.",
+  "7ac6c5e098aabe51": "O tempo de espera do wslpath pela resposta do WSL se esgotou.",
   "ddc923796af81aa0": "Esta versão do Sunbringer não é compatível com o histórico de migrações do banco de dados. Use a versão que gravou dados nele pela última vez ou instale uma atualização compatível.",
   "bb720b9d8d62c87f": ["Versão ", ["version"], ". O Sunbringer tenta novamente em segundo plano. Logs: ", ["logDir"]],
   "4f12f349194f1c68": "O backend do WSL continua indisponível",
@@ -47,6 +48,9 @@
     ["port"],
     "). Se um app do Sunbringer em outra máquina o iniciou por SSH, esse app o reinicia: remova ou desconecte esse ambiente SSH lá ou feche esse app. Depois, pare o servidor e reabra o Sunbringer. Você também pode definir um SUNBRINGER_HOME separado e parear com o servidor em execução."
   ],
+  "98f22d2462790e6b": "Desativar o ambiente local?",
+  "64dc97f1f0beb010": "O serviço em segundo plano já está em execução, então o Sunbringer não pode iniciar o próprio servidor. O serviço continua em execução, e você pode se conectar a ele em Configurações → Ambientes.",
+  "ef38662af2745542": "Desativar e abrir",
   "90ccaf218f2b1927": "Configurar Gravação de Tela",
   "bec9cd92b8557fb9": "Configurar Acessibilidade",
   "b4083a48aa3b4572": "Configurar Acesso Total ao Disco",

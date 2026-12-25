@@ -1,4 +1,5 @@
-import { EnvironmentId, SourceControlProviderKind, ThreadId } from "@t3tools/contracts";
+import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { SourceControlProviderKind } from "@t3tools/contracts/sourceControl";
 import { expect, it, vi } from "vite-plus/test";
 
 const { openLink, useOpenLink } = vi.hoisted(() => {

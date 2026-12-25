@@ -46,6 +46,7 @@ test(
       }, pixels);
     const openFile = async (name: string) => {
       await screen.getByRole("link", new RegExp(`^${name.replace(".", "\\.")}`)).tap();
+      await screen.getByRole("button", "Open in panel").tap();
     };
     const expandMessage = () => screen.getByRole("button", /^Agent See/).tap();
 

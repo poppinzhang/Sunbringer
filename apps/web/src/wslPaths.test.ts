@@ -103,14 +103,12 @@ describe("applyWslEnvironmentConfiguration", () => {
     });
   });
 
-  it("represents an explicitly configured WSL-only primary by its distro", () => {
-    expect(
-      applyWslEnvironmentConfiguration([], "env-primary", {
-        ...ubuntuConfiguration,
-        wslOnly: true,
-        distro: "ubuntu",
-      }),
-    ).toEqual([{ environmentId: "env-primary", backendId: "wsl:Ubuntu", runningDistro: "Ubuntu" }]);
+  it("represents a WSL-only primary by the distro it runs, and not while Windows runs it", () => {
+    const wslOnly = { ...ubuntuConfiguration, wslOnly: true, distro: "ubuntu" };
+    expect(applyWslEnvironmentConfiguration([], "env-primary", wslOnly, "Ubuntu")).toEqual([
+      { environmentId: "env-primary", backendId: "wsl:Ubuntu", runningDistro: "Ubuntu" },
+    ]);
+    expect(applyWslEnvironmentConfiguration([], "env-primary", wslOnly)).toEqual([]);
   });
 
   it("uses the live primary distro for a default-tracking WSL-only primary", () => {

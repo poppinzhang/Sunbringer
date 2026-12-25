@@ -1,4 +1,7 @@
-import type { ServerProviderUsageLimits, ServerProviderUsageWindow } from "@t3tools/contracts";
+import type {
+  ServerProviderUsageLimits,
+  ServerProviderUsageWindow,
+} from "@t3tools/contracts/providerUsageLimits";
 import {
   makeUnavailableUsageLimits,
   makeUsageLimits,
@@ -12,7 +15,9 @@ import * as Redacted from "effect/Redacted";
 import * as Digest from "effect/crypto/Digest";
 import * as Hex from "effect/encoding/Hex";
 import * as Schema from "effect/Schema";
-import { FetchHttpClient, HttpClient, HttpClientRequest } from "effect/http";
+import * as FetchHttpClient from "effect/http/FetchHttpClient";
+import * as HttpClient from "effect/http/HttpClient";
+import * as HttpClientRequest from "effect/http/HttpClientRequest";
 import { readQuotaToken, type MiniMaxAccount } from "./auth.ts";
 
 const number = Schema.optionalKey(Schema.NullOr(Schema.Finite));

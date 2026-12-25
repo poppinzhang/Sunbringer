@@ -1,4 +1,5 @@
-import type { ResolvedProviderInstanceEnvironment, ServerProviderModel } from "@t3tools/contracts";
+import type { ResolvedProviderInstanceEnvironment } from "@t3tools/contracts/providerInstance";
+import type { ServerProviderModel } from "@t3tools/contracts/server";
 import { mergeProviderInstanceEnvironment } from "@t3tools/provider-core/server/instanceEnvironment";
 import { buildSelectOptionDescriptor } from "@t3tools/provider-core/server/snapshotProbe";
 import * as HostProcess from "@t3tools/shared/HostProcess";

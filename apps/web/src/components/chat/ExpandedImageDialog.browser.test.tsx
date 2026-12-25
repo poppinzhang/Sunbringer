@@ -1,16 +1,16 @@
 import { lazy, Suspense, useState } from "react";
-import type { SnapShotSource } from "@t3tools/contracts";
-import { compileResolvedKeybindingsConfig } from "@t3tools/shared/keybindings";
 import { createPortal } from "react-dom";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { cdp, page, userEvent } from "vite-plus/test/browser";
-
 import "~/index.css";
 import { act, render } from "../../../test/render";
 import { OwnerWindowContext } from "../../lib/ownerWindow";
 import { isMacPlatform } from "~/lib/utils";
 import { PortalContainerContext } from "../ui/portal-container";
 import { ExpandedImageDialog } from "./ExpandedImageDialog";
+import { ZoomableImage } from "./ZoomableImage";
+import type { SnapShotSource } from "@t3tools/contracts/chatAttachment";
+import { compileResolvedKeybindingsConfig } from "@t3tools/shared/keybindings";
 import { useChatShortcuts } from "./useChatShortcuts";
 
 const PIXEL =
@@ -66,8 +66,6 @@ function ImagePreviewOpener({ onStop }: { onStop?: () => void }) {
     </>
   );
 }
-
-import { ZoomableImage } from "./ZoomableImage";
 
 describe("ExpandedImageDialog", () => {
   it("closes the preview before Escape can stop the thread", async () => {
@@ -589,7 +587,7 @@ describe("ExpandedImageDialog", () => {
     },
   );
 
-  it("undoes annotations with Mod+Z on non-Latin layouts and keeps Dvorak mappings", async () => {
+  it("undoes and switches tools on non-Latin layouts and keeps Dvorak mappings", async () => {
     const canvas = document.createElement("canvas");
     canvas.width = 160;
     canvas.height = 120;
@@ -660,6 +658,12 @@ describe("ExpandedImageDialog", () => {
     expect(strokeCount()).toBe(1);
     await press("z", "Slash", 90, modMask);
     await vi.waitFor(() => expect(strokeCount()).toBe(0));
+
+    // Tool letters follow the layout the same way: Russian types "у" on physical KeyE.
+    await press("у", "KeyE", 69, 0);
+    await expect
+      .element(screen.getByRole("button", { name: "Erase a stroke (E)" }))
+      .toHaveAttribute("aria-pressed", "true");
   });
 
   it("picking a color swatch while typing a text label recolors the preview and saved image", async () => {

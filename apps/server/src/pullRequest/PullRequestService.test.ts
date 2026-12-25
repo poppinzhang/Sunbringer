@@ -1,5 +1,15 @@
+import { ProjectId } from "@t3tools/contracts/baseSchemas";
+import type { OrchestrationProjectShell } from "@t3tools/contracts/orchestrationProject";
+import {
+  type PullRequestListInput,
+  type PullRequestReviewCapabilities,
+  type PullRequestReviewerCapabilities,
+  PullRequestOperationError,
+} from "@t3tools/contracts/pullRequest";
+import { SourceControlProviderKind } from "@t3tools/contracts/sourceControl";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
+import { assert, expect, it } from "@effect/vitest";
 import * as Cause from "effect/Cause";
 import * as ConfigProvider from "effect/ConfigProvider";
 import * as Deferred from "effect/Deferred";
@@ -10,27 +20,13 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
+import * as HttpClient from "effect/http/HttpClient";
+import * as HttpClientResponse from "effect/http/HttpClientResponse";
+import { DEFAULT_SERVER_SETTINGS } from "@t3tools/contracts/settings";
 import * as FeatureFlags from "@t3tools/shared/FeatureFlags";
+import { driver as bitbucketDriver } from "@t3tools/source-control-bitbucket/server/driver";
 import * as SourceControlRateLimit from "@t3tools/source-control-core/server/SourceControlRateLimit";
 import * as TestSourceControlHost from "@t3tools/source-control-testing/TestSourceControlHost";
-import * as PullRequestFilesViewed from "../persistence/PullRequestFilesViewed.ts";
-import {
-  SourceControlProviderKind,
-  ProjectId,
-  PullRequestOperationError,
-} from "@t3tools/contracts";
-import { assert, expect, it } from "@effect/vitest";
-import { HttpClient, HttpClientResponse } from "effect/http";
-import type {
-  OrchestrationProjectShell,
-  PullRequestReviewCapabilities,
-  PullRequestReviewerCapabilities,
-} from "@t3tools/contracts";
-import { DEFAULT_SERVER_SETTINGS } from "@t3tools/contracts/settings";
-import type { SourceControlManagedCliDiscoverySpec } from "@t3tools/source-control-core/server/discovery";
-import type { SourceControlProviderRegistration } from "../sourceControl/SourceControlProviderRegistry.ts";
-import { driver as forgejoDriver } from "@t3tools/source-control-forgejo/server/driver";
-import { driver as bitbucketDriver } from "@t3tools/source-control-bitbucket/server/driver";
 import {
   fakePullRequestProvider,
   fakeSourceControlProvider,
@@ -43,6 +39,10 @@ import {
 } from "@t3tools/source-control-core/server/PullRequestProvider";
 import { makePullRequestServiceHarness } from "../../testkit/PullRequestServiceHarness.ts";
 import { resolveTarget } from "./pullRequestTarget.ts";
+import * as PullRequestFilesViewed from "../persistence/PullRequestFilesViewed.ts";
+import type { SourceControlManagedCliDiscoverySpec } from "@t3tools/source-control-core/server/discovery";
+import type { SourceControlProviderRegistration } from "../sourceControl/SourceControlProviderRegistry.ts";
+import { driver as forgejoDriver } from "@t3tools/source-control-forgejo/server/driver";
 
 function project(input: {
   readonly id: string;
@@ -988,6 +988,71 @@ it.effect(
       assert.isFalse(page.truncated);
       assert.deepStrictEqual(page.nextCursors, {});
     }),
+);
+
+it.effect("cuts a merged page to its limit and still sends every row once", () =>
+  Effect.gen(function* () {
+    const at = (day: number) => `2026-07-${String(day).padStart(2, "0")}T00:00:00Z`;
+    const rows: Record<string, Array<ProviderChangeRequest>> = {
+      "acme/web": [9, 7, 6, 5, 4].map((day) => changeRequest(day, at(day))),
+      "acme/api": [changeRequest(1, at(8))],
+      "acme/docs": [changeRequest(3, at(3)), changeRequest(2, at(1))],
+    };
+    let docsFails = false;
+    const service = yield* makeService({
+      projects: Object.keys(rows).map((repository) =>
+        project({ id: repository, title: repository, workspaceRoot: `/${repository}`, repository }),
+      ),
+      providers: [
+        // Pages by an opaque token, which cannot name a place inside a page.
+        fakePullRequestProvider(SourceControlProviderKind.make("github"), {
+          listChangeRequests: ({ repository, cursor, limit }) =>
+            Effect.suspend(() => {
+              if (repository === "acme/docs" && docsFails) return Effect.fail(requestFailed);
+              const held = rows[repository]!;
+              const token = cursor?.resumeAfter;
+              const start =
+                token === undefined
+                  ? 0
+                  : held.findIndex((row) => `after-${row.number}` === token) + 1;
+              const items = held.slice(start, start + limit);
+              const truncated = held.length > start + limit;
+              return Effect.succeed({
+                items,
+                truncated,
+                continues: true,
+                ...(truncated ? { resumeAfter: `after-${items.at(-1)!.number}` } : {}),
+              });
+            }),
+        }),
+      ],
+    });
+    const pages: Array<ReadonlyArray<string>> = [];
+    let cursors: PullRequestListInput["cursors"];
+    do {
+      const page = yield* service.list({
+        state: "open",
+        limit: 2,
+        cutToLimit: true,
+        ...(cursors === undefined ? {} : { cursors }),
+      });
+      pages.push(page.entries.map((entry) => `${entry.repository}#${entry.number}`));
+      cursors = page.nextCursors;
+      docsFails = pages.length === 1;
+      if (pages.length === 1) {
+        // Pushes a row already sent out of the slice that is read again.
+        rows["acme/web"]!.unshift(changeRequest(11, at(11)), changeRequest(10, at(10)));
+      }
+    } while (Object.keys(cursors).length > 0 && pages.length < 12);
+    assert.deepStrictEqual(pages[0], ["acme/web#9", "acme/api#1"]);
+    assert.isTrue(pages.every((page) => page.length <= 2));
+    assert.deepStrictEqual(
+      pages.flat().toSorted(),
+      Object.entries(rows)
+        .flatMap(([repository, held]) => held.map((row) => `${repository}#${row.number}`))
+        .toSorted(),
+    );
+  }),
 );
 
 it.effect("keeps a row already sent at the boundary instant from arriving twice", () =>
@@ -2256,12 +2321,15 @@ it.effect("publishes a merge for immediate settlement only after host confirmati
     state = "merged";
     // The event carries the host's merge time, not the moment the confirmation ran.
     yield* TestClock.setTime(Date.parse(mergedAt) + 60_000);
-    yield* service.runAction({
+    const confirmed = yield* service.runAction({
       ...reference,
       repository: " ACME/WEB ",
       action: "merge",
       mergeMethod: "merge",
+      replyWithSummary: true,
     });
+    assert.equal(confirmed?.state, "merged");
+    assert.equal(confirmed?.mergedAt, mergedAt);
 
     assert.deepStrictEqual(Option.getOrThrow(yield* Fiber.join(observedMerge)), {
       ...reference,
@@ -2576,6 +2644,7 @@ it.effect("gates arming a merge for later exactly as it gates merging now", () =
 
 it.effect("keeps two hosts of one provider kind as two accounts", () =>
   Effect.gen(function* () {
+    const cloudSearch = yield* Deferred.make<void>();
     const viewerFor: Record<string, string> = { "/cloud": "bilal", "/enterprise": "b.hassan" };
     const service = yield* makeService({
       projects: [
@@ -2590,12 +2659,19 @@ it.effect("keeps two hosts of one provider kind as two accounts", () =>
       ],
       providers: [
         fakePullRequestProvider(SourceControlProviderKind.make("github"), {
-          getViewer: (input) => Effect.succeed(viewerFor[input.cwd] ?? "unknown"),
-          listChangeRequests: () =>
-            Effect.succeed({
-              items: [changeRequest(1, "2026-07-02T00:00:00Z")],
-              truncated: false,
-              continues: true,
+          getViewer: ({ cwd }) =>
+            (cwd === "/enterprise" ? Deferred.await(cloudSearch) : Effect.void).pipe(
+              Effect.as(viewerFor[cwd] ?? "unknown"),
+            ),
+          listChangeRequests: ({ cwd, viewer }) =>
+            Effect.gen(function* () {
+              assert.equal(viewer, viewerFor[cwd]);
+              if (cwd === "/cloud") yield* Deferred.succeed(cloudSearch, undefined);
+              return {
+                items: [changeRequest(1, "2026-07-02T00:00:00Z")],
+                truncated: false,
+                continues: true,
+              };
             }),
         }),
       ],
@@ -3075,6 +3151,68 @@ it.effect("an uncached summary reaches the host despite a cached read in another
       provider: "gitlab",
     });
     assert.strictEqual(reads, 2);
+  }),
+);
+
+it.effect("replies to and resolves a thread on one permission read made for that thread", () =>
+  Effect.gen(function* () {
+    const calls: Array<string> = [];
+    let resolve = true;
+    const service = yield* makeService({
+      projects: [project({ id: "p1", title: "web", workspaceRoot: "/a", repository: "acme/web" })],
+      providers: [
+        fakePullRequestProvider(SourceControlProviderKind.make("github"), {
+          getViewerPermissions: ({ threadId }) =>
+            Effect.gen(function* () {
+              calls.push(`permissions ${threadId}`);
+              if (threadId !== "PRRT_1") {
+                return yield* new PullRequestProviderError({
+                  provider: SourceControlProviderKind.make("github"),
+                  operation: "getViewerPermissions",
+                  reason: "failed",
+                  detail: "On another pull request.",
+                });
+              }
+              return {
+                comment: true,
+                review: true,
+                resolve,
+                verdicts: [],
+                edit: true,
+                requestReviewers: false,
+                actions: [],
+                threadVerified: true,
+              };
+            }),
+          replyToThread: ({ threadVerified }) =>
+            Effect.sync(() => void calls.push(`reply ${threadVerified}`)),
+          setThreadResolution: ({ threadVerified }) =>
+            Effect.sync(() => void calls.push(`resolve ${threadVerified}`)),
+        }),
+      ],
+    });
+    const respond = (threadId: string) => {
+      calls.length = 0;
+      return service.respondToThread({
+        projectId: "p1" as ProjectId,
+        repository: "acme/web",
+        number: 1,
+        threadId,
+        body: "Fixed",
+        resolved: true,
+      });
+    };
+
+    assert.deepStrictEqual(yield* respond("PRRT_1"), {});
+    assert.deepStrictEqual(calls, ["permissions PRRT_1", "reply true", "resolve true"]);
+
+    yield* Effect.flip(respond("PRRT_other"));
+    assert.deepStrictEqual(calls, ["permissions PRRT_other"]);
+
+    resolve = false;
+    const { resolutionError } = yield* respond("PRRT_1");
+    assert.include(resolutionError?.message, "to resolve a review conversation");
+    assert.deepStrictEqual(calls, ["permissions PRRT_1", "reply true"]);
   }),
 );
 
@@ -4108,7 +4246,7 @@ it.effect("asks on its own for a repository a search could not vouch for", () =>
       {
         projectId: "p2" as ProjectId,
         projectTitle: "docs",
-        message: "acme/docs could not be read.",
+        message: "acme/docs could not be read due to a rate limit. Try again later.",
         reason: "rate-limited",
       },
     ]);

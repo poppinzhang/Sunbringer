@@ -1,12 +1,5 @@
-import {
-  ChatAttachmentId,
-  ComposerContextId,
-  EnvironmentId,
-  MessageId,
-  ProviderInstanceId,
-  ThreadId,
-  TurnItemId,
-} from "@t3tools/contracts";
+import { EnvironmentId, MessageId, ThreadId, TurnItemId } from "@t3tools/contracts/baseSchemas";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import {
   environmentContextRecord,
@@ -14,6 +7,7 @@ import {
 } from "@t3tools/shared/composerContextReferences";
 import { beforeEach, describe, expect, it } from "vite-plus/test";
 import {
+  composerTargetKey,
   DraftId,
   useComposerDraftStore,
   type ComposerFileAttachment,
@@ -22,10 +16,18 @@ import {
 import { readAttachmentUpload, useAttachmentUploadStore } from "../../lib/attachmentUploadQueue";
 import { responseContextRecord } from "../../lib/composerContextRecords";
 import {
+  addPreparingComposerImages,
+  cancelPreparingComposerImages,
+  getPreparingComposerImages,
+  movedPreparingImageThread,
+} from "./preparingComposerImages";
+import {
   prepareQueuedEditAttachments,
   recoverQueuedMessageEdit,
   matchRestorableQueuedAttachment,
 } from "./queuedMessageEdit";
+import { ChatAttachmentId } from "@t3tools/contracts/chatAttachment";
+import { ComposerContextId } from "@t3tools/contracts/composerContext";
 import { formatInlineContextReference } from "@t3tools/client-runtime/composer-editor/inline-context-references";
 
 const environmentId = EnvironmentId.make("remote-environment");
@@ -85,6 +87,8 @@ const uploadedFile = {
 describe("queued message file edits", () => {
   beforeEach(() => {
     useComposerDraftStore.setState({ draftsByThreadKey: {}, draftThreadsByThreadKey: {} });
+    cancelPreparingComposerImages(composerTargetKey(editTarget));
+    cancelPreparingComposerImages(composerTargetKey(threadTarget));
   });
 
   it.each([
@@ -332,5 +336,30 @@ describe("queued message file edits", () => {
     expect(store.getComposerDraft(threadTarget)?.prompt).toBe("Separate draft");
     expect(store.getComposerDraft(editTarget)).toBeNull();
     expect(readAttachmentUpload(file.id)).toBeUndefined();
+  });
+
+  it.each([
+    { edit: "changed text", prompt: "Edited message" },
+    { edit: "only a screenshot", prompt: originalMessage.originalText },
+  ])("keeps a screenshot still preparing in a queued edit with $edit", ({ prompt }) => {
+    const store = useComposerDraftStore.getState();
+    store.setPrompt(editTarget, prompt);
+    const preparing = { id: "image:preparing", name: "shot.png", file: image.file, hidden: false };
+    addPreparingComposerImages(composerTargetKey(editTarget), [preparing]);
+    expect(recoverQueuedMessageEdit(originalMessage)).toBe("kept");
+    expect(store.getComposerDraft(threadTarget)?.prompt).toBe(prompt);
+    expect(getPreparingComposerImages(composerTargetKey(editTarget))).toEqual([]);
+    expect(getPreparingComposerImages(composerTargetKey(threadTarget))).toEqual([preparing]);
+    expect(movedPreparingImageThread(preparing)).toEqual(threadTarget);
+  });
+
+  it("does not move an edit onto a thread draft holding only a preparing screenshot", () => {
+    const store = useComposerDraftStore.getState();
+    store.setPrompt(editTarget, "Edited message");
+    const preparing = { id: "image:thread", name: "shot.png", file: image.file, hidden: false };
+    addPreparingComposerImages(composerTargetKey(threadTarget), [preparing]);
+    expect(recoverQueuedMessageEdit(originalMessage)).toBe("discarded");
+    expect(store.getComposerDraft(threadTarget)).toBeNull();
+    expect(getPreparingComposerImages(composerTargetKey(threadTarget))).toEqual([preparing]);
   });
 });

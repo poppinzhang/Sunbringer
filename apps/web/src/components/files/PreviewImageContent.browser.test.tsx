@@ -1,4 +1,4 @@
-import type { ClientSettings } from "@t3tools/contracts";
+import type { ClientSettings } from "@t3tools/contracts/settings";
 import { lazy, Suspense } from "react";
 import { expect, it, vi } from "vite-plus/test";
 import { cdp } from "vite-plus/test/browser";

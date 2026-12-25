@@ -1,18 +1,10 @@
 import { RegistryContext } from "@effect/atom-react";
-import {
-  EnvironmentId,
-  ProviderDriverKind,
-  ProviderInstanceId,
-  type ServerProvider,
-  type ServerProviderUsageCredits,
-  type ServerProviderUsageWindow,
-} from "@t3tools/contracts";
-import { CHATGPT_USAGE_URL } from "@t3tools/shared/usageLimits";
-import { describe, expect, it } from "vite-plus/test";
+import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import type { ServerProvider } from "@t3tools/contracts/server";
+import { expect, it, describe } from "vite-plus/test";
 import { page } from "vite-plus/test/browser";
-
 import "~/index.css";
-
 import { render } from "../../../test/render";
 import {
   deriveProviderInstanceEntries,
@@ -20,6 +12,11 @@ import {
 } from "~/providerInstances";
 import { appAtomRegistry } from "../../rpc/atomRegistry";
 import { UsageLimitsPooled } from "./UsageLimitsPooled";
+import type {
+  ServerProviderUsageCredits,
+  ServerProviderUsageWindow,
+} from "@t3tools/contracts/providerUsageLimits";
+import { CHATGPT_USAGE_URL } from "@t3tools/shared/usageLimits";
 
 const checkedAt = "2026-10-25T16:00:00.000Z";
 

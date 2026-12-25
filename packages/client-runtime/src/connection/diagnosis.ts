@@ -1,5 +1,4 @@
 import * as DateTime from "effect/DateTime";
-
 import type {
   ConnectionAttemptError,
   ConnectionFailureCause,
@@ -76,6 +75,8 @@ function headline(
       return resolve(msg`Sunbringer on ${{ host }} did not receive this device's sign-in`);
     case "dpop_proof_rejected":
       return resolve(msg`Sunbringer on ${{ host }} rejected this device's sign-in proof`);
+    case "server_error":
+      return resolve(msg`Sunbringer on ${{ host }} returned an error`);
     case null:
       break;
   }
@@ -127,6 +128,13 @@ function steps(
       return [
         resolve(
           msg`Check whether a reverse proxy in front of ${{ host }} is stripping the Authorization header, or pair this device again with a new pairing link from ${{ host }}.`,
+        ),
+      ];
+    case "server_error":
+      return [
+        resolve(msg`Retry. If it keeps failing, restart Sunbringer on ${{ host }}.`),
+        resolve(
+          msg`If that doesn't help, copy the diagnostics and check Sunbringer's log on ${{ host }} for the trace ID.`,
         ),
       ];
     case "dpop_proof_rejected":

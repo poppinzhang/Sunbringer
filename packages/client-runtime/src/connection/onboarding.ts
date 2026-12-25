@@ -1,6 +1,7 @@
 import { msg } from "gt-i18n";
 import { detailFromError, translatableDetail } from "../errors/translatable.ts";
-import type { DesktopSshEnvironmentTarget, EnvironmentId } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { DesktopSshEnvironmentTarget } from "@t3tools/contracts/ipc";
 import { resolveRemotePairingTarget } from "@t3tools/shared/remote";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
@@ -11,7 +12,6 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as SubscriptionRef from "effect/SubscriptionRef";
 import * as HttpClient from "effect/http/HttpClient";
-
 import {
   bootstrapRemoteBearerSession,
   exchangeRemoteDpopAccessToken,
@@ -23,7 +23,6 @@ import {
 } from "../environment/endpoint.ts";
 import { fetchRemoteEnvironmentDescriptor } from "../environment/descriptor.ts";
 import * as ClientCapabilities from "../platform/capabilities.ts";
-import * as Dpop from "../dpop/signer.ts";
 import {
   BearerConnectionCredential,
   BearerConnectionProfile,
@@ -34,11 +33,6 @@ import {
   SshConnectionProfile,
   SshConnectionRegistration,
 } from "./catalog.ts";
-import {
-  OpenTailnetRoute,
-  isEmbeddedTailnetOrigin,
-  resolveConnectionHttpBaseUrl,
-} from "./embeddedTailnet.ts";
 import * as ConnectionCredentialStore from "./credentialStore.ts";
 import { mapRemoteDpopEnvironmentError, mapRemoteEnvironmentError } from "./errors.ts";
 import {
@@ -51,6 +45,12 @@ import * as Persistence from "../platform/persistence.ts";
 import * as EnvironmentRegistry from "./registry.ts";
 import { orchestrationProtocolCompatibilityError } from "./compatibility.ts";
 import { connectionRoutes, routeEntry, sshTargetKey } from "./routes.ts";
+import * as Dpop from "../dpop/signer.ts";
+import {
+  OpenTailnetRoute,
+  isEmbeddedTailnetOrigin,
+  resolveConnectionHttpBaseUrl,
+} from "./embeddedTailnet.ts";
 
 export interface PairingConnectionInput {
   readonly pairingUrl?: string;

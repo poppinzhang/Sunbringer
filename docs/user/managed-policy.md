@@ -44,6 +44,33 @@ Use **one** source per machine (having both a native policy and a policy file pr
 - **Windows GPO**: Generate `windows/sunbringer.admx` and `windows/en-US/sunbringer.adml` with `sunbringer policy templates <dir>`, import into `PolicyDefinitions`/Intune under **Computer Configuration → Administrative Templates → Sunbringer**, set **Organization**, run `gpupdate /target:computer /force`, and restart Sunbringer.
 - **Windows registry**: Set `Policy` (`REG_SZ`) to single-line JSON (do not mix with GPO template values).
 
+## Host the policy remotely
+
+Deploy a pointer once, then change the policy by replacing one file on a web server:
+
+1. Create a signing key: `openssl genpkey -algorithm ed25519 -out key.pem`, then `openssl pkey -in key.pem -pubout`. Keep `key.pem` private.
+2. Sign the policy and publish the result at an `https` URL that needs no sign-in and does not redirect: `sunbringer policy sign policy.json --key key.pem --url https://it.example.com/sunbringer.jwt > sunbringer.jwt`.
+3. Deploy this pointer in any location above, except the Windows GPO template: use the registry `Policy` value or the policy file there. It cannot hold `settings` or `limits` of its own. `sunbringer policy check` on the pointer confirms that the published policy works.
+
+```json
+{
+  "schemaVersion": 1,
+  "organization": "Example Corp",
+  "remote": {
+    "url": "https://it.example.com/sunbringer.jwt",
+    "publicKeys": ["-----BEGIN PUBLIC KEY-----\n...\n-----END PUBLIC KEY-----"]
+  }
+}
+```
+
+Sunbringer downloads the policy every time it starts. If it cannot download or use it, it applies the last copy that worked. With no such copy, it **refuses to start**, so make sure each machine can reach the URL the first time.
+
+To start without restrictions in that case instead, add `"required": false` to `remote`. Do not use this when the policy is a security control: the saved copy is in the user's home folder, so a user who deletes it and blocks the URL gets around the policy.
+
+Sunbringer also accepts any earlier policy you signed for the same URL. To retire one, sign with a new key and remove the old key from the pointer.
+
+To change the signing key, deploy both public keys in `publicKeys`, publish a policy signed with the new key, then remove the old one. Versions without remote policy support refuse to start with a pointer, so update Sunbringer first.
+
 ## Check what the server loaded
 
 Run `sunbringer policy show` as the user running Sunbringer to inspect the installed policy, fingerprint, and whether the running server has loaded it. After any policy change or removal, restart the desktop app or run `sunbringer service restart`. Removing a policy restores the user's own saved settings.
@@ -111,10 +138,11 @@ When `maxRuntimeMode` is set, users cannot modify provider launch settings (`bin
 - `previewTunnel: false`: Disables remote `localhost` tunneling and port forwarding (streams tabs instead).
 - `worktreeLayoutCommands: false`: Disables `sunbringer.json` `worktreeLayout` `create`/`remove` commands.
 - `linkedEnvironments: false`: Disables [linked environments](remote-access.md), including existing links: Sunbringer stops reading, waiting on, or interrupting threads through them and stops checking whether linked machines are reachable. Users can still unlink and revoke access. Policies that lock the older `linkedEnvironmentsEnabled` setting to `false` keep working and mean the same.
+- `mcpGateway: false`: Leaves [MCP](tools.md) sign-in to the agents, and starts Sunbringer's command servers with every Claude session. Policies that lock the older `mcpGatewayEnabled` setting to `false` keep working and mean the same.
 
 ### Providers
 
-- `providers.allowedDrivers`: Whitelist of driver IDs (`codex`, `claudeAgent`, `cursor` (Grok Build), `opencode`, `antigravity`, `fx`, `kiro`, `kimiCode`, `deepseekHarness`, `minimaxCode`, `glmZcode`, `pi`, `muse`, `acpRegistry`).
+- `providers.allowedDrivers`: Whitelist of driver IDs (`codex`, `claudeAgent`, `cursor` (Grok Build), `opencode`, `githubCopilot`, `antigravity`, `fx`, `kiro`, `kimiCode`, `deepseekHarness`, `minimaxCode`, `glmZcode`, `pi`, `muse`, `acpRegistry`).
 - `providers.instances`: Sets or locks (`"locked": true`) fields across all instances of a driver (e.g., Bedrock/gateway env vars, `binaryPath`, `launchArgs`). Pinning a driver's home variable in `environment` (`CODEX_HOME`, `CLAUDE_CONFIG_DIR`, `KIMI_CODE_HOME`, `DSH_HOME`, or `ZCODE_DATA_BASE_DIR`) also locks its `homePath` setting (and `shadowHomePath` on `codex`). Locking `codex` (or using `maxRuntimeMode`) disables ChatGPT-managed Codex; locking `opencode` disables external `serverUrl`.
 
 ### Updates

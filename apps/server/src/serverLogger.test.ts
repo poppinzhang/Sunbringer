@@ -1,5 +1,7 @@
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
+import { assert, describe, it } from "@effect/vitest";
+import { ExternalLauncherBrowserSpawnError } from "@t3tools/contracts/editor";
 import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
@@ -17,18 +19,16 @@ import * as ManagedPolicy from "./policy/ManagedPolicy.ts";
 import * as ExternalLauncher from "./process/externalLauncher.ts";
 import * as ServerLogger from "./serverLogger.ts";
 import * as ServerSettings from "./serverSettings.ts";
-import * as NodeUtil from "node:util";
-import * as Console from "effect/Console";
-import * as Redactable from "effect/Redactable";
-import * as OtelEnvironment from "@t3tools/shared/otelEnvironment";
-import { assert, describe, it } from "@effect/vitest";
-import { ExternalLauncherBrowserSpawnError } from "@t3tools/contracts";
 import {
   announceStartupPairingUrl,
   logBrowserAutoOpenUnavailable,
   maybeOpenBrowser,
   openStartupBrowser,
 } from "./serverRuntimeStartup.ts";
+import * as NodeUtil from "node:util";
+import * as Console from "effect/Console";
+import * as Redactable from "effect/Redactable";
+import * as OtelEnvironment from "@t3tools/shared/otelEnvironment";
 
 const layerCollector = (bodies: Array<string>) =>
   Layer.succeed(

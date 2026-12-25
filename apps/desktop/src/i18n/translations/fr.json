@@ -17,6 +17,7 @@
   "2a1bb6d6e945a5e9": "Copier les détails",
   "36376190a4b2e0fa": "Quitter",
   "8ac85f6f6b935f15": "Le serveur n’a écrit aucune sortie.",
+  "7ac6c5e098aabe51": "Le délai d’attente de wslpath a expiré sans réponse de WSL.",
   "ddc923796af81aa0": "Cette version de Sunbringer ne prend pas en charge l’historique des migrations de la base de données. Utilisez la version qui a écrit en dernier dans la base ou installez une mise à jour compatible.",
   "bb720b9d8d62c87f": ["Version ", ["version"], ". Sunbringer réessaie en arrière-plan. Journaux : ", ["logDir"]],
   "4f12f349194f1c68": "Le backend WSL est toujours indisponible",
@@ -57,6 +58,9 @@
     ["port"],
     "). Si une app Sunbringer sur une autre machine l’a démarré via SSH, cette app le redémarre : supprimez ou déconnectez-y cet environnement SSH, ou quittez cette app. Arrêtez ensuite le serveur et rouvrez Sunbringer. Vous pouvez aussi définir un SUNBRINGER_HOME distinct et vous appairer avec le serveur en cours d’exécution."
   ],
+  "98f22d2462790e6b": "Désactiver l’environnement local ?",
+  "64dc97f1f0beb010": "Le service en arrière-plan fonctionne déjà, donc Sunbringer ne peut pas démarrer son propre serveur. Le service continue de fonctionner et vous pouvez vous y connecter dans Paramètres → Environnements.",
+  "ef38662af2745542": "Désactiver et ouvrir",
   "90ccaf218f2b1927": "Configurer l’enregistrement de l’écran",
   "bec9cd92b8557fb9": "Configurer l’accessibilité",
   "b4083a48aa3b4572": "Configurer l’accès complet au disque",

@@ -1,4 +1,4 @@
-import { BlendPreviewSummary } from "@t3tools/contracts";
+import { BlendPreviewSummary } from "@t3tools/contracts/blendPreview";
 import { formatAttachmentSize } from "@t3tools/client-runtime/state/attachments";
 import { filePreviewResponseSize } from "@t3tools/client-runtime/file-preview";
 import {

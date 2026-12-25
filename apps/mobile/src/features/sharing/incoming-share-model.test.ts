@@ -1,12 +1,10 @@
 import { describe, expect, it, vi } from "vite-plus/test";
 import {
-  PROVIDER_SEND_TURN_MAX_ATTACHMENTS,
   PROVIDER_SEND_TURN_MAX_IMAGE_BYTES,
+  PROVIDER_SEND_TURN_MAX_ATTACHMENTS,
   UploadChatImageAttachment,
-} from "@t3tools/contracts";
-import * as Schema from "effect/Schema";
+} from "@t3tools/contracts/chatAttachment";
 import type { ResolvedSharePayload, SharePayload } from "expo-sharing";
-
 import {
   buildIncomingShareDraft,
   hasIncomingShareContent,
@@ -15,6 +13,7 @@ import {
   selectIncomingShareAttachments,
   selectIncomingShareAttachmentsForServer,
 } from "./incoming-share-model";
+import * as Schema from "effect/Schema";
 
 const decodeUploadChatImageAttachment = Schema.decodeUnknownSync(UploadChatImageAttachment);
 
@@ -28,6 +27,7 @@ vi.mock("expo-image-manipulator", () => ({
     manipulate: (source: string | { width: number; height: number }) => {
       let size = typeof source === "string" ? { width: 3000, height: 1500 } : source;
       const context = {
+        release: vi.fn(),
         resize: (next: { width: number; height: number }) => {
           nativeImage.resize(next);
           size = next;

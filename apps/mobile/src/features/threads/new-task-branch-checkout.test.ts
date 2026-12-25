@@ -1,14 +1,14 @@
-import { AsyncResult, AtomRegistry } from "effect/reactivity";
-import * as Cause from "effect/Cause";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import * as AtomRegistry from "effect/reactivity/AtomRegistry";
 import { describe, expect, it, vi } from "vite-plus/test";
-
-import { appAtomRegistry } from "../../state/atom-registry";
 import {
   type BranchCheckoutRequest,
   type BranchCheckoutResult,
   branchCheckoutRequestKey,
   makeNewTaskBranchCheckouts,
 } from "./new-task-branch-checkout";
+import * as Cause from "effect/Cause";
+import { appAtomRegistry } from "../../state/atom-registry";
 
 function request(flowKey: string, branch: string): BranchCheckoutRequest {
   return {

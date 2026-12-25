@@ -1,16 +1,14 @@
-import { EnvironmentId } from "@t3tools/contracts";
+import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { userEvent } from "vite-plus/test/browser";
 
 import "~/index.css";
-import { render, type Screen } from "../../../test/render";
-
-const assetUrl = vi.hoisted(() => ({ current: "about:blank" }));
+import { act, render, type Screen } from "../../../test/render";
 
 vi.mock(import("~/assets/longLivedAssetUrls"), () => ({
   useLongLivedAssetUrl: () => ({
     _tag: "Success",
-    url: assetUrl.current,
+    url: "about:blank",
     expiresAt: Date.now() + 60 * 60_000,
   }),
 }));
@@ -22,7 +20,7 @@ vi.mock(import("~/assets/assetUrls"), async (importOriginal) => ({
 import { HtmlRenderFrame } from "./HtmlRenderFrame";
 
 function setup() {
-  assetUrl.current = "about:blank";
+  localStorage.clear();
 }
 
 const sizeChanged = (height: number) => ({
@@ -54,11 +52,6 @@ describe("HtmlRenderFrame", () => {
 
   it("reopens at the page height it last measured", async () => {
     setup();
-    using page = (() => {
-      const html = `<script>parent.postMessage(${JSON.stringify(sizeChanged(1500))}, "*");</script>`;
-      const url = URL.createObjectURL(new Blob([html], { type: "text/html" }));
-      return { url, [Symbol.dispose]: () => URL.revokeObjectURL(url) };
-    })();
     const frame = () => (
       <HtmlRenderFrame
         environmentId={EnvironmentId.make("environment")}
@@ -66,17 +59,23 @@ describe("HtmlRenderFrame", () => {
         threadRef={undefined}
       />
     );
-    const frameHeight = (screen: Screen) =>
-      screen.getByTitle("Mockup").element().parentElement?.style.height;
+    const page = (screen: Screen) => screen.getByTitle("Mockup").element() as HTMLIFrameElement;
+    const frameHeight = (screen: Screen) => page(screen).parentElement?.style.height;
 
-    assetUrl.current = page.url;
     {
       await using first = await render(frame());
-      await vi.waitFor(() => expect(frameHeight(first)).toBe("1500px"));
+      expect(frameHeight(first)).toBe("200px");
+      await act(() =>
+        window.dispatchEvent(
+          new MessageEvent("message", {
+            data: sizeChanged(1500),
+            source: page(first).contentWindow,
+          }),
+        ),
+      );
+      expect(frameHeight(first)).toBe("1500px");
     }
 
-    // A page that never reports its height, so only the remembered measurement can size the frame.
-    assetUrl.current = "about:blank";
     await using second = await render(frame());
     expect(frameHeight(second)).toBe("1500px");
   });

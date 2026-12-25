@@ -7,10 +7,10 @@ import {
   ApprovalRequestId,
   EnvironmentId,
   ProjectId,
-  PROVIDER_SEND_TURN_MAX_ATTACHMENTS,
   RuntimeRequestId,
   ThreadId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/baseSchemas";
+import { PROVIDER_SEND_TURN_MAX_ATTACHMENTS } from "@t3tools/contracts/chatAttachment";
 import { threadContextRecord } from "@t3tools/shared/composerContextReferences";
 import { beforeEach, expect, it, onTestFinished, vi } from "vite-plus/test";
 import {
@@ -249,7 +249,7 @@ it("clears attachment drafts for requests the thread resolved, wherever they wer
     threadId,
   )([
     { id: pending, status: "pending" },
-    { id: resolved, status: "resolved" },
+    { id: resolved, status: "resolved", answers: { first: "Sent" } },
   ]);
 
   expect(store.getComposerDraft(keep)?.prompt).toBe("Answer context");
@@ -355,7 +355,7 @@ it.each(["cancelled", "expired"] as const)(
       threadId,
     )([
       { id: unanswered, status },
-      { id: answered, status: "resolved" },
+      { id: answered, status: "resolved", answers: { first: "Sent" } },
     ]);
 
     expect(getPreparingComposerImages(target).map(({ id }) => id)).toEqual([

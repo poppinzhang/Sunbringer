@@ -1,9 +1,26 @@
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
+import { describe, expect, it } from "@effect/vitest";
 import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import { EventId, type ProjectId } from "@t3tools/contracts/baseSchemas";
+import type { RepositoryIdentity } from "@t3tools/contracts/environment";
+import {
+  IssueTrackerAccountId,
+  IssueTrackerKind,
+  type IssueTrackerProjectBinding,
+} from "@t3tools/contracts/issue";
+import type { OrchestrationProjectShell } from "@t3tools/contracts/orchestrationProject";
+import { SourceControlProviderKind } from "@t3tools/contracts/sourceControl";
+import {
+  IssueTrackerError,
+  type IssueTrackerApi,
+  type StandaloneIssueTrackerApi,
+  type TrackerIssueDetail,
+} from "@t3tools/source-control-core/server/IssueTracker";
+import { IssueTrackerAccount } from "@t3tools/source-control-core/server/IssueTrackerHost";
 import * as ServerConfig from "../config.ts";
 import * as ProjectStore from "../orchestration-v2/ProjectStore.ts";
 import * as RuntimeLayer from "../orchestration-v2/runtimeLayer.ts";
@@ -12,6 +29,7 @@ import IssueTrackerBindingsMigration from "../persistence/Migrations/097_IssueTr
 import IssueTrackerAdditionalScopesMigration from "../persistence/Migrations/103_IssueTrackerAdditionalScopes.ts";
 import IssueTrackerAccountsMigration from "../persistence/Migrations/109_IssueTrackerAccounts.ts";
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
+import { normalizeGitRemoteUrl } from "@t3tools/shared/git";
 import * as ProjectEnrichmentService from "../project/ProjectEnrichmentService.ts";
 import * as ProjectFaviconResolver from "../project/ProjectFaviconResolver.ts";
 import * as RepositoryIdentityResolver from "../project/RepositoryIdentityResolver.ts";
@@ -21,25 +39,6 @@ import * as WorkspacePaths from "../workspace/WorkspacePaths.ts";
 import * as IssueService from "./IssueService.ts";
 import * as IssueTrackerRegistry from "./IssueTrackerRegistry.ts";
 import * as SourceControlRateLimit from "@t3tools/source-control-core/server/SourceControlRateLimit";
-import { describe, expect, it } from "@effect/vitest";
-import {
-  EventId,
-  IssueTrackerAccountId,
-  IssueTrackerKind,
-  type IssueTrackerProjectBinding,
-  type RepositoryIdentity,
-  SourceControlProviderKind,
-  type OrchestrationProjectShell,
-  type ProjectId,
-} from "@t3tools/contracts";
-import {
-  IssueTrackerError,
-  type IssueTrackerApi,
-  type StandaloneIssueTrackerApi,
-  type TrackerIssueDetail,
-} from "@t3tools/source-control-core/server/IssueTracker";
-import { IssueTrackerAccount } from "@t3tools/source-control-core/server/IssueTrackerHost";
-import { normalizeGitRemoteUrl } from "@t3tools/shared/git";
 
 const GITHUB = IssueTrackerKind.make("github");
 const LINEAR = IssueTrackerKind.make("linear");
@@ -621,6 +620,37 @@ describe("IssueService", () => {
       expect(reaction._tag).toBe("IssueOperationError");
       expect(calls).toBe(1);
     }),
+  );
+
+  it.effect("serves a brief read from a recent whole one until a write", () =>
+    Effect.gen(function* () {
+      const reads: string[] = [];
+      const service = yield* makeService({
+        projects: [project({ id: "web", repository: "acme/web" })],
+        trackers: [
+          fakeTracker({
+            getIssue: (input) =>
+              Effect.sync(
+                () => (reads.push(input.brief === true ? "brief" : "whole"), issue(input.key)),
+              ),
+          }),
+        ],
+      });
+      const ref = { projectId: "web" as ProjectId, tracker: GITHUB, scope: "acme/web", key: "42" };
+      const brief = { ...ref, brief: true };
+      yield* service.detail(brief);
+      yield* service.detail(brief);
+      yield* service.detail(ref);
+      expect(reads).toEqual(["brief", "whole"]);
+
+      // After a write both kinds of read must see it; the page's then serves the agent's.
+      yield* service.setState({ ...ref, state: "closed" });
+      yield* service.detail(ref);
+      yield* service.detail(brief);
+      yield* service.setState({ ...ref, state: "open" });
+      yield* service.detail(brief);
+      expect(reads).toEqual(["brief", "whole", "whole", "brief"]);
+    }).pipe(Effect.scoped),
   );
 
   it.effect("deduplicates and pages repositories despite partial failures", () =>

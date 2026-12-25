@@ -1,11 +1,45 @@
-import { mSource } from "gt-react";
 import DocumentPages, { sanitizeDocumentHtml } from "./DocumentPages";
 import { act, fakeTimers, render, stubGlobal, type Screen } from "../../../test/render";
-import { EnvironmentId, ThreadId, type ClientSettings } from "@t3tools/contracts";
+import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { cdp, page, userEvent } from "vite-plus/test/browser";
 import { isMacPlatform } from "~/lib/utils";
 import "~/index.css";
+import {
+  __resetClientSettingsPersistenceForTests,
+  __setClientSettingsForTests,
+  getClientSettings,
+  updateClientSettings,
+} from "~/hooks/useSettings";
+import { AttachmentFilePreview } from "./AttachmentFilePreview";
+import LargeTextViewer from "./LargeTextViewer";
+import { MermaidFilePreview } from "./MermaidFilePreview";
+import JSZip from "jszip";
+import BinaryViewer from "./BinaryViewer";
+import demoDmgUrl from "../../../test/fixtures/disk-images/demo.dmg?url";
+import type { TextPreviewResult } from "./largeTextProtocol";
+import type { ReactElement } from "react";
+import type { OfficeWorkerRequest, OfficeWorkerResult } from "./officePreviewProtocol";
+import { ToastProvider } from "~/components/ui/toast";
+import { shouldTypeToFocusComposer } from "~/components/chat/composerFocusRedirect";
+import { mSource } from "gt-react";
+import type { ClientSettings } from "@t3tools/contracts/settings";
+import { I18nProvider } from "~/i18n/I18nProvider";
+import { startI18n, whenLocaleReady } from "~/i18n/runtime";
+import { ensureLocalApi } from "~/localApi";
+import { refreshTheme, setAppearanceMode } from "~/hooks/useTheme";
+import { THEME_APPEARANCE_MODE_STORAGE_KEY } from "~/themePalette";
+import VirtualTablePreview from "./VirtualTablePreview";
+import { OfficeFilePreview } from "./OfficeFilePreview";
+import { boundedZip } from "@t3tools/client-runtime/zip/bounded-zip";
+import { decodeImagePreview } from "./decodeImagePreview";
+import {
+  ARCHIVE_ENTRY_MAX_BYTES,
+  createArchiveModifiedDateFormatter,
+  type BinaryWorkerResult,
+} from "./binaryPreviewProtocol";
+import { previewErrorText } from "./previewFailureMessages";
+import { PreviewPositionKey } from "./previewPosition";
 
 // Prepare the real worker before tests; Vite's worker transform adds a large inline source map.
 const { refresh, assetUrlState, pdfOpens, pdfWorkerUrl } = await vi.hoisted(async () => {
@@ -23,7 +57,7 @@ vi.mock(import("pdfjs-dist/build/pdf.worker.min.mjs?url"), () => ({
 }));
 
 // Like the real hook, the callback is a new function whenever its resource object is.
-const refreshers = new WeakMap<object, () => Promise<string | null>>();
+let refreshers = new WeakMap<object, () => Promise<string | null>>();
 vi.mock(import("~/assets/assetUrls"), async (original) => ({
   ...(await original()),
   useAssetUrlRefresh: (_environmentId, resource) => {
@@ -73,40 +107,6 @@ vi.mock(import("./office/WordDocument"), async () => {
     },
   };
 });
-
-import {
-  __resetClientSettingsPersistenceForTests,
-  __setClientSettingsForTests,
-  getClientSettings,
-  updateClientSettings,
-} from "~/hooks/useSettings";
-import { I18nProvider } from "~/i18n/I18nProvider";
-import { startI18n, whenLocaleReady } from "~/i18n/runtime";
-import { ensureLocalApi } from "~/localApi";
-import { refreshTheme, setAppearanceMode } from "~/hooks/useTheme";
-import { THEME_APPEARANCE_MODE_STORAGE_KEY } from "~/themePalette";
-import { AttachmentFilePreview } from "./AttachmentFilePreview";
-import LargeTextViewer from "./LargeTextViewer";
-import VirtualTablePreview from "./VirtualTablePreview";
-import { OfficeFilePreview } from "./OfficeFilePreview";
-import { MermaidFilePreview } from "./MermaidFilePreview";
-import JSZip from "jszip";
-import { boundedZip } from "@t3tools/client-runtime/zip/bounded-zip";
-import BinaryViewer from "./BinaryViewer";
-import { decodeImagePreview } from "./decodeImagePreview";
-import {
-  ARCHIVE_ENTRY_MAX_BYTES,
-  createArchiveModifiedDateFormatter,
-  type BinaryWorkerResult,
-} from "./binaryPreviewProtocol";
-import demoDmgUrl from "../../../test/fixtures/disk-images/demo.dmg?url";
-import type { TextPreviewResult } from "./largeTextProtocol";
-import type { ReactElement } from "react";
-import type { OfficeWorkerRequest, OfficeWorkerResult } from "./officePreviewProtocol";
-import { previewErrorText } from "./previewFailureMessages";
-import { PreviewPositionKey } from "./previewPosition";
-import { ToastProvider } from "~/components/ui/toast";
-import { shouldTypeToFocusComposer } from "~/components/chat/composerFocusRedirect";
 
 // Real worker imports and WASM initialization can exceed waitFor's default second
 // when the full browser project runs concurrently on CI.
@@ -1237,7 +1237,12 @@ describe("large text preview recovery", () => {
       await screen.rerender(preview("legacy-edit", 1));
       await vi.waitFor(() => expect(workers).toHaveLength(4));
       await vi.waitFor(() => expect(screen.container.textContent).toContain("original"));
+      // Without a connection a failure says nothing about the file, so it stays open.
       assetUrlState.mockReturnValue({ _tag: "Failure" });
+      await screen.rerender(preview("legacy-edit", 1));
+      expect(screen.container.textContent).toContain("original");
+
+      assetUrlState.mockReturnValue({ _tag: "Failure", reason: "missing-file-access" });
       await screen.rerender(preview("legacy-edit", 1));
       expect(screen.container.textContent).toContain("Unable to load file preview.");
       refresh.mockClear();
@@ -1250,6 +1255,19 @@ describe("large text preview recovery", () => {
       await screen.rerender(preview("legacy-edit", 1));
       await vi.waitFor(() => expect(screen.container.textContent).toContain("changed"));
       expect(screen.container.querySelector('[role="alert"]')).toBeNull();
+
+      // A download that failed with the connection starts again once it is back.
+      const alert = () => screen.container.querySelector('[role="alert"]');
+      state("blob:gone", "three");
+      await screen.rerender(preview("cut", 1));
+      await vi.waitFor(() => expect(alert()).not.toBeNull());
+      assetUrlState.mockReturnValue({ _tag: "Loading" });
+      await screen.rerender(preview("cut", 1));
+      expect(alert()).not.toBeNull();
+      state(`${original}#reconnected`, "three");
+      await screen.rerender(preview("cut", 1));
+      await vi.waitFor(() => expect(screen.container.textContent).toContain("original"));
+      expect(alert()).toBeNull();
     } finally {
       URL.revokeObjectURL(original);
       URL.revokeObjectURL(changed);
@@ -2320,7 +2338,7 @@ describe("document output sanitization", () => {
   it("preserves table content and raster data while removing scripts and network resources", () => {
     const wrapped = "data:image/png;base64,iVBORw0K\nGgo=\n";
     const html = sanitizeDocumentHtml(
-      `<script>alert(1)</script><style>@import "https://example.com/style.css";</style><iframe src="https://example.com"></iframe><img src="https://example.com/tracker.png" onerror="alert(1)"><img src="data:image/svg+xml;base64,PHN2Zz4=\n"><img src="data:image/png;base64,iVBORw0KGgo\u00a0="><img src="data:image/png;base64,iVBORw0KGgo="><img src="${wrapped}"><table><tr><td>Research</td></tr></table><ol start="5" reversed="" type="i"><li value="4">Step</li></ol><ul data-odf-unmarked><li>Note</li></ul><ul><li data-odf-bullet="☑">Task</li></ul><a href="https://example.com">Results</a>`,
+      `<script>alert(1)</script><style>@import "https://example.com/style.css";</style><iframe src="https://example.com"></iframe><img src="https://example.com/tracker.png" onerror="alert(1)"><img src="data:image/svg+xml;base64,PHN2Zz4=\n"><img src="data:image/png;base64,iVBORw0KGgo\u00a0="><img src="data:image/png;base64,iVBORw0KGgo="><img src="${wrapped}"><table><tr><td>Research</td></tr></table><ol start="5" reversed="" type="i"><li value="4">Step</li></ol><ul data-odf-unmarked><li>Note</li></ul><ul><li data-odf-bullet="☑">Task</li></ul><div hidden>Parameters</div><a href="https://example.com">Results</a>`,
     );
     const doc = new DOMParser().parseFromString(html, "text/html");
     expect(doc.querySelector("td")?.textContent).toBe("Research");
@@ -2329,6 +2347,7 @@ describe("document output sanitization", () => {
     );
     expect(doc.querySelector("ul[data-odf-unmarked] > li")?.textContent).toBe("Note");
     expect(doc.querySelector('li[data-odf-bullet="☑"]')?.textContent).toBe("Task");
+    expect(doc.querySelector("div[hidden]")?.textContent).toBe("Parameters");
     expect([...doc.images].map((image) => image.getAttribute("src"))).toEqual([
       "data:image/png;base64,iVBORw0KGgo=",
       wrapped.trim(),
@@ -2400,23 +2419,28 @@ it("cancels a sent video's pending download when its preview closes", async () =
   }
 });
 
-it("keeps an attachment URL when the parent passes a fresh asset object for the same attachment", async () => {
-  const url = URL.createObjectURL(new Blob(["%PDF-1.4"], { type: "application/pdf" }));
+it("keeps an open attachment through fresh asset objects and a dropped connection", async () => {
+  const url = URL.createObjectURL(new Blob(["open text"]));
   refresh.mockReset().mockResolvedValue(url);
   const preview = () => (
     <AttachmentFilePreview
-      name="report.pdf"
-      mimeType="application/pdf"
-      sizeBytes={8}
+      name="report.txt"
+      mimeType="text/plain"
+      sizeBytes={9}
       asset={{ environmentId: EnvironmentId.make("test"), attachmentId: "report" }}
     />
   );
   try {
     await using screen = await render(preview());
-    await vi.waitFor(() => expect(refresh).toHaveBeenCalledTimes(1));
+    await expect.element(screen.getByText("open text")).toBeVisible();
     // FilePreviewPanel rebuilds `asset` when an agent command completes.
     await screen.rerender(preview());
     expect(refresh).toHaveBeenCalledTimes(1);
+    // Losing the route gives the real hook a new callback that has no URL to give.
+    refreshers = new WeakMap();
+    refresh.mockResolvedValue(null);
+    await screen.rerender(preview());
+    await expect.element(screen.getByText("open text")).toBeVisible();
   } finally {
     URL.revokeObjectURL(url);
   }
@@ -2477,6 +2501,38 @@ it("opens a known empty attachment even when its range response is inaccessible"
     () => expect(screen.container.textContent).toContain("This file is empty."),
     10_000,
   );
+});
+
+it("keeps an open HTML page while disconnected and loads it again after reconnecting", async () => {
+  const [first, second] = ["first", "second"].map((text) =>
+    URL.createObjectURL(new Blob([text], { type: "text/html" })),
+  );
+  refresh.mockReset().mockResolvedValue(first!);
+  const preview = () => (
+    <AttachmentFilePreview
+      name="report.html"
+      mimeType="text/html"
+      sizeBytes={5}
+      asset={{ environmentId: EnvironmentId.make("test"), attachmentId: "page" }}
+    />
+  );
+  const sources = (screen: Screen) =>
+    [...screen.container.querySelectorAll("iframe")].map((frame) => frame.src);
+  try {
+    await using screen = await render(preview());
+    await vi.waitFor(() => expect(sources(screen)).toEqual([first]));
+    refreshers = new WeakMap();
+    refresh.mockResolvedValue(null);
+    await screen.rerender(preview());
+    expect(sources(screen)).toEqual([first]);
+    refreshers = new WeakMap();
+    refresh.mockResolvedValue(second!);
+    await screen.rerender(preview());
+    await vi.waitFor(() => expect(sources(screen)).toEqual([second]));
+  } finally {
+    URL.revokeObjectURL(first!);
+    URL.revokeObjectURL(second!);
+  }
 });
 
 it("stays in HTML source mode when the file cannot be decoded", async () => {
@@ -3087,6 +3143,14 @@ it("keeps an unchanged workspace HTML page loaded across commands and renews its
   minted("data:text/html,edited", "two", expiresAt + 90 * 60_000);
   await screen.rerender(preview("fourth"));
   expect(shownSrc(screen)).toMatch(/^data:text\/html,edited/);
+
+  // The page stays while disconnected. It may have been cut, so it loads again afterwards.
+  assetUrlState.mockReturnValue({ _tag: "Loading" });
+  await screen.rerender(preview("fourth"));
+  expect(shownSrc(screen)).toMatch(/^data:text\/html,edited/);
+  minted("data:text/html,reconnected", "two", expiresAt + 90 * 60_000);
+  await screen.rerender(preview("fourth"));
+  expect(shownSrc(screen)).toMatch(/^data:text\/html,reconnected/);
 });
 
 function planningPdf(

@@ -1,13 +1,13 @@
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { ModelSelection } from "@t3tools/contracts/modelSelection";
+import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import type { ServerProvider } from "@t3tools/contracts/server";
 import {
   AUTO_DISPATCH_GROUPS,
   type AutoDispatchGroup,
-  type EnvironmentId,
   MAX_AUTO_DISPATCH_GROUP_AGENTS,
-  type ModelSelection,
-  type ProviderInstanceId,
-  type ServerProvider,
   type UnifiedSettings,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/settings";
 import { createModelSelection, pickModelSelection } from "@t3tools/shared/model";
 import { useNavigate } from "@tanstack/react-router";
 import * as Equal from "effect/Equal";
@@ -117,7 +117,11 @@ export function AutoDispatchSettingsPanel() {
       ? providersByEnvironment.get(environment.environmentId)
       : undefined) ?? EMPTY_SERVER_PROVIDERS;
   const entries = providerInstanceEntriesFor(providers, settings, target?.projectId ?? null);
-  const modelDisabledReason = useScopedModelDisabledReason(settings, entries);
+  const modelDisabledReason = useScopedModelDisabledReason(
+    "defaultModelSelection",
+    settings,
+    entries,
+  );
   const environmentId = environment?.environmentId ?? null;
   const isMixed = (group: AutoDispatchGroup) => {
     const first = targets[0];

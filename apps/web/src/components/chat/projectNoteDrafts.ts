@@ -1,5 +1,6 @@
 import { scopedProjectKey } from "@t3tools/client-runtime/environment";
-import { ProjectNote, type ScopedProjectRef } from "@t3tools/contracts";
+import type { ScopedProjectRef } from "@t3tools/contracts/environment";
+import { ProjectNote } from "@t3tools/contracts/project";
 import * as Schema from "effect/Schema";
 import type { readProjectNote, saveProjectNote } from "./projectNoteTransport";
 

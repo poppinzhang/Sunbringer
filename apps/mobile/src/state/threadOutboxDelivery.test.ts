@@ -4,15 +4,15 @@ import {
 } from "./acknowledged-thread-messages";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
+import { ComposerContextId } from "@t3tools/contracts/composerContext";
 import {
   CommandId,
-  ComposerContextId,
   EnvironmentId,
   MessageId,
   ProjectId,
-  ProviderInstanceId,
   ThreadId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/baseSchemas";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import { describe, expect, it } from "@effect/vitest";
 import { afterEach, beforeEach, vi } from "vite-plus/test";
 
@@ -980,6 +980,7 @@ describe("thread outbox recovery rollback", () => {
       expect(appAtomRegistry.get(threadComposerErrorsAtom)[threadKey]).toEqual({
         message: "rejected",
         messageId: message.messageId,
+        blockedByBackgroundWork: false,
       });
     }),
   );
@@ -996,7 +997,11 @@ describe("thread outbox recovery rollback", () => {
         appAtomRegistry.get(threadComposerErrorsAtom)[
           `${message.environmentId}:${message.threadId}`
         ],
-      ).toEqual({ message: "rejected", messageId: message.messageId });
+      ).toEqual({
+        message: "rejected",
+        messageId: message.messageId,
+        blockedByBackgroundWork: false,
+      });
     }),
   );
 

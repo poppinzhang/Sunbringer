@@ -2,21 +2,23 @@ import { act, useEffect, useState, type ComponentType, type ReactNode } from "re
 import { createRoot } from "react-dom/client";
 import { expect, it, vi } from "vite-plus/test";
 import {
+  SOURCE_CONTROL_MEDIA_ASSET,
   AssetSourceControlMediaUrlValidationError,
   AssetWorkspaceAssetNotFoundError,
-  AuthFilesystemReadScope,
-  EnvironmentId,
-  SOURCE_CONTROL_MEDIA_ASSET,
-  ThreadId,
-} from "@t3tools/contracts";
-import { AsyncResult } from "effect/reactivity";
-import { requireNativeModule } from "expo";
+} from "@t3tools/contracts/assets";
+import { AuthFilesystemReadScope } from "@t3tools/contracts/auth";
+import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import type {
-  AttachmentPreviewFile,
   downloadAttachmentForPreview,
+  AttachmentPreviewFile,
 } from "../../lib/attachmentDownload";
 import type { downloadAndShareAttachment } from "../../lib/attachmentDownload";
 import type { useMediaActions } from "../../state/mediaActions";
+import { FilePreviewModal as AndroidFilePreviewModal } from "./FilePreviewModal.android";
+import type { FilePreviewItem, FilePreviewViewerProps } from "./FilePreviewModal.types";
+import { FilePreviewSession } from "./FilePreviewSession";
+import { requireNativeModule } from "expo";
 
 const harness = vi.hoisted(() => ({
   refreshAssetUrl:
@@ -129,10 +131,6 @@ vi.mock("react-native-image-viewing", () => ({
     );
   },
 }));
-
-import { FilePreviewModal as AndroidFilePreviewModal } from "./FilePreviewModal.android";
-import type { FilePreviewItem, FilePreviewViewerProps } from "./FilePreviewModal.types";
-import { FilePreviewSession } from "./FilePreviewSession";
 
 function Viewer(props: FilePreviewViewerProps) {
   useState(() => harness.mounts++);

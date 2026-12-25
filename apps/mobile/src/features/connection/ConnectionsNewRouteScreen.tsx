@@ -1,5 +1,5 @@
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
-import { T, useGT, useMessages } from "gt-react-native";
+import { useMessages, T, useGT } from "gt-react-native";
 import * as Dialog from "../../components/ui/Dialog";
 import { ScreenScrollView as ScrollView } from "../../components/ui/ScreenScrollView";
 import { CameraView, useCameraPermissions } from "expo-camera";
@@ -10,7 +10,7 @@ import {
   useNavigation,
   type StaticScreenProps,
 } from "@react-navigation/native";
-import { EnvironmentId } from "@t3tools/contracts";
+import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { useAtomValue } from "@effect/atom-react";
 import { useEffect, useRef, useState } from "react";
 import { Linking, Pressable, StyleSheet, View, type TextInputInstance } from "react-native";
@@ -23,10 +23,6 @@ import { SettingsScreen } from "../settings/components/SettingsScreen";
 import { AppText as Text } from "../../components/ui/AppText";
 import { FrostedCutout } from "../../components/ui/FrostedCutout";
 import { buildPairingUrl, extractPairingUrlFromQrPayload, parsePairingUrl } from "./pairing";
-import { PairingChoiceRow, PairingInputRow } from "./PairingInputRow";
-import { TailnetSection } from "./TailnetSection";
-import { useTailnetSetup, type TailnetService } from "./useTailnetSetup";
-import { tailnetRouteOrigin } from "../../connection/tailnet";
 import { useRemoteConnections } from "../../state/use-remote-environment-registry";
 import { SymbolView } from "../../components/ui/AppSymbol";
 import {
@@ -37,6 +33,10 @@ import {
 import { linkedEnvironmentPrefillAtom } from "./linkedEnvironmentPrefill";
 import { leaveSettingsPage } from "../settings/settings-navigation";
 import { workspaceHasColumns } from "../layout/workspace/workspace-selection-store";
+import { PairingChoiceRow, PairingInputRow } from "./PairingInputRow";
+import { TailnetSection } from "./TailnetSection";
+import { useTailnetSetup, type TailnetService } from "./useTailnetSetup";
+import { tailnetRouteOrigin } from "../../connection/tailnet";
 
 type ConnectionsNewRouteParams = {
   readonly mode?: string;

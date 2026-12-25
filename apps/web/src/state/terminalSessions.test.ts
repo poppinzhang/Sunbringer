@@ -1,18 +1,19 @@
 import { describe, expect, it, vi } from "vite-plus/test";
-import { EnvironmentId, ThreadId, type TerminalSummary } from "@t3tools/contracts";
+import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { TerminalSummary } from "@t3tools/contracts/terminal";
 import {
   applyTerminalMetadataStreamEvent,
   selectRunningSubprocessTerminalIds,
 } from "@t3tools/client-runtime/state/terminal";
-import * as Cause from "effect/Cause";
-import * as Option from "effect/Option";
-import { AsyncResult, AtomRegistry } from "effect/reactivity";
-
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import * as AtomRegistry from "effect/reactivity/AtomRegistry";
 import {
   attachedTerminalSessionAtom,
-  knownTerminalSessionsAtom,
   selectKnownTerminalSessions,
+  knownTerminalSessionsAtom,
 } from "./terminalSessions";
+import * as Cause from "effect/Cause";
+import * as Option from "effect/Option";
 
 const attachCalls = vi.hoisted(() => [] as unknown[]);
 const metadataAtom = await vi.hoisted(async () => {

@@ -6,7 +6,14 @@ const mocks = vi.hoisted(() => ({
   read: vi.fn(),
   close: vi.fn(),
 }));
-vi.mock("./attachmentDownload", () => ({ downloadAttachmentForPreview: mocks.download }));
+vi.mock("./attachmentDownload", () => ({
+  downloadAttachmentForPreview: mocks.download,
+  FileResponseMismatchError: class extends Error {
+    constructor(fields: { message: string }) {
+      super(fields.message);
+    }
+  },
+}));
 vi.mock("expo-file-system", () => ({
   File: class {
     open() {

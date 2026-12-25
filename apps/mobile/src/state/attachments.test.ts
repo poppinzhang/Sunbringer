@@ -1,15 +1,16 @@
 import {
   AuthOrchestrationOperateScope,
   EnvironmentAuthorizationError,
-  EnvironmentId,
-} from "@t3tools/contracts";
-import { runAttachmentUploadCycle } from "@t3tools/client-runtime/state/attachments";
+} from "@t3tools/contracts/auth";
+import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import * as Cause from "effect/Cause";
-import { AtomRegistry } from "effect/reactivity";
+import * as AtomRegistry from "effect/reactivity/AtomRegistry";
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
-import * as Fiber from "effect/Fiber";
 import { afterEach, beforeEach, vi } from "vite-plus/test";
+import { attachmentEnvironment } from "./attachments";
+import { runAttachmentUploadCycle } from "@t3tools/client-runtime/state/attachments";
+import * as Fiber from "effect/Fiber";
 
 const state = vi.hoisted(() => ({
   grantedEnvironments: new Set<string>(),
@@ -28,8 +29,6 @@ vi.mock("@t3tools/client-runtime/state/attachments", async (importOriginal) => (
     remove: { label: "remove", run: state.remove },
   }),
 }));
-
-import { attachmentEnvironment } from "./attachments";
 
 const environmentId = EnvironmentId.make("secondary");
 const registry = AtomRegistry.make();

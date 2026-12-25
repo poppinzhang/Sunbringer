@@ -1,40 +1,15 @@
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, describe, it } from "@effect/vitest";
-import * as Deferred from "effect/Deferred";
-import { DesktopSnapShotId } from "@t3tools/contracts";
+import { DesktopSnapShotId } from "@t3tools/contracts/ipc";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
-import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
-import * as Logger from "effect/Logger";
 import * as Option from "effect/Option";
-import * as Queue from "effect/Queue";
 import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
 import * as TestClock from "effect/testing/TestClock";
-
 import * as Electron from "electron";
-import { expect, vi } from "vite-plus/test";
-
-vi.mock("electron", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("electron")>()),
-  session: {
-    fromPartition: vi.fn(() => ({
-      getUserAgent: vi.fn(() => "Mozilla/5.0 Electron/41.5.0 t3code/1.2.3"),
-      setPermissionRequestHandler: vi.fn(),
-      setUserAgent: vi.fn(),
-    })),
-  },
-  screen: {
-    getAllDisplays: vi.fn(() => [
-      {
-        bounds: { x: 0, y: 0, width: 1920, height: 1080 },
-      },
-    ]),
-    getDisplayMatching: vi.fn(() => ({ workAreaSize: { width: 1024, height: 1040 } })),
-  },
-}));
-
+import { vi, expect } from "vite-plus/test";
 import * as DesktopAssets from "../app/DesktopAssets.ts";
 import * as DesktopConfig from "../app/DesktopConfig.ts";
 import * as DesktopEnvironment from "../app/DesktopEnvironment.ts";
@@ -59,6 +34,29 @@ import {
 } from "../preview/GuestProtocol.ts";
 import * as PreviewManager from "../preview/Manager.ts";
 import * as PreviewPasskeys from "../preview/Passkeys.ts";
+import * as Deferred from "effect/Deferred";
+import * as Fiber from "effect/Fiber";
+import * as Logger from "effect/Logger";
+import * as Queue from "effect/Queue";
+
+vi.mock("electron", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("electron")>()),
+  session: {
+    fromPartition: vi.fn(() => ({
+      getUserAgent: vi.fn(() => "Mozilla/5.0 Electron/41.5.0 t3code/1.2.3"),
+      setPermissionRequestHandler: vi.fn(),
+      setUserAgent: vi.fn(),
+    })),
+  },
+  screen: {
+    getAllDisplays: vi.fn(() => [
+      {
+        bounds: { x: 0, y: 0, width: 1920, height: 1080 },
+      },
+    ]),
+    getDisplayMatching: vi.fn(() => ({ workAreaSize: { width: 1024, height: 1040 } })),
+  },
+}));
 
 const environmentInput = {
   dirname: "/repo/apps/desktop/dist-electron",
@@ -288,6 +286,7 @@ function layerTest(input: {
   let desktopSettings = input.desktopSettings ?? DesktopAppSettings.DEFAULT_DESKTOP_SETTINGS;
   const layerDesktopAppSettings = Layer.succeed(DesktopAppSettings.DesktopAppSettings, {
     get: Effect.sync(() => desktopSettings),
+    getPreferences: Effect.sync(() => desktopSettings),
     load: Effect.sync(() => desktopSettings),
     setMainWindowBounds: (bounds, isMaximized) =>
       Effect.gen(function* () {
@@ -318,6 +317,7 @@ function layerTest(input: {
     setLocalEnvironmentEnabled: () => Effect.die("unexpected local environment toggle"),
     applyWslWindowsFallback: Effect.die("unexpected WSL Windows fallback"),
     applyWslWindowsFallbackInMemory: Effect.die("unexpected WSL Windows fallback"),
+    useWindowsForLaunch: Effect.die("unexpected WSL Windows fallback"),
   } satisfies DesktopAppSettings.DesktopAppSettings["Service"]);
 
   const layerElectronWindow = Layer.succeed(ElectronWindow.ElectronWindow, {
@@ -981,6 +981,22 @@ describe("DesktopWindow", () => {
         assert.equal(popup.reload.mock.calls.length, 0);
         assert.equal(popup.reloadIgnoringCache.mock.calls.length, 0);
         assert.equal(popup.toggleDevTools.mock.calls.length, 0);
+
+        const openSettingsWhileLoading = Effect.gen(function* () {
+          fakeWindow.window.webContents.isLoadingMainFrame = () => true;
+          yield* desktopWindow.dispatchMenuAction("open-settings");
+          fakeWindow.webContentsOnce.mock.calls.findLast(
+            ([name]) => name === "did-finish-load",
+          )?.[1]();
+        });
+        // A reload keeps its page and gets the message; a new window opens at Settings.
+        yield* openSettingsWhileLoading;
+        assert.equal(fakeWindow.send.mock.calls.length, 3);
+        assert.equal(fakeWindow.loadURL.mock.lastCall?.[0], "sunbringer-dev://app/");
+        yield* Ref.set(mainWindow, Option.none());
+        yield* openSettingsWhileLoading;
+        assert.equal(fakeWindow.send.mock.calls.length, 3);
+        assert.equal(fakeWindow.loadURL.mock.lastCall?.[0], "sunbringer-dev://app/#/settings");
       }).pipe(Effect.provide(layer));
     }),
   );
@@ -1070,7 +1086,9 @@ describe("DesktopWindow", () => {
       yield* Effect.gen(function* () {
         const windows = yield* DesktopWindow.DesktopWindow;
         yield* windows.dispatchMenuAction("open-settings");
-        assert.deepEqual(main.send.mock.calls, [["desktop:menu-action", "open-settings"]]);
+        // A new window starts listening only once loaded, so its address carries the request.
+        assert.equal(main.send.mock.calls.length, 0);
+        assert.equal(main.loadURL.mock.lastCall?.[0], "sunbringer-dev://app/#/settings");
         assert.equal(auxiliary.send.mock.calls.length, 0);
         assert.equal(yield* Ref.get(createCount), 1);
         assert.strictEqual(yield* windows.ensureMain, main.window);

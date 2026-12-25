@@ -1,41 +1,37 @@
-import {
-  DEFAULT_SERVER_SETTINGS,
-  EnvironmentId,
-  ProviderDriverKind,
-  ProviderInstanceId,
-  type ServerProvider,
-  type UsageLimitSourceAccount,
-  UsageLimitSourceId,
-} from "@t3tools/contracts";
+import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import type { ServerProvider } from "@t3tools/contracts/server";
+import { DEFAULT_SERVER_SETTINGS } from "@t3tools/contracts/settings";
+import { UsageLimitSourceId } from "@t3tools/contracts/usageLimitSourceId";
 import { describe, expect, it } from "vite-plus/test";
-
 import {
   type LimitAccount,
-  displayLimitWindows,
-  cursorUsageWindowDetails,
+  collectExternalUsageLinks,
+  collectLimitNotices,
   collectProviderUsageLimits,
-  hasProviderUsageLimits,
   sameUsageLimitCommandCoverage,
   withUsageLimitsCommands,
-  collectLimitAccounts,
-  collectEnvironmentLimitPools,
   collectHttpQuotaSources,
-  collectExternalUsageLinks,
+  collectLimitAccounts,
   collectLimitPools,
   elapsedShare,
-  autoDispatchUsageWindow,
-  hasSpendableCredits,
-  summarizePoolCredits,
   exhaustedUsageWindow,
   paceOf,
   paceRemainingPercent,
-  usesChatGptSharing,
   usageLimitDisplayPercent,
   resolveNewThreadModelSelection,
   unshownFailedHubAccounts,
+  displayLimitWindows,
+  cursorUsageWindowDetails,
+  hasProviderUsageLimits,
+  collectEnvironmentLimitPools,
+  autoDispatchUsageWindow,
+  hasSpendableCredits,
+  summarizePoolCredits,
+  usesChatGptSharing,
 } from "./usageLimits.ts";
+import type { UsageLimitSourceAccount } from "@t3tools/contracts/providerUsageLimits";
 import {
-  collectLimitNotices,
   formatUsageCreditsBalance,
   formatUsageCreditsLeft,
   limitsNotice,
@@ -166,6 +162,16 @@ describe("new thread model fallback", () => {
     );
     expect(exhaustedUsageWindow(claude, now)).toEqual(expectedWindow);
   });
+  it("keeps a full allowance usable when it can go over", () => {
+    const windows = [{ ...window, usedPercent: 100, overageAllowed: true }];
+    expect(
+      exhaustedUsageWindow(
+        provider({ usageLimits: { checkedAt: limited.checkedAt, windows } }),
+        now,
+      ),
+    ).toBeUndefined();
+  });
+
   it.each([
     [["monthly_mcp"], undefined],
     [["monthly_mcp", "five_hour"], "five_hour"],
@@ -2783,5 +2789,40 @@ describe("ChatGPT sharing presentation", () => {
         auth: { status: "unauthenticated", subscriptionSharing: true },
       }),
     ).toBe(false);
+  });
+});
+
+describe("external usage links", () => {
+  const managed = (auth: ServerProvider["auth"]) =>
+    new Map([
+      [
+        EnvironmentId.make("env-a"),
+        {
+          entry: { target: { label: "Laptop" } },
+          serverConfig: {
+            providers: [
+              provider({
+                auth,
+                usageLimits: {
+                  checkedAt: "2026-09-03T11:00:00.000Z",
+                  windows: [],
+                  unavailable: { reason: "unsupported", message: "Ask your administrator." },
+                  externalUsage: { label: "Quota", url: "https://example.com/quota" },
+                },
+              }),
+            ],
+          },
+        },
+      ],
+    ]);
+
+  it.each([
+    ["authenticated", 1, 0],
+    ["unknown", 1, 0],
+    ["unauthenticated", 0, 1],
+  ] as const)("shows a %s account's guidance exactly once", (status, links, notices) => {
+    const presentations = managed({ status });
+    expect(collectExternalUsageLinks(presentations)).toHaveLength(links);
+    expect(collectLimitNotices(presentations)).toHaveLength(notices);
   });
 });

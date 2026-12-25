@@ -4,8 +4,7 @@ import {
   BranchNamingMode,
   DEFAULT_SERVER_SETTINGS,
   WORKTREE_BRANCH_PREFIX as defaultPrefix,
-} from "@t3tools/contracts";
-
+} from "@t3tools/contracts/settings";
 import { Input } from "../ui/input";
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";
 import { Textarea } from "../ui/textarea";

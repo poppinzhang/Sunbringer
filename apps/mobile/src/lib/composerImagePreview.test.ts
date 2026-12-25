@@ -39,8 +39,9 @@ vi.mock("expo-file-system", () => ({
   },
 }));
 
-import type { EnvironmentId } from "@t3tools/contracts";
-import { AsyncResult, AtomRegistry } from "effect/reactivity";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import * as AtomRegistry from "effect/reactivity/AtomRegistry";
 
 import type { DraftComposerImageAttachment } from "./composerImages";
 import { MaterializedPreviewKey, materializedPreviewAtom } from "./composerImagePreview";

@@ -84,6 +84,8 @@ export const ServerProviderAuth = Schema.Struct({
   profileId: Schema.optional(TrimmedNonEmptyString),
   workspaceId: Schema.optional(TrimmedNonEmptyString),
   /** Origin of the custom endpoint the instance sends its requests to. */
+  /** The endpoint could not be read, so it may be a custom one. */
+  endpointUnknown: Schema.optional(Schema.Boolean),
   endpoint: Schema.optional(TrimmedNonEmptyString),
 });
 export type ServerProviderAuth = typeof ServerProviderAuth.Type;
@@ -1727,6 +1729,15 @@ export const ServerSelfUpdateProgressEvent = Schema.Union([
   }),
 ]);
 export type ServerSelfUpdateProgressEvent = typeof ServerSelfUpdateProgressEvent.Type;
+
+/** Sections of docs/user/updating.md (GitHub heading anchors). */
+const UPDATING_TROUBLESHOOTING_SECTIONS = ["update-refused-old-service-launcher"] as const;
+export type UpdatingTroubleshootingSection = (typeof UPDATING_TROUBLESHOOTING_SECTIONS)[number];
+
+/** Server update refusals link here as "More info". */
+export function updatingTroubleshootingUrl(section: UpdatingTroubleshootingSection): string {
+  return `https://github.com/poppinzhang/Sunbringer/blob/main/docs/user/updating.md#${section}`;
+}
 
 export class ServerSelfUpdateError extends Schema.TaggedError<ServerSelfUpdateError>()(
   "ServerSelfUpdateError",

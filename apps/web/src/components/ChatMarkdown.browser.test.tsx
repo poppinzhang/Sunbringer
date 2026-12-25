@@ -1,27 +1,41 @@
-import { MISSING_FILE_ACCESS_MESSAGE } from "@t3tools/client-runtime/state/assets";
-import { DEFAULT_READ_ALOUD_SETTINGS, EnvironmentId, ThreadId } from "@t3tools/contracts";
+import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { DEFAULT_READ_ALOUD_SETTINGS } from "@t3tools/contracts/readAloud";
 import { splitMarkdown } from "@t3tools/shared/markdownChunks";
 import { readAloudText } from "@t3tools/shared/read-aloud";
-import { AsyncResult } from "effect/reactivity";
-import { type ReactElement } from "react";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import type { ReactElement } from "react";
 import { createPortal } from "react-dom";
 import { describe, expect, it, onTestFinished, vi } from "vite-plus/test";
-import { commands, page, userEvent } from "vite-plus/test/browser";
-
+import { userEvent, commands, page } from "vite-plus/test/browser";
 import { act, render } from "../../test/render";
 import "../index.css";
-
 import { filesystemEnvironment } from "../state/filesystem";
 import {
   hostRightPanel,
   useRightPanelStore,
   selectActiveRightPanelSurface,
 } from "../rightPanelStore";
-import { type MarkdownExtensions } from "../markdown/wordsHast";
 import { setMarkdownTaskChecked } from "@t3tools/shared/markdownTaskEdits";
 import { HostImageUrlContext } from "./chat/hostImageUrl";
+import { markdownTree, type MarkdownExtensions } from "../markdown/wordsHast";
+import ChatMarkdown from "./ChatMarkdown";
+import { ChunkedMarkdown } from "./files/ChunkedMarkdown";
+import {
+  chatMarkdownClipboardPayload,
+  serializeRenderedMarkdownFragment,
+  serializeTableElementForChat,
+  serializeTableElementToCsv,
+  serializeTableElementToHtml,
+} from "@t3tools/shared/markdownClipboard";
+import { readAloudController } from "../speech/readAloud";
+import {
+  jumpReadAloudOnClick,
+  readAloudHighlightRoot,
+  readAloudSourceAt,
+} from "../speech/readAloudHighlight";
+import { MISSING_FILE_ACCESS_MESSAGE } from "@t3tools/client-runtime/state/assets";
 import { getSyntaxHighlighterPromise } from "~/lib/syntaxHighlighting";
-import { markdownTree } from "../markdown/wordsHast";
+import { AudioPreview } from "./files/AudioPreview";
 
 const { workspaceSearch, filesystemMetadata } = vi.hoisted(() => ({
   workspaceSearch: vi.fn(),
@@ -122,7 +136,7 @@ vi.mock(import("../state/server"), async (original) => {
   };
 });
 vi.mock(import("../state/session"), async (original) => {
-  const { AuthStandardClientScopes } = await import("@t3tools/contracts");
+  const { AuthStandardClientScopes } = await import("@t3tools/contracts/auth");
   const granted = new Set<string>(AuthStandardClientScopes);
   const hasScope = (environmentId: unknown, scope: string) =>
     environmentId !== null && granted.has(scope);
@@ -247,17 +261,6 @@ vi.mock(import("../speech/readAloud"), async () => {
   };
 });
 
-import ChatMarkdown from "./ChatMarkdown";
-import { ChunkedMarkdown } from "./files/ChunkedMarkdown";
-import {
-  chatMarkdownClipboardPayload,
-  serializeRenderedMarkdownFragment,
-  serializeTableElementForChat,
-  serializeTableElementToCsv,
-  serializeTableElementToHtml,
-} from "@t3tools/shared/markdownClipboard";
-import { AudioPreview } from "./files/AudioPreview";
-
 it("keeps compact audio playback loaded across signed URL renewals", async () => {
   const original =
     "data:audio/wav;base64,UklGRiUAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQEAAACA";
@@ -279,12 +282,6 @@ it("keeps compact audio playback loaded across signed URL renewals", async () =>
   expect(screen.container.querySelector("audio")).not.toBe(audio);
   expect(screen.container.querySelector("audio")?.getAttribute("src")).toBe(renewed);
 });
-import { readAloudController } from "../speech/readAloud";
-import {
-  jumpReadAloudOnClick,
-  readAloudHighlightRoot,
-  readAloudSourceAt,
-} from "../speech/readAloudHighlight";
 
 it("paints the block and the repeated word being read aloud, and clears them on stop", async () => {
   const markdown =
@@ -1296,6 +1293,31 @@ describe("ChatMarkdown workspace file opens", () => {
       });
     }
   });
+
+  // regression: #63956 a Windows host finds a file under any case, in a folder `git -C` named too
+  it("opens the workspace's file under another case before one where git -C ran", async () => {
+    setup();
+    filesystemMetadata.mockImplementation(async ({ input }: { input: { paths: string[] } }) =>
+      AsyncResult.success({
+        entries: input.paths.map((path) =>
+          path.startsWith("C:\\other") ? { kind: "file" } : null,
+        ),
+      }),
+    );
+    workspaceSearch.mockResolvedValue(
+      AsyncResult.success({ entries: [{ path: "packages/app/SRC/utils.ts", kind: "file" }] }),
+    );
+    using openFile = vi.spyOn(useRightPanelStore.getState(), "openFile");
+    await using screen = await renderText("`src/utils.ts`", {
+      cwd: "C:\\chat",
+      threadRef,
+      agentDirectories: () => ({ worked: [], git: () => ["C:\\other"] }),
+    });
+    await act(async () => screen.container.querySelector("a")!.click());
+
+    await vi.waitFor(() => expect(openFile).toHaveBeenCalledOnce());
+    expect(openFile.mock.lastCall?.slice(1)).toEqual(["packages/app/SRC/utils.ts", undefined]);
+  });
 });
 
 describe("ChatMarkdown skill chips", () => {
@@ -1462,7 +1484,7 @@ describe("ChatMarkdown headings", () => {
         environmentId: EnvironmentId.make("workspace"),
         threadId: ThreadId.make("thread"),
       },
-      agentDirectories: () => [() => ["/child"]],
+      agentDirectories: () => ({ worked: [() => ["/child"]] }),
     });
     const opened = [];
     for (const link of screen.container.querySelectorAll("a")) {
@@ -1491,7 +1513,7 @@ describe("ChatMarkdown media previews", () => {
     await using screen = await renderText("[Shot](shot.png)", {
       cwd: "/repo",
       threadRef,
-      agentDirectories: () => [() => ["/agent"]],
+      agentDirectories: () => ({ worked: [() => ["/agent"]] }),
     });
     contextMenuChoice.value = "preview-media";
     await act(async () =>
@@ -1569,7 +1591,7 @@ describe("ChatMarkdown model mentions", () => {
 });
 
 describe("ChatMarkdown inline code selection", () => {
-  it("selects only a word on double-click in inline and fenced code", async () => {
+  it("selects inline code whole and one fenced word on double-click", async () => {
     setup();
     await using screen = await renderText(
       "Run `migration-gate --dry-run` first.\n\n```txt\nfenced-block word\n```",
@@ -1577,7 +1599,7 @@ describe("ChatMarkdown inline code selection", () => {
     await userEvent.dblClick(screen.getByText("migration-gate --dry-run"), {
       position: { x: 12, y: 8 },
     });
-    expect(window.getSelection()?.toString()).toBe("migration");
+    expect(window.getSelection()?.toString()).toBe("migration-gate --dry-run");
 
     window.getSelection()?.removeAllRanges();
     const fenced = screen.container.querySelector("pre code")!;
@@ -1993,7 +2015,10 @@ describe("ChatMarkdown copy", () => {
     range.selectNode(note);
     selection.removeAllRanges();
     selection.addRange(range);
-    expect(chatMarkdownClipboardPayload(selection)?.text).toBe("[^2]: Second.");
+    const payload = chatMarkdownClipboardPayload(selection)!;
+    expect(payload.text).toBe("[^2]: Second.");
+    const pasted = new DOMParser().parseFromString(payload.html, "text/html").body;
+    expect(pasted.textContent?.trim()).toBe("Second.");
   });
 
   it("copies part of inline code without prose escapes", async () => {
@@ -2205,14 +2230,14 @@ describe("ChatMarkdown copy", () => {
       from: "Configure",
       to: "Deploy",
       text: "2. [x] Configure\n3. [ ] Test\n4. [x] Deploy",
-      htmlText: "2. Configure\n3. Test\n4. Deploy",
+      htmlText: "2. \\[x] Configure\n3. \\[ ] Test\n4. \\[x] Deploy",
     },
     {
       source:
         "1. First\n2. [x] Outer\n   1. [ ] Setup\n   2. [ ] Configure\n   3. [x] Deploy\n\nAfter.",
       from: "Configure",
       text: "2. [x] 2. [ ] Configure\n   3. [x] Deploy\n\nAfter.",
-      htmlText: "2. 2. Configure\n   3. Deploy\n\nAfter.",
+      htmlText: "2. \\[x]\n   2. \\[ ] Configure\n   3. \\[x] Deploy\n\nAfter.",
     },
   ])(
     "copies task items with the markers its list shows: $text",
@@ -2233,7 +2258,7 @@ describe("ChatMarkdown copy", () => {
       selection.addRange(range);
       const payload = chatMarkdownClipboardPayload(selection);
       expect(payload?.text).toBe(text);
-      // HTML sanitization strips form controls.
+      // Form controls do not paste, so the HTML spells the checkboxes out as text.
       expect(
         serializeRenderedMarkdownFragment(
           new DOMParser().parseFromString(payload!.html, "text/html").body,

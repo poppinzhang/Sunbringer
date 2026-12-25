@@ -1,37 +1,38 @@
+import { ProjectId } from "@t3tools/contracts/baseSchemas";
+import {
+  ProviderDriverKind,
+  ProviderInstanceId,
+  type ProviderInstanceConfigMap,
+} from "@t3tools/contracts/providerInstance";
+import { SecretProviderId } from "@t3tools/contracts/secretReference";
 import {
   DEFAULT_SERVER_SETTINGS,
-  ProjectId,
-  ProviderDriverKind,
-  type ProviderInstanceConfigMap,
-  ProviderInstanceId,
-  SecretProviderId,
   SecretProviderKind,
   type ServerSettings,
-} from "@t3tools/contracts";
-import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
-import * as NodeServices from "@effect/platform-node/NodeServices";
-import * as ProviderHost from "@t3tools/provider-core/server/ProviderHost";
+} from "@t3tools/contracts/settings";
 import { it as effectIt } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Queue from "effect/Queue";
 import * as Stream from "effect/Stream";
 import { describe, expect, it } from "vite-plus/test";
-
+import { ServerSettingsService } from "../serverSettings.ts";
+import {
+  deriveProviderInstanceConfigMap,
+  layerSettingsWatcher,
+  DEV_REPLAY_INSTANCE_ID,
+  providerHostLayer,
+  seedDevReplayInstance,
+} from "./ProviderInstanceRegistryHydration.ts";
+import { ProviderInstanceRegistryMutator } from "./ProviderInstanceRegistryMutator.ts";
+import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
+import * as NodeServices from "@effect/platform-node/NodeServices";
+import * as ProviderHost from "@t3tools/provider-core/server/ProviderHost";
 import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
 import * as BackgroundPolicy from "../background/BackgroundPolicy.ts";
 import * as ServerConfig from "../config.ts";
 import * as PortScanner from "../preview/PortScanner.ts";
-import { ServerSettingsService } from "../serverSettings.ts";
-import {
-  DEV_REPLAY_INSTANCE_ID,
-  deriveProviderInstanceConfigMap,
-  layerSettingsWatcher,
-  providerHostLayer,
-  seedDevReplayInstance,
-} from "./ProviderInstanceRegistryHydration.ts";
 import * as ProviderHostLive from "./ProviderHostLive.ts";
-import { ProviderInstanceRegistryMutator } from "./ProviderInstanceRegistryMutator.ts";
 
 const projectId = ProjectId.make("project-a");
 const instanceId = ProviderInstanceId.make("codex_work");

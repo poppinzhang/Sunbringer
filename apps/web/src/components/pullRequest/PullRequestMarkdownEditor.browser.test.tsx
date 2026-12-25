@@ -1,8 +1,11 @@
 import { act, render, type Screen } from "../../../test/render";
-import { AuthSourceControlWriteScope, EnvironmentId, ProjectId } from "@t3tools/contracts";
-import { useState } from "react";
+import { AuthSourceControlWriteScope } from "@t3tools/contracts/auth";
+import { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
 import { expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
+import { PullRequestMarkdownEditor } from "./PullRequestMarkdownEditor";
+import { useState } from "react";
+import { RightPanelSheet } from "../RightPanelSheet";
 
 const permissions = vi.hoisted(() => ({
   allowed: new Set<string>(),
@@ -49,9 +52,6 @@ vi.mock(import("~/state/pullRequests"), async (original) => ({
     isPending: false,
   }),
 }));
-
-import { RightPanelSheet } from "../RightPanelSheet";
-import { PullRequestMarkdownEditor } from "./PullRequestMarkdownEditor";
 
 const secondary = EnvironmentId.make("secondary");
 const onSave = vi.fn<(next: string) => void>();

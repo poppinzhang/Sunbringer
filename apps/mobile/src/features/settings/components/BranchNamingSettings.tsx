@@ -1,12 +1,11 @@
 import { msg, T, useGT, useMessages, type Msg } from "gt-react-native";
 import {
   BranchNamingMode,
-  WORKTREE_BRANCH_PREFIX as defaultPrefix,
   type ServerSettingsPatch,
-} from "@t3tools/contracts";
+  WORKTREE_BRANCH_PREFIX as defaultPrefix,
+} from "@t3tools/contracts/settings";
 import { useEffect, useEffectEvent, useRef } from "react";
 import { View } from "react-native";
-
 import { AppText as Text, AppTextInput } from "../../../components/ui/AppText";
 import { ListChoiceRow as SettingsChoiceRow } from "../../../components/ui/ListChoiceRow";
 import { SettingsSection } from "./SettingsSection";

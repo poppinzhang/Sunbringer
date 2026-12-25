@@ -3,43 +3,41 @@ import {
   EnvironmentId,
   EventId,
   MessageId,
-  NodeId,
   ProjectId,
-  ProviderDriverKind,
-  ProviderInstanceId,
   RunId,
   ScheduledTaskId,
   ThreadId,
+  NodeId,
   TurnItemId,
-  type OrchestrationV2DomainEvent,
-  type ServerProvider,
-  IssueTrackerKind,
-  type ThreadIssueLink,
-  type ThreadLinkedPullRequest,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/baseSchemas";
+import { IssueTrackerKind, type ThreadIssueLink } from "@t3tools/contracts/issue";
+import type { OrchestrationV2DomainEvent } from "@t3tools/contracts/orchestrationV2";
+import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import type { ServerProvider } from "@t3tools/contracts/server";
+import type { ThreadLinkedPullRequest } from "@t3tools/contracts/threadPullRequest";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
-import * as TestClock from "effect/testing/TestClock";
 import * as FileSystem from "effect/FileSystem";
 import * as Fiber from "effect/Fiber";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
 import * as SqlClient from "effect/sql/SqlClient";
-import { serializeAssistantCitation } from "@t3tools/shared/assistantCitations";
-import { ATTACHMENT_ONLY_BOOTSTRAP_PROMPT } from "@t3tools/shared/composerContextReferences";
-import { EXACT_PHRASE_GAP, PHRASE_WORD_ACCENTS } from "@t3tools/shared/paletteSearch";
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
-import { rebuildMessageSearch, plainSearchText, readableSearchText } from "./messageSearchIndex.ts";
 import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
+import { traceSqlRouting } from "../persistence/testkit/SqliteRouting.ts";
 import { makeMcpTestBaseLayer } from "../../testkit/McpToolkitSupport.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
 import * as ProjectStore from "./ProjectStore.ts";
 import * as ThreadSearch from "./ThreadSearch.ts";
+import { plainSearchText, readableSearchText, rebuildMessageSearch } from "./messageSearchIndex.ts";
 import { resolveSearchThreadInput } from "../ws.ts";
-import { traceSqlRouting } from "../persistence/testkit/SqliteRouting.ts";
+import * as TestClock from "effect/testing/TestClock";
+import { serializeAssistantCitation } from "@t3tools/shared/assistantCitations";
+import { ATTACHMENT_ONLY_BOOTSTRAP_PROMPT } from "@t3tools/shared/composerContextReferences";
+import { EXACT_PHRASE_GAP, PHRASE_WORD_ACCENTS } from "@t3tools/shared/paletteSearch";
 
 const layerTest = Layer.mergeAll(
   ThreadSearch.layer,
@@ -380,6 +378,13 @@ it.layer(layerTest)("ThreadSearch", (it) => {
         assert.isTrue(
           details.some((detail) =>
             detail.includes("orchestration_v2_projection_threads_project_settled_idx"),
+          ),
+          details.join("\n"),
+        );
+        // The few-hit branch must seek by thread ID even with a project filter.
+        assert.isTrue(
+          details.some(
+            (detail) => detail.startsWith("SEARCH threads ") && detail.includes("thread_id=?"),
           ),
           details.join("\n"),
         );
@@ -1262,6 +1267,12 @@ it.layer(layerTest)("ThreadSearch filters before it ranks", (it) => {
             String.raw`Inspect [\_\_nested\_\_.py](https://example.test/Foo_(bar_(baz))) and [quoted-plan](https://example.test/double-hidden "say \"v2\"") now`,
           ),
           message(escaped, "heron-multiline-tail", "user", "Keep [c](https://x.dev/multi-kept\n)"),
+          message(
+            escaped,
+            "heron-prose",
+            "assistant",
+            "Edit \\_\\_prose\\_\\_.py and foo\\_bar\\_baz from C:\\Users\\me\\.t3\\shot.png per \\d+\\.\\d+ or `raw\\_span`\n\n```\nfenced\\_kept\n```",
+          ),
         ],
         projections.apply,
         { discard: true },
@@ -1289,7 +1300,7 @@ it.layer(layerTest)("ThreadSearch filters before it ranks", (it) => {
       for (const [query, expectedSnippetPart] of [
         ["posts.$postId.tsx", "posts.$postId.tsx"],
         ["[[...slug]].tsx", "[[...slug]].tsx"],
-        ["esc.dev", String.raw`\[kept](https://esc.dev/x)`],
+        ["esc.dev", "[kept](https://esc.dev/x)"],
         ["retention", "[fix](retention)"],
         ["v1.2 #3", "v1.2 #3"],
         ["_badge_", "Open _badge_ now"],
@@ -1298,6 +1309,12 @@ it.layer(layerTest)("ThreadSearch filters before it ranks", (it) => {
         ["_secondparagraph_", "_secondparagraph_"],
         ["__nested__.py", "Inspect __nested__.py and quoted-plan now"],
         ["multi-kept", "[c](https://x.dev/multi-kept )"],
+        [
+          "__prose__.py",
+          String.raw`Edit __prose__.py and foo_bar_baz from C:\Users\me\.t3\shot.png per \d+.\d+`,
+        ],
+        [String.raw`raw\_span`, String.raw`raw\_span fenced\_kept`],
+        [String.raw`fenced\_kept`, String.raw`fenced\_kept`],
       ] as const) {
         const hits = (yield* search.search({ query })).matches;
         assert.deepEqual(
@@ -1322,6 +1339,7 @@ it.layer(layerTest)("ThreadSearch filters before it ranks", (it) => {
         "secondhidden",
         "bar_(baz)",
         "double-hidden",
+        "fenced_kept",
       ]) {
         assert.deepEqual((yield* search.search({ query: hidden })).matches, [], hidden);
       }

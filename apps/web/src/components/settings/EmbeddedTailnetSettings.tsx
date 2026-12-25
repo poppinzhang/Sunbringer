@@ -7,16 +7,17 @@ import {
 } from "@t3tools/client-runtime/state/runtime";
 import {
   AuthStandardClientScopes,
-  EMBEDDED_TAILNET_SERVICE_TAG,
   type AuthEnvironmentScope,
   type AuthGrantScope,
   type AuthPairingCredentialResult,
+} from "@t3tools/contracts/auth";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { type ManagedPolicySummary, isManagedSettingPath } from "@t3tools/contracts/managedPolicy";
+import {
+  EMBEDDED_TAILNET_SERVICE_TAG,
   type EmbeddedTailnetConfigureInput,
   type EmbeddedTailnetSettings as EmbeddedTailnetSettingsConfig,
-  type EnvironmentId,
-  type ManagedPolicySummary,
-  isManagedSettingPath,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/tailnet";
 import * as Cause from "effect/Cause";
 import * as DateTime from "effect/DateTime";
 import { T, Var, msg, useGT, useMessages } from "gt-react";
@@ -37,7 +38,7 @@ import { authEnvironment } from "../../state/auth";
 import { useEnvironmentQuery } from "../../state/query";
 import { serverEnvironment } from "../../state/server";
 import { useAtomCommand } from "../../state/use-atom-command";
-import { formatExpiresInLabel } from "../../timestampFormat";
+import { formatExpiresInLabel } from "@t3tools/client-runtime/relative-time";
 import {
   AlertDialog,
   AlertDialogClose,

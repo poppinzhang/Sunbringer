@@ -1,5 +1,4 @@
 import * as NodeEvents from "node:events";
-
 import { it as effectIt } from "@effect/vitest";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
@@ -8,13 +7,10 @@ import type {
   DesktopPreviewRecordingInputEvent,
   PreviewAnnotationPayload,
   PreviewAnnotationRect,
-  PreviewForwardedShortcut,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/ipc";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import { parseKeybindingShortcut } from "@t3tools/shared/keybindings";
-import { app, shell } from "electron";
 import * as Cause from "effect/Cause";
-import * as ChildProcess from "effect/process/ChildProcess";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
@@ -24,22 +20,24 @@ import * as Fiber from "effect/Fiber";
 import * as Queue from "effect/Queue";
 import * as Stream from "effect/Stream";
 import * as Layer from "effect/Layer";
-import * as Logger from "effect/Logger";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import type * as Scope from "effect/Scope";
-import { TestClock } from "effect/testing";
+import * as TestClock from "effect/testing/TestClock";
 import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
-
 import * as DesktopEnvironment from "../app/DesktopEnvironment.ts";
 import * as ElectronDialog from "../electron/ElectronDialog.ts";
 import * as DesktopRendererHistory from "../telemetry/DesktopRendererHistory.ts";
-import * as ElectronWindow from "../electron/ElectronWindow.ts";
 import * as BrowserSession from "./BrowserSession.ts";
 import * as DesktopBrowserHost from "./DesktopBrowserHost.ts";
 import * as PreviewManager from "./Manager.ts";
 import * as PreviewPasskeys from "./Passkeys.ts";
 import { ELEMENT_PICKED_CHANNEL, START_PICK_CHANNEL } from "./GuestProtocol.ts";
+import type { PreviewForwardedShortcut } from "@t3tools/contracts/keybindings";
+import { app, shell } from "electron";
+import * as ChildProcess from "effect/process/ChildProcess";
+import * as Logger from "effect/Logger";
+import * as ElectronWindow from "../electron/ElectronWindow.ts";
 
 describe("fitPictureInPictureContentSize", () => {
   it("does not collapse toward the minimum size when orientation changes repeatedly", () => {
@@ -721,6 +719,7 @@ describe("PreviewManager", () => {
                 isShown: () => true,
                 setCaptureDrawn: () => {},
                 loadFailed: () => {},
+                personTookPage: () => {},
                 humanStartedDownload: () => true,
                 agentLedPage: () => false,
                 placeDownload: (_source, item, copy) => {
@@ -1020,7 +1019,7 @@ describe("PreviewManager", () => {
           const preview = makeFaviconWebContents();
           const send = vi.fn();
           Object.assign(preview.webContents, {
-            hostWebContents: { isDestroyed: () => false, send },
+            hostWebContents: { isDestroyed: () => false, send, focus: vi.fn() },
           });
           fromId.mockReturnValue(preview.webContents);
           yield* manager.createTab("tab_dotted_i");
@@ -1618,7 +1617,7 @@ describe("PreviewManager", () => {
         expect(replacement.off).not.toHaveBeenCalled();
         expect(states.at(-1)).toMatchObject({
           webContentsId: 42,
-          navStatus: { kind: "Loading", url: "https://example.com/" },
+          navStatus: { kind: "Success", url: "https://example.com/" },
         });
       }),
     ),
@@ -1859,13 +1858,24 @@ describe("PreviewManager", () => {
     const detachListeners = new Set<(event: unknown, reason?: string) => void>();
     let chromiumDetaches = 0;
     let destroyed = false;
+    let devToolsOpened = false;
+    const openDevTools = vi.fn(() => {
+      devToolsOpened = true;
+    });
+    const closeDevTools = vi.fn(() => {
+      devToolsOpened = false;
+      listeners.get("devtools-closed")?.();
+    });
     const wc = {
       id,
       isDestroyed: () => destroyed,
       isDevToolsOpened: () => {
         if (destroyed) throw new TypeError("Object has been destroyed");
-        return false;
+        return devToolsOpened;
       },
+      devToolsWebContents: { focus: vi.fn() },
+      openDevTools,
+      closeDevTools,
       getType: () => "webview",
       getURL: () => "http://localhost:5173/README.md",
       getTitle: () => "README.md",
@@ -1908,6 +1918,8 @@ describe("PreviewManager", () => {
       attach,
       detach,
       sendCommand,
+      openDevTools,
+      closeDevTools,
       chromiumDetach,
       detachListenerCount: () => detachListeners.size,
       destroy: () => {
@@ -1916,6 +1928,26 @@ describe("PreviewManager", () => {
       },
     };
   };
+
+  effectIt.effect("closes open DevTools when DevTools is requested again", () =>
+    withManager((manager) =>
+      Effect.gen(function* () {
+        const guest = makeAttachingGuest(49);
+        fromId.mockReturnValue(guest.wc);
+        yield* manager.createTab("tab_devtools");
+        yield* manager.registerWebview("tab_devtools", 49);
+
+        yield* manager.openDevTools("tab_devtools");
+        expect(guest.openDevTools).toHaveBeenCalledTimes(1);
+
+        yield* manager.openDevTools("tab_devtools");
+        expect(
+          guest.closeDevTools,
+          "a second request should close the open DevTools",
+        ).toHaveBeenCalledTimes(1);
+      }),
+    ),
+  );
 
   effectIt.effect(
     "releases a Chromium-detached debugger session without reattaching before destroy",

@@ -1,7 +1,5 @@
-import { RunId, RuntimeRequestId } from "@t3tools/contracts";
-import * as DateTime from "effect/DateTime";
+import { RunId, RuntimeRequestId } from "@t3tools/contracts/baseSchemas";
 import { describe, expect, it } from "vite-plus/test";
-
 import {
   type BackgroundThreadMemory,
   type BackgroundThreadSnapshot,
@@ -9,6 +7,7 @@ import {
   resolveBackgroundThreadRequest,
   resolveBackgroundThreadRunStatus,
 } from "./backgroundThreadAnnouncement";
+import * as DateTime from "effect/DateTime";
 
 const firstRun = RunId.make("run-1");
 const secondRun = RunId.make("run-2");

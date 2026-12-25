@@ -1,4 +1,13 @@
+import {
+  KeybindingRule,
+  KeybindingsConfig,
+  KeybindingsConfigError,
+  KeybindingCommand,
+  MAX_KEYBINDINGS_COUNT,
+} from "@t3tools/contracts/keybindings";
 import * as NodeServices from "@effect/platform-node/NodeServices";
+import { assert, it } from "@effect/vitest";
+import { assertFailure } from "@effect/vitest/utils";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
@@ -10,15 +19,6 @@ import * as Keybindings from "./keybindings.ts";
 import * as SharedKeybindings from "@t3tools/shared/keybindings";
 import * as Option from "effect/Option";
 import * as Stream from "effect/Stream";
-import {
-  KeybindingRule,
-  KeybindingsConfig,
-  KeybindingsConfigError,
-  KeybindingCommand,
-  MAX_KEYBINDINGS_COUNT,
-} from "@t3tools/contracts";
-import { assert, it } from "@effect/vitest";
-import { assertFailure } from "@effect/vitest/utils";
 
 const KeybindingsConfigJson = Schema.fromJsonString(KeybindingsConfig);
 const encodeKeybindingsConfigJson = Schema.encodeEffect(KeybindingsConfigJson);
@@ -331,6 +331,53 @@ it.layer(NodeServices.layer)("keybindings", (it) => {
       });
       yield* keybindings.syncDefaultKeybindingsOnStartup;
       assert.deepEqual((yield* readKeybindingsConfig(keybindingsConfigPath)).at(-1), recent);
+    }).pipe(Effect.provide(layerKeybindings())),
+  );
+
+  it.effect("adds Ctrl+Tab to stable configs that already recorded the first migrations", () =>
+    Effect.gen(function* () {
+      const fileSystem = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const { keybindingsConfigPath } = yield* ServerConfig.ServerConfig;
+      const saved: readonly KeybindingRule[] = [
+        { key: "mod+shift+[", command: "thread.previous" },
+        { key: "mod+shift+]", command: "thread.next" },
+      ];
+      const keybindings = yield* Keybindings.Keybindings;
+      const tabRulesAfterSync = Effect.gen(function* () {
+        yield* keybindings.syncDefaultKeybindingsOnStartup;
+        const persisted = yield* readKeybindingsConfig(keybindingsConfigPath);
+        return persisted.filter((rule) => rule.key.endsWith("+tab"));
+      });
+      const tabRulesAfterUpgrade = Effect.fnUntraced(function* (rules: readonly KeybindingRule[]) {
+        yield* writeKeybindingsConfig(keybindingsConfigPath, rules);
+        yield* fileSystem.writeFileString(
+          path.join(path.dirname(keybindingsConfigPath), "keybindings-migrations"),
+          "thread.next:ctrl+tab\nthread.previous:ctrl+shift+tab\n",
+        );
+        return yield* tabRulesAfterSync;
+      });
+      assert.deepEqual(yield* tabRulesAfterUpgrade(saved), [
+        { key: "ctrl+tab", command: "thread.next", when: "isDesktop" },
+        { key: "ctrl+shift+tab", command: "thread.previous", when: "isDesktop" },
+      ]);
+
+      // Deleting them afterwards sticks.
+      yield* writeKeybindingsConfig(keybindingsConfigPath, saved);
+      assert.deepEqual(yield* tabRulesAfterSync, []);
+
+      // A condition the user narrowed is not widened by a second rule.
+      const narrowed: readonly KeybindingRule[] = [
+        { key: "ctrl+tab", command: "thread.next", when: "isDesktop && !terminalFocus" },
+        { key: "ctrl+shift+tab", command: "thread.previous", when: "isDesktop && !terminalFocus" },
+      ];
+      assert.deepEqual(yield* tabRulesAfterUpgrade([...saved, ...narrowed]), narrowed);
+
+      // A direction the user moved to another key keeps only that key.
+      const remapped: KeybindingRule = { key: "ctrl+alt+y", command: "thread.next" };
+      assert.deepEqual(yield* tabRulesAfterUpgrade([...saved, remapped]), [
+        { key: "ctrl+shift+tab", command: "thread.previous", when: "isDesktop" },
+      ]);
     }).pipe(Effect.provide(layerKeybindings())),
   );
 
@@ -954,6 +1001,8 @@ it.live("reloads a symlinked keybindings file when its target is edited", () =>
 
     const keybindings = yield* Keybindings.Keybindings;
     yield* keybindings.start;
+    // The startup sync runs in the background and would write the old target's rules to the new one.
+    yield* keybindings.syncDefaultKeybindingsOnStartup;
     const changes = yield* keybindings.subscribeChanges;
     const awaitRule = (command: string) =>
       changes.pipe(
@@ -1003,6 +1052,8 @@ it.live("follows a keybindings symlink retargeted to another file", () =>
 
     const keybindings = yield* Keybindings.Keybindings;
     yield* keybindings.start;
+    // The startup sync runs in the background and would write the old target's rules to the new one.
+    yield* keybindings.syncDefaultKeybindingsOnStartup;
     const changes = yield* keybindings.subscribeChanges;
     const awaitRule = (command: string) =>
       changes.pipe(
@@ -1042,6 +1093,8 @@ it.live("follows an intermediate link retargeted behind the keybindings symlink"
 
     const keybindings = yield* Keybindings.Keybindings;
     yield* keybindings.start;
+    // The startup sync runs in the background and would write the old target's rules to the new one.
+    yield* keybindings.syncDefaultKeybindingsOnStartup;
     const changes = yield* keybindings.subscribeChanges;
     const awaitRule = (command: string) =>
       changes.pipe(

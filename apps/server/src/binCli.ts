@@ -9,10 +9,9 @@ import * as Exit from "effect/Exit";
 import * as Layer from "effect/Layer";
 import * as References from "effect/References";
 import * as Runtime from "effect/Runtime";
-import { Command } from "effect/cli";
+import * as Command from "effect/cli/Command";
 import * as CliError from "effect/cli/CliError";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
-
 import packageJson from "../package.json" with { type: "json" };
 import type { acpMcpBridgeCommand, acpMcpCallCommand } from "./cli/acpMcpBridge.ts";
 import type { appCommand } from "./cli/app.ts";
@@ -22,7 +21,6 @@ import type { claudeHistoryCommand } from "./cli/claudeHistory.ts";
 import type { doctorCommand } from "./cli/doctor.ts";
 import type { environmentCommand } from "./cli/environment.ts";
 import type { installCommand } from "./cli/install.ts";
-import type { mcpCommand } from "./cli/mcp.ts";
 import type { pairCommand } from "./cli/pair.ts";
 import type { policyCommand } from "./cli/policy.ts";
 import type { projectCommand } from "./cli/project.ts";
@@ -37,7 +35,6 @@ import type { threadCommand } from "./cli/thread.ts";
 import type { traceCommand } from "./cli/trace.ts";
 import type { triageCommand } from "./cli/triage.ts";
 import type { uninstallCommand } from "./cli/uninstall.ts";
-import type { tailnetCommand } from "./cli/tailnet.ts";
 import type { statusCommand, upCommand } from "./cli/up.ts";
 import type { updateCommand } from "./cli/update.ts";
 import type { usageCommand } from "./cli/usage.ts";
@@ -48,6 +45,8 @@ import {
   keepOutboundFetchOnHttp1,
   trustSystemCertificates,
 } from "./outboundHttp.ts";
+import type { mcpCommand } from "./cli/mcp.ts";
+import type { tailnetCommand } from "./cli/tailnet.ts";
 
 const layerCliRuntime = Layer.mergeAll(
   NodeServices.layer,

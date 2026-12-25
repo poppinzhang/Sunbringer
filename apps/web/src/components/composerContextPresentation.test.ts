@@ -1,11 +1,12 @@
-import { ChatAttachmentId, ComposerContextId, EnvironmentId, ThreadId } from "@t3tools/contracts";
+import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { ChatAttachmentId } from "@t3tools/contracts/chatAttachment";
+import { ComposerContextId } from "@t3tools/contracts/composerContext";
 import { describe, expect, it } from "vite-plus/test";
-
 import { composerFileNeedsReattach } from "~/composerDraftStore";
 import {
   attachmentContextRecord,
-  buildMessageContext,
   isSameComposerContextPayload,
+  buildMessageContext,
 } from "~/lib/composerContextRecords";
 import {
   composerContextRecordsFromDraft,

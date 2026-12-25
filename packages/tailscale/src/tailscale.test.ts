@@ -1,5 +1,4 @@
 import { assert, describe, it } from "@effect/vitest";
-import * as Deferred from "effect/Deferred";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
@@ -8,27 +7,28 @@ import * as Layer from "effect/Layer";
 import * as Scope from "effect/Scope";
 import * as Sink from "effect/Sink";
 import * as Stream from "effect/Stream";
-import { HttpClient, HttpClientResponse } from "effect/http";
 import * as TestClock from "effect/testing/TestClock";
-import { ChildProcessSpawner } from "effect/process";
+import * as HttpClient from "effect/http/HttpClient";
+import * as HttpClientResponse from "effect/http/HttpClientResponse";
+import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as NetService from "@t3tools/shared/Net";
-
 import {
   ensureTailscaleServe,
   manageTailscaleServe,
-  parseTailscaleExitNode,
   parseTailscaleServeRootHolders,
   parseTailscaleServeRoutesTo,
-  parseTailscaleSshEnabled,
   parseTailscaleStatus,
   probeTailscaleHttpsEndpoint,
-  readTailscaleSshEnabled,
   readTailscaleStatus,
   TailscaleCommandExitError,
+  parseTailscaleExitNode,
+  parseTailscaleSshEnabled,
+  readTailscaleSshEnabled,
   TailscaleCommandSpawnError,
   TailscaleStatusParseError,
 } from "./tailscale.ts";
+import * as Deferred from "effect/Deferred";
 
 const encoder = new TextEncoder();
 

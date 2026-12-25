@@ -1,41 +1,38 @@
-import * as ProviderRegistryMock from "./testUtils/providerRegistryMock.ts";
-import * as ModelManifest from "./ModelManifest.ts";
-import * as ServerConfig from "../config.ts";
-import * as HttpClient from "effect/http/HttpClient";
-import * as PubSub from "effect/PubSub";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, describe, it } from "@effect/vitest";
-import {
-  ProviderDriverKind,
-  ProviderInstanceId,
-  type ProviderInstallState,
-  type ServerProvider,
-} from "@t3tools/contracts";
-import { quoteCliBinary } from "@t3tools/shared/cliArgs";
+import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import type { ProviderInstallState } from "@t3tools/contracts/providerSetup";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Effect from "effect/Effect";
 import * as Deferred from "effect/Deferred";
 import * as FileSystem from "effect/FileSystem";
-import * as Schema from "effect/Schema";
-import type * as Scope from "effect/Scope";
-import * as Option from "effect/Option";
-import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
+import * as PubSub from "effect/PubSub";
 import * as Stream from "effect/Stream";
-
+import * as HttpClient from "effect/http/HttpClient";
+import * as ServerConfig from "../config.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as CodexInstallation from "./CodexInstallation.ts";
 import * as AntigravityInstallation from "./AntigravityInstallation.ts";
+import * as ModelManifest from "./ModelManifest.ts";
 import { ProviderDriverError } from "@t3tools/provider-core/server/errors";
 import type { ProviderInstance } from "@t3tools/provider-core/server/driver";
-import { withHostCliInstallation } from "./hostCliDriver.ts";
 import * as ProviderInstallation from "./providerInstallation.ts";
-import * as ProviderInstanceRegistryMutator from "./ProviderInstanceRegistryMutator.ts";
 import * as ProviderInstanceRegistry from "./ProviderInstanceRegistry.ts";
 import * as ProviderRegistry from "./ProviderRegistry.ts";
+import * as ProviderRegistryMock from "./testUtils/providerRegistryMock.ts";
 import * as VendorCliInstallation from "./VendorCliInstallation.ts";
+import type { ServerProvider } from "@t3tools/contracts/server";
+import { quoteCliBinary } from "@t3tools/shared/cliArgs";
+import * as Schema from "effect/Schema";
+import type * as Scope from "effect/Scope";
+import * as Option from "effect/Option";
+import * as ChildProcess from "effect/process/ChildProcess";
+import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
+import { withHostCliInstallation } from "./hostCliDriver.ts";
+import * as ProviderInstanceRegistryMutator from "./ProviderInstanceRegistryMutator.ts";
 
 const instanceId = ProviderInstanceId.make("antigravity");
 const driver = ProviderDriverKind.make("antigravity");

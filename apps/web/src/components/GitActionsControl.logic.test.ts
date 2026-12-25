@@ -1,19 +1,20 @@
-import { SourceControlProviderKind, type VcsStatusResult } from "@t3tools/contracts";
-import { sourceControlClients } from "@t3tools/client-runtime/source-control-clients";
+import type { VcsStatusResult } from "@t3tools/contracts/git";
 import { resolveAutoFeatureBranchName } from "@t3tools/shared/git";
 import { assert, describe, it } from "vite-plus/test";
 import {
   buildMenuItems,
-  type DefaultBranchConfirmableAction,
-  hasUsableGitMenuContent,
   requiresDefaultBranchConfirmation,
   resolveChangesTotals,
-  resolveDefaultBranchActionDialogCopy,
-  resolveFeatureBranchUnavailableReason,
   resolveLiveThreadBranchUpdate,
   resolveQuickAction,
   getMenuActionDisabledReason,
+  type DefaultBranchConfirmableAction,
+  hasUsableGitMenuContent,
+  resolveDefaultBranchActionDialogCopy,
+  resolveFeatureBranchUnavailableReason,
 } from "./GitActionsControl.logic";
+import { SourceControlProviderKind } from "@t3tools/contracts/sourceControl";
+import { sourceControlClients } from "@t3tools/client-runtime/source-control-clients";
 
 function status(overrides: Partial<VcsStatusResult> = {}): VcsStatusResult {
   return {

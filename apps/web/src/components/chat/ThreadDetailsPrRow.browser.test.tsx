@@ -1,21 +1,22 @@
-import { ThreadDetailsIssueRows } from "./ThreadDetailsIssueRows";
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
-import {
-  EnvironmentId,
-  IssueTrackerKind,
-  ProjectId,
-  SourceControlProviderKind,
-  ThreadId,
-  type PullRequestCheck,
-  type ScopedThreadRef,
-  type ThreadIssueLink,
-} from "@t3tools/contracts";
+import { EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import type { PullRequestCheck } from "@t3tools/contracts/pullRequest";
+import { SourceControlProviderKind } from "@t3tools/contracts/sourceControl";
 import { DraftId } from "~/composerDraftStore";
-import { AsyncResult } from "effect/reactivity";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
-
 import "~/index.css";
+import { act, render as renderUi } from "../../../test/render";
+import { useComposerDraftStore } from "~/composerDraftStore";
+import { removeThreadDetailsExpanded } from "~/threadDetailsExpandedStore";
+import { useUiStateStore } from "~/uiStateStore";
+import { ThreadDetailsPrRow } from "./ThreadDetailsPrRow";
+import { ThreadDetailsThreadPrRows } from "./ThreadDetailsPrRows";
+import { ThreadDetailsIssueRows } from "./ThreadDetailsIssueRows";
+import { IssueTrackerKind, type ThreadIssueLink } from "@t3tools/contracts/issue";
+import { SharedTooltipProvider } from "../ui/shared-tooltip";
 
 const state = vi.hoisted(() => ({
   title: "Test PR",
@@ -132,14 +133,6 @@ vi.mock(import("../ui/toast"), async (original) => {
     } as never,
   };
 });
-
-import { act, render as renderUi } from "../../../test/render";
-import { useComposerDraftStore } from "~/composerDraftStore";
-import { removeThreadDetailsExpanded } from "~/threadDetailsExpandedStore";
-import { useUiStateStore } from "~/uiStateStore";
-import { ThreadDetailsPrRow } from "./ThreadDetailsPrRow";
-import { ThreadDetailsThreadPrRows } from "./ThreadDetailsPrRows";
-import { SharedTooltipProvider } from "../ui/shared-tooltip";
 
 const threadRef: ScopedThreadRef = {
   environmentId: EnvironmentId.make("environment"),

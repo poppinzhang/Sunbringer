@@ -1,8 +1,8 @@
 import type {
-  ServerProviderAuth,
   ServerProviderUsageLimits,
   ServerProviderUsageWindow,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/providerUsageLimits";
+import type { ServerProviderAuth } from "@t3tools/contracts/server";
 import {
   clampPercent,
   makeUnavailableUsageLimits,

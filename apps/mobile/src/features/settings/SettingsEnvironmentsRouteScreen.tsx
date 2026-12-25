@@ -1,11 +1,10 @@
-import { View } from "react-native";
-import { AppText as Text } from "../../components/ui/AppText";
-import { T, useGT } from "gt-react-native";
+import { useGT } from "gt-react-native";
 import { ScreenScrollView as ScrollView } from "../../components/ui/ScreenScrollView";
 import { useNavigation } from "@react-navigation/native";
-import type { EnvironmentId } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-
+import { AppText as Text } from "../../components/ui/AppText";
 import { SettingsScreen } from "./components/SettingsScreen";
 import { LocalEnvironmentList } from "../connection/LocalEnvironmentList";
 import { PullRequestRoutingSettings } from "../connection/PullRequestRoutingSettings";
@@ -91,8 +90,8 @@ export function SettingsEnvironmentsRouteScreen() {
         {pinnedEnvironments.length > 0 ? (
           <View collapsable={false} className="mb-5 gap-3">
             <View className="px-1">
-              <Text className="text-sm font-t3-bold uppercase text-foreground-muted">
-                <T context="section heading for pinned environments">Pinned</T>
+              <Text className="text-sm font-t3-bold text-foreground-muted">
+                {gt({ context: "section heading for pinned environments" })`Pinned`.toUpperCase()}
               </Text>
             </View>
             <LocalEnvironmentList
@@ -113,8 +112,10 @@ export function SettingsEnvironmentsRouteScreen() {
           <View collapsable={false} className={pinnedEnvironments.length > 0 ? "gap-3" : undefined}>
             {pinnedEnvironments.length > 0 ? (
               <View className="px-1">
-                <Text className="text-sm font-t3-bold uppercase text-foreground-muted">
-                  <T context="section heading for unpinned environments">Other environments</T>
+                <Text className="text-sm font-t3-bold text-foreground-muted">
+                  {gt({
+                    context: "section heading for unpinned environments",
+                  })`Other environments`.toUpperCase()}
                 </Text>
               </View>
             ) : null}

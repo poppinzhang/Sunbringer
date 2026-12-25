@@ -1,24 +1,23 @@
-import { AsyncResult, Atom } from "effect/reactivity";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import * as Atom from "effect/reactivity/Atom";
 import * as Cause from "effect/Cause";
+import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import {
-  EnvironmentId,
   WorkflowRequestError,
   type WorkflowQuestion,
   type WorkflowRun,
   type WorkflowRunReference,
   type WorkflowRunSubject,
-} from "@t3tools/contracts";
-import { useState } from "react";
+} from "@t3tools/contracts/workflow";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { page as browserPage, userEvent } from "vite-plus/test/browser";
-
 import "~/index.css";
 import { compileResolvedKeybindingsConfig } from "@t3tools/shared/keybindings";
-
 import { render } from "../../../test/render";
 import { appAtomRegistry } from "../../rpc/atomRegistry";
 import { primaryServerKeybindingsAtom } from "../../state/server";
 import { WorkflowInbox } from "./WorkflowInbox";
+import { useState } from "react";
 import {
   activeWorkflowPaneTab,
   toggleWorkflowPaneTab,

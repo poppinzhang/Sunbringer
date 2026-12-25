@@ -1,4 +1,4 @@
-import type { ClientSettings } from "@t3tools/contracts";
+import type { ClientSettings } from "@t3tools/contracts/settings";
 import { expect, it, vi } from "vite-plus/test";
 
 import { act, render } from "../../../test/render";

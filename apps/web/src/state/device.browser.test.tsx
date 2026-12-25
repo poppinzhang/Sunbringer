@@ -1,18 +1,13 @@
 import { RegistryContext } from "@effect/atom-react";
-import {
-  EnvironmentAuthorizationError,
-  EnvironmentId,
-  ThreadId,
-  type DeviceServiceState,
-} from "@t3tools/contracts";
+import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { DeviceServiceState } from "@t3tools/contracts/device";
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
-import { AsyncResult, Atom, AtomRegistry } from "effect/reactivity";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import * as Atom from "effect/reactivity/Atom";
 import { expect, it, vi } from "vite-plus/test";
 import { page } from "vite-plus/test/browser";
 import { useEffect } from "react";
-
 import { act, render } from "../../test/render";
-import { DevicePanel } from "../components/device/DevicePanel";
 import {
   startAgentOpenedPreviews,
   resetDeviceSessionBaselinesForTests,
@@ -20,6 +15,9 @@ import {
 import { usePreviewMiniPlayerStore } from "../previewMiniPlayerStore";
 import { appAtomRegistry } from "../rpc/atomRegistry";
 import { deviceEnvironment, useDeviceState } from "./device";
+import { EnvironmentAuthorizationError } from "@t3tools/contracts/auth";
+import * as AtomRegistry from "effect/reactivity/AtomRegistry";
+import { DevicePanel } from "../components/device/DevicePanel";
 
 vi.mock(import("./presentation"), async (original) => ({
   ...(await original()),

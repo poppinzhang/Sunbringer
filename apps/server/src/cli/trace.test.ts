@@ -7,7 +7,7 @@ import * as Path from "effect/Path";
 import * as TestConsole from "effect/testing/TestConsole";
 import { assert, it } from "@effect/vitest";
 import { makeTraceSpanSummary, formatTraceSummary, traceCommand } from "./trace.ts";
-import { Command } from "effect/cli";
+import * as Command from "effect/cli/Command";
 
 const MINUTE_MS = 60_000;
 

@@ -2,20 +2,18 @@ import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import { assert, it } from "@effect/vitest";
 import {
   NodeId,
-  ProviderDriverKind,
-  ProviderInstanceId,
   ProviderSessionId,
-  ProviderSetupError,
   ProviderThreadId,
   ProviderTurnId,
   RunId,
   ThreadId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/baseSchemas";
+import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import { ProviderSetupError } from "@t3tools/contracts/providerSetup";
 import * as Cause from "effect/Cause";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-
 import {
   knownProviderFailureMessage,
   makeProviderFailure,
@@ -187,17 +185,30 @@ it("names how the provider process exited and the stage it failed in, without it
   assert.notInclude(denied, "/Users/private");
 });
 
-it("tells the user to sign in when session open requires sign-in or ACP answers auth_required", () => {
+it("explains sign-in and MCP startup failures without exposing agent details", () => {
   const providerSessionId = ProviderSessionId.make("provider-session:private-id");
   const signInMessage =
     "The provider needs you to sign in. Sign in from its provider settings or with its own CLI or app, then retry the turn.";
-  const sessionOpenFailure = (code: number, options?: { readonly requiresSignIn?: true }) => ({
+  const sessionOpenFailure = (
+    code: number,
+    options: {
+      readonly details?: string;
+      readonly method?: string;
+      readonly requiresSignIn?: true;
+    } = {},
+  ) => ({
     _tag: "ProviderSessionOpenError",
     cause: new ProviderAdapter.ProviderAdapterOpenSessionError({
       driver: ProviderDriverKind.make("acpRegistry"),
       providerSessionId,
-      ...(options?.requiresSignIn ? { requiresSignIn: true as const } : {}),
-      cause: Cause.fail({ _tag: "AcpRequestError", code, errorMessage: "Private agent text" }),
+      ...(options.requiresSignIn ? { requiresSignIn: true as const } : {}),
+      cause: Cause.fail({
+        _tag: "AcpRequestError",
+        method: options.method ?? "session/new",
+        code,
+        errorMessage: "Private agent text",
+        data: { details: options.details },
+      }),
     }),
   });
 
@@ -219,6 +230,21 @@ it("tells the user to sign in when session open requires sign-in or ACP answers 
   assert.equal(
     makeProviderFailure({ cause: Cause.fail(sessionOpenFailure(-32603)) }).message,
     "The provider session could not be opened. Check that the provider is installed and signed in, then retry the turn.",
+  );
+  assert.isUndefined(
+    knownProviderFailureMessage(sessionOpenFailure(-32603, { details: "fetch failed" })),
+  );
+  const details = "MCP private-name initialize failed: HTTP 401: private details";
+  for (const method of ["session/new", "session/load", "session/resume", "session/fork"]) {
+    assert.equal(
+      makeProviderFailure({
+        cause: Cause.fail(sessionOpenFailure(-32603, { details, method })),
+      }).message,
+      "The agent could not initialize an MCP server. Check the agent's MCP server settings and reconnect.",
+    );
+  }
+  assert.isUndefined(
+    knownProviderFailureMessage(sessionOpenFailure(-32603, { details, method: "session/prompt" })),
   );
 });
 

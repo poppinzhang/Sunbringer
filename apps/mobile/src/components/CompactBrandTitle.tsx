@@ -1,11 +1,10 @@
 import { NATIVE_WORKSPACE_COLUMNS_SUPPORTED } from "../native/NativeWorkspaceColumns";
 import { useGT } from "gt-react-native";
 import { Platform, View } from "react-native";
-
 import { AppText as Text } from "./ui/AppText";
-import { SunbringerMark } from "./SunbringerMark";
 import { IPAD_HOME_TITLE_OFFSET } from "../lib/layoutMetrics";
 import { useAndroidControlSizing } from "./ui/useAndroidControlSizing";
+import { SunbringerMark } from "./SunbringerMark";
 
 const BRAND_MAX_FONT_SCALE = 1.4;
 const PRODUCT_NAME = "Sunbringer";

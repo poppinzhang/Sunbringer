@@ -3,12 +3,12 @@ import {
   isThreadWorking,
   sortWorkingThreadsBySend,
 } from "@t3tools/client-runtime/state/thread-inbox";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import type {
   DesktopBridge,
   DesktopTrayTasks,
   DesktopTrayTaskSelection,
-  ScopedThreadRef,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/ipc";
 import * as Equal from "effect/Equal";
 import { useEffect, useEffectEvent, useRef } from "react";
 

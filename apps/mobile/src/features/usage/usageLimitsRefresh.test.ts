@@ -1,8 +1,14 @@
-import { EnvironmentId } from "@t3tools/contracts";
+import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { environmentIdsKey, refreshUsageLimits } from "@t3tools/client-runtime/state/usage";
 import * as Cause from "effect/Cause";
-import { AsyncResult, AtomRegistry } from "effect/reactivity";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import * as AtomRegistry from "effect/reactivity/AtomRegistry";
 import { expect, it, vi } from "vite-plus/test";
+import {
+  limitsRefreshFailuresAtom,
+  refreshEnvironmentLimits,
+  limitsAutoRefreshSetAtom,
+} from "./usageLimitsRefresh";
 
 type RefreshResult = AsyncResult.AsyncResult<void, string>;
 
@@ -37,12 +43,6 @@ vi.mock("../../state/server", async () => {
     },
   };
 });
-
-import {
-  limitsAutoRefreshSetAtom,
-  limitsRefreshFailuresAtom,
-  refreshEnvironmentLimits,
-} from "./usageLimitsRefresh";
 
 const success: RefreshResult = AsyncResult.success(undefined);
 const failure: RefreshResult = AsyncResult.failure(Cause.fail("offline"));

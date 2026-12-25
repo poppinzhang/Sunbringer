@@ -1,19 +1,14 @@
-import {
-  CommandId,
-  EnvironmentId,
-  MessageId,
-  ThreadId,
-  type WorktreeSetupSnapshot,
-} from "@t3tools/contracts";
+import { MessageId, ThreadId, CommandId, EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { WorktreeSetupSnapshot } from "@t3tools/contracts/worktreeSetup";
 import { resolveVisibleWorktreeSetup } from "@t3tools/client-runtime/worktree-setup";
 import { describe, expect, it } from "vite-plus/test";
 import * as DateTime from "effect/DateTime";
-import { appendPendingThreadMessages } from "./pending-thread-feed";
 import {
-  resolveWorktreeSetupAnchorIndex,
   resolveWorktreeSetupSnapshot,
+  resolveWorktreeSetupAnchorIndex,
   worktreeSetupCardMode,
 } from "./worktree-setup-state";
+import { appendPendingThreadMessages } from "./pending-thread-feed";
 
 const threadId = ThreadId.make("setup-thread");
 const hold = (snapshot: WorktreeSetupSnapshot) => ({ snapshot, released: false });

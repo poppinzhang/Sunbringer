@@ -26,11 +26,11 @@ See [Install Sunbringer](./install.md#command-line) for installation.
 
 ## Threads, projects, and workflows
 
-| Command               | Description                                                                                                                                                                                                                        |
-| --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `sunbringer thread`   | Script threads on the host (`start`, `send`, `show`, `configure`, `list`; supports `--wait`, `--json`, `--worktree`, `--provider`, `--model`, `--option`). See [Host scripts](./outside-agents.md#host-scripts-sunbringer-thread). |
-| `sunbringer project`  | Manage projects on the host (e.g. `sunbringer project add <path> --track <folder>`).                                                                                                                                               |
-| `sunbringer workflow` | Start and steer durable workflows (`start`, `list`, `show`, `resume`, `cancel`, `questions`, `signal`, `withdraw`, `hooks`, `store`). See [Workflows](./workflows.md).                                                             |
+| Command               | Description                                                                                                                                                                                                                                              |
+| --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `sunbringer thread`   | Script threads on the host (`start`, `send`, `show`, `configure`, `settle`, `unsettle`, `list`; supports `--wait`, `--json`, `--worktree`, `--provider`, `--model`, `--option`). See [Host scripts](./outside-agents.md#host-scripts-sunbringer-thread). |
+| `sunbringer project`  | Manage projects on the host (e.g. `sunbringer project add <path> --track <folder>`).                                                                                                                                                                     |
+| `sunbringer workflow` | Start and steer durable workflows (`start`, `list`, `show`, `resume`, `cancel`, `questions`, `signal`, `withdraw`, `hooks`, `store`). See [Workflows](./workflows.md).                                                                                   |
 
 ## Environments, auth, themes, and policy
 
@@ -39,7 +39,7 @@ See [Install Sunbringer](./install.md#command-line) for installation.
 | `sunbringer environment` | Show or set the server name with `sunbringer environment name [name]` or restore the machine name with `--reset`. Link or manage peer environments (`sunbringer environment link <addr> --pairing-code <code> --access <mode>`, `--from <file>`). |
 | `sunbringer auth`        | Manage pairing codes and sessions (`pairing create`, `session list/revoke/issue`).                                                                                                                                                                |
 | `sunbringer theme`       | Manage server-published themes (`set <id>`, `clear`, `show`). See [Appearance](./appearance.md#environment-themes).                                                                                                                               |
-| `sunbringer policy`      | Validate, inspect, and generate MDM/GPO templates for [managed policies](./managed-policy.md) (`check`, `show`, `settings`, `templates`).                                                                                                         |
+| `sunbringer policy`      | Validate, inspect, sign, and generate MDM/GPO templates for [managed policies](./managed-policy.md) (`check`, `show`, `settings`, `templates`, `sign`).                                                                                           |
 
 ## Diagnostics and maintenance
 

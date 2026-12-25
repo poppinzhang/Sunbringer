@@ -1,17 +1,20 @@
 import type { OptimisticProjectFile } from "@t3tools/client-runtime/state/projects";
+import { AuthFilesystemReadScope, type AuthSessionState } from "@t3tools/contracts/auth";
+import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import {
-  AuthFilesystemReadScope,
-  EnvironmentId,
-  type AuthSessionState,
-  type ProjectFileFailure,
   ProjectReadFileError,
   type ProjectReadFileResult,
-} from "@t3tools/contracts";
+  type ProjectFileFailure,
+} from "@t3tools/contracts/project";
+import * as Option from "effect/Option";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import * as Atom from "effect/reactivity/Atom";
+import * as AtomRegistry from "effect/reactivity/AtomRegistry";
+import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
+import { useProjectEntriesQuery, useProjectFileQuery } from "./projectFilesQueryState";
 import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
-import * as Option from "effect/Option";
-import { AsyncResult, Atom, AtomRegistry } from "effect/reactivity";
-import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
+import { useWorkspaceMutationRefresh } from "~/hooks/useWorkspaceMutationRefresh";
 
 const authorizationMocks = vi.hoisted(() => ({
   sessionAtom: null as Atom.Atom<
@@ -102,9 +105,6 @@ vi.mock("~/state/projects", () => ({
 vi.mock("~/state/queries", () => ({
   useProjectPathSearch: vi.fn(),
 }));
-
-import { useWorkspaceMutationRefresh } from "~/hooks/useWorkspaceMutationRefresh";
-import { useProjectEntriesQuery, useProjectFileQuery } from "./projectFilesQueryState";
 
 const environmentId = EnvironmentId.make("environment-1");
 

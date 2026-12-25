@@ -1,28 +1,25 @@
-import {
-  ProjectId,
-  type PullRequestSummary,
-  SourceControlProviderKind,
-  type ThreadPullRequestLink,
-} from "@t3tools/contracts";
-import { reconcileThreadPullRequestSnapshots } from "@t3tools/client-runtime/state/pull-requests";
+import { ProjectId } from "@t3tools/contracts/baseSchemas";
+import type { ThreadPullRequestLink } from "@t3tools/contracts/threadPullRequest";
 import {
   linkedPullRequestMenuTitle,
   openFirstPullRequestListLines,
   selectInlineLinkedPullRequests,
 } from "@t3tools/client-runtime/thread-pull-requests";
 import { describe, expect, it } from "vite-plus/test";
-
 import { PullRequestGlyph } from "../features/pull-requests/pullRequestGlyphs";
 import {
   linkedPullRequestMenuIcon,
   linkedPullRequestMenuSubtitle,
 } from "../features/threads/ThreadGitControls.logic";
 import {
+  resolveThreadPrSource,
   knownPullRequestSummary,
   presentThreadLinkedPullRequests,
   rememberBounded,
-  resolveThreadPrSource,
 } from "./thread-pr-presentation";
+import type { PullRequestSummary } from "@t3tools/contracts/pullRequest";
+import { SourceControlProviderKind } from "@t3tools/contracts/sourceControl";
+import { reconcileThreadPullRequestSnapshots } from "@t3tools/client-runtime/state/pull-requests";
 
 function linkedPr(
   number: number,

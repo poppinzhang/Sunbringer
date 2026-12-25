@@ -1,8 +1,5 @@
-import {
-  TextGenerationError,
-  type ServerProviderModel,
-  type ServerProvider,
-} from "@t3tools/contracts";
+import { TextGenerationError } from "@t3tools/contracts/git";
+import type { ServerProviderModel, ServerProvider } from "@t3tools/contracts/server";
 import {
   type ProviderDriver,
   type ProviderDriverCreateInput,

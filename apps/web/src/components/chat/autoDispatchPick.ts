@@ -1,15 +1,12 @@
 import type { ThreadStructure } from "@t3tools/client-runtime/state/models";
 import type { ThreadHistoryMeta } from "@t3tools/client-runtime/state/threads";
-import {
-  isCompactionCommandMessage,
-  ModelSelection,
-  parseGoalCommand,
-  type UnifiedSettings,
-} from "@t3tools/contracts";
+import { ModelSelection } from "@t3tools/contracts/modelSelection";
+import { isCompactionCommandMessage, parseGoalCommand } from "@t3tools/contracts/orchestrationV2";
+import type { UnifiedSettings } from "@t3tools/contracts/settings";
 import * as DateTime from "effect/DateTime";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
-import { Atom } from "effect/reactivity";
+import * as Atom from "effect/reactivity/Atom";
 
 export interface ProviderModelPickOptions {
   readonly focusComposer?: boolean;

@@ -8,7 +8,7 @@ import {
   serializeTableElementToHtml,
   serializeTableElementToMarkdown,
 } from "@t3tools/shared/markdownClipboard";
-import { EnvironmentId, MessageId, ThreadId } from "@t3tools/contracts";
+import { EnvironmentId, MessageId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import {
   collectAssistantCitations,
   serializeAssistantCitation,

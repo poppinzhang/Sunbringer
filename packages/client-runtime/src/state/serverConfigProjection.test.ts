@@ -1,26 +1,27 @@
 import {
-  DEFAULT_SERVER_SETTINGS,
-  ServerSettings,
-  CALM_HOST_PRESSURE,
   compactProviderModelCapabilities,
-  diffServerSettingsWire,
-  encodeSparseServerSettings,
   type ServerConfig,
   type ServerConfigStreamEvent,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/server";
+import {
+  DEFAULT_SERVER_SETTINGS,
+  diffServerSettingsWire,
+  encodeSparseServerSettings,
+  ServerSettings,
+} from "@t3tools/contracts/settings";
 import {
   DEFAULT_RESOLVED_KEYBINDINGS,
   compileResolvedKeybindingsConfig,
 } from "@t3tools/shared/keybindings";
 import * as Option from "effect/Option";
-import * as Schema from "effect/Schema";
 import { describe, expect, it } from "vite-plus/test";
-
 import {
   applyServerConfigProjection,
   expandServerConfigStreamEvent,
   reuseUnchanged,
 } from "./serverConfigProjection.ts";
+import { CALM_HOST_PRESSURE } from "@t3tools/contracts/resourceTelemetry";
+import * as Schema from "effect/Schema";
 
 const encodeSettings = Schema.encodeSync(ServerSettings);
 const decodeSettings = Schema.decodeSync(ServerSettings);

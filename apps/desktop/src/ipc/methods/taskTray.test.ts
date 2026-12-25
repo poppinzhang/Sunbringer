@@ -1,5 +1,5 @@
 import { it } from "@effect/vitest";
-import type { DesktopTrayTasks, DesktopTrayTaskSelection } from "@t3tools/contracts";
+import type { DesktopTrayTasks, DesktopTrayTaskSelection } from "@t3tools/contracts/ipc";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";

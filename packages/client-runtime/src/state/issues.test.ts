@@ -1,28 +1,44 @@
+import { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
+import {
+  IssueTrackerKind,
+  type IssueComment,
+  type IssueCommentsPage,
+  type IssueListEntry,
+  type IssueListResult,
+  type IssueDetail,
+} from "@t3tools/contracts/issue";
+import * as Cause from "effect/Cause";
+import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import * as Atom from "effect/reactivity/Atom";
+import * as AtomRegistry from "effect/reactivity/AtomRegistry";
+import { describe, expect, it } from "@effect/vitest";
+import {
+  createIssueCommentPager,
+  createMergedIssueListAtoms,
+  issueListPersistence,
+  mergeIssueListPage,
+  type IssueListTarget,
+  beginIssueCommentPost,
+  clearIssueCommentDraftsEnvironment,
+  createIssueEnvironmentAtoms,
+  createMergedIssueCandidatesAtoms,
+  editIssueCommentDraft,
+  finishIssueCommentPost,
+  issueCommentDraftAtom,
+  issueEntryKey,
+} from "./issues.ts";
+import { EnvironmentQueryStore } from "./queryPersistence.ts";
 // oxlint-disable effecttsgo/node-builtin-import -- The retention test forces garbage collection in Node.
 import * as NodeTimersPromises from "node:timers/promises";
 import * as NodeV8 from "node:v8";
 import * as NodeVM from "node:vm";
-import {
-  EnvironmentId,
-  IssueTrackerKind,
-  ProjectId,
-  type IssueComment,
-  type IssueCommentsPage,
-  type IssueDetail,
-  type IssueListEntry,
-  type IssueListResult,
-  WS_METHODS,
-} from "@t3tools/contracts";
+import { WS_METHODS } from "@t3tools/contracts/rpc";
 import * as PullRequestRefreshes from "./pullRequestRefreshes.ts";
-import * as Cause from "effect/Cause";
-import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import * as Option from "effect/Option";
 import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
-import { AsyncResult, Atom, AtomRegistry } from "effect/reactivity";
-import { describe, expect, it } from "@effect/vitest";
-
 import {
   AVAILABLE_CONNECTION_STATE,
   PrimaryConnectionTarget,
@@ -32,22 +48,6 @@ import {
 import { EnvironmentRegistry } from "../connection/registry.ts";
 import { EnvironmentSupervisor } from "../connection/supervisor.ts";
 import type { RpcSession } from "../rpc/session.ts";
-import {
-  beginIssueCommentPost,
-  clearIssueCommentDraftsEnvironment,
-  createIssueCommentPager,
-  createIssueEnvironmentAtoms,
-  createMergedIssueCandidatesAtoms,
-  createMergedIssueListAtoms,
-  editIssueCommentDraft,
-  finishIssueCommentPost,
-  issueCommentDraftAtom,
-  issueEntryKey,
-  issueListPersistence,
-  mergeIssueListPage,
-  type IssueListTarget,
-} from "./issues.ts";
-import { EnvironmentQueryStore } from "./queryPersistence.ts";
 
 describe("issue comment drafts", () => {
   it.each([true, false])(

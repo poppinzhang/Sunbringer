@@ -13,8 +13,8 @@
     "./schema-v1": "./src/_generated/schema-v1.gen.ts"
   },
   "scripts": {
-    "test": "vp test run --config ../../vite.config.ts --dir .",
-    "generate": "node scripts/generate.ts"
+    "generate": "node scripts/generate.ts",
+    "test": "vp test run --config ../../vite.config.ts --dir ."
   },
   "dependencies": {
     "effect": "catalog:"

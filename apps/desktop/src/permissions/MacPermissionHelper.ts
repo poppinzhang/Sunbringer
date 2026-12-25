@@ -1,6 +1,6 @@
 // oxlint-disable effecttsgo/global-timers -- Poll TCC only while the native permission helper is open.
 import * as Electron from "electron";
-import { msg } from "gt-i18n";
+import { getLocale, msg } from "gt-i18n";
 
 import { m } from "../i18n/messages.ts";
 import { MAC_PERMISSION_HELPER_CHANNEL } from "../ipc/channels.ts";
@@ -33,6 +33,7 @@ function helperHtml(permission: MacPermission, icon: string) {
   const dragTitle = m(msg`↑ Drag ${{ appName }} into the list above`);
   const dragLabel = m(msg`Drag ${{ appName }} to System Settings, or click to reveal in Finder`);
   return renderHtml(helperTemplate, {
+    locale: escapeHtml(getLocale()),
     title,
     icon: escapeHtml(icon),
     close: escapeHtml(m(msg("Close permission helper"))),

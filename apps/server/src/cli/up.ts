@@ -5,25 +5,27 @@ import * as Console from "effect/Console";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
-import * as References from "effect/References";
-import * as Result from "effect/Result";
-import { Command, Flag, GlobalFlag, Prompt } from "effect/cli";
+import * as Command from "effect/cli/Command";
+import * as Flag from "effect/cli/Flag";
+import * as GlobalFlag from "effect/cli/GlobalFlag";
+import * as Prompt from "effect/cli/Prompt";
 import * as CliError from "effect/cli/CliError";
-
 import packageJson from "../../package.json" with { type: "json" };
 import * as BootService from "../cloud/bootService.ts";
 import { compareExactServiceVersions } from "../cloud/serviceProtocol.ts";
 import * as ServerConfig from "../config.ts";
 import * as ManagedLimits from "../policy/managedLimits.ts";
 import * as ManagedPolicy from "../policy/ManagedPolicy.ts";
-import {
-  normalizeEmbeddedTailnetControlUrl,
-  publicEmbeddedTailnetControlUrl,
-} from "../tailnet/controlUrl.ts";
 import { projectLocationFlags, resolveCliAuthConfig } from "./config.ts";
 import { resolveHostCliCommand } from "./invocation.ts";
 import * as CliService from "./service.ts";
 import { createUpdateProgress } from "./updateProgress.ts";
+import * as References from "effect/References";
+import * as Result from "effect/Result";
+import {
+  normalizeEmbeddedTailnetControlUrl,
+  publicEmbeddedTailnetControlUrl,
+} from "../tailnet/controlUrl.ts";
 
 /** How other devices reach this machine now. */
 interface Setup {

@@ -24,7 +24,8 @@ vi.mock("expo-file-system", () => ({
   },
 }));
 
-import { AtomRegistry, type AsyncResult } from "effect/reactivity";
+import * as AtomRegistry from "effect/reactivity/AtomRegistry";
+import type * as AsyncResult from "effect/reactivity/AsyncResult";
 
 import {
   loadLocalAttachmentPreview,

@@ -1,14 +1,13 @@
 import { describe, expect, it } from "vite-plus/test";
-
-import type { SidebarProjectSnapshot } from "../../sidebarProjectGrouping";
-import { EnvironmentId } from "@t3tools/contracts";
+import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import {
   selectEnvironmentAxis,
   selectProjectAxis,
+  settingsScopeEnvironmentLabels,
   settingsScopeCheckoutChoices,
   settingsScopeCheckoutLabel,
-  settingsScopeEnvironmentLabels,
 } from "./settingsScopeAxis";
+import type { SidebarProjectSnapshot } from "../../sidebarProjectGrouping";
 
 const member = (environmentId: string, physicalProjectKey: string, workspaceRoot = "") =>
   ({

@@ -1,4 +1,5 @@
-import { EnvironmentId, ProjectId, type ProjectSaveNoteResult } from "@t3tools/contracts";
+import { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
+import type { ProjectSaveNoteResult } from "@t3tools/contracts/project";
 import { expect, it, vi } from "vite-plus/test";
 
 import { createProjectNoteDrafts } from "./projectNoteDrafts";

@@ -1,10 +1,10 @@
-import { EnvironmentId, type ServerConfigStreamEvent } from "@t3tools/contracts";
+import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { ServerConfigStreamEvent } from "@t3tools/contracts/server";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import type * as Scope from "effect/Scope";
 import { expect } from "@effect/vitest";
-
 import {
   BearerConnectionCredential,
   BearerConnectionProfile,

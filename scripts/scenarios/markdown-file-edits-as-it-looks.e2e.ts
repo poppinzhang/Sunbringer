@@ -55,6 +55,7 @@ test(
     await screen.getByRole("button", "Show markdown source").tap();
     await browser.locator('[data-content][contenteditable="true"]').waitFor();
     await app.screenshot("markdown-source");
+    await screen.getByRole("button", "Close", { exact: true }).tap();
     await screen.getByRole("link", /^other\.md/).tap();
     await screen.getByRole("button", "Show rendered markdown").waitFor();
   },

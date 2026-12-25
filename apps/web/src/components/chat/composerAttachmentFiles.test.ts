@@ -1,23 +1,22 @@
-import {
-  EnvironmentId,
-  getProviderAttachmentLimitError,
-  PROVIDER_SEND_TURN_MAX_FILE_BYTES,
-} from "@t3tools/contracts";
+import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { describe, expect, it } from "vite-plus/test";
-
-import { isFileAttachment, isImageAttachment } from "../../types";
-import type { ComposerFileAttachment, ComposerImageAttachment } from "../../composerDraftStore";
 import {
-  attachmentsToReleaseOnUploadCapabilityLoss,
   classifyComposerAttachmentFile,
-  composerFileAttachmentMimeType,
   fileAttachmentCapabilityBlockReason,
-  fileAttachmentStagingLimit,
   imagesToAttachBesidePastedText,
   normalizeComposerImageFileMimeType,
   shouldHandleComposerAttachmentPaste,
+  attachmentsToReleaseOnUploadCapabilityLoss,
+  composerFileAttachmentMimeType,
+  fileAttachmentStagingLimit,
   clipboardImageNotReady,
 } from "./composerAttachmentFiles";
+import {
+  getProviderAttachmentLimitError,
+  PROVIDER_SEND_TURN_MAX_FILE_BYTES,
+} from "@t3tools/contracts/chatAttachment";
+import { isFileAttachment, isImageAttachment } from "../../types";
+import type { ComposerFileAttachment, ComposerImageAttachment } from "../../composerDraftStore";
 
 describe("composer attachment files", () => {
   it("keeps previewable images providers cannot accept on the file path", () => {
@@ -135,6 +134,7 @@ describe("composer attachment files", () => {
 
   it("sends images with any generic MIME type as images typed by their extension", () => {
     for (const type of ["binary/octet-stream", "application/unknown"]) {
+      expect(classifyComposerAttachmentFile({ name: "photo.HEIC", type })).toBe("image");
       const file = new File(["png"], "screenshot.png", { type });
       expect(classifyComposerAttachmentFile(file)).toBe("image");
       expect(normalizeComposerImageFileMimeType(file).type).toBe("image/png");

@@ -7,15 +7,23 @@ import type { EnvironmentConnectionPhase } from "@t3tools/client-runtime/connect
 import { workspaceDetailRouter } from "../layout/workspace/workspace-detail-selection";
 import type { NavigationState } from "@react-navigation/native";
 import {
-  AuthFilesystemReadScope,
   AuthOrchestrationOperateScope,
   AuthSourceControlWriteScope,
-} from "@t3tools/contracts";
+  AuthFilesystemReadScope,
+} from "@t3tools/contracts/auth";
 import * as Cause from "effect/Cause";
-import { AsyncResult } from "effect/reactivity";
-import { act, Children, createElement, isValidElement, type ReactNode } from "react";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import { act, createElement, isValidElement, type ReactNode, Children } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
+import {
+  AddProjectDestinationScreen,
+  AddProjectLocalFolderScreen,
+  AddProjectSourceScreen,
+  AddProjectNewScreen,
+  AddProjectRepositoryScreen,
+} from "./AddProjectScreen";
+import { AddProjectSourceRoute } from "./AddProjectSourceRoute";
 
 const state = vi.hoisted(() => ({
   scopes: new Set<string>(),
@@ -194,15 +202,6 @@ vi.mock("../../state/use-composer-drafts", () => ({
   createNewTaskDraft: () => "prompt-draft",
   setComposerDraftText: () => {},
 }));
-
-import {
-  AddProjectNewScreen,
-  AddProjectDestinationScreen,
-  AddProjectLocalFolderScreen,
-  AddProjectRepositoryScreen,
-  AddProjectSourceScreen,
-} from "./AddProjectScreen";
-import { AddProjectSourceRoute } from "./AddProjectSourceRoute";
 
 function findAction(
   node: ReactNode,

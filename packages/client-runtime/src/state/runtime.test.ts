@@ -1,30 +1,18 @@
-import * as PullRequestRefreshes from "./pullRequestRefreshes.ts";
 import { describe, expect, it } from "@effect/vitest";
-import * as NodeV8 from "node:v8";
-import * as NodeVM from "node:vm";
 import { vi } from "vite-plus/test";
+import { EnvironmentId, ThreadId, ProjectId } from "@t3tools/contracts/baseSchemas";
+import type { PreviewEvent } from "@t3tools/contracts/preview";
+import type { ReviewDiffPreviewInput, ReviewDiffPreviewResult } from "@t3tools/contracts/review";
+import { WS_METHODS } from "@t3tools/contracts/rpc";
+import type { ServerConfig } from "@t3tools/contracts/server";
 import {
   DEFAULT_MAX_TERMINAL_BUFFER_BYTES,
-  EnvironmentId,
-  type FilesystemBrowseEntry,
-  type IssueListInput,
-  type IssueListResult,
-  ORCHESTRATION_V2_WS_METHODS,
-  type OrchestrationV2ArchivedShellSnapshot,
-  ThreadId,
-  ProjectId,
-  type ReviewDiffPreviewInput,
-  type ReviewDiffPreviewResult,
-  type PreviewEvent,
-  type ServerConfig,
   type TerminalAttachInput,
   type TerminalAttachStreamEvent,
   type TerminalMetadataStreamEvent,
   type TerminalSummary,
-  WS_METHODS,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/terminal";
 import * as Cause from "effect/Cause";
-import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
@@ -37,45 +25,56 @@ import * as Queue from "effect/Queue";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
-import * as TestClock from "effect/testing/TestClock";
-import type { HttpClient } from "effect/http";
-import { AsyncResult, Atom, AtomRegistry } from "effect/reactivity";
-
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import * as Atom from "effect/reactivity/Atom";
+import * as AtomRegistry from "effect/reactivity/AtomRegistry";
 import {
   AVAILABLE_CONNECTION_STATE,
-  ConnectionBlockedError,
   ConnectionTransientError,
   PrimaryConnectionTarget,
   type PreparedConnection,
   type SupervisorConnectionState,
+  ConnectionBlockedError,
 } from "../connection/model.ts";
 import * as EnvironmentRegistry from "../connection/registry.ts";
 import * as EnvironmentSupervisor from "../connection/supervisor.ts";
 import { EnvironmentRpcUnavailableError } from "../rpc/client.ts";
-import type { WsRpcProtocolClient } from "../rpc/protocol.ts";
 import type * as RpcSession from "../rpc/session.ts";
-import { createOrchestrationEnvironmentAtoms } from "./orchestration.ts";
 import { createReviewEnvironmentAtoms } from "./review.ts";
 import { createPreviewEnvironmentAtoms } from "./preview.ts";
-import { createFilesystemEnvironmentAtoms } from "./filesystem.ts";
-import { createIssueEnvironmentAtoms, createMergedIssueListAtoms } from "./issues.ts";
 import type { QueryPersistence } from "./queryPersistence.ts";
-import type { EnvironmentShellState } from "./shell.ts";
-import { v2Now, v2Project, v2ThreadId, v2ThreadShell } from "./orchestrationV2TestFixtures.ts";
 import { createTerminalEnvironmentAtoms } from "./terminal.ts";
 import {
   atomCommandFailureMessage,
   createAtomCommandScheduler,
   createEnvironmentQueryAtomFamily,
-  createEnvironmentRpcSubscriptionAtomFamily,
   selectEnvironmentQueryData,
   createEnvironmentSubscriptionAtomFamily,
   createRuntimeCommand,
-  environmentSessionGenerationAtom,
-  executeAtomQuery,
   squashAtomCommandFailure,
   type QueryAnswerHandler,
+  createEnvironmentRpcSubscriptionAtomFamily,
+  environmentSessionGenerationAtom,
+  executeAtomQuery,
 } from "./runtime.ts";
+import * as PullRequestRefreshes from "./pullRequestRefreshes.ts";
+import * as NodeV8 from "node:v8";
+import * as NodeVM from "node:vm";
+import type { FilesystemBrowseEntry } from "@t3tools/contracts/filesystem";
+import type { IssueListInput, IssueListResult } from "@t3tools/contracts/issue";
+import {
+  ORCHESTRATION_V2_WS_METHODS,
+  type OrchestrationV2ArchivedShellSnapshot,
+} from "@t3tools/contracts/orchestrationV2";
+import * as Clock from "effect/Clock";
+import * as TestClock from "effect/testing/TestClock";
+import type * as HttpClient from "effect/http/HttpClient";
+import type { WsRpcProtocolClient } from "../rpc/protocol.ts";
+import { createOrchestrationEnvironmentAtoms } from "./orchestration.ts";
+import { createFilesystemEnvironmentAtoms } from "./filesystem.ts";
+import { createIssueEnvironmentAtoms, createMergedIssueListAtoms } from "./issues.ts";
+import type { EnvironmentShellState } from "./shell.ts";
+import { v2Now, v2Project, v2ThreadId, v2ThreadShell } from "./orchestrationV2TestFixtures.ts";
 
 const QUERY_ENVIRONMENT = new PrimaryConnectionTarget({
   environmentId: EnvironmentId.make("query-environment"),
@@ -2858,6 +2857,43 @@ describe("environment query lifecycle", () => {
       yield* Effect.addFinalizer(() => Effect.sync(coldRemount));
       expect(yield* read).toBe(4);
       expect(executions).toBe(4);
+    }),
+  );
+
+  it.effect("stops interval polling while only an idle reader above it keeps the query built", () =>
+    Effect.gen(function* () {
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+      yield* Effect.addFinalizer(() => Effect.sync(() => vi.useRealTimers()));
+      let executions = 0;
+      const trigger = Atom.make(0).pipe(Atom.keepAlive);
+      const harness = yield* makeEnvironmentQueryHarness(
+        Effect.sync(() => (executions += 1)),
+        { refreshTrigger: trigger, refreshIntervalMs: 1_000 },
+      );
+      // Pull request readers wrap their query like this to keep local patches across a remount.
+      const reader = Atom.make((get) => get(harness.atom)).pipe(Atom.setIdleTTL(5 * 60_000));
+      const registry = AtomRegistry.make();
+      yield* Effect.addFinalizer(() => Effect.sync(() => registry.dispose()));
+      const read = readEnvironmentQuery(registry, reader);
+
+      const first = registry.mount(reader);
+      const second = registry.mount(reader);
+      expect(yield* read).toBe(1);
+
+      first();
+      vi.advanceTimersByTime(1_000);
+      expect(yield* read).toBe(2);
+
+      second();
+      vi.advanceTimersByTime(4_000);
+      registry.set(trigger, 1);
+      expect(executions).toBe(2);
+
+      const remount = registry.mount(reader);
+      yield* Effect.addFinalizer(() => Effect.sync(remount));
+      expect(yield* read).toBe(3);
+      vi.advanceTimersByTime(1_000);
+      expect(yield* read).toBe(4);
     }),
   );
 

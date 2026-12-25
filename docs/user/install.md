@@ -69,7 +69,9 @@ Build and install the iOS or Android client from source (see [apps/mobile/README
 
 ## Providers
 
-Open **Settings → Providers** (web or desktop), select the environment, and choose **Add provider** for each agent you use. Installation and sign-in always happen on the **environment's machine**; when the agent is missing and the host supports automatic installation, select the download icon beside its name. To remove one, open its details and choose **Delete Provider** (its CLI installation and chat history stay).
+Open **Settings → Providers**, select the environment, and choose **Add provider** for each agent you use. Installation and sign-in always happen on the **environment's machine**; when the agent is missing and the host supports automatic installation, select the download icon beside its name. To remove one, open its details and choose **Delete Provider** (its CLI installation and chat history stay).
+
+The mobile app lists each account once for all your environments: tap one, then an environment, to turn it on, sign in, or change its settings and environment variables. **Add provider** adds another account or provider to the environments you choose. If Codex, Claude or Antigravity is missing on an environment, you can install it there as you sign in. The same page updates a provider that is behind, or shows the command to run when Sunbringer can't update that installation.
 
 | Provider             | Install and authenticate                                                                                                                | Guide                                               |
 | -------------------- | --------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------- |
@@ -86,7 +88,8 @@ Open **Settings → Providers** (web or desktop), select the environment, and ch
 | **Pi**               | Install [Pi](./providers-pi.md) (Node.js 22.19+) and run `pi` → `/login`.                                                               | [Pi](./providers-pi.md)                             |
 | **Muse Code**        | Install [Muse Code](https://dev.meta.ai/docs/muse-code) and run `muse login`.                                                           | [Muse Code](./providers-muse.md)                    |
 | **fx**               | Install [fx](https://fx.sh) and run `fx login`.                                                                                         | [fx](./providers-fx.md)                             |
-| **ACP Registry**     | Add GitHub Copilot and other agents in **Settings → Providers → Add provider → Show more**.                                             | [ACP](./providers-acp.md)                           |
+| **GitHub Copilot**   | Install the [Copilot CLI](./providers-copilot.md) (`npm install -g @github/copilot`), then sign in from the Welcome page or Settings.   | [GitHub Copilot](./providers-copilot.md)            |
+| **ACP Registry**     | Add other agents in **Settings → Providers → Add provider → Show more**.                                                                | [ACP](./providers-acp.md)                           |
 
 - **Binary path**: If a CLI isn't on the server's `PATH` (common with version managers), set **Binary path** in the provider's settings.
 - **Updates**: Click **Update now** on outdated provider cards (supports Homebrew, mise `latest`, npm/pnpm/Yarn/Bun/Volta/Vite+, or the CLI's own updater; update Nix, Chocolatey, or pinned mise installs manually).

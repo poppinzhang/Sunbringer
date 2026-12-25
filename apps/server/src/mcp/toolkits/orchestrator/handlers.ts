@@ -1,7 +1,6 @@
-import { OrchestratorMcpFailure } from "@t3tools/contracts";
+import { OrchestratorMcpFailure } from "@t3tools/contracts/orchestratorMcp";
 import { OrchestratorToolkit } from "./tools.ts";
 import * as Effect from "effect/Effect";
-
 import * as PeerForwarding from "../../../peer/PeerForwarding.ts";
 import * as PeerLinkRequests from "../../../peer/PeerLinkRequests.ts";
 import * as PeerLinks from "../../../peer/PeerLinks.ts";
@@ -96,9 +95,11 @@ const handlers = {
             (cause) =>
               new OrchestratorMcpFailure({
                 code:
-                  cause.reason === "unmatched"
+                  cause.reason === "unmatched" && cause.unmatchedKind !== "foreground_subagent"
                     ? "task_not_found"
-                    : cause.reason === "unsupported" || cause.reason === "user_action_unsupported"
+                    : cause.reason === "unmatched" ||
+                        cause.reason === "unsupported" ||
+                        cause.reason === "user_action_unsupported"
                       ? "invalid_request"
                       : "orchestration_error",
                 message: cause.message,
@@ -191,9 +192,13 @@ const handlers = {
       }),
     ),
     (_input, _environmentId, listed) =>
-      Effect.map(groupsHidden, (hidden) =>
-        hidden ? { ...listed, threads: listed.threads.map(withoutGroup) } : listed,
-      ),
+      Effect.map(McpInvocationContext.McpInvocationContext, (scope) => ({
+        ...listed,
+        threads: listed.threads.map((thread) => {
+          const row = OrchestratorMcpService.threadListRowFor(scope, listed.projectId, thread);
+          return scope.threadGroups === true ? row : withoutGroup(row);
+        }),
+      })),
   ),
   sunbringer_thread_read: McpToolAccess.afterForwarding(
     McpToolAccess.readsHistory((input) =>

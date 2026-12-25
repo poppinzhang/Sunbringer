@@ -1,14 +1,14 @@
-import { isCompactionCommandMessage, type RunId } from "@t3tools/contracts";
+import type { RunId } from "@t3tools/contracts/baseSchemas";
+import { isCompactionCommandMessage } from "@t3tools/contracts/orchestrationV2";
 import {
-  isAsyncFeedMessage,
   LIVE_ACTIVITY_ROW_ID,
+  terminalAnswerIds,
   type ThreadFeedEntry,
 } from "@t3tools/client-runtime/work-log/thread-feed";
 import { scopedThreadKey } from "../../lib/scopedEntities";
 import { threadHasCaughtUpTo } from "@t3tools/client-runtime/state/threads";
 import { resolveUserMessageGrouping } from "@t3tools/client-runtime/user-message";
 import { mSource, msg } from "gt-react-native";
-
 import type { MessageResolver } from "../../i18n/messages";
 import type {
   AcknowledgedThreadMessage,
@@ -74,18 +74,10 @@ export function createThreadFeedGrouping() {
       readonly failedRunIds?: ReadonlySet<RunId>;
     },
   ): ReadonlyArray<GroupedThreadFeedRow> => {
-    // Folding can hide the last answer. Only that answer owns the run's footer.
-    const lastAnswer = new Map<RunId, string>();
-    for (const entry of options.unfoldedFeed ?? feed) {
-      if (
-        entry.type === "message" &&
-        entry.message.role === "assistant" &&
-        entry.message.runId &&
-        !isAsyncFeedMessage(entry.message)
-      ) {
-        lastAnswer.set(entry.message.runId, entry.message.id);
-      }
-    }
+    // Folding can hide the last answer. Only that answer owns the response's footer.
+    const terminalAnswers = terminalAnswerIds(
+      options.unfoldedFeed ?? feed.filter((entry) => entry.type === "message"),
+    );
     const groupingMessage = (index: number) => {
       const entry = feed[index];
       return entry?.type === "message" &&
@@ -107,9 +99,11 @@ export function createThreadFeedGrouping() {
             );
       const assistant =
         entry.type === "message" && entry.message.role === "assistant" ? entry.message : null;
-      const terminalAssistant =
-        !!assistant?.runId && lastAnswer.get(assistant.runId) === assistant.id;
-      const failedRun = terminalAssistant && options.failedRunIds?.has(assistant.runId) === true;
+      const terminalAssistant = assistant !== null && terminalAnswers.has(assistant.id);
+      const failedRun =
+        terminalAssistant &&
+        assistant.runId !== null &&
+        options.failedRunIds?.has(assistant.runId) === true;
       const previous = rows.get(entry);
       if (
         previous?.terminalAssistant === terminalAssistant &&

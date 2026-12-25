@@ -1,25 +1,22 @@
-// oxlint-disable effecttsgo/node-builtin-import -- The synchronous shell probe runs real commands with isolated config files.
+// oxlint-disable effecttsgo/node-builtin-import, effecttsgo/process-env-in-effect -- The synchronous shell probe runs real commands with isolated config files and the host environment.
+import * as NodeChildProcess from "node:child_process";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { it as effectIt } from "@effect/vitest";
 import * as HostProcess from "@t3tools/shared/HostProcess";
-import { DesktopHostTelemetryMessage } from "@t3tools/contracts";
+import { DesktopHostTelemetryMessage } from "@t3tools/contracts/resourceTelemetry";
 import * as Schema from "effect/Schema";
+import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
 import * as Option from "effect/Option";
 import * as TestClock from "effect/testing/TestClock";
-import * as NodeChildProcess from "node:child_process";
 import * as NodeFS from "node:fs";
-import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 import { describe, expect, it, vi } from "vite-plus/test";
-
 import {
   applyShellEnvironment,
-  buildEnvironmentCaptureCommand,
-  pathSetup,
   pathSetupCommand,
   CommandAvailability,
   CommandResolutionCache,
@@ -34,6 +31,7 @@ import {
   mergePathEntries,
   mergePathValues,
   npmShimExecutable,
+  type PosixProbe,
   preferGitForWindowsBinary,
   readEnvironmentFromLoginShell,
   readEnvironmentFromWindowsShell,
@@ -41,13 +39,16 @@ import {
   resolveSpawnCommand,
   resolveWindowsEnvironment,
   runsGitWithoutConsole,
-  windowsEnvironmentValueCommand,
   SpawnExecutableResolution,
   WindowsPathRegistry,
   WindowsShellEnvironment,
   type WindowsShellEnvironmentReader,
   XcodeGitLocation,
+  buildEnvironmentCaptureCommand,
+  pathSetup,
+  windowsEnvironmentValueCommand,
 } from "./shell.ts";
+import * as NodeOS from "node:os";
 
 const decodeDesktopHostMessage = Schema.decodeUnknownSync(DesktopHostTelemetryMessage);
 
@@ -91,221 +92,232 @@ describe("buildEnvironmentCaptureCommand", () => {
 
 describe("readEnvironmentFromLoginShell", () => {
   // Opt in with an explicit binary, like the provider live probes; CI need not install Nu.
-  it.runIf(process.env.SUNBRINGER_TEST_NU_PATH !== undefined)(
+  effectIt.effect.runIf(process.env.SUNBRINGER_TEST_NU_PATH !== undefined)(
     "captures Nushell PATH and multiline values without external tools",
-    () => {
-      const shell = process.env.SUNBRINGER_TEST_NU_PATH!;
-      const home = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "t3-nu-env-"));
-      try {
-        const toolPath = NodePath.join(home, "nu tools", "bin");
-        const extraToolPath = NodePath.join(home, "extra-tools", "bin");
-        NodeFS.mkdirSync(toolPath, { recursive: true });
-        NodeFS.mkdirSync(extraToolPath, { recursive: true });
-        const config = NodePath.join(home, "config.nu");
-        const envConfig = NodePath.join(home, "env.nu");
-        NodeFS.writeFileSync(envConfig, "");
-        NodeFS.writeFileSync(
-          config,
-          [
-            `$env.PATH = [${JSON.stringify(toolPath)}, "~/extra-tools/bin", "rel/dir", ""]`,
-            '$env.CUSTOM_VAR = "  first\\nsecond  "',
-            '$env.EMPTY_VAR = ""',
-            'print "startup noise"',
-          ].join("\n"),
-        );
+    () =>
+      Effect.gen(function* () {
+        const shell = process.env.SUNBRINGER_TEST_NU_PATH!;
+        const home = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "t3-nu-env-"));
+        try {
+          const toolPath = NodePath.join(home, "nu tools", "bin");
+          const extraToolPath = NodePath.join(home, "extra-tools", "bin");
+          NodeFS.mkdirSync(toolPath, { recursive: true });
+          NodeFS.mkdirSync(extraToolPath, { recursive: true });
+          const config = NodePath.join(home, "config.nu");
+          const envConfig = NodePath.join(home, "env.nu");
+          NodeFS.writeFileSync(envConfig, "");
+          NodeFS.writeFileSync(
+            config,
+            [
+              `$env.PATH = [${JSON.stringify(toolPath)}, "~/extra-tools/bin", "rel/dir", ""]`,
+              '$env.CUSTOM_VAR = "  first\\nsecond  "',
+              '$env.EMPTY_VAR = ""',
+              'print "startup noise"',
+            ].join("\n"),
+          );
 
-        expect(
-          readEnvironmentFromLoginShell(
-            shell,
-            ["MISSING_VAR", "PATH", "EMPTY_VAR", "CUSTOM_VAR"],
-            (file, args, options) =>
-              NodeChildProcess.execFileSync(
-                file,
-                ["--no-history", "--config", config, "--env-config", envConfig, ...args],
-                {
-                  ...options,
-                  env: { HOME: home, XDG_CONFIG_HOME: home, PATH: toolPath },
-                },
-              ),
-          ),
-        ).toEqual({
-          PATH: `${toolPath}:${extraToolPath}:rel/dir:`,
-          CUSTOM_VAR: "  first\nsecond  ",
-        });
-      } finally {
-        NodeFS.rmSync(home, { recursive: true, force: true });
-      }
-    },
+          expect(
+            yield* readEnvironmentFromLoginShell(
+              shell,
+              ["MISSING_VAR", "PATH", "EMPTY_VAR", "CUSTOM_VAR"],
+              (file, args) =>
+                Effect.sync(() =>
+                  NodeChildProcess.execFileSync(
+                    file,
+                    ["--no-history", "--config", config, "--env-config", envConfig, ...args],
+                    {
+                      encoding: "utf8",
+                      env: { HOME: home, XDG_CONFIG_HOME: home, PATH: toolPath },
+                    },
+                  ),
+                ),
+            ),
+          ).toEqual({
+            PATH: `${toolPath}:${extraToolPath}:rel/dir:`,
+            CUSTOM_VAR: "  first\nsecond  ",
+          });
+        } finally {
+          NodeFS.rmSync(home, { recursive: true, force: true });
+        }
+      }),
   );
 
-  it.runIf(NodeFS.existsSync("/bin/bash"))(
+  effectIt.effect.runIf(NodeFS.existsSync("/bin/bash"))(
     "captures values when the profile replaces PATH and a DEBUG trap echoes commands",
-    () => {
-      const home = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "t3-bash-env-"));
-      try {
-        const tools = NodePath.join(home, "tools 'quoted $dir");
-        NodeFS.mkdirSync(tools);
-        const printenv = NodeChildProcess.execFileSync("/bin/bash", ["-c", "type -P printenv"], {
-          encoding: "utf8",
-          env: { PATH: process.env.PATH },
-        }).trim();
-        NodeFS.symlinkSync(printenv, NodePath.join(tools, "printenv"));
-        vi.stubEnv("PATH", tools);
-        const shellPath = NodePath.join(home, "bin");
-        const bashEnv = NodePath.join(home, "env.bash");
-        NodeFS.writeFileSync(
-          bashEnv,
-          [
-            `export PATH='${shellPath.replaceAll("'", "'\\''")}'`,
-            // Simulate a non-FHS host while retaining the real executable in its private prefix.
-            "function /usr/bin/printenv { return 127; }",
-            `trap 'echo -ne "\\033]0;\${BASH_COMMAND}\\007"' DEBUG`,
-          ].join("\n"),
-        );
+    () =>
+      Effect.gen(function* () {
+        const home = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "t3-bash-env-"));
+        try {
+          const tools = NodePath.join(home, "tools 'quoted $dir");
+          NodeFS.mkdirSync(tools);
+          const printenv = NodeChildProcess.execFileSync("/bin/bash", ["-c", "type -P printenv"], {
+            encoding: "utf8",
+            env: { PATH: process.env.PATH },
+          }).trim();
+          NodeFS.symlinkSync(printenv, NodePath.join(tools, "printenv"));
+          vi.stubEnv("PATH", tools);
+          const shellPath = NodePath.join(home, "bin");
+          const bashEnv = NodePath.join(home, "env.bash");
+          NodeFS.writeFileSync(
+            bashEnv,
+            [
+              `export PATH='${shellPath.replaceAll("'", "'\\''")}'`,
+              // Simulate a non-FHS host while retaining the real executable in its private prefix.
+              "function /usr/bin/printenv { return 127; }",
+              `trap 'echo -ne "\\033]0;\${BASH_COMMAND}\\007"' DEBUG`,
+            ].join("\n"),
+          );
 
-        expect(
-          readEnvironmentFromLoginShell(
-            "/bin/bash",
-            ["XDG_DATA_HOME", "PATH"],
-            // Load only this profile, independent of the host's login and non-interactive startup files.
-            (file, [, command = ""], options) =>
-              NodeChildProcess.execFileSync(file, ["-c", `. "$1"; ${command}`, "bash", bashEnv], {
-                ...options,
-                env: { HOME: home, PATH: tools, TERM: "dumb" },
-              }),
-          ),
-        ).toEqual({ PATH: shellPath });
-      } finally {
-        vi.unstubAllEnvs();
-        NodeFS.rmSync(home, { recursive: true, force: true });
-      }
-    },
+          expect(
+            yield* readEnvironmentFromLoginShell(
+              "/bin/bash",
+              ["XDG_DATA_HOME", "PATH"],
+              // Load only this profile, independent of the host's login and non-interactive startup files.
+              (file, [, command = ""]) =>
+                Effect.sync(() =>
+                  NodeChildProcess.execFileSync(
+                    file,
+                    ["-c", `. "$1"; ${command}`, "bash", bashEnv],
+                    {
+                      encoding: "utf8",
+                      env: { HOME: home, PATH: tools, TERM: "dumb" },
+                    },
+                  ),
+                ),
+            ),
+          ).toEqual({ PATH: shellPath });
+        } finally {
+          vi.unstubAllEnvs();
+          NodeFS.rmSync(home, { recursive: true, force: true });
+        }
+      }),
   );
 
-  it.runIf(NodeFS.existsSync("/usr/bin/fish"))(
+  effectIt.effect.runIf(NodeFS.existsSync("/usr/bin/fish"))(
     "captures values from fish when the inherited PATH has backslashes and quotes",
-    () => {
-      const path = process.env.PATH ?? "";
-      vi.stubEnv("PATH", `${path}:/opt/a\\b'c\\`);
-      try {
+    () =>
+      Effect.gen(function* () {
+        const path = process.env.PATH ?? "";
+        vi.stubEnv("PATH", `${path}:/opt/a\\b'c\\`);
+        try {
+          expect(
+            yield* readEnvironmentFromLoginShell(
+              "/usr/bin/fish",
+              ["PATH"],
+              (file, [, command = ""]) =>
+                Effect.sync(() =>
+                  NodeChildProcess.execFileSync(file, ["--no-config", "-c", command], {
+                    encoding: "utf8",
+                    env: { PATH: path },
+                  }),
+                ),
+            ),
+          ).toEqual({ PATH: path });
+        } finally {
+          vi.unstubAllEnvs();
+        }
+      }),
+  );
+
+  effectIt.effect.runIf(NodeFS.existsSync("/bin/bash"))(
+    "keeps PATH entries that contain the capture end marker",
+    () =>
+      Effect.gen(function* () {
+        const path = "/opt/__T3CODE_ENV_PATH_END__/bin:/usr/bin:/bin";
         expect(
-          readEnvironmentFromLoginShell(
-            "/usr/bin/fish",
-            ["PATH"],
-            (file, [, command = ""], options) =>
-              NodeChildProcess.execFileSync(file, ["--no-config", "-c", command], {
-                ...options,
+          yield* readEnvironmentFromLoginShell("/bin/bash", ["PATH"], (file, [, command = ""]) =>
+            Effect.sync(() =>
+              NodeChildProcess.execFileSync(file, ["--noprofile", "--norc", "-c", command], {
+                encoding: "utf8",
                 env: { PATH: path },
               }),
+            ),
           ),
         ).toEqual({ PATH: path });
-      } finally {
-        vi.unstubAllEnvs();
-      }
-    },
+      }),
   );
 
-  it.runIf(NodeFS.existsSync("/bin/bash"))(
-    "keeps PATH entries that contain the capture end marker",
-    () => {
-      const path = "/opt/__T3CODE_ENV_PATH_END__/bin:/usr/bin:/bin";
+  effectIt.effect("reads CRLF-framed values that contain the capture end marker", () =>
+    Effect.gen(function* () {
+      const output = [
+        "__T3CODE_ENV_PATH_START__",
+        "/opt/__T3CODE_ENV_PATH_END__/bin:/usr/bin",
+        "__T3CODE_ENV_PATH_END__",
+        "",
+      ].join("\r\n");
+
       expect(
-        readEnvironmentFromLoginShell("/bin/bash", ["PATH"], (file, [, command = ""], options) =>
-          NodeChildProcess.execFileSync(file, ["--noprofile", "--norc", "-c", command], {
-            ...options,
-            env: { PATH: path },
-          }),
-        ),
-      ).toEqual({ PATH: path });
-    },
+        yield* readEnvironmentFromLoginShell("/bin/zsh", ["PATH"], () => Effect.succeed(output)),
+      ).toEqual({
+        PATH: "/opt/__T3CODE_ENV_PATH_END__/bin:/usr/bin",
+      });
+    }),
   );
 
-  it("reads CRLF-framed values that contain the capture end marker", () => {
-    const output = [
-      "__T3CODE_ENV_PATH_START__",
-      "/opt/__T3CODE_ENV_PATH_END__/bin:/usr/bin",
-      "__T3CODE_ENV_PATH_END__",
-      "",
-    ].join("\r\n");
+  effectIt.effect("extracts multiple environment variables from a login shell command", () =>
+    Effect.gen(function* () {
+      const probe = vi.fn<PosixProbe>(() =>
+        Effect.succeed(
+          [
+            "__T3CODE_ENV_PATH_START__",
+            "/a:/b",
+            "__T3CODE_ENV_PATH_END__",
+            "__T3CODE_ENV_SSH_AUTH_SOCK_START__",
+            "/tmp/secretive.sock",
+            "__T3CODE_ENV_SSH_AUTH_SOCK_END__",
+          ].join("\n"),
+        ),
+      );
 
-    expect(readEnvironmentFromLoginShell("/bin/zsh", ["PATH"], () => output)).toEqual({
-      PATH: "/opt/__T3CODE_ENV_PATH_END__/bin:/usr/bin",
-    });
-  });
+      expect(
+        yield* readEnvironmentFromLoginShell("/bin/zsh", ["PATH", "SSH_AUTH_SOCK"], probe),
+      ).toEqual({ PATH: "/a:/b", SSH_AUTH_SOCK: "/tmp/secretive.sock" });
+      expect(probe).toHaveBeenCalledOnce();
+      expect(probe).toHaveBeenCalledWith(
+        "/bin/zsh",
+        ["-ilc", expect.any(String)],
+        Duration.seconds(5),
+      );
+    }),
+  );
 
-  it("extracts multiple environment variables from a login shell command", () => {
-    const execFile = vi.fn<
-      (
-        file: string,
-        args: ReadonlyArray<string>,
-        options: { encoding: "utf8"; timeout: number },
-      ) => string
-    >(() =>
-      [
-        "__T3CODE_ENV_PATH_START__",
-        "/a:/b",
-        "__T3CODE_ENV_PATH_END__",
-        "__T3CODE_ENV_SSH_AUTH_SOCK_START__",
-        "/tmp/secretive.sock",
-        "__T3CODE_ENV_SSH_AUTH_SOCK_END__",
-      ].join("\n"),
-    );
+  effectIt.effect("omits environment variables that are missing or empty", () =>
+    Effect.gen(function* () {
+      const probe: PosixProbe = () =>
+        Effect.succeed(
+          [
+            "__T3CODE_ENV_PATH_START__",
+            "/a:/b",
+            "__T3CODE_ENV_PATH_END__",
+            "__T3CODE_ENV_SSH_AUTH_SOCK_START__",
+            "__T3CODE_ENV_SSH_AUTH_SOCK_END__",
+          ].join("\n"),
+        );
 
-    expect(readEnvironmentFromLoginShell("/bin/zsh", ["PATH", "SSH_AUTH_SOCK"], execFile)).toEqual({
-      PATH: "/a:/b",
-      SSH_AUTH_SOCK: "/tmp/secretive.sock",
-    });
-    expect(execFile).toHaveBeenCalledTimes(1);
-    expect(execFile).toHaveBeenCalledWith("/bin/zsh", expect.any(Array), {
-      encoding: "utf8",
-      timeout: 5000,
-      killSignal: "SIGKILL",
-      detached: true,
-      stdio: ["ignore", "pipe", "ignore"],
-    });
-  });
+      expect(
+        yield* readEnvironmentFromLoginShell("/bin/zsh", ["PATH", "SSH_AUTH_SOCK"], probe),
+      ).toEqual({
+        PATH: "/a:/b",
+      });
+    }),
+  );
 
-  it("omits environment variables that are missing or empty", () => {
-    const execFile = vi.fn<
-      (
-        file: string,
-        args: ReadonlyArray<string>,
-        options: { encoding: "utf8"; timeout: number },
-      ) => string
-    >(() =>
-      [
-        "__T3CODE_ENV_PATH_START__",
-        "/a:/b",
-        "__T3CODE_ENV_PATH_END__",
-        "__T3CODE_ENV_SSH_AUTH_SOCK_START__",
-        "__T3CODE_ENV_SSH_AUTH_SOCK_END__",
-      ].join("\n"),
-    );
+  effectIt.effect("preserves multiline values and surrounding whitespace", () =>
+    Effect.gen(function* () {
+      const probe: PosixProbe = () =>
+        Effect.succeed(
+          [
+            "__T3CODE_ENV_CUSTOM_VAR_START__",
+            "  first\nsecond  ",
+            "__T3CODE_ENV_CUSTOM_VAR_END__",
+          ].join("\n"),
+        );
 
-    expect(readEnvironmentFromLoginShell("/bin/zsh", ["PATH", "SSH_AUTH_SOCK"], execFile)).toEqual({
-      PATH: "/a:/b",
-    });
-  });
-
-  it("preserves multiline values and surrounding whitespace", () => {
-    const execFile = vi.fn<
-      (
-        file: string,
-        args: ReadonlyArray<string>,
-        options: { encoding: "utf8"; timeout: number },
-      ) => string
-    >(() =>
-      [
-        "__T3CODE_ENV_CUSTOM_VAR_START__",
-        "  first\nsecond  ",
-        "__T3CODE_ENV_CUSTOM_VAR_END__",
-      ].join("\n"),
-    );
-
-    expect(readEnvironmentFromLoginShell("/bin/zsh", ["CUSTOM_VAR"], execFile)).toEqual({
-      CUSTOM_VAR: "  first\nsecond  ",
-    });
-  });
+      expect(yield* readEnvironmentFromLoginShell("/bin/zsh", ["CUSTOM_VAR"], probe)).toEqual({
+        CUSTOM_VAR: "  first\nsecond  ",
+      });
+    }),
+  );
 });
 
 describe("listLoginShellCandidates", () => {

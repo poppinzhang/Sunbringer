@@ -1,16 +1,29 @@
+import * as CodexSampleUsage from "./CodexSampleUsage.ts";
 // oxlint-disable effecttsgo/node-builtin-import -- the suite seeds and grows real
 // transcript trees on disk, outside the service's Effect FileSystem.
-import * as CodexSampleUsage from "./CodexSampleUsage.ts";
 import * as NodeFSP from "node:fs/promises";
-import * as NodeFS from "node:fs";
-import * as NodeModule from "node:module";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 import * as NodeSqlite from "node:sqlite";
 import * as NodeZlib from "node:zlib";
+import { assert, describe, it } from "@effect/vitest";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as HostProcess from "@t3tools/shared/HostProcess";
+import { mergeUsage } from "@t3tools/shared/usageMerge";
+import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import {
+  ProviderDriverKind,
+  ProviderInstanceId,
+  type ProviderInstanceConfig,
+} from "@t3tools/contracts/providerInstance";
+import { SecretProviderId } from "@t3tools/contracts/secretReference";
+import {
+  UsageDay,
+  type UsageSource,
+  type UsageSummary,
+  type UsageSummaryInput,
+} from "@t3tools/contracts/usage";
 import * as Duration from "effect/Duration";
 import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
@@ -28,6 +41,9 @@ import * as TestClock from "effect/testing/TestClock";
 import * as Tracer from "effect/Tracer";
 import * as SqlClient from "effect/sql/SqlClient";
 import * as Statement from "effect/sql/Statement";
+import * as HttpClient from "effect/http/HttpClient";
+import * as HttpClientRequest from "effect/http/HttpClientRequest";
+import * as HttpClientResponse from "effect/http/HttpClientResponse";
 import * as ServerConfig from "../config.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as Sqlite from "../persistence/Sqlite.ts";
@@ -40,24 +56,12 @@ import * as HostPowerMonitor from "../background/HostPowerMonitor.ts";
 import * as AntigravityUsage from "../provider/Drivers/AntigravityUsage.ts";
 import * as ProviderHostLive from "../provider/ProviderHostLive.ts";
 import * as ProviderHost from "@t3tools/provider-core/server/ProviderHost";
-import * as UsageService from "./UsageService.ts";
-import { assert, describe, it } from "@effect/vitest";
-import { mergeUsage } from "@t3tools/shared/usageMerge";
-import {
-  EnvironmentId,
-  ProviderDriverKind,
-  type ProviderInstanceConfig,
-  ProviderInstanceId,
-  SecretProviderId,
-  UsageDay,
-  type UsageSource,
-  type UsageSummary,
-  type UsageSummaryInput,
-} from "@t3tools/contracts";
-import { HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http";
 import { totalTokens, type UsageRecord } from "@t3tools/provider-core/server/usage";
+import * as UsageService from "./UsageService.ts";
 import { MuseUsageHome } from "@t3tools/provider-muse/server";
 import { SCAN_CACHE_FILE_NAME, makeScanCacheWriter } from "./usageScanCache.ts";
+import * as NodeFS from "node:fs";
+import * as NodeModule from "node:module";
 import { vi } from "vite-plus/test";
 import { SpawnExecutableResolution } from "@t3tools/shared/shell";
 import { DESKTOP_HOST_SCOPE_ENV, physicalSourceIdOf } from "./usageTranscriptReader.ts";
@@ -1302,6 +1306,9 @@ describe("UsageService", () => {
           },
         };
         const auxiliary = [
+          // Skipped, while the unattributed entries after them still count.
+          { ...parent, id: "faux", message: { ...parent.message, provider: "faux" } },
+          { type: "usage", id: "faux-usage", provider: "faux", model: "faux-1", usage },
           {
             type: "message",
             id: "tool",
@@ -1529,6 +1536,119 @@ describe("UsageService", () => {
         ],
       );
     }),
+  );
+
+  it.effect(
+    "counts Copilot calls once across forks and prices tokens independently of premium requests",
+    () =>
+      Effect.gen(function* () {
+        const { home, settings } = yield* setup;
+        const root = NodePath.join(home, "work-copilot", "session-state");
+        const call = (id: string, sourceSessionId: string, model: string) =>
+          encodeUnknownJsonString({
+            type: "session.usage_record",
+            id,
+            timestamp: "2026-08-01T10:15:00Z",
+            data: {
+              usage: {
+                accounting: { sourceSessionId },
+                model,
+                cost: 1,
+                inputTokens: 100,
+                cacheReadTokens: 60,
+                cacheWriteTokens: 10,
+                outputTokens: 20,
+                reasoningTokens: 8,
+              },
+            },
+          }) + "\n";
+        const original = call("a", "parent", "claude-example-7.3");
+        const child = call("b", "child", "unknown-model");
+        const fork = NodePath.join(root, "fork", "events.jsonl");
+        yield* Effect.promise(async () => {
+          await NodeFSP.mkdir(NodePath.join(root, "parent"), { recursive: true });
+          await NodeFSP.mkdir(NodePath.dirname(fork), { recursive: true });
+          await NodeFSP.writeFile(NodePath.join(root, "parent", "events.jsonl"), original + child);
+          await NodeFSP.writeFile(fork, original + child + call("c", "fork", "claude-example-7.3"));
+          await NodeFSP.writeFile(
+            NodePath.join(root, "other.jsonl"),
+            call("d", "other", "unexpected"),
+          );
+        });
+        yield* Effect.gen(function* () {
+          const id = ProviderInstanceId.make("copilot-work");
+          const config = yield* ServerSettings.ServerSettingsService;
+          const defaults = (yield* config.getSettings).providerInstances;
+          const setAccess = (
+            usageAccess?: "allowed" | "denied",
+            directory = NodePath.dirname(root),
+          ) =>
+            config.updateSettings({
+              providerInstances: {
+                ...defaults,
+                [id]: {
+                  driver: ProviderDriverKind.make("githubCopilot"),
+                  enabled: true,
+                  environment: [{ name: "COPILOT_HOME", value: directory, sensitive: false }],
+                  ...(usageAccess ? { usageAccess } : {}),
+                },
+              },
+            });
+          yield* setAccess();
+          const service = yield* UsageService.make;
+          const read = (reader: typeof service) =>
+            reader.readSummary({ ...WINDOW, awaitRefresh: true });
+          const pending = yield* read(service);
+          assert.deepStrictEqual(pending.accessRequests?.find((r) => r.instanceId === id)?.paths, [
+            root,
+          ]);
+          assert.isEmpty(pending.buckets);
+          yield* setAccess("allowed");
+          const first = yield* read(service);
+          assert.lengthOf(first.buckets, 2);
+          const priced = first.buckets.find((b) => b.model === "claude-example-7.3");
+          assert.strictEqual(priced?.provider, "githubCopilot");
+          assert.strictEqual(priced?.records, 2);
+          assert.deepStrictEqual(priced?.totals, {
+            uncachedInputTokens: 60,
+            cachedInputTokens: 120,
+            cacheCreationTokens: 20,
+            outputTokens: 40,
+            reasoningTokens: 16,
+          });
+          assert.closeTo(priced?.costUsd ?? NaN, 0.000352, 1e-12);
+          assert.strictEqual(
+            first.buckets.find((b) => b.model === "unknown-model")?.unpricedRecords,
+            1,
+          );
+          yield* service.awaitPersisted;
+          yield* Effect.promise(() => NodeFSP.appendFile(fork, call("e", "fork", "unknown-model")));
+          const restarted = yield* UsageService.make;
+          assert.strictEqual(totalOutputTokens(yield* read(restarted)), 80);
+          yield* restarted.awaitPersisted;
+          yield* setAccess("allowed", NodePath.join(home, "other-copilot"));
+          const moved = yield* UsageService.make;
+          assert.isEmpty((yield* moved.readSummary({ ...WINDOW, provisional: true })).buckets);
+          yield* setAccess("denied");
+          assert.isEmpty((yield* read(restarted)).buckets);
+        }).pipe(
+          Effect.provide(
+            layerService({
+              prefix: "usage-copilot",
+              home,
+              settings,
+              ratesDocument: {
+                "claude-example-7-3": {
+                  input_cost_per_token: 0.000002,
+                  output_cost_per_token: 0.000004,
+                  cache_read_input_token_cost: 0.0000001,
+                  cache_creation_input_token_cost: 0.000003,
+                },
+              },
+            }),
+          ),
+        );
+      }).pipe(Effect.scoped),
   );
 
   it.effect(

@@ -6,7 +6,8 @@ import {
   QUIT_HOLD_DURATION_MS,
 } from "./QuitHold.ts";
 import type { QuitHoldKeyInput } from "./QuitHold.ts";
-import type { QuitConfirmationMode, QuitShortcutHintEvent } from "@t3tools/contracts";
+import type { QuitShortcutHintEvent } from "@t3tools/contracts/ipc";
+import type { QuitConfirmationMode } from "@t3tools/contracts/settings";
 
 const DOUBLE_CLICK_DOWN = { state: "down", mode: "double-click" } as const;
 const UP = { state: "up" } as const;

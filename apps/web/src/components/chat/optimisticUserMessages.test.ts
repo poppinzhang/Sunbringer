@@ -1,16 +1,15 @@
-import { MessageId, ThreadId } from "@t3tools/contracts";
-import { AtomRegistry } from "effect/reactivity";
+import { MessageId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import { describe, expect, it, vi } from "vite-plus/test";
-
 import type { ChatMessage } from "../../types";
 import {
   applyOptimisticUserMessagesAction,
-  createOptimisticBlobPreviews,
   dropOptimisticHandoff,
   emptyOptimisticUserMessages,
-  loadedHandoffMessageIdsAtom,
   reconcileOptimisticUserMessages,
+  createOptimisticBlobPreviews,
+  loadedHandoffMessageIdsAtom,
 } from "./optimisticUserMessages";
+import * as AtomRegistry from "effect/reactivity/AtomRegistry";
 
 const threadA = ThreadId.make("thread-a");
 const threadB = ThreadId.make("thread-b");

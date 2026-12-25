@@ -1,6 +1,6 @@
 import "~/index.css";
 
-import { EnvironmentId, ThreadId } from "@t3tools/contracts";
+import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import { DEFAULT_RESOLVED_KEYBINDINGS } from "@t3tools/shared/keybindings";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { commands, page, userEvent } from "vite-plus/test/browser";
@@ -36,6 +36,7 @@ function trackpad() {
       onTrackpadScrollBegin: subscribe(begin),
       onTrackpadScrollEnd: subscribe(end),
       onMenuAction: () => () => {},
+      getWindowZoomFactor: () => 1,
     },
     scroll(target: Element, deltas: readonly number[]) {
       let scroller: Element | null = target;

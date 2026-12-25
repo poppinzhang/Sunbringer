@@ -1,6 +1,16 @@
-import { scopedThreadKey, scopeProjectRef } from "@t3tools/client-runtime/environment";
-import { EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts";
+import { EnvironmentId, ThreadId, ProjectId } from "@t3tools/contracts/baseSchemas";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
+import { useComposerDraftStore, DraftId } from "./composerDraftStore";
+import {
+  recordFaviconForThread,
+  resetBrowserFaviconsForTests,
+  useBrowserFaviconStore,
+  lookupFavicon,
+  lookupFaviconForThread,
+  recordFaviconForProject,
+  resolveBrowserFaviconStorage,
+} from "./browserFaviconStore";
+import { scopedThreadKey, scopeProjectRef } from "@t3tools/client-runtime/environment";
 
 const metadata = vi.hoisted(() => ({
   projectId: null as string | null,
@@ -16,17 +26,6 @@ vi.mock("~/state/session", () => ({
   readPreparedConnection: () =>
     metadata.httpBaseUrl ? { httpBaseUrl: metadata.httpBaseUrl } : null,
 }));
-
-import { DraftId, useComposerDraftStore } from "./composerDraftStore";
-import {
-  lookupFavicon,
-  lookupFaviconForThread,
-  recordFaviconForProject,
-  recordFaviconForThread,
-  resetBrowserFaviconsForTests,
-  resolveBrowserFaviconStorage,
-  useBrowserFaviconStore,
-} from "./browserFaviconStore";
 
 const environmentId = EnvironmentId.make("env-1");
 const projectRef = scopeProjectRef(environmentId, ProjectId.make("project-1"));

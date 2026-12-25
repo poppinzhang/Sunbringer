@@ -1,26 +1,23 @@
-import {
-  DEFAULT_MODEL_BY_PROVIDER,
-  DEFAULT_SERVER_SETTINGS,
-  ProjectId,
-  ProviderDriverKind,
-  ProviderInstanceId,
-  type ServerProvider,
-} from "@t3tools/contracts";
+import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import type { ServerProvider } from "@t3tools/contracts/server";
 import { describe, expect, it } from "vite-plus/test";
 import {
   applyProviderInstanceSettings,
-  brandProviderInstanceEntries,
-  deriveProviderEntriesByEnvironment,
   deriveProviderInstanceEntries,
   getDefaultProviderInstanceModel,
   isProviderInstancePickerReady,
-  providerInstanceEntriesFor,
-  resolveAutoDispatchDefaultAgent,
   resolveDefaultProviderModelSelection,
   resolveProviderInstanceInitials,
   resolveSelectableProviderInstance,
+  brandProviderInstanceEntries,
+  deriveProviderEntriesByEnvironment,
+  providerInstanceEntriesFor,
+  resolveAutoDispatchDefaultAgent,
   shouldShowInstanceBadge,
 } from "./providerInstances";
+import { ProjectId } from "@t3tools/contracts/baseSchemas";
+import { DEFAULT_MODEL_BY_PROVIDER } from "@t3tools/contracts/model";
+import { DEFAULT_SERVER_SETTINGS } from "@t3tools/contracts/settings";
 
 function provider(input: {
   provider: ProviderDriverKind;

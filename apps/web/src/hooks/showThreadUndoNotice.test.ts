@@ -1,9 +1,6 @@
-import { Cause } from "effect";
-import { AsyncResult } from "effect/reactivity";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
-
 import { toastManager } from "../components/ui/toast";
-import { announce, cancelAnnouncement } from "../lib/announce";
 import {
   releaseThreadUndoShortcut,
   showThreadUndoNotice,
@@ -11,6 +8,8 @@ import {
   useThreadUndoNotice,
 } from "./showThreadUndoNotice";
 import * as ThreadUndo from "@t3tools/client-runtime/state/thread-undo";
+import * as Cause from "effect/Cause";
+import { announce, cancelAnnouncement } from "../lib/announce";
 
 vi.mock("../lib/announce", () => ({ announce: vi.fn(), cancelAnnouncement: vi.fn() }));
 

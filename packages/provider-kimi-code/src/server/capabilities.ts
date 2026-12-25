@@ -1,4 +1,4 @@
-import type { OrchestrationV2ProviderCapabilities } from "@t3tools/contracts";
+import type { OrchestrationV2ProviderCapabilities } from "@t3tools/contracts/orchestrationV2";
 import { AcpProviderCapabilities } from "@t3tools/provider-acp/server/capabilities";
 
 // Kimi's session/fork keeps the source thread's cwd and MCP servers, so disable native fork

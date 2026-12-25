@@ -1,21 +1,20 @@
+import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
 import {
-  AuthOrchestrationOperateScope,
-  DEFAULT_SERVER_SETTINGS,
   EnvironmentId,
   MessageId,
   ProjectId,
-  ProviderDriverKind,
-  ProviderInstanceId,
   RunId,
   RuntimeRequestId,
   ThreadId,
   TurnItemId,
-  type ModelSelection,
-  type OrchestrationMessageContext,
-  type OrchestrationV2ThreadProjection,
-  type RuntimeMode,
-  type ServerConfig,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/baseSchemas";
+import type { OrchestrationMessageContext } from "@t3tools/contracts/composerContext";
+import type { ModelSelection } from "@t3tools/contracts/modelSelection";
+import type { OrchestrationV2ThreadProjection } from "@t3tools/contracts/orchestrationV2";
+import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import type { RuntimeMode } from "@t3tools/contracts/providerPolicy";
+import type { ServerConfig } from "@t3tools/contracts/server";
+import { DEFAULT_SERVER_SETTINGS } from "@t3tools/contracts/settings";
 import {
   v2Now,
   v2Projection,
@@ -23,13 +22,28 @@ import {
 import type { DraftComposerImageAttachment } from "../lib/composerImages";
 import type { QueuedRunEdit } from "./queued-run-edit";
 import type { PendingThreadRequests } from "@t3tools/client-runtime/state/thread-requests";
-import {
-  makeThreadRequestsResolvedAnnouncer,
-  sendApprovalFeedback,
-} from "@t3tools/client-runtime/state/thread-requests";
-import { DateTime } from "effect";
-import { AsyncResult, type Atom } from "effect/reactivity";
+import { sendApprovalFeedback } from "@t3tools/client-runtime/state/thread-requests";
+import * as DateTime from "effect/DateTime";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import type * as Atom from "effect/reactivity/Atom";
 import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
+import { Alert } from "react-native";
+import { useThreadComposerState } from "./use-thread-composer-state";
+import { useSelectedThreadRequests } from "./use-selected-thread-requests";
+import { appAtomRegistry } from "./atom-registry";
+import {
+  questionAttachmentDraftKey,
+  questionAttachmentPreparationAtom,
+} from "./question-attachments";
+import { appendComposerDraftText, composerDraftsAtom } from "./use-composer-drafts";
+import { makeThreadRequestsResolvedAnnouncer } from "@t3tools/client-runtime/state/thread-requests";
+import { startQuestionImagePreparation } from "./question-attachment-preparation";
+import {
+  abortComposerDraftOperations,
+  startComposerDraftOperation,
+} from "./composerDraftOperations";
+import { queuedEditDraftKey } from "./queued-edit-draft-key";
+import { scopedThreadKey } from "../lib/scopedEntities";
 
 const state = vi.hoisted(() => ({
   grantedEnvironments: new Set<string>(),
@@ -61,6 +75,7 @@ const state = vi.hoisted(() => ({
   >,
   approve: vi.fn(),
   answer: vi.fn(),
+  dismiss: vi.fn(),
   feedback: vi.fn(),
   updateSettings: vi.fn(),
   question: {
@@ -178,9 +193,15 @@ vi.mock("./use-thread-selection", () => ({
 vi.mock("./use-thread-detail", () => ({
   useSelectedThreadProjection: () =>
     state.projection === null ? null : { projection: state.projection },
-  useSelectedQuietThreadStructure: () =>
+  useSelectedThreadOutline: () =>
     state.projection === null ? null : { projection: state.projection },
-  useSelectedQuietVisibleTurnItems: () => [],
+  useQuietThreadStructure: (ref: unknown) =>
+    ref === null || state.projection === null ? null : { projection: state.projection },
+  useQuietVisibleTurnItems: () => [],
+  useThreadStructureValue: <A>(ref: unknown, select: (structure: unknown) => A) =>
+    select(ref === null ? null : state.projection),
+  useQuietVisibleTurnItemsValue: <A>(_ref: unknown, select: (rows: ReadonlyArray<never>) => A) =>
+    select([]),
   useSelectedThreadPendingRequests: () => state.pendingRequests,
 }));
 vi.mock("./use-atom-command", () => ({ useAtomCommand: <A>(command: A) => command }));
@@ -196,6 +217,7 @@ vi.mock("./threads", async () => {
     threadEnvironment: {
       respondToApproval: state.approve,
       respondToUserInput: state.answer,
+      dismissUserInput: state.dismiss,
       uploadFeedback: state.feedback,
       editQueuedRun: state.editQueuedRun,
     },
@@ -257,24 +279,6 @@ vi.mock("../lib/commandMetadata", () => ({
 vi.mock("../lib/copyTextWithHaptic", () => ({ copyTextWithHaptic: vi.fn() }));
 vi.mock("./use-remote-environment-registry", () => ({ setPendingConnectionError: vi.fn() }));
 
-import { Alert } from "react-native";
-import { useThreadComposerState } from "./use-thread-composer-state";
-import { useSelectedThreadRequests } from "./use-selected-thread-requests";
-import { startQuestionImagePreparation } from "./question-attachment-preparation";
-import {
-  abortComposerDraftOperations,
-  startComposerDraftOperation,
-} from "./composerDraftOperations";
-import { queuedEditDraftKey } from "./queued-edit-draft-key";
-import { scopedThreadKey } from "../lib/scopedEntities";
-
-import { appAtomRegistry } from "./atom-registry";
-import {
-  questionAttachmentDraftKey,
-  questionAttachmentPreparationAtom,
-} from "./question-attachments";
-import { appendComposerDraftText, composerDraftsAtom } from "./use-composer-drafts";
-
 const NO_SIDE_CHATS = { startSideChat: async () => false };
 
 beforeEach(() => {
@@ -312,6 +316,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   state.approve.mockResolvedValue(AsyncResult.success(undefined));
   state.answer.mockResolvedValue(AsyncResult.success(undefined));
+  state.dismiss.mockResolvedValue(AsyncResult.success(undefined));
   state.feedback.mockResolvedValue(AsyncResult.success({ feedbackId: "feedback" }));
 });
 
@@ -841,10 +846,14 @@ describe("mobile task permissions", () => {
     },
   );
 
-  it.each(["cancelled", "expired"] as const)(
-    "returns a typed custom answer to the thread draft when its question is %s",
-    (status) => {
-      const requestId = RuntimeRequestId.make(`unsent-${status}`);
+  it.each([
+    { closed: "cancelled", status: "cancelled" },
+    { closed: "expired", status: "expired" },
+    { closed: "dismissed", status: "resolved" },
+  ] as const)(
+    "returns a typed custom answer to the thread draft when its question is $closed",
+    async ({ closed, status }) => {
+      const requestId = RuntimeRequestId.make(`unsent-${closed}`);
       const environmentId = EnvironmentId.make("secondary");
       const threadId = ThreadId.make("thread");
       state.draft.text = "";
@@ -867,6 +876,11 @@ describe("mobile task permissions", () => {
         typed,
       );
 
+      if (closed === "dismissed") {
+        state.grantedEnvironments.add(environmentId);
+        await useSelectedThreadRequests().onDismissUserInput();
+        expect(state.dismiss).toHaveBeenCalledOnce();
+      }
       const announce = makeThreadRequestsResolvedAnnouncer(environmentId, threadId);
       announce([{ id: requestId, status: "pending" }]);
       announce([{ id: requestId, status }]);
@@ -949,7 +963,7 @@ it.each(["cancelled", "expired"] as const)(
       threadId,
     )([
       { id: unanswered, status },
-      { id: answered, status: "resolved" },
+      { id: answered, status: "resolved", answers: { language: "Sent" } },
     ]);
     expect(state.appendAttachments).toHaveBeenCalledWith(
       "secondary:thread",

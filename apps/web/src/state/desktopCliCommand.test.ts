@@ -1,5 +1,5 @@
-import type { DesktopCliCommandState } from "@t3tools/contracts";
-import { AtomRegistry } from "effect/reactivity";
+import type { DesktopCliCommandState } from "@t3tools/contracts/ipc";
+import * as AtomRegistry from "effect/reactivity/AtomRegistry";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { afterAll, describe, expect, it, vi } from "vite-plus/test";
 

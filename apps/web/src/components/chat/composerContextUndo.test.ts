@@ -1,16 +1,13 @@
-import {
-  ChatAttachmentId,
-  ComposerContextId,
-  type PreviewAnnotationPayload,
-} from "@t3tools/contracts";
+import type { PreviewAnnotationPayload } from "@t3tools/contracts/ipc";
 import { describe, expect, it } from "vite-plus/test";
-
 import type { ComposerImageAttachment } from "../../composerDraftStore";
 import { buildMessageContext, previewAnnotationContextId } from "../../lib/composerContextRecords";
 import {
   reconcileAttachmentContextReferences,
   type RetainedAttachmentContextPayloads,
 } from "./composerContextUndo";
+import { ChatAttachmentId } from "@t3tools/contracts/chatAttachment";
+import { ComposerContextId } from "@t3tools/contracts/composerContext";
 
 const binary = new File(["binary"], "context.png", { type: "image/png" });
 const image = {

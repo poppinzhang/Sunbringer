@@ -1,12 +1,20 @@
 import {
   AuthOrchestrationOperateScope,
-  AuthProvidersManageScope,
-  EnvironmentId,
   type AuthSessionState,
-} from "@t3tools/contracts";
+  AuthProvidersManageScope,
+} from "@t3tools/contracts/auth";
+import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import * as Cause from "effect/Cause";
-import { AsyncResult, Atom } from "effect/reactivity";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import * as Atom from "effect/reactivity/Atom";
 import { afterEach, beforeEach, expect, it, vi } from "vite-plus/test";
+import { appAtomRegistry } from "./atom-registry";
+import {
+  environmentSession,
+  readEnvironmentScope,
+  useEnvironmentScope,
+  useEnvironmentsWithScope,
+} from "./session";
 
 const harness = vi.hoisted(() => ({ lastAtom: null as Atom.Atom<unknown> | null }));
 vi.mock("react", () => ({ useMemo: <A>(factory: () => A) => factory() }));
@@ -28,14 +36,6 @@ vi.mock("@t3tools/client-runtime/state/session", () => ({
     ),
   }),
 }));
-
-import { appAtomRegistry } from "./atom-registry";
-import {
-  environmentSession,
-  readEnvironmentScope,
-  useEnvironmentScope,
-  useEnvironmentsWithScope,
-} from "./session";
 
 const primary = EnvironmentId.make("primary");
 const secondary = EnvironmentId.make("secondary");

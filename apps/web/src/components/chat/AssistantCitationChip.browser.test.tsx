@@ -1,31 +1,29 @@
 import {
-  ASSISTANT_CITATION_MAX_COMMENT_LENGTH,
   type AssistantCitation,
-  EnvironmentId,
-  MessageId,
-  ThreadId,
-} from "@t3tools/contracts";
+  ASSISTANT_CITATION_MAX_COMMENT_LENGTH,
+} from "@t3tools/contracts/assistantCitations";
+import { EnvironmentId, MessageId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import {
   serializeAssistantCitation,
   withAssistantCitationComment,
 } from "@t3tools/shared/assistantCitations";
 import { createRef, useState, type ReactNode } from "react";
 import { describe, expect, it, vi } from "vite-plus/test";
-import { page, userEvent } from "vite-plus/test/browser";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
-
 import type { AssistantCitationSourceAnchor } from "~/lib/assistantTextSelection";
 import "~/index.css";
 import { act, render } from "../../../test/render";
-import { chooseAudioDestination, chooseTranscriptCleanup } from "../../speech/voiceConsent";
 import {
   ComposerPromptEditorTiptap,
   type ComposerPromptEditorHandle,
 } from "../ComposerPromptEditorTiptap";
 import { ComposerContextActionsContext } from "../composerContextActions";
+import { chooseAudioDestination, chooseTranscriptCleanup } from "../../speech/voiceConsent";
 import { HiddenThreadContext } from "./backgroundThread";
 import { GlobalVoiceInputIndicator } from "./GlobalVoiceInputIndicator";
+import { AssistantCitationChip } from "./AssistantCitationChip";
+import { page, userEvent } from "vite-plus/test/browser";
 
 const mocks = vi.hoisted(() => ({
   observeSource: vi.fn(),
@@ -126,8 +124,6 @@ vi.mock(import("@tanstack/react-router"), async (importOriginal) => ({
   useNavigate: () => vi.fn(),
   Link: (({ children }: { children: ReactNode }) => <a>{children}</a>) as never,
 }));
-
-import { AssistantCitationChip } from "./AssistantCitationChip";
 
 const citation = {
   version: 1 as const,

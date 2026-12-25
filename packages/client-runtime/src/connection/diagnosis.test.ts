@@ -1,13 +1,16 @@
-import { EnvironmentAuthInvalidError, EnvironmentScopeRequiredError } from "@t3tools/contracts";
+import {
+  EnvironmentScopeRequiredError,
+  EnvironmentAuthInvalidError,
+  EnvironmentInternalError,
+} from "@t3tools/contracts/environmentHttp";
 import { describe, expect, it } from "@effect/vitest";
-
-import { connectionDiagnosisText, presentConnectionDiagnosis } from "./diagnosis.ts";
+import { presentConnectionDiagnosis, connectionDiagnosisText } from "./diagnosis.ts";
 import { mapRemoteDpopEnvironmentError, mapRemoteEnvironmentError } from "./errors.ts";
 import {
   AVAILABLE_CONNECTION_STATE,
-  ConnectionBlockedError,
   type ConnectionAttemptError,
   type SupervisorConnectionState,
+  ConnectionBlockedError,
 } from "./model.ts";
 import { RemoteEnvironmentAuthFetchError } from "../rpc/http.ts";
 
@@ -61,6 +64,19 @@ describe("presentConnectionDiagnosis", () => {
     expect(diagnosis?.headline).toContain("Mac mini did not accept this device");
     expect(diagnosis?.steps.join(" ")).not.toContain("is running");
     expect(diagnosis?.steps.join(" ")).toMatch(/pair/i);
+  });
+
+  it("says the host returned an error when it answered with an internal error", () => {
+    const failure = mapRemoteDpopEnvironmentError(
+      new EnvironmentInternalError({
+        code: "internal_error",
+        reason: "internal_error",
+        traceId: "trace-500",
+      }),
+    );
+    const diagnosis = diagnose(backoff(failure));
+    expect(diagnosis?.headline).toBe("Sunbringer on Mac mini returned an error");
+    expect(diagnosis?.facts).toContainEqual(["HTTP status", "500"]);
   });
 
   it("blames this device's clock when the host refuses its proof as out of time", () => {

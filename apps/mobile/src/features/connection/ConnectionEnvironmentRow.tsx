@@ -9,13 +9,13 @@ import {
   isEmbeddedTailnetOrigin,
 } from "@t3tools/client-runtime/connection";
 import type { AtomCommandResult } from "@t3tools/client-runtime/state/runtime";
-import { type EnvironmentId, resolveEnvironmentMachineKind } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { resolveEnvironmentMachineKind } from "@t3tools/contracts/server";
 import { useAtomValue } from "@effect/atom-react";
 import * as Cause from "effect/Cause";
-import { AsyncResult } from "effect/reactivity";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { useState } from "react";
 import { Platform, Pressable, View } from "react-native";
-
 import { AppText as Text } from "../../components/ui/AppText";
 import { EnvironmentMachineSymbol } from "../../components/EnvironmentMachineSymbol";
 import { Button } from "../../components/ui/Button";
@@ -344,8 +344,8 @@ export function ConnectionEnvironmentRow(props: {
                   tintColorClassName="accent-primary-foreground"
                   type="monochrome"
                 />
-                <Text className="text-xs font-t3-bold tracking-[0.8px] uppercase text-primary-foreground">
-                  <T>Save</T>
+                <Text className="text-xs font-t3-bold tracking-[0.8px] text-primary-foreground">
+                  {gt`Save`.toUpperCase()}
                 </Text>
               </Pressable>
 

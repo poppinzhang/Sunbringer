@@ -3,11 +3,8 @@ import {
   followLinkedThread,
   type LinkedThreadView as LinkedThreadState,
 } from "@t3tools/client-runtime/linked-thread";
-import {
-  EnvironmentId,
-  TurnItemId,
-  type OrchestrationV2ThreadHistoryPage,
-} from "@t3tools/contracts";
+import { EnvironmentId, TurnItemId } from "@t3tools/contracts/baseSchemas";
+import type { OrchestrationV2ThreadHistoryPage } from "@t3tools/contracts/orchestrationV2";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Queue from "effect/Queue";
@@ -61,6 +58,7 @@ vi.mock("../../state/linkedThread", () => ({
 vi.mock("../../state/peerLinks", () => ({ peerLinkEnvironment: {} }));
 vi.mock("../../state/query", () => ({ useEnvironmentQuery: () => ({}) }));
 vi.mock("../files/FileMarkdownPreview", () => ({ useMarkdownPreviewStyles: () => ({}) }));
+vi.mock("./thread-command-output", () => ({ CommandOutputNotice: () => null }));
 vi.mock("./ReadOnlyComposerBar", () => ({
   ReadOnlyComposerBar: ({ children }: { children: ReactNode }) => children,
 }));
@@ -148,7 +146,7 @@ function openLinkedRow(
   itemId: string,
   fields: Record<string, unknown>,
   label: string,
-  run: (row: HTMLElement) => void,
+  run: (page: HTMLElement) => void,
 ) {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   const container = document.createElement("div");
@@ -213,7 +211,7 @@ function openLinkedRow(
       element.textContent?.includes(label),
     )!;
     act(() => row.click());
-    run(row);
+    run(container);
   } finally {
     act(() => root.unmount());
     vi.unstubAllGlobals();
@@ -229,10 +227,10 @@ it("shows a linked file search's pattern, not its raw item JSON, like the thread
       results: [{ fileName: "src/app.ts", line: 3, preview: "// TODO tidy" }],
     },
     "TODO",
-    (row) => {
-      expect(row.textContent).toContain("pattern: TODO");
-      expect(row.textContent).toContain("3: // TODO tidy");
-      expect(row.textContent).not.toContain("sourceItemId");
+    (page) => {
+      expect(page.textContent).toContain("pattern: TODO");
+      expect(page.textContent).toContain("3: // TODO tidy");
+      expect(page.textContent).not.toContain("sourceItemId");
     },
   );
 });
@@ -242,9 +240,9 @@ it("shows a linked thread's reasoning text, not its raw item JSON, like the thre
     "linked-reasoning",
     { type: "reasoning", text: "Check the config loader first.", streaming: false },
     "Thinking",
-    (row) => {
-      expect(row.textContent).toContain("Check the config loader first.");
-      expect(row.textContent).not.toContain("sourceItemId");
+    (page) => {
+      expect(page.textContent).toContain("Check the config loader first.");
+      expect(page.textContent).not.toContain("sourceItemId");
     },
   );
 });

@@ -1,12 +1,14 @@
-import {
-  ProviderSetupError,
-  type ProviderInstanceId,
-  type ResolvedProviderInstanceEnvironment,
-  type ServerProvider,
-  type ServerProviderAuth,
-  type ServerProviderModel,
-  type ServerProviderUsageLimits,
-} from "@t3tools/contracts";
+import type {
+  ProviderInstanceId,
+  ResolvedProviderInstanceEnvironment,
+} from "@t3tools/contracts/providerInstance";
+import { ProviderSetupError } from "@t3tools/contracts/providerSetup";
+import type { ServerProviderUsageLimits } from "@t3tools/contracts/providerUsageLimits";
+import type {
+  ServerProvider,
+  ServerProviderAuth,
+  ServerProviderModel,
+} from "@t3tools/contracts/server";
 import { ProviderHost } from "@t3tools/provider-core/server/ProviderHost";
 import { ProviderDriverError } from "@t3tools/provider-core/server/errors";
 import { mergeProviderInstanceEnvironment } from "@t3tools/provider-core/server/instanceEnvironment";

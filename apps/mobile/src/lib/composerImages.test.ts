@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import {
   PROVIDER_SEND_TURN_MAX_ATTACHMENTS,
   PROVIDER_SEND_TURN_MAX_IMAGE_BYTES,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/chatAttachment";
 import type { ComposerAttachmentUploadState } from "./composerAttachmentUploadQueue";
 
 const files = new Map<
@@ -15,6 +15,7 @@ const manipulator = vi.hoisted(() => {
   const manipulate = vi.fn((source: string | { width: number; height: number }) => {
     let size = typeof source === "string" ? state.sourceSize : source;
     const context = {
+      release: vi.fn(),
       resize: vi.fn((next: { width: number; height: number }) => {
         size = next;
         return context;
@@ -282,6 +283,7 @@ describe("native pasted image cleanup", () => {
 
     expect(attachments).toHaveLength(1);
     expect(manipulator.manipulate).toHaveBeenCalledTimes(1);
+    expect(manipulator.manipulate).toHaveBeenCalledWith(uri, undefined);
     const context = manipulator.manipulate.mock.results[0]?.value as {
       resize: ReturnType<typeof vi.fn>;
     };

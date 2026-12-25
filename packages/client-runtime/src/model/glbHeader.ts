@@ -1,4 +1,4 @@
-import { isObject } from "effect/Predicate";
+import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 
 const GLB_MAGIC = 0x46546c67;
@@ -50,7 +50,7 @@ function checkResources(entries: unknown) {
   if (entries === undefined) return;
   if (!Array.isArray(entries)) invalid();
   for (const entry of entries) {
-    if (!isObject(entry)) invalid();
+    if (!Predicate.isObject(entry)) invalid();
     if ("uri" in entry && (typeof entry.uri !== "string" || !/^data:/i.test(entry.uri))) {
       throw new GlbLoadError({ code: "external-resource-blocked" });
     }
@@ -87,7 +87,7 @@ export function inspectGlbHeader(bytes: ArrayBuffer): GlbHeader {
   } catch (cause) {
     invalid(cause);
   }
-  if (!isObject(document)) invalid();
+  if (!Predicate.isObject(document)) invalid();
   checkResources(document.buffers);
   checkResources(document.images);
   const extensionsUsed = extensions(document.extensionsUsed);

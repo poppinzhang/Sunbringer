@@ -1,4 +1,4 @@
-import { DesktopTrayTasks, type DesktopTrayTaskSelection } from "@t3tools/contracts";
+import { DesktopTrayTasks, type DesktopTrayTaskSelection } from "@t3tools/contracts/ipc";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";

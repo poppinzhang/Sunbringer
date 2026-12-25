@@ -1,5 +1,4 @@
 import { describe, it } from "@effect/vitest";
-
 import * as Story from "../testkit/story/Story.ts";
 
 const { Auth } = Story;

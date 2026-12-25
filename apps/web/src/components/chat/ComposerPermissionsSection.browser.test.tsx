@@ -1,27 +1,27 @@
-import { ProviderDriverKind, ProviderInstanceId, type RuntimeMode } from "@t3tools/contracts";
-import { type ReactNode, useRef, useState } from "react";
+import type { RuntimeMode } from "@t3tools/contracts/providerPolicy";
+import { useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
-
 import { act, render } from "../../../test/render";
 import { OwnerWindowContext } from "../../lib/ownerWindow";
-import { ComposerHandleContext, type ComposerHandleRef } from "../../composerHandleContext";
-import { deriveProviderInstanceEntries } from "../../providerInstances";
 import { ComposerContextPermissions } from "../ComposerContextPermissions";
 import { Menu, MenuPopup, MenuTrigger } from "../ui/menu";
 import { PortalContainerContext } from "../ui/portal-container";
-import { Popover, PopoverPopup, PopoverTrigger } from "../ui/popover";
 import {
   focusRequestedPermission,
-  markOpenToEffort,
   markOpenToPermissions,
   useComposerMenuProps,
+  markOpenToEffort,
 } from "./composerEventScope";
-import { ComposerFooterModeControls, ComposerPermissionsSection } from "./ComposerFooterControls";
+import { ComposerPermissionsSection, ComposerFooterModeControls } from "./ComposerFooterControls";
+import { resolveRuntimeModeOption, runtimeModeOptions } from "./runtimeModeConfig";
+import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import { ComposerHandleContext, type ComposerHandleRef } from "../../composerHandleContext";
+import { deriveProviderInstanceEntries } from "../../providerInstances";
+import { Popover, PopoverPopup, PopoverTrigger } from "../ui/popover";
 import { ComposerPickerFooter } from "./ComposerModelEffort";
 import { ProviderModelPicker } from "./ProviderModelPicker";
-import { resolveRuntimeModeOption, runtimeModeOptions } from "./runtimeModeConfig";
 
 const options = runtimeModeOptions.map((mode) => resolveRuntimeModeOption(mode));
 

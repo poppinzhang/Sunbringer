@@ -1,3 +1,10 @@
+import type {
+  ResourceMonitorEvent,
+  ResourceMonitorProcessSample,
+  ResourceMonitorSnapshotEvent,
+  DesktopHostTelemetrySnapshot,
+} from "@t3tools/contracts/resourceTelemetry";
+import { describe, expect, it } from "@effect/vitest";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as DateTime from "effect/DateTime";
@@ -11,6 +18,7 @@ import * as Queue from "effect/Queue";
 import * as Sink from "effect/Sink";
 import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
+import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import * as ServerConfig from "../config.ts";
 import * as DesktopTelemetryReceiver from "./DesktopTelemetryReceiver.ts";
 import * as NativeTelemetryClient from "./NativeTelemetryClient.ts";
@@ -18,14 +26,6 @@ import * as ResourceAttribution from "./ResourceAttribution.ts";
 import * as ResourceMonitorBinary from "./ResourceMonitorBinary.ts";
 import * as ResourceTelemetry from "./ResourceTelemetry.ts";
 import * as Ref from "effect/Ref";
-import type {
-  ResourceMonitorEvent,
-  ResourceMonitorProcessSample,
-  ResourceMonitorSnapshotEvent,
-  DesktopHostTelemetrySnapshot,
-} from "@t3tools/contracts";
-import { describe, expect, it } from "@effect/vitest";
-import { ChildProcessSpawner } from "effect/process";
 
 // ResourceTelemetry classifies process.pid as the server, so fixture PIDs are
 // offsets from it. Fixed PIDs collide whenever the test worker is assigned one.

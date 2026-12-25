@@ -1,23 +1,17 @@
-import {
-  EnvironmentId,
-  ProjectId,
-  ProviderDriverKind,
-  ProviderInstanceId,
-  ThreadId,
-  type PullRequestLinkedThreadsResult,
-  type RepositoryIdentity,
-  type ThreadPullRequestLink,
-} from "@t3tools/contracts";
-import { AsyncResult } from "effect/reactivity";
+import type { RepositoryIdentity } from "@t3tools/contracts/environment";
+import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import type { ThreadPullRequestLink } from "@t3tools/contracts/threadPullRequest";
 import { describe, expect, it } from "vite-plus/test";
-
 import {
   findPromptLinkProjects,
   findPromptLinkPullRequestThread,
-  pickPromptLinkPullRequestThread,
   parseNewThreadLink,
   resolvePromptLinkModelSelection,
+  pickPromptLinkPullRequestThread,
 } from "./promptLinks.ts";
+import { EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { PullRequestLinkedThreadsResult } from "@t3tools/contracts/pullRequest";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 
 const github = (path: string) => ({
   host: "github.com",

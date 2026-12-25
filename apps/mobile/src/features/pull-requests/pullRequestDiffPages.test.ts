@@ -1,15 +1,15 @@
 import { describe, expect, it, vi } from "vite-plus/test";
-import type { PullRequestDiffResult } from "@t3tools/contracts";
+import type { PullRequestDiffResult } from "@t3tools/contracts/pullRequest";
 import type { ReviewParsedDiff } from "../review/reviewModel";
 import { sourceControlClients } from "@t3tools/client-runtime/source-control-clients";
-import * as reviewModel from "../review/reviewModel";
 import {
   combinePullRequestDiffPages,
-  getCachedPullRequestDiffPages,
   retainPullRequestDiffPage,
   withWithheldFiles,
   type WithheldFileLoad,
+  getCachedPullRequestDiffPages,
 } from "./pullRequestDiffPages";
+import * as reviewModel from "../review/reviewModel";
 
 const GITHUB = sourceControlClients.get("github").changeRequest;
 

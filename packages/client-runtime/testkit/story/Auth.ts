@@ -1,23 +1,21 @@
-import { EnvironmentId } from "@t3tools/contracts";
+import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { expect } from "@effect/vitest";
 import * as Clock from "effect/Clock";
-
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
 import * as Option from "effect/Option";
-
 import { DpopConnectionCredential } from "../../src/connection/catalog.ts";
 import type {
   ConnectionAttemptError,
   ConnectionBlockedError,
   ConnectionTransientError,
 } from "../../src/connection/model.ts";
-import * as Dpop from "../../src/dpop/signer.ts";
 import { fetchEnvironmentSessionState } from "../../src/state/session.ts";
 import type { FakeHost } from "../FakeHost.ts";
 import { doStep, expectStep } from "./Actors.ts";
 import { createStoryStore, type ClientStoryState, type HostRef, type StoryStep } from "./Runner.ts";
+import * as Dpop from "../../src/dpop/signer.ts";
 
 interface CountSnapshot {
   readonly descriptorFetches: number;

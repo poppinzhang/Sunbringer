@@ -1,36 +1,28 @@
-import { mSource } from "gt-react-native";
 import { describe, expect, it, vi } from "vite-plus/test";
-import { Atom } from "effect/reactivity";
+import * as Atom from "effect/reactivity/Atom";
+import { MessageId, RunId, EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { ChatAttachmentId, type ChatAttachment } from "@t3tools/contracts/chatAttachment";
 import {
-  ATTACHMENT_ONLY_BOOTSTRAP_PROMPT,
-  formatComposerContextReference,
-  restoreAttachmentOnlyBootstrapPrompt,
-} from "@t3tools/shared/composerContextReferences";
-import {
-  ChatAttachmentId,
   ComposerContextId,
-  MessageId,
-  EnvironmentId,
-  ThreadId,
-  ProviderInstanceId,
-  RunId,
-  type ChatAttachment,
   type ComposerContextRecord,
   type OrchestrationMessageContext,
-} from "@t3tools/contracts";
-
-import { selectThreadModel } from "./thread-model-selection";
-import { scopedThreadKey } from "../lib/scopedEntities";
-import { appAtomRegistry } from "./atom-registry";
+} from "@t3tools/contracts/composerContext";
 import {
-  activeComposerDraftKey,
-  startQueuedRunEditSave,
+  formatComposerContextReference,
+  ATTACHMENT_ONLY_BOOTSTRAP_PROMPT,
+  restoreAttachmentOnlyBootstrapPrompt,
+} from "@t3tools/shared/composerContextReferences";
+import { appAtomRegistry } from "./atom-registry";
+import { startComposerDraftOperation } from "./composerDraftOperations";
+import {
   beginQueuedRunEdit,
   getQueuedRunEdit,
   queuedEditDraftKey,
-  removeQueuedRunEditAttachment,
   resolveQueuedEditPayload,
   type QueuedRunEdit,
+  activeComposerDraftKey,
+  startQueuedRunEditSave,
+  removeQueuedRunEditAttachment,
 } from "./queued-run-edit";
 import { threadComposerErrorsAtom } from "./thread-composer-error";
 import {
@@ -39,6 +31,10 @@ import {
   setComposerDraftText,
   waitForComposerDraftsLoaded,
 } from "./use-composer-drafts";
+import { mSource } from "gt-react-native";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import { selectThreadModel } from "./thread-model-selection";
+import { scopedThreadKey } from "../lib/scopedEntities";
 
 vi.mock("../components/ui/Dialog", () => ({ alert: vi.fn() }));
 vi.mock("./session", () => ({ readEnvironmentScope: () => false }));
@@ -302,6 +298,26 @@ describe("beginQueuedRunEdit", () => {
     expect(recovered.text).toContain("look closer");
     expect(recovered.text).not.toContain(chip);
     expect(recovered.context).toBeUndefined();
+  });
+
+  it("keeps an edit whose only change is an image still importing, and the image follows", async () => {
+    await waitForComposerDraftsLoaded();
+    const threadKey = "env-exit:thread-importing";
+    const runId = RunId.make("run-1");
+    const runs = Atom.make<ReadonlyArray<{ readonly id: RunId; readonly status: string }> | null>([
+      { id: runId, status: "queued" },
+    ]);
+    beginQueuedRunEdit(threadKey, edit([]), runs);
+    const paste = startComposerDraftOperation(queuedEditDraftKey(threadKey, runId));
+    paste.startAttachmentImport();
+
+    appAtomRegistry.set(runs, [{ id: runId, status: "running" }]);
+    await flushComposerDrafts();
+
+    expect(getComposerDraftSnapshot(threadKey).text).toBe("original");
+    expect(paste.signal.aborted).toBe(false);
+    expect(paste.draftKey()).toBe(threadKey);
+    paste.finish();
   });
 
   it("ends a changed edit when its run starts, without the thread's composer mounted", () => {

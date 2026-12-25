@@ -1,11 +1,6 @@
-import * as NodeModule from "node:module";
-
 import { assert, describe, it } from "@effect/vitest";
-import { DesktopUpdateStateSchema } from "@t3tools/contracts";
-import { computeReleaseNotes } from "electron-updater/out/providers/GitHubProvider.js";
-import * as Cause from "effect/Cause";
+import { DesktopUpdateStateSchema } from "@t3tools/contracts/ipc";
 import * as Deferred from "effect/Deferred";
-import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
@@ -16,7 +11,6 @@ import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
-
 import * as ElectronUpdater from "../electron/ElectronUpdater.ts";
 import * as DesktopBackendPool from "../backend/DesktopBackendPool.ts";
 import * as DesktopAppSettings from "../settings/DesktopAppSettings.ts";
@@ -24,6 +18,10 @@ import * as DesktopState from "../app/DesktopState.ts";
 import * as DesktopUpdatePolicy from "./DesktopUpdatePolicy.ts";
 import * as DesktopUpdates from "./DesktopUpdates.ts";
 import { flushCallbacks, makeHarness } from "./updatesTestHarness.ts";
+import * as NodeModule from "node:module";
+import { computeReleaseNotes } from "electron-updater/out/providers/GitHubProvider.js";
+import * as Cause from "effect/Cause";
+import * as Duration from "effect/Duration";
 
 const encodeUpdateState = Schema.encodeEffect(DesktopUpdateStateSchema);
 

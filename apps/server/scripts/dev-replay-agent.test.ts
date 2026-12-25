@@ -1,11 +1,6 @@
-// oxlint-disable effecttsgo/node-builtin-import -- Drives the replay agent script as a real Node subprocess.
-import * as NodeChildProcess from "node:child_process";
-import * as NodeFS from "node:fs";
-import * as NodeReadline from "node:readline";
-import * as NodeURL from "node:url";
-
-import { assert, describe, expect, it } from "@effect/vitest";
-import { ProviderInstanceId, ProviderSessionId, ThreadId } from "@t3tools/contracts";
+import { assert, describe, it, expect } from "@effect/vitest";
+import { ProviderSessionId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import * as AcpRegistryRuntimeCoordinator from "@t3tools/provider-acp-registry/server/AcpRegistryRuntimeCoordinator";
 import * as AcpRegistrySupport from "@t3tools/provider-acp-registry/server/AcpRegistrySupport";
 import { AcpRegistryDriver } from "@t3tools/provider-acp-registry/server/driver";
@@ -18,8 +13,12 @@ import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
-
 import * as DocumentText from "../src/provider/DocumentText.ts";
+// oxlint-disable effecttsgo/node-builtin-import -- Drives the replay agent script as a real Node subprocess.
+import * as NodeChildProcess from "node:child_process";
+import * as NodeFS from "node:fs";
+import * as NodeReadline from "node:readline";
+import * as NodeURL from "node:url";
 import { parseReplayTurns, SCENARIOS, streamChunks } from "./dev-replay-agent.ts";
 
 interface AgentMessage {

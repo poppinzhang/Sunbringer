@@ -1,31 +1,32 @@
 import { mSource, type Msg } from "gt-react";
 import { assert, describe, expect, it } from "vite-plus/test";
-import { STATIC_KEYBINDING_COMMANDS, type ResolvedKeybindingsConfig } from "@t3tools/contracts";
+import {
+  type ResolvedKeybindingsConfig,
+  STATIC_KEYBINDING_COMMANDS,
+} from "@t3tools/contracts/keybindings";
 import {
   compileResolvedKeybindingsConfig,
-  mergeWithDefaultKeybindings,
   parseKeybindingShortcut,
+  mergeWithDefaultKeybindings,
 } from "@t3tools/shared/keybindings";
-
-import type { MessageResolver } from "../../i18n/messages";
-import { trackKeyboardLayout } from "@t3tools/shared/keyboardLayout";
 import { resolveShortcutCommand } from "../../keybindings";
-
+import type { MessageResolver } from "../../i18n/messages";
 import {
   buildKeybindingRows,
   buildWhenVariableOptions,
-  commandLabel,
-  commandMatchesQuery,
   filterKeybindingRows,
-  groupKeybindingRows,
   keybindingConflictLabels,
   keybindingFromKeyboardEvent,
   parseWhenExpressionDraft,
   shortcutToKeybindingInput,
-  shortcutToKeybindingParts,
   unknownWhenVariables,
   whenAstToExpression,
+  commandLabel,
+  commandMatchesQuery,
+  groupKeybindingRows,
+  shortcutToKeybindingParts,
 } from "./KeybindingsSettings.logic";
+import { trackKeyboardLayout } from "@t3tools/shared/keyboardLayout";
 
 describe("KeybindingsSettings.logic", () => {
   it("finds a shortcut by the label its row shows", () => {

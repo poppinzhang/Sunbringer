@@ -1,14 +1,10 @@
 // `run_with_secrets` through its real access declaration, the real MessageSecrets over a real
 // store, and a real shell; only the thread and project records are stand-ins.
 import { assert, it } from "@effect/vitest";
-import {
-  EnvironmentId,
-  type Project,
-  type ProviderInteractionMode,
-  ProviderInstanceId,
-  type RuntimeMode,
-  ThreadId,
-} from "@t3tools/contracts";
+import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { Project } from "@t3tools/contracts/project";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import type { ProviderInteractionMode, RuntimeMode } from "@t3tools/contracts/providerPolicy";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";

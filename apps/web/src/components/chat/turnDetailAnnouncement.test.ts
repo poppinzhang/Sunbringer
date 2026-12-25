@@ -1,8 +1,7 @@
-import { MessageId, RunAttemptId, RunId, type ScreenReaderAnnouncements } from "@t3tools/contracts";
-import * as DateTime from "effect/DateTime";
+import { MessageId, RunId, RunAttemptId } from "@t3tools/contracts/baseSchemas";
+import type { ScreenReaderAnnouncements } from "@t3tools/contracts/settings";
 import { describe, expect, it } from "vite-plus/test";
-
-import type { TimelineAttempt, TimelineEntry, WorkLogEntry } from "../../session-logic";
+import type { TimelineEntry, WorkLogEntry, TimelineAttempt } from "../../session-logic";
 import {
   nextTurnDetailAnnouncement,
   turnDetail,
@@ -10,6 +9,7 @@ import {
   type TurnDetailSnapshot,
   type TurnMessage,
 } from "./turnDetailAnnouncement";
+import * as DateTime from "effect/DateTime";
 
 const run = RunId.make("run-1");
 const at = "2026-01-01T00:00:00.000Z";

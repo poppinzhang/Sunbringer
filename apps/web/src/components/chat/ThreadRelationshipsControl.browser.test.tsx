@@ -1,21 +1,24 @@
 import "~/index.css";
-import {
-  EnvironmentId,
-  NodeId,
-  ProviderDriverKind,
-  ProviderInstanceId,
-  ThreadId,
-  type OrchestrationV2ThreadFamily,
-  type OrchestrationV2ThreadProjection,
-  type ServerProvider,
-} from "@t3tools/contracts";
+import { EnvironmentId, NodeId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type {
+  OrchestrationV2ThreadFamily,
+  OrchestrationV2ThreadProjection,
+} from "@t3tools/contracts/orchestrationV2";
+import type { ServerProvider } from "@t3tools/contracts/server";
 import * as Cause from "effect/Cause";
 import * as DateTime from "effect/DateTime";
-import { AsyncResult } from "effect/reactivity";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
-
-import "~/index.css";
+import { scopeThreadRef } from "@t3tools/client-runtime/environment";
+import { render, act, fakeTimers } from "../../../test/render";
+import { isMacPlatform } from "../../lib/utils";
+import { selectThreadRightPanelState, useRightPanelStore } from "../../rightPanelStore";
+import { makeThreadProjectionFixture, makeThreadFixture } from "../../test-fixtures";
+import { ToastProvider } from "../ui/toast";
+import { ThreadRelationshipsPanel } from "./ThreadRelationshipsControl";
+import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import { ScrollArea } from "../ui/scroll-area";
 
 const state = vi.hoisted(() => ({
   projection: null as unknown,
@@ -91,6 +94,7 @@ vi.mock(import("../../state/entities"), () => ({
 }));
 vi.mock(import("../../state/environments"), () => ({
   // The click rule reads the client setting, whose module asks for these.
+  readEnvironment: (() => null) as never,
   useEnvironments: (() => []) as never,
   usePrimaryEnvironment: (() => null) as never,
   useEnvironmentLabel: ((id: EnvironmentId | null) =>
@@ -114,16 +118,6 @@ vi.mock(import("../../state/use-atom-command"), () => ({
       ? AsyncResult.success(undefined)
       : AsyncResult.failure(Cause.fail(new Error("Connection lost")))) as never,
 }));
-
-import { scopeThreadRef } from "@t3tools/client-runtime/environment";
-
-import { act, fakeTimers, render } from "../../../test/render";
-import { isMacPlatform } from "../../lib/utils";
-import { selectThreadRightPanelState, useRightPanelStore } from "../../rightPanelStore";
-import { makeThreadFixture, makeThreadProjectionFixture } from "../../test-fixtures";
-import { ScrollArea } from "../ui/scroll-area";
-import { ToastProvider } from "../ui/toast";
-import { ThreadRelationshipsPanel } from "./ThreadRelationshipsControl";
 
 // The mocked state is not reactive, so a test that changes it rerenders past the memo.
 const UnmemoizedRelationshipsPanel = ThreadRelationshipsPanel.type;

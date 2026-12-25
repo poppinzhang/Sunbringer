@@ -1,4 +1,4 @@
-import { ProjectReadFileError } from "@t3tools/contracts";
+import { ProjectReadFileError } from "@t3tools/contracts/project";
 import type { ReactNode } from "react";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
@@ -69,7 +69,10 @@ vi.mock("../../state/use-thread-selection", () => ({
 vi.mock("../../state/use-selected-thread-worktree", () => ({
   useSelectedThreadWorktree: () => ({ selectedThreadCwd: "/repo" }),
 }));
-vi.mock("../../state/assets", () => ({ useFreshAssetUrl: () => ({ _tag: "Initial" }) }));
+vi.mock("../../state/assets", () => ({
+  useFreshAssetUrl: () => ({ _tag: "Initial" }),
+  useUnloadedAssetUrl: (url: string | null) => ({ url, setLoaded: () => {} }),
+}));
 vi.mock("../../state/mediaActions", () => ({ useMediaActions: () => ({ actions: [] }) }));
 vi.mock("../layout/AdaptiveWorkspaceLayout", () => ({
   Inspector: stub,

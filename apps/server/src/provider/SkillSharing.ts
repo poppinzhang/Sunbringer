@@ -1,13 +1,13 @@
 // oxlint-disable-next-line effecttsgo/node-builtin-import -- Effect's symlink takes no type, and Windows needs a junction to link without elevation. Effect's remove falls back to rmdir, which would delete an empty real folder; unlink only ever removes a link.
 import * as NodeFSP from "node:fs/promises";
 
+import type { ProviderInstanceConfig } from "@t3tools/contracts/providerInstance";
 import {
   ClaudeSettings,
   CodexSettings,
   resolveProviderInstanceEnabled,
-  type ProviderInstanceConfig,
   type ServerSettings,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/settings";
 import { mergeProviderInstanceEnvironment } from "@t3tools/provider-core/server/instanceEnvironment";
 import { isSkillDisabled } from "@t3tools/shared/agentTools";
 import { writeFileStringAtomically } from "@t3tools/shared/atomicWrite";

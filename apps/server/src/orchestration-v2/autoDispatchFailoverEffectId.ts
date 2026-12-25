@@ -1,4 +1,4 @@
-import type { RunId } from "@t3tools/contracts";
+import type { RunId } from "@t3tools/contracts/baseSchemas";
 
 // A leaf module: Orchestrator.ts cannot import AutoDispatchFailover.ts without a cycle through
 // ThreadManagementService.

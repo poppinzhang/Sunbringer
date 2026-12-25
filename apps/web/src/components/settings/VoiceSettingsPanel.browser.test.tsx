@@ -1,20 +1,16 @@
 import {
   BearerConnectionTarget,
   PrimaryConnectionTarget,
-  type DirectDpopConnection,
   type PreparedConnection,
+  type DirectDpopConnection,
 } from "@t3tools/client-runtime/connection";
-import {
-  EnvironmentId,
-  type EnvironmentSpeechModel,
-  type EnvironmentSpeechStatus,
-} from "@t3tools/contracts";
-import type * as Effect from "effect/Effect";
+import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { EnvironmentSpeechModel, EnvironmentSpeechStatus } from "@t3tools/contracts/speech";
 import { useState } from "react";
 import type { VoiceInputState } from "@t3tools/client-runtime/voice-input";
 import { expect, it, vi } from "vite-plus/test";
 import { userEvent } from "vite-plus/test/browser";
-import { act, render } from "../../../test/render";
+import { render, act } from "../../../test/render";
 import { __setClientSettingsForTests, getClientSettings } from "../../hooks/useSettings";
 import { readBrowserClientSettings } from "../../clientPersistenceStorage";
 import { chooseRecordingMicrophone } from "../../speech/browserMicrophones";
@@ -22,17 +18,18 @@ import {
   useEnvironmentSpeechInput,
   useVoiceTranscriptionDestination,
 } from "../../speech/useEnvironmentSpeechInput";
-import { chooseAudioDestination, chooseTranscriptCleanup } from "../../speech/voiceConsent";
 import { useEnvironmentScope } from "../../state/session";
-import { AppRouteModal } from "../AppRouteModal";
 import { toastManager } from "../ui/toast";
 import {
   SettingsScopeProvider,
   useOptionalSettingsScope,
   useSettingsScope,
 } from "./SettingsScopeContext";
-import { SpeechLanguageSelect } from "./SpeechLanguageSelect";
 import { VoiceSettingsPanel } from "./VoiceSettingsPanel";
+import type * as Effect from "effect/Effect";
+import { chooseAudioDestination, chooseTranscriptCleanup } from "../../speech/voiceConsent";
+import { AppRouteModal } from "../AppRouteModal";
+import { SpeechLanguageSelect } from "./SpeechLanguageSelect";
 
 vi.mock(import("../../speech/useEnvironmentSpeechInput"), { spy: true });
 vi.mock(import("../../state/session"), { spy: true });

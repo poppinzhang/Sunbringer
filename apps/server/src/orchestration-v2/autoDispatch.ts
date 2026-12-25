@@ -1,14 +1,14 @@
+import type { OrchestrationMessageContext } from "@t3tools/contracts/composerContext";
+import type { ModelSelection } from "@t3tools/contracts/modelSelection";
+import type { OrchestrationV2AutoDispatchFallback } from "@t3tools/contracts/orchestrationV2";
+import type { OrchestratorMcpListTaskGroupsResult } from "@t3tools/contracts/orchestratorMcp";
+import type { ServerProviderUsageWindow } from "@t3tools/contracts/providerUsageLimits";
+import type { ServerProvider } from "@t3tools/contracts/server";
 import {
   AUTO_DISPATCH_TASK_GROUPS,
   type AutoDispatchSettings,
   type AutoDispatchTaskGroup,
-  type ModelSelection,
-  type OrchestrationV2AutoDispatchFallback,
-  type OrchestrationMessageContext,
-  type OrchestratorMcpListTaskGroupsResult,
-  type ServerProvider,
-  type ServerProviderUsageWindow,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/settings";
 import { autoDispatchUsageWindow } from "@t3tools/shared/usageLimits";
 import * as Effect from "effect/Effect";
 

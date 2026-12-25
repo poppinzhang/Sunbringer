@@ -1,14 +1,15 @@
 import {
-  AssetWorkspaceAssetNotFoundError,
   AuthFilesystemReadScope,
-  EnvironmentAuthorizationError,
-  EnvironmentId,
-  ThreadId,
   type AuthSessionState,
-} from "@t3tools/contracts";
-import * as Cause from "effect/Cause";
-import { Atom, AsyncResult } from "effect/reactivity";
+  EnvironmentAuthorizationError,
+} from "@t3tools/contracts/auth";
+import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { beforeEach, expect, it, vi } from "vite-plus/test";
+import { useAssetUrlState, refreshAssetUrl, useRefreshAssetUrl } from "./assets";
+import { AssetWorkspaceAssetNotFoundError } from "@t3tools/contracts/assets";
+import * as Cause from "effect/Cause";
+import * as Atom from "effect/reactivity/Atom";
 
 const state = vi.hoisted(() => ({
   session: null as Pick<AuthSessionState, "authenticated" | "scopes"> | null,
@@ -63,8 +64,6 @@ vi.mock("gt-react-native", async (importOriginal) => {
   const gt = await importOriginal<typeof import("gt-react-native")>();
   return { ...gt, useMessages: () => gt.mSource };
 });
-
-import { refreshAssetUrl, useRefreshAssetUrl, useAssetUrlState } from "./assets";
 
 const environmentId = EnvironmentId.make("asset-environment");
 const threadId = ThreadId.make("asset-thread");

@@ -1,14 +1,6 @@
-import {
-  EnvironmentId,
-  PROVIDER_SEND_TURN_MAX_ATTACHMENTS,
-  RuntimeRequestId,
-  ThreadId,
-} from "@t3tools/contracts";
-import { useState } from "react";
+import { EnvironmentId, ThreadId, RuntimeRequestId } from "@t3tools/contracts/baseSchemas";
 import { toKindScopedComposerContextId } from "@t3tools/shared/composerContextReferences";
 import { expect, it, vi } from "vite-plus/test";
-import { page, userEvent } from "vite-plus/test/browser";
-
 import { act, render } from "../../../test/render";
 import {
   COMPOSER_DRAFT_STORAGE_KEY,
@@ -16,18 +8,22 @@ import {
   hydrateImagesFromPersisted,
   useComposerDraftStore,
 } from "../../composerDraftStore";
-import { dismissContextMenu, showContextMenuFallback } from "../../contextMenuFallback";
-import { useAttachmentUploadStore } from "../../lib/attachmentUploadQueue";
 import { removeLocalStorageItem } from "../../hooks/useLocalStorage";
 import { isMacPlatform } from "../../lib/utils";
 import {
-  MAX_STASH_ENTRIES,
   PROMPT_STASH_STORAGE_KEY,
   usePromptStashStore,
   writePromptStashStorageForTest,
+  MAX_STASH_ENTRIES,
 } from "../../promptStashStore";
 import { readVoiceRecording, saveVoiceRecording } from "../../lib/voiceRecordingStore";
 import { ToastProvider, toastManager } from "../ui/toast";
+import { type QueuedMessageStashMove, useComposerStash } from "./useComposerStash";
+import { PROVIDER_SEND_TURN_MAX_ATTACHMENTS } from "@t3tools/contracts/chatAttachment";
+import { useState } from "react";
+import { page, userEvent } from "vite-plus/test/browser";
+import { dismissContextMenu, showContextMenuFallback } from "../../contextMenuFallback";
+import { useAttachmentUploadStore } from "../../lib/attachmentUploadQueue";
 import {
   addPreparingComposerImages,
   countPreparingComposerImages,
@@ -37,7 +33,6 @@ import { BackgroundThreadContext } from "./backgroundThread";
 import { ComposerCodeBlockLanguagePicker } from "./ComposerCodeBlockLanguagePicker";
 import { useChatShortcuts } from "./useChatShortcuts";
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "../ui/menu";
-import { type QueuedMessageStashMove, useComposerStash } from "./useComposerStash";
 import { fileContextReference } from "../../lib/composerContextRecords";
 import {
   collectInlineContextIds,

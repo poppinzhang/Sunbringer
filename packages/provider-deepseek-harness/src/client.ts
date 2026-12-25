@@ -3,7 +3,7 @@
  *
  * @module provider-deepseek-harness/client
  */
-import { ProviderDriverKind } from "@t3tools/contracts";
+import { ProviderDriverKind } from "@t3tools/contracts/providerInstance";
 import { defineProviderClient } from "@t3tools/provider-core/client";
 import { DeepSeekHarnessSettings } from "./settings.ts";
 

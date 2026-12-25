@@ -1,4 +1,5 @@
-import type { RuntimeMode, ServerProviderModel } from "@t3tools/contracts";
+import type { RuntimeMode } from "@t3tools/contracts/providerPolicy";
+import type { ServerProviderModel } from "@t3tools/contracts/server";
 import {
   acpProviderOptionDescriptors,
   findModelConfigOption,

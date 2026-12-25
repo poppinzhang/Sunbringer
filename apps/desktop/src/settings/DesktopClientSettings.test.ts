@@ -2,17 +2,16 @@ import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, describe, it } from "@effect/vitest";
 import {
-  ClientSettingsSchema,
   DEFAULT_CLIENT_SETTINGS,
   type ClientSettings,
-} from "@t3tools/contracts";
+  ClientSettingsSchema,
+} from "@t3tools/contracts/settings";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as PlatformError from "effect/PlatformError";
 import * as Schema from "effect/Schema";
-
 import * as DesktopConfig from "../app/DesktopConfig.ts";
 import * as DesktopEnvironment from "../app/DesktopEnvironment.ts";
 import * as DesktopClientSettings from "./DesktopClientSettings.ts";
@@ -156,7 +155,7 @@ describe("DesktopClientSettings", () => {
 
         const error = yield* settings.set(clientSettings).pipe(Effect.flip);
 
-        assert.equal(error.operation, "replace-settings-file");
+        assert.equal(error.operation, "write-file");
         assert.deepEqual(
           (yield* fileSystem.readDirectory(environment.stateDir)).filter((name) =>
             name.endsWith(".tmp"),
@@ -288,6 +287,23 @@ describe("DesktopClientSettings", () => {
           yield* fileSystem.readFileString(environment.clientSettingsPath),
           document.contents,
         );
+      }),
+    ),
+  );
+
+  it.effect("starts from defaults and saves again after power loss zero-fills the file", () =>
+    withClientSettings(
+      Effect.gen(function* () {
+        const environment = yield* DesktopEnvironment.DesktopEnvironment;
+        const fileSystem = yield* FileSystem.FileSystem;
+        const settings = yield* DesktopClientSettings.DesktopClientSettings;
+        yield* fileSystem.makeDirectory(environment.stateDir, { recursive: true });
+        yield* fileSystem.writeFileString(environment.clientSettingsPath, "\0".repeat(512));
+
+        assert.deepEqual(yield* settings.get, Option.none());
+
+        yield* settings.set(clientSettings);
+        assert.deepEqual(yield* settings.get, Option.some(clientSettings));
       }),
     ),
   );

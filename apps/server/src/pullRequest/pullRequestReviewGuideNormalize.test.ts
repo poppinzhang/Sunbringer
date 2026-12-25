@@ -1,12 +1,12 @@
-import * as Schema from "effect/Schema";
 import { describe, expect, it } from "vite-plus/test";
 import {
   type PullRequestReviewGuideStop,
-  ProviderInstanceId,
   PullRequestReviewGuide,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/pullRequestReviewGuide";
 import type { ReviewGuideGenerationResult } from "@t3tools/provider-core/server/textGeneration";
 import { normalizeReviewGuide, parseReviewGuideChange } from "./pullRequestReviewGuideNormalize.ts";
+import * as Schema from "effect/Schema";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 
 const patch = [
   "diff --git a/src/a.ts b/src/a.ts",

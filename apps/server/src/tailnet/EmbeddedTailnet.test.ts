@@ -7,12 +7,10 @@ import * as NodeCryptoLayer from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import { assert, describe, it } from "@effect/vitest";
-import {
-  EnvironmentId,
-  type EmbeddedTailnetStatus,
-  type ManagedPolicyDocument,
-  type ServerSettings as ServerSettingsType,
-} from "@t3tools/contracts";
+import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { ManagedPolicyDocument } from "@t3tools/contracts/managedPolicy";
+import type { ServerSettings as ServerSettingsType } from "@t3tools/contracts/settings";
+import type { EmbeddedTailnetStatus } from "@t3tools/contracts/tailnet";
 import type { DeepPartial } from "@t3tools/shared/Struct";
 import type * as Cause from "effect/Cause";
 import * as Deferred from "effect/Deferred";
@@ -26,7 +24,7 @@ import * as Result from "effect/Result";
 import * as Sink from "effect/Sink";
 import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
-import { ChildProcessSpawner } from "effect/process";
+import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
 import * as ServerConfig from "../config.ts";
 import * as ServerEnvironment from "../environment/ServerEnvironment.ts";

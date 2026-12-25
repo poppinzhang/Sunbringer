@@ -84,19 +84,25 @@ describe("DesktopEarlyElectronStartup", () => {
           ...brokenHyprland,
           readHyprctlVersionJson: hyprctlVersion(version),
         }),
-        "FontDataServiceLinux,WaylandWpColorManagerV1",
+        "FontDataServiceLinux,WebAssemblyTrapHandler,WaylandWpColorManagerV1",
       );
     });
 
-    it("disables the font data service on every Linux session, keeping the user's list", () => {
+    it("disables the font data service and WebAssembly trap handler on every Linux session, keeping the user's list", () => {
       const session = { ...brokenHyprland, env: {}, ozonePlatform: "x11" };
-      assert.equal(resolveLinuxDisableFeaturesSwitch(session), "FontDataServiceLinux");
       assert.equal(
-        resolveLinuxDisableFeaturesSwitch({ ...session, disableFeatures: "Foo" }),
-        "Foo,FontDataServiceLinux",
+        resolveLinuxDisableFeaturesSwitch(session),
+        "FontDataServiceLinux,WebAssemblyTrapHandler",
       );
       assert.equal(
-        resolveLinuxDisableFeaturesSwitch({ ...session, enableFeatures: "FontDataServiceLinux" }),
+        resolveLinuxDisableFeaturesSwitch({ ...session, disableFeatures: "Foo" }),
+        "Foo,FontDataServiceLinux,WebAssemblyTrapHandler",
+      );
+      assert.equal(
+        resolveLinuxDisableFeaturesSwitch({
+          ...session,
+          enableFeatures: "FontDataServiceLinux,WebAssemblyTrapHandler",
+        }),
         null,
       );
     });
@@ -110,7 +116,7 @@ describe("DesktopEarlyElectronStartup", () => {
     ])("detects Hyprland via $label", ({ env }) => {
       assert.equal(
         resolveLinuxDisableFeaturesSwitch({ ...brokenHyprland, env }),
-        "FontDataServiceLinux,WaylandWpColorManagerV1",
+        "FontDataServiceLinux,WebAssemblyTrapHandler,WaylandWpColorManagerV1",
       );
     });
 
@@ -133,7 +139,7 @@ describe("DesktopEarlyElectronStartup", () => {
           ...overrides,
           readHyprctlVersionJson: () => assert.fail("hyprctl should not run"),
         }),
-        "FontDataServiceLinux",
+        "FontDataServiceLinux,WebAssemblyTrapHandler",
       );
     });
 
@@ -141,17 +147,17 @@ describe("DesktopEarlyElectronStartup", () => {
       {
         label: "already disabled features",
         disableFeatures: "Vulkan, WaylandWpColorManagerV1",
-        expected: "Vulkan, WaylandWpColorManagerV1,FontDataServiceLinux",
+        expected: "Vulkan, WaylandWpColorManagerV1,FontDataServiceLinux,WebAssemblyTrapHandler",
       },
       {
         label: "an explicitly enabled feature",
         enableFeatures: "Vulkan,WaylandWpColorManagerV1",
-        expected: "FontDataServiceLinux",
+        expected: "FontDataServiceLinux,WebAssemblyTrapHandler",
       },
       {
         label: "a feature enabled with trial parameters",
         enableFeatures: "*WaylandWpColorManagerV1<Study.Group:mode/strict",
-        expected: "FontDataServiceLinux",
+        expected: "FontDataServiceLinux,WebAssemblyTrapHandler",
       },
     ])("leaves the color manager to $label", ({ expected, ...overrides }) => {
       assert.equal(

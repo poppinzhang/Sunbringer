@@ -1,32 +1,28 @@
-import { mSource } from "gt-react";
-import {
-  EnvironmentId,
-  GitCommandError,
-  ProviderInstanceId,
-  RunId,
-  type VcsRef,
-} from "@t3tools/contracts";
+import { EnvironmentId, RunId } from "@t3tools/contracts/baseSchemas";
+import { type VcsRef, GitCommandError } from "@t3tools/contracts/git";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import { describe, expect, it } from "vite-plus/test";
 import { dedupeRemoteBranchesWithLocalMatches } from "@t3tools/shared/git";
 import {
-  deriveLocalBranchNameFromRemoteRef,
   isWorktreeChangeBlocked,
   resolveBranchSelectionTarget,
   resolveDraftEnvModeAfterBranchChange,
-  resolveEffectiveEnvMode,
-  resolveBranchToolbarPrBranch,
   resolveEnvironmentSelectionAfterBranchChange,
   resolveBranchToolbarValue,
   resolveConfirmedSelectedRef,
-  resolveDefaultWorktreeBaseBranch,
   resolveLocalCheckoutBranchMismatch,
-  resolveLockedWorkspaceLabel,
   sanitizeNewRefName,
   shouldIncludeBranchPickerItem,
   isBranchHoldCurrent,
+  deriveLocalBranchNameFromRemoteRef,
+  resolveEffectiveEnvMode,
+  resolveBranchToolbarPrBranch,
+  resolveDefaultWorktreeBaseBranch,
+  resolveLockedWorkspaceLabel,
   offersWorkspaceModes,
   toBranchActionErrorMessage,
 } from "./BranchToolbar.logic";
+import { mSource } from "gt-react";
 
 describe("toBranchActionErrorMessage", () => {
   it("shows a Git failure's detail without the operation and cwd", () => {

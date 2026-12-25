@@ -1,31 +1,36 @@
+import type {
+  ManagedProviderInstance,
+  ManagedProviderLimits,
+  ManagedPolicySummary,
+} from "@t3tools/contracts/managedPolicy";
+import {
+  ProviderDriverKind,
+  type ProviderInstanceConfig,
+  type ProviderInstanceEnvironmentVariable,
+  type ProviderInstanceId,
+} from "@t3tools/contracts/providerInstance";
+import type { RuntimeMode } from "@t3tools/contracts/providerPolicy";
 import {
   AntigravitySettings,
   ClaudeSettings,
   CodexSettings,
   disallowedProviderMessage,
-  type ManagedProviderInstance,
-  type ManagedProviderLimits,
-  type ManagedPolicySummary,
-  ProviderDriverKind,
-  type ProviderInstanceConfig,
-  type ProviderInstanceEnvironmentVariable,
-  type ProviderInstanceId,
   resolveProviderInstanceEnabled,
-  type RuntimeMode,
   type ServerSettings,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/settings";
 import { acpRegistryClient } from "@t3tools/provider-acp-registry/client";
+import { copilotClient } from "@t3tools/provider-copilot/client";
 import { cursorClient } from "@t3tools/provider-cursor/client";
-import { deepSeekHarnessClient } from "@t3tools/provider-deepseek-harness/client";
-import { glmZcodeClient } from "@t3tools/provider-glm-zcode/client";
-import { miniMaxCodeClient } from "@t3tools/provider-minimax-code/client";
 import { fxClient } from "@t3tools/provider-fx/client";
-import { kimiCodeClient } from "@t3tools/provider-kimi-code/client";
 import { kiroClient } from "@t3tools/provider-kiro/client";
 import { museClient } from "@t3tools/provider-muse/client";
 import { openCodeClient } from "@t3tools/provider-opencode/client";
 import { piClient } from "@t3tools/provider-pi/client";
 import type { ProviderClientDefinition } from "@t3tools/provider-core/client";
+import { deepSeekHarnessClient } from "@t3tools/provider-deepseek-harness/client";
+import { glmZcodeClient } from "@t3tools/provider-glm-zcode/client";
+import { miniMaxCodeClient } from "@t3tools/provider-minimax-code/client";
+import { kimiCodeClient } from "@t3tools/provider-kimi-code/client";
 
 interface KnownDriver {
   readonly label: string;
@@ -39,6 +44,7 @@ const known = (driverKind: string, label: string, settingsSchema: { readonly fie
   ] as const;
 
 const PACKAGED_CLIENTS: ReadonlyArray<ProviderClientDefinition> = [
+  copilotClient,
   cursorClient,
   deepSeekHarnessClient,
   glmZcodeClient,

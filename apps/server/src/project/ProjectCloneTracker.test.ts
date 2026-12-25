@@ -1,3 +1,14 @@
+import { describe, expect, it } from "@effect/vitest";
+import { ProjectId } from "@t3tools/contracts/baseSchemas";
+import {
+  type ProjectCloneSnapshot,
+  projectCloneProgressSummary,
+} from "@t3tools/contracts/projectClone";
+import {
+  type SourceControlCloneProtocol,
+  SourceControlProviderKind,
+  SourceControlRepositoryError,
+} from "@t3tools/contracts/sourceControl";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
@@ -7,17 +18,8 @@ import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
 import * as SourceControlRepositoryService from "../sourceControl/SourceControlRepositoryService.ts";
 import * as ProjectCloneTracker from "./ProjectCloneTracker.ts";
-import { describe, expect, it } from "@effect/vitest";
-import {
-  type ProjectCloneSnapshot,
-  ProjectId,
-  type SourceControlCloneProtocol,
-  SourceControlProviderKind,
-  SourceControlRepositoryError,
-  OrchestrationDispatchCommandError,
-  projectCloneProgressSummary,
-} from "@t3tools/contracts";
 import { ProjectConflictError } from "./ProjectService.ts";
+import { OrchestrationDispatchCommandError } from "@t3tools/contracts/orchestrationDispatch";
 import { parseGitCloneProgressLine } from "./gitCloneProgress.ts";
 
 const projectId = ProjectId.make("project-1");

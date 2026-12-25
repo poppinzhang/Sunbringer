@@ -4,12 +4,8 @@
  *
  * @module managedLimits
  */
-import {
-  DEFAULT_SERVER_SETTINGS,
-  type ManagedPolicyClient,
-  type ManagedPolicyDocument,
-  type ServerAuthPolicy,
-} from "@t3tools/contracts";
+import type { ServerAuthPolicy } from "@t3tools/contracts/auth";
+import type { ManagedPolicyClient, ManagedPolicyDocument } from "@t3tools/contracts/managedPolicy";
 import {
   disableTailscaleServe,
   disableTailscaleServeTcp,
@@ -21,12 +17,11 @@ import {
 } from "@t3tools/tailscale";
 import * as Effect from "effect/Effect";
 import * as PlatformError from "effect/PlatformError";
-import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
-
 import * as NetService from "@t3tools/shared/Net";
-
 import { loopbackBindAddress } from "../auth/utils.ts";
+import { DEFAULT_SERVER_SETTINGS } from "@t3tools/contracts/settings";
+import * as Result from "effect/Result";
 import { normalizeEmbeddedTailnetControlUrl } from "../tailnet/controlUrl.ts";
 import type * as ManagedSettings from "./managedSettings.ts";
 

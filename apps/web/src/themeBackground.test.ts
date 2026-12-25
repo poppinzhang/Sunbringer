@@ -1,6 +1,14 @@
-import { EnvironmentId } from "@t3tools/contracts";
-import { BUILT_IN_THEMES } from "@t3tools/shared/themePalettes";
+import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { describe, expect, it, vi } from "vite-plus/test";
+import { applyThemeBackground, startThemeBackground } from "./themeBackground";
+import {
+  invalidateCustomThemes,
+  applyThemeColorPreview,
+  CUSTOM_THEMES_STORAGE_KEY,
+  getThemeDefinition,
+  THEME_PREVIEW_ID,
+} from "./themePalette";
+import { BUILT_IN_THEMES } from "@t3tools/shared/themePalettes";
 
 const query = vi.hoisted(() => vi.fn());
 vi.mock(
@@ -37,15 +45,6 @@ vi.mock(
       assetEnvironment: { createUrl: vi.fn() },
     }) as never,
 );
-
-import { applyThemeBackground, startThemeBackground } from "./themeBackground";
-import {
-  applyThemeColorPreview,
-  CUSTOM_THEMES_STORAGE_KEY,
-  getThemeDefinition,
-  invalidateCustomThemes,
-  THEME_PREVIEW_ID,
-} from "./themePalette";
 
 const BACKGROUND = "--theme-background-image";
 const image = new Blob(["image"], { type: "image/png" });

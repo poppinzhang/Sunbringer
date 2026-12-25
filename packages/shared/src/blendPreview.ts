@@ -4,7 +4,7 @@ import type {
   BlendPreviewSummary,
   BlendPreviewThumbnail,
   BlendSceneSummary,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/blendPreview";
 
 import { parseUrl } from "./url.ts";
 

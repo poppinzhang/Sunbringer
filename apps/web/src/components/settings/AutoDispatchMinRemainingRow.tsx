@@ -1,7 +1,7 @@
 import {
   DEFAULT_AUTO_DISPATCH_MIN_REMAINING_PERCENT,
   MAX_AUTO_DISPATCH_MIN_REMAINING_PERCENT,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/settings";
 import { useGT } from "gt-react";
 import { useState } from "react";
 

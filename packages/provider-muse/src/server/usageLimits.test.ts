@@ -60,10 +60,9 @@ describe("Muse usage limit failures", () => {
 });
 
 describe("Muse account usage", () => {
-  it("reports the session and weekly windows, capped at 100, with the tier as plan", () => {
+  it("reports the session and weekly windows, capped at 100, without passing off the tier ID as a plan", () => {
     expect(museUsageToLimits({ ...usage, window: { ...usage.window, usedPercent: 103 } })).toEqual({
       checkedAt: "2026-10-08T08:22:42.610Z",
-      authLabel: "tier-1",
       windows: [
         {
           id: "session",

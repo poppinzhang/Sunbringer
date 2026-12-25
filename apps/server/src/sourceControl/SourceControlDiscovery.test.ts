@@ -1,10 +1,26 @@
-import * as PlatformError from "effect/PlatformError";
+import { SourceControlProviderKind } from "@t3tools/contracts/sourceControl";
+import {
+  type VcsError,
+  VcsProcessSpawnError,
+  VcsProcessExitError,
+  VcsProcessTimeoutError,
+} from "@t3tools/contracts/vcs";
+import { assert, it } from "@effect/vitest";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import {
+  providerAuth,
+  type SourceControlProviderDiscoverySpec,
+} from "@t3tools/source-control-core/server/discovery";
 import type * as SourceControlHost from "@t3tools/source-control-core/server/SourceControlHost";
+import {
+  fakeDiscovery,
+  fakeSourceControlProvider,
+} from "@t3tools/source-control-testing/fakeSourceControlDriver";
+import { SpawnExecutableResolution } from "@t3tools/shared/shell";
 import * as TestSourceControlHost from "@t3tools/source-control-testing/TestSourceControlHost";
 import * as ServerConfig from "../config.ts";
 import * as ServerSettings from "../serverSettings.ts";
@@ -12,29 +28,13 @@ import * as VcsDriverRegistry from "../vcs/VcsDriverRegistry.ts";
 import * as VcsProcess from "../vcs/VcsProcess.ts";
 import * as SourceControlDiscovery from "./SourceControlDiscovery.ts";
 import * as SourceControlProviderRegistry from "./SourceControlProviderRegistry.ts";
+import * as PlatformError from "effect/PlatformError";
 import * as Duration from "effect/Duration";
 import * as Fiber from "effect/Fiber";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
 import * as TestClock from "effect/testing/TestClock";
 import * as HostProcess from "@t3tools/shared/HostProcess";
-import {
-  SourceControlProviderKind,
-  type VcsError,
-  VcsProcessExitError,
-  VcsProcessTimeoutError,
-  VcsProcessSpawnError,
-} from "@t3tools/contracts";
-import { assert, it } from "@effect/vitest";
-import {
-  providerAuth,
-  type SourceControlProviderDiscoverySpec,
-} from "@t3tools/source-control-core/server/discovery";
-import {
-  fakeDiscovery,
-  fakeSourceControlProvider,
-} from "@t3tools/source-control-testing/fakeSourceControlDriver";
-import { SpawnExecutableResolution } from "@t3tools/shared/shell";
 
 const kind = SourceControlProviderKind.make;
 

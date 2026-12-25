@@ -7,7 +7,10 @@ import * as TestClock from "effect/testing/TestClock";
 import * as HttpClient from "effect/http/HttpClient";
 import * as Request from "effect/http/HttpClientRequest";
 import * as Response_ from "effect/http/HttpClientResponse";
-import { type ResolvedProviderInstanceEnvironment } from "@t3tools/contracts";
+import {
+  type ResolvedProviderInstanceEnvironment,
+  ProviderInstanceId,
+} from "@t3tools/contracts/providerInstance";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
@@ -19,7 +22,6 @@ import { makeGlmZcodeProvider } from "./status.ts";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as Layer from "effect/Layer";
-import { ProviderInstanceId } from "@t3tools/contracts";
 import * as TestProviderHost from "@t3tools/provider-testing/TestProviderHost";
 const instanceId = ProviderInstanceId.make("glm-test");
 const platform = Layer.merge(NodeServices.layer, NodeCrypto.layer);

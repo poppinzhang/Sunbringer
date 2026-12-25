@@ -1,19 +1,18 @@
 import { act, render } from "../../../test/render";
+import { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
+import type { ResolvedKeybindingsConfig } from "@t3tools/contracts/keybindings";
+import type { ProjectScript } from "@t3tools/contracts/project";
 import {
   DEFAULT_SERVER_SETTINGS,
-  EnvironmentId,
-  ProjectId,
-  type ProjectScript,
-  type ResolvedKeybindingsConfig,
   type ServerSettings,
   type ServerSettingsPatch,
-} from "@t3tools/contracts";
-import * as Cause from "effect/Cause";
+} from "@t3tools/contracts/settings";
 import { applyServerSettingsPatch } from "@t3tools/shared/serverSettings";
-import { AsyncResult } from "effect/reactivity";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { describe, expect, it, vi } from "vite-plus/test";
-
 import type { NewProjectScriptInput } from "../projectScriptEditor";
+import { useProjectScriptSettings } from "./useProjectScriptSettings";
+import * as Cause from "effect/Cause";
 
 const commands = vi.hoisted(() => ({
   updateSettings: vi.fn(),
@@ -52,8 +51,6 @@ vi.mock(import("../../state/use-atom-command"), async (original) => ({
   ...(await original()),
   useAtomCommand: ((command: keyof typeof commands) => commands[command]) as never,
 }));
-
-import { useProjectScriptSettings } from "./useProjectScriptSettings";
 
 const environmentId = EnvironmentId.make("remote");
 const lint: ProjectScript = {

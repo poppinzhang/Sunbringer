@@ -49,17 +49,19 @@ describe("Codex orchestration context", () => {
       .map(([, entry]) => entry.value)
       .join("\n");
 
-    NodeAssert.ok(orchestration.includes("use your native tool when the child uses your provider"));
+    NodeAssert.ok(orchestration.includes("use your native tool for a child on your provider"));
     NodeAssert.ok(orchestration.includes("`run_in_background:false`"));
     NodeAssert.ok(orchestration.includes("another provider's model (native types too)"));
     NodeAssert.ok(
       orchestration.includes("Background agent: `delegate_task`, never a background `Agent`."),
     );
     NodeAssert.ok(
-      orchestration.includes("Start a new `delegate_task` by default for reviews and re-checks."),
+      orchestration.includes("Reviews and re-checks: a new `delegate_task` by default"),
     );
     NodeAssert.ok(
-      orchestration.includes("continue the delegate's thread with `sunbringer_thread_send`"),
+      orchestration.includes(
+        "`sunbringer_thread_send` to the delegate's thread even after it ends",
+      ),
     );
     NodeAssert.ok(!orchestration.includes("inheritedOptions"));
     NodeAssert.ok(!orchestration.includes("Prefer native"));
