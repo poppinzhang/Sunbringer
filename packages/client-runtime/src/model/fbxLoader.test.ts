@@ -108,41 +108,46 @@ function descendants(scene: Object3D) {
 }
 
 // FBXLoader adds a key for every 180 degrees between two rotation keys.
-it("rejects a tiny file whose rotation keys expand past the size limit", async () => {
-  const times: FbxNode = ["KeyTime", [[0, TICKS_PER_SECOND]]];
-  const curve = (id: number, end: number): FbxNode => [
-    "AnimationCurve",
-    [id, "", ""],
-    times,
-    ["KeyValueFloat", [[0, end]]],
-  ];
-  const file = binaryFbx(
-    document(
-      [
-        ...TRIANGLE,
-        ["AnimationStack", [40, "Spin", ""]],
-        ["AnimationLayer", [41, "Base", ""]],
-        ["AnimationCurveNode", [42, "R", ""]],
-        curve(43, 180 * 9_000_000),
-        curve(44, 0),
-        curve(45, 0),
-      ],
-      [
-        [20, 0],
-        [10, 20],
-        [41, 40],
-        [42, 41],
-        [42, 20, "Lcl Rotation"],
-        [43, 42, "d|X"],
-        [44, 42, "d|Y"],
-        [45, 42, "d|Z"],
-      ],
-    ),
-  );
+// oxlint-disable-next-line t3code/no-test-timeout-or-unreasoned-skip -- CPU-bound: FBXLoader really expands past the 128 MiB limit, 3 to 5 s on a loaded CI runner.
+it(
+  "rejects a tiny file whose rotation keys expand past the size limit",
+  { timeout: 20_000 },
+  async () => {
+    const times: FbxNode = ["KeyTime", [[0, TICKS_PER_SECOND]]];
+    const curve = (id: number, end: number): FbxNode => [
+      "AnimationCurve",
+      [id, "", ""],
+      times,
+      ["KeyValueFloat", [[0, end]]],
+    ];
+    const file = binaryFbx(
+      document(
+        [
+          ...TRIANGLE,
+          ["AnimationStack", [40, "Spin", ""]],
+          ["AnimationLayer", [41, "Base", ""]],
+          ["AnimationCurveNode", [42, "R", ""]],
+          curve(43, 180 * 7_000_000),
+          curve(44, 0),
+          curve(45, 0),
+        ],
+        [
+          [20, 0],
+          [10, 20],
+          [41, 40],
+          [42, 41],
+          [42, 20, "Lcl Rotation"],
+          [43, 42, "d|X"],
+          [44, 42, "d|Y"],
+          [45, 42, "d|Z"],
+        ],
+      ),
+    );
 
-  expect(file.byteLength).toBeLessThan(2_000);
-  await expect(loadFbx(file)).rejects.toMatchObject({ code: "fbx-too-large-expanded" });
-});
+    expect(file.byteLength).toBeLessThan(2_000);
+    await expect(loadFbx(file)).rejects.toMatchObject({ code: "fbx-too-large-expanded" });
+  },
+);
 
 // FBXLoader samples characters at triangular offsets and rejects a file that has an "n" at 105.
 it("loads an ASCII file whose text happens to match FBXLoader's binary signature check", async () => {

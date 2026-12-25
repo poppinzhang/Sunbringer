@@ -10,6 +10,8 @@ import { render } from "../../../test/render";
 import { AttachmentFilePreview } from "./AttachmentFilePreview";
 import { ModelFilePreview } from "./ModelFilePreview";
 import { MODEL_PREVIEW_MAX_BYTES } from "./ModelViewer";
+// Preload the lazy source viewer so toggling to source does not pay its import inside vi.waitFor.
+import "./ReadOnlySourcePreview";
 
 function packGlb(document: object, binary: Uint8Array): ArrayBuffer {
   const json = new TextEncoder().encode(JSON.stringify(document));
@@ -368,7 +370,8 @@ describe("FBX models", () => {
     await vi.waitFor(() => expect(terminate).toHaveBeenCalledOnce());
   });
 
-  it("switches an attached ASCII file between 3D and source", async () => {
+  // oxlint-disable-next-line t3code/no-test-timeout-or-unreasoned-skip -- Unavoidable two full WebGL/PMREM renders in SwiftShader (4-10s each on loaded CI runners).
+  it("switches an attached ASCII file between 3D and source", { timeout: 30_000 }, async () => {
     const file = new Blob([TRIANGLE_FBX]);
     await using screen = await render(
       <div className="flex h-[420px] w-[640px] flex-col">

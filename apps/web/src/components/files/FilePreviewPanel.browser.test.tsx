@@ -31,6 +31,8 @@ import { I18nProvider } from "~/i18n/I18nProvider";
 import { startI18n, whenLocaleReady } from "~/i18n/runtime";
 import { ensureLocalApi } from "~/localApi";
 import BinaryViewer from "./BinaryViewer";
+import "./ModelFilePreview";
+import "./ModelViewer";
 import NotebookPreview from "./NotebookPreview";
 import OpenXmlOfficeViewer from "./OpenXmlOfficeViewer";
 import Presentation from "./office/Presentation";
@@ -1500,7 +1502,7 @@ describe("FBX previews", () => {
       .querySelector("diffs-container")
       ?.shadowRoot?.querySelector<HTMLElement>("[data-content][contenteditable=true]");
 
-  it("switches an ASCII file between the 3D view and its editable source", async () => {
+  it("switches an ASCII file from the 3D view to its editable source", async () => {
     using _settings = setup();
     using _style = withAppCss();
     using preview = fbxPreview(contents, { text: contents });
@@ -1508,6 +1510,19 @@ describe("FBX previews", () => {
     await expect.element(screen.getByText("1 mesh · 1 triangle")).toBeVisible();
 
     await userEvent.click(screen.getByRole("button", { name: "Show source", exact: true }));
+    await vi.waitFor(() =>
+      expect(editor(screen.container)?.textContent).toContain("; FBX 7.4.0 project file"),
+    );
+    expect(screen.container.querySelector("canvas")).toBeNull();
+    await expect.element(screen.getByRole("button", { name: "Show 3D model" })).toBeVisible();
+  });
+
+  it("switches an ASCII file from its editable source back to the 3D view", async () => {
+    using _settings = setup();
+    using _style = withAppCss();
+    localStorage.setItem("sunbringer:render-model", "false");
+    using preview = fbxPreview(contents, { text: contents });
+    await using screen = await render(preview.element);
     await vi.waitFor(() =>
       expect(editor(screen.container)?.textContent).toContain("; FBX 7.4.0 project file"),
     );

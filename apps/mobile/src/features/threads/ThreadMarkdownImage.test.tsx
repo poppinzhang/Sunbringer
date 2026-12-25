@@ -382,6 +382,14 @@ it.each([
 
 it("still renders an SVG whose stylesheet the CSS middleware cannot apply", async () => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+  // Preload the lazy CSS middleware so cold transform time does not run inside vi.waitFor.
+  await import("react-native-svg/css");
+  const registry = AtomRegistry.make({
+    scheduleTask: (task) => {
+      queueMicrotask(task);
+      return () => {};
+    },
+  });
   const css = '@namespace svg "http://www.w3.org/2000/svg"; svg|rect { stroke: red }';
   const xml = `<svg width="100" height="50"><style>${css}</style><rect width="100"/></svg>`;
   vi.mocked(parse).mockImplementation((_source, middleware) => {
@@ -408,20 +416,24 @@ it("still renders an SVG whose stylesheet the CSS middleware cannot apply", asyn
   try {
     await act(async () =>
       root.render(
-        <ThreadMarkdownImageView
-          uri={`data:image/svg+xml,${encodeURIComponent(xml)}`}
-          sourceKey="workspace:diagram.svg"
-          format="svg"
-          unavailable={false}
-          alt={null}
-          onPressPreview={() => {}}
-        />,
+        <RegistryContext.Provider value={registry}>
+          <ThreadMarkdownImageView
+            uri={`data:image/svg+xml,${encodeURIComponent(xml)}`}
+            sourceKey="workspace:diagram.svg"
+            format="svg"
+            unavailable={false}
+            alt={null}
+            onPressPreview={() => {}}
+          />
+        </RegistryContext.Provider>,
       ),
     );
+    await act(async () => {});
     await vi.waitFor(() => expect(parse).toHaveBeenLastCalledWith(xml));
     expect(container.textContent).not.toContain("Image unavailable");
   } finally {
     await act(async () => root.unmount());
+    registry.dispose();
   }
 });
 

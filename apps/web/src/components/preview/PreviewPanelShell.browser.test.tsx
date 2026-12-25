@@ -256,10 +256,9 @@ describe("PreviewPanelShell resize", () => {
         handle.dispatchEvent(new PointerEvent("pointermove", { ...pointer, clientX: 460 }));
       });
 
-      await vi.waitFor(() => {
-        expect(host.getBoundingClientRect().width).toBe(440);
-        expect(content.getBoundingClientRect().width).toBe(439);
-      });
+      await expect.element(host).toHaveStyle("--resizable-width: 440px");
+      expect(host.getBoundingClientRect().width).toBe(440);
+      expect(content.getBoundingClientRect().width).toBe(439);
       expect(inheritedWidth()).toBe(before);
 
       await act(() => {
@@ -292,15 +291,13 @@ describe("PreviewPanelShell resize", () => {
       const host = screen.getByRole("separator").element().parentElement!;
 
       // 800 - 360 (sibling column min width) = 440px cap delivered by ResizeObserver.
-      await vi.waitFor(() => {
-        expect(host.getBoundingClientRect().width).toBe(440);
-      });
+      await expect.element(host).toHaveStyle("--resizable-width: 440px");
+      expect(host.getBoundingClientRect().width).toBe(440);
       expect(clientWidthSpy).not.toHaveBeenCalled();
 
       await screen.rerender(panel(760));
-      await vi.waitFor(() => {
-        expect(host.getBoundingClientRect().width).toBe(400);
-      });
+      await expect.element(host).toHaveStyle("--resizable-width: 400px");
+      expect(host.getBoundingClientRect().width).toBe(400);
     } finally {
       clientWidthSpy.mockRestore();
       styles.remove();
