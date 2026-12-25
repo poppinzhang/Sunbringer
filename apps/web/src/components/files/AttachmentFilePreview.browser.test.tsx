@@ -789,7 +789,15 @@ describe("bounded binary previews", () => {
         await expect
           .element(page.getByRole("option", { name: "zzInventory (1 row)" }))
           .toBeVisible();
-        await userEvent.keyboard("{ArrowDown}{Enter}");
+        // The popup drops arrow keys until it has moved focus to the selected option.
+        await expect
+          .element(page.getByRole("option", { name: "sqliteData (1 row)" }))
+          .toHaveAttribute("data-highlighted");
+        await userEvent.keyboard("{ArrowDown}");
+        await expect
+          .element(page.getByRole("option", { name: "zzInventory (1 row)" }))
+          .toHaveAttribute("data-highlighted");
+        await userEvent.keyboard("{Enter}");
         await vi.waitFor(() =>
           expect([...screen.container.querySelectorAll("td")].map((x) => x.textContent)).toEqual([
             "42",
@@ -1640,13 +1648,15 @@ describe("large text preview recovery", () => {
       expect(Math.abs(row(5).getBoundingClientRect().top - scrolledRow5Top)).toBeLessThan(1);
 
       // Widening the container widens each uniform column, reducing wrapped line count.
+      const table = screen.getByRole("table");
+      const initialTableWidth = getComputedStyle(table.element()).width;
       await screen.rerender(view(1600));
-      await vi.waitFor(() =>
-        expect(row(1).getBoundingClientRect().height).toBeLessThan(initialRow1Height),
-      );
+      await expect.element(table).not.toHaveStyle({ width: initialTableWidth });
       const widenedRow1Height = row(1).getBoundingClientRect().height;
+      expect(widenedRow1Height).toBeLessThan(initialRow1Height);
 
       // Typography changes invalidate cached minimums even at the same container width.
+      const widenedRow1MinHeight = getComputedStyle(row(1)).minHeight;
       await act(() => {
         document.documentElement.style.fontSize = "20px";
         __setClientSettingsForTests({
@@ -1654,9 +1664,8 @@ describe("large text preview recovery", () => {
           fontSizeInterface: previousSettings.fontSizeInterface + 4,
         });
       });
-      await vi.waitFor(() =>
-        expect(row(1).getBoundingClientRect().height).toBeGreaterThan(widenedRow1Height),
-      );
+      await expect.element(row(1)).not.toHaveStyle({ minHeight: widenedRow1MinHeight });
+      expect(row(1).getBoundingClientRect().height).toBeGreaterThan(widenedRow1Height);
     } finally {
       document.documentElement.style.fontSize = previousRootFontSize;
       __setClientSettingsForTests(previousSettings);
@@ -1907,11 +1916,24 @@ describe("large text preview recovery", () => {
     await vi.waitFor(() => expect(firstVisibleRow()?.dataset.previewRow).toBe("0"));
     viewport().focus();
     await userEvent.keyboard(" ");
-    await vi.waitFor(() => expect(firstVisibleRow()?.dataset.previewRow).toBe("20"));
+    expect(firstVisibleRow()?.dataset.previewRow).toBe("20");
     await userEvent.keyboard(" ");
-    await vi.waitFor(() => expect(firstVisibleRow()?.dataset.previewRow).toBe("40"));
+    expect(firstVisibleRow()?.dataset.previewRow).toBe("40");
     await userEvent.keyboard("{Shift>} {/Shift}");
-    await vi.waitFor(() => expect(firstVisibleRow()?.dataset.previewRow).toBe("20"));
+    expect(firstVisibleRow()?.dataset.previewRow).toBe("20");
+    // Consecutive Space presses before the browser's async scroll event still advance one screen each.
+    await act(() => {
+      viewport().dispatchEvent(
+        new KeyboardEvent("keydown", { key: " ", bubbles: true, cancelable: true }),
+      );
+    });
+    expect(firstVisibleRow()?.dataset.previewRow).toBe("40");
+    await act(() => {
+      viewport().dispatchEvent(
+        new KeyboardEvent("keydown", { key: " ", bubbles: true, cancelable: true }),
+      );
+    });
+    expect(firstVisibleRow()?.dataset.previewRow).toBe("60");
   });
 
   it("ignores modified and defaultPrevented navigation keys", async () => {

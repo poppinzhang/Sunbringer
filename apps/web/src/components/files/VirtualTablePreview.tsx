@@ -463,8 +463,10 @@ function ScaledRows(
     if (!delta) return;
     event.preventDefault();
     pendingEnd.current = null;
+    pendingRestore.current = undefined;
     if (pendingReveal.current?.expectedTop !== undefined) pendingReveal.current = null;
     node.scrollTop += delta * (nativeTail ? 1 : (scale * 29) / rowHeight());
+    setTop(node.scrollTop);
   });
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Install a non-passive native wheel listener so virtual scrolling can prevent the browser's default scroll.
   useEffect(() => {
@@ -697,11 +699,14 @@ function ScaledRows(
                     : null;
         if (delta !== null) {
           pendingEnd.current = null;
+          pendingRestore.current = undefined;
           if (pendingReveal.current?.expectedTop !== undefined) pendingReveal.current = null;
           event.preventDefault();
           node.scrollTop += delta * (nativeTail ? 1 : (scale * 29) / rowHeight());
+          setTop(node.scrollTop);
         } else if (event.key === "Home" || event.key === "End") {
           event.preventDefault();
+          pendingRestore.current = undefined;
           pendingReveal.current = null;
           node.scrollTop = event.key === "Home" ? 0 : node.scrollHeight;
           pendingEnd.current = event.key === "End" ? node.scrollTop : null;
