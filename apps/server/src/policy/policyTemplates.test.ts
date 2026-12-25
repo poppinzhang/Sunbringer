@@ -71,6 +71,7 @@ it("keeps shipped Windows Group Policy registry names intact", () => {
     "PreviewTunnel",
     "WorktreeLayoutCommands",
     "LinkedEnvironments",
+    "McpGateway",
     "ProviderInstances",
     "UpdatesMode",
     "UpdatesFeedUrl",
