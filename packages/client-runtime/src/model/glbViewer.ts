@@ -4,6 +4,7 @@ import {
   Box3,
   DirectionalLight,
   GridHelper,
+  Group,
   HemisphereLight,
   InstancedMesh,
   Line,
@@ -28,6 +29,12 @@ import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { createRenderScheduler } from "../device/renderScheduler.ts";
 import { GlbLoadError, inspectGlbHeader, isGlbLoadError } from "./glbHeader.ts";
+import {
+  collectBones,
+  createSkeletonVisual,
+  measureSkeletonBounds,
+  type SkeletonVisual,
+} from "./skeletonVisual.ts";
 
 export { GlbLoadError, type GlbLoadErrorCode, isGlbLoadError } from "./glbHeader.ts";
 
@@ -54,6 +61,8 @@ export interface GlbModelStats {
   readonly meshCount: number;
   readonly triangleCount: number;
   readonly materialCount: number;
+  readonly boneCount: number;
+  readonly skeletonOnly: boolean;
   readonly missingTextures: boolean;
   readonly animations: readonly {
     readonly index: number;
@@ -195,11 +204,6 @@ export function disposeModelResources(...roots: Object3D[]) {
 }
 
 function prepareModel({ scene: root, scenes, animations, missingTextures }: ParsedModel) {
-  const bounds = new Box3().setFromObject(root);
-  const size = bounds.getSize(new Vector3());
-  const radius = size.length() / 2;
-  if (radius <= 0 || !Number.isFinite(radius)) throw new GlbLoadError({ code: "invalid-glb" });
-  root.position.sub(bounds.getCenter(new Vector3()));
   let meshCount = 0;
   let triangleCount = 0;
   const materials = new Map<Material, boolean | undefined>();
@@ -216,27 +220,71 @@ function prepareModel({ scene: root, scenes, animations, missingTextures }: Pars
       triangleCount += Math.floor(count / 3) * (node instanceof InstancedMesh ? node.count : 1);
     }
   });
+  const bones = collectBones(root);
+
+  const geometryBounds = new Box3().setFromObject(root);
+  const geometrySize = geometryBounds.getSize(new Vector3());
+  const geometryRadius = geometrySize.length() / 2;
+
+  let bounds = geometryBounds;
+  let size = geometrySize;
+  let radius = geometryRadius;
+  let skeletonOnly = false;
+  let skeletonVisual: SkeletonVisual | null = null;
+
+  if (!(geometryRadius > 0 && Number.isFinite(geometryRadius))) {
+    const skeletonBounds = measureSkeletonBounds(root, bones, animations);
+    if (!skeletonBounds) throw new GlbLoadError({ code: "invalid-glb" });
+    bounds = skeletonBounds;
+    size = bounds.getSize(new Vector3());
+    radius = size.length() / 2;
+    skeletonOnly = true;
+  }
+
+  // Keep centering on a non-animated wrapper so clips targeting `root` cannot overwrite it.
+  const container = new Group();
+  container.add(root);
+  container.position.sub(bounds.getCenter(new Vector3()));
+  container.updateMatrixWorld(true);
+
+  if (skeletonOnly) {
+    skeletonVisual = createSkeletonVisual(root, bones, radius);
+  }
+
+  const mixer = new AnimationMixer(root);
+
   const stats: GlbModelStats = {
     meshCount,
     triangleCount,
     materialCount: materials.size,
+    boneCount: bones.length,
+    skeletonOnly,
     missingTextures: missingTextures === true,
     animations: animations.map(({ name, duration }, index) => ({ index, name, duration })),
     dimensions: { width: size.x, height: size.y, depth: size.z },
   };
-  const mixer = new AnimationMixer(root);
   return {
-    root,
+    container,
     radius,
     stats,
     mixer,
     select(index: number | null) {
       mixer.stopAllAction();
       const clip = index === null ? undefined : animations[index];
-      if (!clip) return false;
+      if (!clip) {
+        skeletonVisual?.sync();
+        return false;
+      }
       mixer.clipAction(clip).reset().play();
       mixer.update(0);
+      skeletonVisual?.sync();
       return clip.duration > 0;
+    },
+    syncVisuals() {
+      skeletonVisual?.sync();
+    },
+    setTheme(theme: GlbViewerTheme) {
+      skeletonVisual?.setTheme(theme);
     },
     setWireframe(enabled: boolean) {
       for (const [material, original] of materials) {
@@ -248,6 +296,7 @@ function prepareModel({ scene: root, scenes, animations, missingTextures }: Pars
       mixer.stopAllAction();
       mixer.uncacheRoot(root);
       root.removeFromParent();
+      container.removeFromParent();
       disposeModelResources(...scenes);
     },
   };
@@ -325,6 +374,7 @@ export function createGlbViewer(
   let environment: WebGLRenderTarget | null = null;
   let viewport = { width: 0, height: 0, pixelRatio: 1 };
   let drawingBuffer: typeof viewport | null = null;
+  let currentTheme: GlbViewerTheme = options.theme ?? "dark";
   let wireframe = false;
   let playing = false;
   let hasAnimation = false;
@@ -371,7 +421,10 @@ export function createGlbViewer(
       camera.updateProjectionMatrix();
       if (playing && hasAnimation) {
         const now = performance.now();
-        if (lastTick !== null) model.mixer.update(Math.min((now - lastTick) / 1000, 0.1));
+        if (lastTick !== null) {
+          model.mixer.update(Math.min((now - lastTick) / 1000, 0.1));
+          model.syncVisuals();
+        }
         lastTick = now;
       }
     }
@@ -394,8 +447,10 @@ export function createGlbViewer(
   }
 
   function setTheme(theme: GlbViewerTheme) {
+    currentTheme = theme;
     const dark = theme === "dark";
     grid.material.color.setHex(dark ? 0xa6adc0 : 0x667085);
+    model?.setTheme(theme);
     invalidate();
   }
 
@@ -446,10 +501,11 @@ export function createGlbViewer(
         active.throwIfAborted();
         const next = prepareModel(parsed);
         next.setWireframe(wireframe);
+        next.setTheme(currentTheme);
         const animated = next.select(0);
         model?.dispose();
         model = next;
-        scene.add(next.root);
+        scene.add(next.container);
         grid.position.y = -next.stats.dimensions.height / 2;
         grid.scale.setScalar(next.radius);
         hasAnimation = animated;

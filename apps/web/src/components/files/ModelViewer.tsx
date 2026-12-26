@@ -379,6 +379,7 @@ function ModelViewerStage(
   }
 
   const hasAnimations = (stats?.animations.length ?? 0) > 0;
+  const isSkeletonOnly = stats?.skeletonOnly === true;
   const numberFormat = new Intl.NumberFormat(locale);
   const restPoseLabel = gt({
     context: "option, disables 3D model animation to show its rest pose",
@@ -395,6 +396,8 @@ function ModelViewerStage(
   const notice =
     props.format === "blend" ? (
       <T>Approximate preview · modifiers and shaders may differ from Blender</T>
+    ) : stats?.skeletonOnly ? (
+      <T>Skeleton only · this file has no meshes</T>
     ) : stats?.missingTextures ? (
       <T>Some textures are missing · only textures embedded in the file are shown</T>
     ) : null;
@@ -478,6 +481,7 @@ function ModelViewerStage(
       event.preventDefault();
       resetCamera();
     } else if (key === "w") {
+      if (isSkeletonOnly) return;
       event.preventDefault();
       toggleWireframe();
     } else if (key === "g") {
@@ -509,6 +513,15 @@ function ModelViewerStage(
         },
       )}`
     : "";
+  const boneCountText = stats
+    ? gt`${plural(
+        { count: stats.boneCount },
+        {
+          one: part`${{ formatted: numberFormat.format(stats.boneCount) }} bone`,
+          other: part`${{ formatted: numberFormat.format(stats.boneCount) }} bones`,
+        },
+      )}`
+    : "";
 
   return (
     <div
@@ -524,7 +537,15 @@ function ModelViewerStage(
           tabIndex={0}
           data-workspace-focus-default
           aria-label={gt`3D model preview: ${{ name: props.name }}`}
-          aria-keyshortcuts={hasAnimations ? "R W G Space" : "R W G"}
+          aria-keyshortcuts={
+            isSkeletonOnly
+              ? hasAnimations
+                ? "R G Space"
+                : "R G"
+              : hasAnimations
+                ? "R W G Space"
+                : "R W G"
+          }
           className={cn(
             "relative z-0 block size-full touch-none outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
             dragging ? "cursor-grabbing" : "cursor-grab",
@@ -599,13 +620,15 @@ function ModelViewerStage(
               ) : null}
             </div>
             <div className="pointer-events-auto ml-auto flex items-center gap-0.5 rounded-lg border border-border bg-popover/95 p-1 shadow-sm">
-              <FileSurfaceAction
-                label={gt({ context: "button, toggles 3D wireframe display" })`Wireframe`}
-                pressed={wireframe}
-                onPress={toggleWireframe}
-              >
-                <BoxIcon className="size-3.5" />
-              </FileSurfaceAction>
+              {!isSkeletonOnly ? (
+                <FileSurfaceAction
+                  label={gt({ context: "button, toggles 3D wireframe display" })`Wireframe`}
+                  pressed={wireframe}
+                  onPress={toggleWireframe}
+                >
+                  <BoxIcon className="size-3.5" />
+                </FileSurfaceAction>
+              ) : null}
               <FileSurfaceAction
                 label={gt({ context: "button, toggles 3D viewport floor grid" })`Floor grid`}
                 pressed={gridVisible}
@@ -644,7 +667,13 @@ function ModelViewerStage(
       {stats && !contextLost ? (
         <div className="@container flex shrink-0 items-center justify-between gap-3 border-t border-border/60 bg-background px-3 py-1.5 text-2xs text-muted-foreground tabular-nums">
           <span className="shrink-0">
-            {meshCountText} · {triangleCountText}
+            {stats.skeletonOnly ? (
+              boneCountText
+            ) : (
+              <>
+                {meshCountText} · {triangleCountText}
+              </>
+            )}
           </span>
           {notice ? (
             <span className="min-w-0 truncate text-right select-none @[36rem]:text-center">

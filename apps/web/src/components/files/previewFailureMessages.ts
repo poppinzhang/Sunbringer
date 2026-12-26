@@ -160,7 +160,7 @@ const PREVIEW_FAILURE_MESSAGES = {
     "This file uses an old FBX version. Export it again as FBX 2011 or later to preview it.",
   ),
   "fbx-too-large-expanded": msg("The expanded FBX file is too large to preview safely."),
-  "fbx-empty": msg("This FBX file has no geometry that can be previewed."),
+  "fbx-empty": msg("This FBX file has no geometry or skeleton that can be previewed."),
   "fbx-timeout": msg("This FBX file took too long to read."),
 } as const;
 

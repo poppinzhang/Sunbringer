@@ -66,6 +66,58 @@ export function asciiFbx(images: readonly FbxFixtureImage[] = []) {
   return fbx(objects, connections);
 }
 
+/** An ASCII FBX skeleton with three bones and an animation clip, without any meshes. */
+export function asciiSkeletonFbx() {
+  const ticksPerSecond = 46_186_158_000;
+  const bone = (
+    attrId: number,
+    modelId: number,
+    name: string,
+    translation: readonly [number, number, number],
+  ) => [
+    node("NodeAttribute", attrId, name, "LimbNode", 'TypeFlags: "Skeleton"'),
+    node(
+      "Model",
+      modelId,
+      name,
+      "LimbNode",
+      block("Properties70: ", [
+        `P: "Lcl Translation", "Lcl Translation", "", "A",${translation.join()}`,
+      ]),
+    ),
+  ];
+  return fbx(
+    [
+      ...bone(10, 11, "Root", [0, 0, 0]),
+      ...bone(20, 21, "Spine", [0, 2, 0]),
+      ...bone(30, 31, "Tip", [0, 2, 0]),
+      node("AnimationStack", 40, "Wave", ""),
+      node("AnimationLayer", 41, "Base", ""),
+      node("AnimationCurveNode", 42, "T", ""),
+      node(
+        "AnimationCurve",
+        43,
+        "",
+        "",
+        array("KeyTime", [0, ticksPerSecond]),
+        array("KeyValueFloat", [0, 2]),
+      ),
+    ],
+    [
+      '"OO",11,0',
+      '"OO",10,11',
+      '"OO",21,11',
+      '"OO",20,21',
+      '"OO",31,21',
+      '"OO",30,31',
+      '"OO",41,40',
+      '"OO",42,41',
+      '"OP",42,31, "Lcl Translation"',
+      '"OP",43,42, "d|X"',
+    ],
+  );
+}
+
 /** The curve's order makes FBXLoader's synchronous parse run for longer than anyone would wait. */
 export const HANGING_FBX = fbx(
   [

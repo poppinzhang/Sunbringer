@@ -5,7 +5,7 @@ import { base64Bytes } from "~/lib/base64";
 import "~/index.css";
 
 import { parseFbxModel } from "@t3tools/client-runtime/model/fbx-parser";
-import { asciiFbx, HANGING_FBX } from "../../../test/fixtures/fbx";
+import { asciiFbx, asciiSkeletonFbx, HANGING_FBX } from "../../../test/fixtures/fbx";
 import { render } from "../../../test/render";
 import { AttachmentFilePreview } from "./AttachmentFilePreview";
 import { ModelFilePreview } from "./ModelFilePreview";
@@ -405,5 +405,52 @@ describe("FBX models", () => {
       .element(screen.getByRole("alert").getByText(/^This file uses an old FBX version/))
       .toBeVisible();
     expect(screen.getByRole("button", { name: "Show source" }).query()).toBeNull();
+  });
+
+  it("renders a skeleton-only animated FBX with bone stats, notice, hidden wireframe, and playback", async () => {
+    using src = modelObjectUrl(asciiSkeletonFbx());
+    await using screen = await render(
+      <div className="flex h-[420px] w-[640px] flex-col">
+        <ModelFilePreview src={src.url} name="walk.fbx" />
+      </div>,
+    );
+
+    const canvas = screen.getByLabelText("3D model preview: walk.fbx");
+    await expect.element(canvas).toBeVisible();
+    await expect.element(screen.getByText("3 bones")).toBeVisible();
+    await expect.element(screen.getByText("Skeleton only · this file has no meshes")).toBeVisible();
+    expect(screen.getByText(/0 meshes/).query()).toBeNull();
+
+    expect(screen.getByRole("button", { name: "Wireframe" }).query()).toBeNull();
+    await expect.element(canvas).toHaveAttribute("aria-keyshortcuts", "R G Space");
+
+    const grid = screen.getByRole("button", { name: "Floor grid" });
+    await expect.element(grid).toHaveAttribute("aria-pressed", "false");
+
+    const playButton = screen.getByRole("button", { name: "Play animation" });
+    await expect.element(playButton).toBeVisible();
+    await userEvent.click(playButton);
+    const pauseButton = screen.getByRole("button", { name: "Pause animation" });
+    await expect.element(pauseButton).toBeVisible();
+    await userEvent.click(pauseButton);
+    await expect.element(screen.getByRole("button", { name: "Play animation" })).toBeVisible();
+
+    const redirected: Array<{ key: string; shouldRedirect: boolean }> = [];
+    const onCaptureKeyDown = (event: KeyboardEvent) => {
+      redirected.push({ key: event.key, shouldRedirect: shouldTypeToFocusComposer(event) });
+    };
+    window.addEventListener("keydown", onCaptureKeyDown, { capture: true });
+    try {
+      (canvas.element() as HTMLElement).focus();
+      await userEvent.keyboard("w");
+      await userEvent.keyboard("g");
+      await expect.element(grid).toHaveAttribute("aria-pressed", "true");
+      expect(redirected).toEqual([
+        { key: "w", shouldRedirect: true },
+        { key: "g", shouldRedirect: false },
+      ]);
+    } finally {
+      window.removeEventListener("keydown", onCaptureKeyDown, { capture: true });
+    }
   });
 });

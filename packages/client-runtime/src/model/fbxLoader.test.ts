@@ -1,4 +1,4 @@
-import { Light, Mesh, type Object3D } from "three";
+import { Bone, Light, Mesh, type Object3D } from "three";
 import { expect, it, vi } from "vite-plus/test";
 
 import { loadFbx } from "./fbxLoader.ts";
@@ -54,7 +54,7 @@ function asciiFbx(nodes: readonly FbxNode[], version = 7400) {
     if (Array.isArray(first))
       return `${indent}${name}: *${first.length} {\n${indent}\ta: ${first.join()}\n${indent}}`;
     const start = `${indent}${name}: ${properties.map((value) => JSON.stringify(value)).join()}`;
-    if (properties.length === 1 || name === "C") return start;
+    if (properties.length === 1 || name === "C" || name === "P") return start;
     return [
       `${start} {`,
       ...children.map((child) => lines(child, `${indent}\t`)),
@@ -78,6 +78,29 @@ const LAMP: readonly FbxNode[] = [
   ["NodeAttribute", [30, "Lamp", "Light"]],
   ["Model", [31, "Lamp", "Light"]],
 ];
+
+function boneNodes(
+  attrId: number,
+  modelId: number,
+  name: string,
+  translation: readonly [number, number, number],
+): readonly FbxNode[] {
+  return [
+    ["NodeAttribute", [attrId, name, "LimbNode"], ["TypeFlags", ["Skeleton"]]],
+    [
+      "Model",
+      [modelId, name, "LimbNode"],
+      ["Properties70", [], ["P", ["Lcl Translation", "Lcl Translation", "", "A", ...translation]]],
+    ],
+  ];
+}
+
+const SKELETON: readonly FbxNode[] = [
+  ...boneNodes(10, 11, "Root", [0, 0, 0]),
+  ...boneNodes(20, 21, "Tip", [0, 2, 0]),
+];
+
+const SINGLE_BONE: readonly FbxNode[] = boneNodes(10, 11, "Root", [0, 0, 0]);
 
 function document(
   objects: readonly FbxNode[],
@@ -208,6 +231,84 @@ it.each([
 );
 
 it.each([
+  ["binary", binaryFbx],
+  ["ASCII", asciiFbx],
+])("loads %s skeleton-only animated FBX without meshes", async (_, encode) => {
+  const { scene, animations, missingTextures } = await loadFbx(
+    encode(
+      document(
+        [
+          ...SKELETON,
+          ["AnimationStack", [40, "Wave", ""]],
+          ["AnimationStack", [41, "Take 001", ""]],
+          ["AnimationLayer", [42, "Base", ""]],
+          ["AnimationLayer", [43, "Empty", ""]],
+          ["AnimationCurveNode", [44, "T", ""]],
+          [
+            "AnimationCurve",
+            [45, "", ""],
+            ["KeyTime", [[0, 2 * TICKS_PER_SECOND]]],
+            ["KeyValueFloat", [[0, 5]]],
+          ],
+        ],
+        [
+          [11, 0],
+          [10, 11],
+          [21, 11],
+          [20, 21],
+          [42, 40],
+          [43, 41],
+          [44, 42],
+          [44, 21, "Lcl Translation"],
+          [45, 44, "d|X"],
+        ],
+      ),
+    ),
+  );
+
+  const nodes = descendants(scene);
+  expect(nodes.filter((node) => node instanceof Mesh)).toHaveLength(0);
+  expect(nodes.filter((node) => node instanceof Bone)).toHaveLength(2);
+  expect(animations.map(({ name, duration }) => [name, duration])).toEqual([["Wave", 2]]);
+  expect(missingTextures).toBe(false);
+});
+
+it("loads a collapsed-bind-pose skeleton when its clip separates bones after t = 0 and restores bind pose", async () => {
+  const collapsedSkeleton: readonly FbxNode[] = [
+    ...boneNodes(10, 11, "Root", [0, 0, 0]),
+    ...boneNodes(20, 21, "Tip", [0, 0, 0]),
+    ["AnimationStack", [40, "Pose", ""]],
+    ["AnimationLayer", [41, "Base", ""]],
+    ["AnimationCurveNode", [42, "T", ""]],
+    [
+      "AnimationCurve",
+      [43, "", ""],
+      ["KeyTime", [[0, TICKS_PER_SECOND]]],
+      ["KeyValueFloat", [[0, 5]]],
+    ],
+  ];
+  const { scene, animations } = await loadFbx(
+    binaryFbx(
+      document(collapsedSkeleton, [
+        [11, 0],
+        [10, 11],
+        [21, 11],
+        [20, 21],
+        [41, 40],
+        [42, 41],
+        [42, 21, "Lcl Translation"],
+        [43, 42, "d|Y"],
+      ]),
+    ),
+  );
+
+  const tip = scene.getObjectByName("Tip");
+  expect(tip).toBeInstanceOf(Bone);
+  expect(tip?.position.toArray()).toEqual([0, 0, 0]);
+  expect(animations).toHaveLength(1);
+});
+
+it.each([
   ["an old binary version", binaryFbx(triangle, 6100), "fbx-unsupported-version"],
   ["an old ASCII version", asciiFbx(triangle, 6100), "fbx-unsupported-version"],
   ["other text", text("not a model").buffer, "fbx-invalid"],
@@ -218,6 +319,16 @@ it.each([
       document(LAMP, [
         [31, 0],
         [30, 31],
+      ]),
+    ),
+    "fbx-empty",
+  ],
+  [
+    "a degenerate single bone at the origin",
+    binaryFbx(
+      document(SINGLE_BONE, [
+        [11, 0],
+        [10, 11],
       ]),
     ),
     "fbx-empty",

@@ -17,6 +17,7 @@ import { FBXLoader } from "three/addons/loaders/FBXLoader.js";
 import { TGALoader } from "three/addons/loaders/TGALoader.js";
 import { checkFbxExpandedSize, fbxExpandedLimit, FbxLoadError, isBinaryFbx } from "./fbxHeader.ts";
 import type { ParsedModel } from "./glbViewer.ts";
+import { hasRenderableSkeleton } from "./skeletonVisual.ts";
 
 const CURVE_COLOR = 0x808791;
 
@@ -154,15 +155,18 @@ export async function loadFbx(bytes: ArrayBuffer, signal?: AbortSignal): Promise
     // FBX curves have no color; the loader's dark blue is hard to see on a dark background.
     if (node instanceof Line) node.material.color.set(CURVE_COLOR);
   });
+  // Exporters add an empty default take.
+  const animations = scene.animations.filter((clip) => clip.duration > 0);
   const missingTextures = removeMissingTextures(scene);
   scene.updateMatrixWorld(true);
   const radius = new Box3().setFromObject(scene).getSize(new Vector3()).length();
-  if (radius <= 0 || !Number.isFinite(radius)) throw new FbxLoadError({ code: "fbx-empty" });
+  if ((radius <= 0 || !Number.isFinite(radius)) && !hasRenderableSkeleton(scene, animations)) {
+    throw new FbxLoadError({ code: "fbx-empty" });
+  }
   return {
     scene,
     scenes: [scene],
-    // Exporters add an empty default take.
-    animations: scene.animations.filter((clip) => clip.duration > 0),
+    animations,
     missingTextures,
   };
 }
