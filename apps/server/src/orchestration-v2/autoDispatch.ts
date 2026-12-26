@@ -145,6 +145,7 @@ export const dispatchableTaskGroups = (settings: {
 export const AUTO_DISPATCH_PROMPT = [
   "[Sunbringer: the user sent this through auto dispatch.]",
   "Split the request above into subtasks by kind of work. Call `list_task_groups` for the kinds this project handles, then start each subtask with `delegate_task`, passing its kind as `group`.",
+  "If unresolved product, interaction, or architecture trade-offs would materially change the result, ask the user before delegating implementation or change subtasks.",
   "Start subtasks that do not depend on each other together, so they run in parallel. Start a subtask that needs another's result only after that result arrives.",
   "When every subtask is done, give the user the combined result. A request with no work to hand off, such as a question you can answer now, needs no subtask.",
 ].join("\n");
@@ -152,6 +153,7 @@ export const AUTO_DISPATCH_PROMPT = [
 /** For a thread that already ran subtasks: the request may continue one instead of starting anew. */
 export const AUTO_DISPATCH_FOLLOW_UP_PROMPT = [
   "[Sunbringer: the user sent this through auto dispatch. This thread already ran subtasks.]",
+  "If the user's reply answers a blocked subtask's pending question, submit it with `sunbringer_pending_request` (`action: \"respond\"`) instead of `sunbringer_thread_send`.",
   "For each part of the request above, decide whether it continues an earlier subtask or is new work.",
   "Continue an earlier subtask when the request corrects or extends that subtask's own work and is the same kind of work. Send to its child thread with `sunbringer_thread_send`: `threadId` is the `childThreadId` that `delegate_task` returned. The child remembers its own work but sees nothing of this thread. Give it the user's new request and any result or decision from here that it needs.",
   "Start a new subtask for work of another kind, or work no earlier subtask did. Call `list_task_groups`, then `delegate_task` with the kind as `group`. A new child sees only `task`. Put everything it needs there, including the earlier results it builds on.",

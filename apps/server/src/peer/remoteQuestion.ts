@@ -14,5 +14,5 @@ export function remoteQuestionNotice(
   threadId: string,
   requestId: string,
 ) {
-  return `Delegated task ${taskId} is blocked on a question. Use sunbringer_pending_request with ${JSON.stringify({ environmentId, threadId, requestId })} for both actions. Read it with action read. If still pending, answer with action respond when the answer follows from the task or the user's instructions. Otherwise ask the user first.`;
+  return `Delegated task ${taskId} is blocked on a question. Use sunbringer_pending_request with ${JSON.stringify({ environmentId, threadId, requestId })} for both actions. Read it with action read. If still pending, answer it with action respond when the answer follows from the task or the user's instructions. For product, interaction, or architecture trade-offs the user has not decided, or anything else that does not follow, do not assume; ask the user first, then answer it. If you make a non-obvious assumption when answering on the user's behalf, mention it briefly when reporting back.`;
 }
