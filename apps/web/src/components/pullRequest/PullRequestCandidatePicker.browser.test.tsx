@@ -48,6 +48,8 @@ it("holds the panel still while the picker is open", async () => {
     </div>,
   );
   await screen.getByLabelText("Request a review").click();
+  // The popup opens on the next frame, which can come after click() returns.
+  await expect.element(page.getByRole("listbox")).toBeVisible();
   const list = page.getByRole("listbox").element();
   const listViewport = list.closest("[data-slot=scroll-area-viewport]")!;
   const panel = screen.getByTestId("panel").element();

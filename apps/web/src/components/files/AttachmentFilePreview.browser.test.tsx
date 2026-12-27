@@ -2396,7 +2396,7 @@ it("grows a wide output by the horizontal scrollbar its frame paints", async () 
   const body = () => frame.contentDocument!.body;
   const height = (scrollbar: number) =>
     `${Math.ceil(body().getBoundingClientRect().height) + scrollbar}px`;
-  await vi.waitFor(() => expect(body().querySelector("table")).not.toBeNull());
+  await expect.element(frame).not.toHaveStyle({ height: "0px" });
   await vi.waitFor(() => expect(frame.style.height).toBe(height(0)));
   // Headless Chromium hides scrollbars; stand in for a classic one taking 10px of the frame.
   const view = frame.contentWindow!;
@@ -2405,7 +2405,7 @@ it("grows a wide output by the horizontal scrollbar its frame paints", async () 
   });
   // Wider than the body's 860px cap, so only the root element resizes.
   frame.parentElement!.style.width = "1000px";
-  await vi.waitFor(() => expect(frame.style.height).toBe(height(10)));
+  await expect.element(frame).toHaveStyle({ height: height(10) });
 });
 
 it("cancels a sent video's pending download when its preview closes", async () => {
