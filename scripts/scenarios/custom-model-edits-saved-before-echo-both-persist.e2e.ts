@@ -129,9 +129,11 @@ test(
         return null;
       }, active);
     const saveReplies = () => browser.evaluate(() => window.configHold!.saveReplies.size);
-    const rename = async (slug: string, name: string) => {
-      await screen.getByRole("button", `Edit ${slug}`, { exact: true }).tap();
-      await screen.getByRole("textbox", "Display name", { exact: true }).fill(name);
+    const rename = async (slug: string, from: string, to: string) => {
+      await screen.getByRole("button", `More actions for ${from}`, { exact: true }).tap();
+      await screen.getByRole("menuitem", "Edit name and options", { exact: true }).tap();
+      // The provider has a "Display name" field too. The model's one shows its slug when empty.
+      await screen.getByPlaceholder(slug).fill(to);
       await screen.getByRole("button", "Save", { exact: true }).tap();
     };
 
@@ -139,13 +141,15 @@ test(
     try {
       await runPromise(settings.seed);
       await t3.open("/settings/providers?instanceId=codex");
-      await expect(screen.getByRole("button", "Edit model-a", { exact: true })).toBeVisible();
+      await expect(
+        screen.getByRole("button", "More actions for Original A", { exact: true }),
+      ).toBeVisible();
 
       const before = await saveReplies();
       await hold(true);
-      await rename("model-a", "Entered A");
+      await rename("model-a", "Original A", "Entered A");
       await expect.poll(saveReplies).toBe(before + 1);
-      await rename("model-b", "Entered B");
+      await rename("model-b", "Original B", "Entered B");
       await expect.poll(saveReplies).toBe(before + 2);
       await hold(false);
 

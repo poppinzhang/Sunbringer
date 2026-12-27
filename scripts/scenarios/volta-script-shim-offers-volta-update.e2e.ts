@@ -1,3 +1,4 @@
+import { WS_METHODS } from "@t3tools/contracts/rpc";
 import { expect } from "e2e";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -5,7 +6,7 @@ import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 
 import { T3_HOME } from "../e2e.config.ts";
-import { runPromise, test, WEB } from "./t3.ts";
+import { rpcClient, runPromise, test, WEB } from "./t3.ts";
 
 // Windows Volta 2 writes `bin/<tool>` scripts that run `volta run`, not links to `volta-shim`.
 // The fake `volta` only reports a version, so nothing installs or reaches a model. The latest
@@ -60,20 +61,20 @@ test(
     await runPromise(installVoltaOpenCode);
     await t3.open("/settings/providers?instanceId=opencode");
 
-    // The list row and the detail header both carry the button; take the header's.
-    const details = screen.getByRole("button", /view details/).last();
-    await expect(details).toBeVisible({ timeout: 60_000 });
-    await details.tap();
-    await expect(screen.getByRole("dialog", "Update available")).toBeVisible();
-    // Capture the settled popover, not its fade-in.
-    await browser.evaluate(() => {
-      const popover = document.querySelector('[role="dialog"][aria-label="Update available"]');
-      for (const animation of popover?.getAnimations({ subtree: true }) ?? []) {
-        if (Number.isFinite(animation.effect?.getComputedTiming().endTime)) animation.finish();
-      }
-      return null;
+    await expect(screen.getByRole("button", "Update now", { exact: true })).toBeVisible({
+      timeout: 60_000,
     });
     await app.screenshot("update-details");
-    await expect(screen.getByText("volta install @opencode/cli@latest")).toBeVisible();
+    // The page runs this command itself, and shows it only when it cannot. Read it instead of
+    // starting an update, which would reach a real Volta on a machine that has one.
+    const command = await runPromise(
+      Effect.gen(function* () {
+        const client = yield* rpcClient(T3_HOME, app.baseUrl ?? "");
+        const { providers } = yield* client[WS_METHODS.serverGetConfig]({});
+        return providers.find((provider) => provider.instanceId === "opencode")?.versionAdvisory
+          ?.updateCommand;
+      }).pipe(Effect.scoped),
+    );
+    expect(command).toBe("volta install @opencode/cli@latest");
   },
 );
