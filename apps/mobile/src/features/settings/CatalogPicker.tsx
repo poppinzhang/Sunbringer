@@ -19,6 +19,7 @@ export function CatalogPicker<Entry extends CatalogEntry>({
   value,
   onChange,
   disabled = false,
+  isItemDisabled,
   title,
   footer,
   searchLabel,
@@ -31,6 +32,7 @@ export function CatalogPicker<Entry extends CatalogEntry>({
   value: string;
   onChange: (entry: Entry) => void;
   disabled?: boolean;
+  isItemDisabled?: (entry: Entry) => boolean;
   title?: string;
   footer?: string | undefined;
   searchLabel: string;
@@ -57,7 +59,7 @@ export function CatalogPicker<Entry extends CatalogEntry>({
         {...(description && description !== entry.name ? { description } : {})}
         selected={entry.id === value}
         separated
-        disabled={disabled}
+        disabled={disabled || isItemDisabled?.(entry) === true}
         onPress={() => onChange(entry)}
       />
     );

@@ -496,6 +496,22 @@
   "c8b79ab24381d15e": [["count", "plural", { "few": ["Próbowano przekazać do ", ["count"], " worktreeów"], "many": ["Próbowano przekazać do ", ["count"], " worktreeów"], "one": ["Próbowano przekazać do ", ["count"], " worktree"], "other": ["Próbowano przekazać do ", ["count"], " worktreeów"] }]],
   "2a9e02e3cc09dd32": [["count", "plural", { "few": ["Przeczytano ", ["count"], " projekty"], "many": ["Przeczytano ", ["count"], " projektów"], "one": ["Przeczytano ", ["count"], " projekt"], "other": ["Przeczytano ", ["count"], " projektów"] }]],
   "951e70898eeb43b4": [["count", "plural", { "few": ["Próbowano przeczytać ", ["count"], " projekty"], "many": ["Próbowano przeczytać ", ["count"], " projektów"], "one": ["Próbowano przeczytać ", ["count"], " projekt"], "other": ["Próbowano przeczytać ", ["count"], " projektów"] }]],
+  "fafa1aef9e5bad83": [
+    ["count", "plural", { "=1": "Odczytano pamięć projektu", "few": ["Odczytano pamięć projektu ", ["count"], " razy"], "many": ["Odczytano pamięć projektu ", ["count"], " razy"], "one": ["Odczytano pamięć projektu ", ["count"], " raz"], "other": ["Odczytano pamięć projektu ", ["count"], " razy"] }]
+  ],
+  "8b14cd4bc1a80ada": [
+    [
+      "count",
+      "plural",
+      {
+        "=1": "Próbowano odczytać pamięć projektu",
+        "few": ["Próbowano odczytać pamięć projektu ", ["count"], " razy"],
+        "many": ["Próbowano odczytać pamięć projektu ", ["count"], " razy"],
+        "one": ["Próbowano odczytać pamięć projektu ", ["count"], " raz"],
+        "other": ["Próbowano odczytać pamięć projektu ", ["count"], " razy"]
+      }
+    ]
+  ],
   "24d1642190d85f57": [["count", "plural", { "few": ["Zarejestrowano ", ["count"], " projekty"], "many": ["Zarejestrowano ", ["count"], " projektów"], "one": ["Zarejestrowano ", ["count"], " projekt"], "other": ["Zarejestrowano ", ["count"], " projektów"] }]],
   "d18b054508621cf8": [["count", "plural", { "few": ["Próbowano zarejestrować ", ["count"], " projekty"], "many": ["Próbowano zarejestrować ", ["count"], " projektów"], "one": ["Próbowano zarejestrować ", ["count"], " projekt"], "other": ["Próbowano zarejestrować ", ["count"], " projektów"] }]],
   "1f3a6f6c78a5fedc": [["count", "plural", { "few": ["Zaktualizowano ", ["count"], " projekty"], "many": ["Zaktualizowano ", ["count"], " projektów"], "one": ["Zaktualizowano ", ["count"], " projekt"], "other": ["Zaktualizowano ", ["count"], " projektów"] }]],
@@ -2992,6 +3008,7 @@
   "5d0073f8f89c6872": "Uruchom wątek projektu",
   "4409a4deca3eda41": "Wyświetl listę projektów",
   "f9e808763f69d497": "Przeczytaj projekt",
+  "bfb8385d4a234f47": "Przeczytaj pamięć projektu",
   "ad8c5f05f0abd6e4": "Zarejestruj projekt",
   "84ec642b2291157b": "Zaktualizuj projekt",
   "c275e8272e382a4b": "Usuń projekt",
@@ -5273,6 +5290,35 @@
   "e6f3e7ba99fb4039": ["Ta aplikacja wymaga nowszej wersji ", ["product"], " na tej maszynie."],
   "785d723afe13e35d": "Sprawdź aktualizacje",
   "a6fb12d3c1a0859c": "Ponów aktualizację",
+  "f3cb7c71c14ea5c3": "Pamięć projektu między sesjami",
+  "157469a05193ce2c": [
+    "Automatycznie utrzymuje plik ",
+    ["file"],
+    " z podsumowaniami zadań, analizami po zakończeniu i linkami do wątków. Nowe wątki dostają w pierwszej wiadomości przypomnienie, aby go sprawdzić. Wcześniejsze wątki są pomijane do czasu ich zbudowania, a po wyłączeniu istniejąca pamięć pozostaje dostępna do odczytu."
+  ],
+  "ab7c2f2126caa0d2": "Skanuje wcześniejsze wątki w tym projekcie w środowiskach obsługujących pamięć projektu.",
+  "6f1d220d40355aff": "Skanuje wcześniejsze wątki włączonych projektów w środowiskach obsługujących pamięć projektu.",
+  "5d1d1253656c8523": ["Skanuje wcześniejsze wątki w tym projekcie i podsumowuje je w pliku ", ["file"], "."],
+  "a846f9f2ab039920": ["Skanuje wcześniejsze wątki włączonych projektów w tym środowisku i podsumowuje je w pliku ", ["file"], "."],
+  "5369c34bc1adfd55": ["Skanuje wcześniejsze wątki włączonych projektów w wybranych środowiskach i podsumowuje je w pliku ", ["file"], "."],
+  "7c3a62a57b340075": "Skanowanie wcześniejszych wątków w tym projekcie…",
+  "01af31c8e0362582": "Skanowanie wcześniejszych wątków włączonych projektów…",
+  "7c0a4561154f2d10": "Zaktualizuj to środowisko, aby zbudować pamięć wcześniejszych sesji.",
+  "88c2245ae587252d": "Zaktualizuj wybrane środowiska, aby zbudować pamięć wcześniejszych sesji.",
+  "7a86cb4a941ca19e": "Nie masz uprawnień do budowania pamięci w tym środowisku.",
+  "7891e71d54774a76": "Nie masz uprawnień do budowania pamięci w wybranych środowiskach.",
+  "16be653b233844fd": "Nie udało się zbudować pamięci wcześniejszych sesji",
+  "bc841c1706211479": "Częściowo zbudowano pamięć sesji",
+  "38ad4b46c49cc4fa": "Zbudowano pamięć wcześniejszych sesji",
+  "27fd106989430279": "Model pamięci",
+  "da0535c420f55bed": "Budowanie…",
+  "7262304722e95ca5": "Zbuduj pamięć wcześniejszych sesji",
+  "dcdddfe5ebd53cf1": "Model generowania tekstu (domyślny)",
+  "fbe3f8ff973c4958": "Ładowanie modeli z włączonych generatorów tekstu…",
+  "d370504f4d6e298a": "Szukaj modeli pamięci",
+  "6bd76ecdf04c5f3b": [["count", "plural", { "few": ["Pokaż wszystkie ", ["count"], " modele"], "many": ["Pokaż wszystkie ", ["count"], " modeli"], "one": ["Pokaż ", ["count"], " model"], "other": ["Pokaż wszystkie ", ["count"], " modelu"] }]],
+  "3af1cd918f2f16e2": "Brak dostępnych modeli generowania tekstu.",
+  "e212a75215fd3f0b": "Brak pasujących modeli.",
   "72dea87608e4858d": ["Zaktualizuj do ", ["version"]],
   "791034d8f578b489": "Skopiuj polecenie aktualizacji",
   "789fe2a0bc6290c7": ["Uruchom je na ", ["environment"], "."],
@@ -6198,6 +6244,51 @@
   "fc230b458d2e6847": ["Nie znaleziono wydania ", ["channel"], "."],
   "fd5639b545281ae6": "Nie udało się sprawdzić aktualizacji.",
   "caa740edef55246a": "Sprawdzanie aktualizacji przekroczyło czas. Spróbuj ponownie.",
+  "a68cecfc93447681": "Używa modelu generowania tekstu każdego środowiska.",
+  "81be29dd3059aebc": ["Obecnie ", ["model"]],
+  "accdbcd00118ee17": ["Model generowania tekstu (domyślny): ", ["model"]],
+  "da4a82ba8fb43f11": ["Używany model: ", ["model"], " (", ["pinned"], " niedostępny)"],
+  "3bcc815d9aac0e92": ["Powrót do modelu generowania tekstu (", ["pinned"], " niedostępny)"],
+  "f7f03927784045ad": "Niedostępne we wszystkich wybranych checkoutach",
+  "08b347cbab493969": "Niedostępne we wszystkich wybranych środowiskach",
+  "96bacc3f69adc954": "Nie udało się zbudować pamięci wcześniejszych sesji.",
+  "04ff0f6b679b07de": "Żaden wcześniejszy wątek nie wymagał aktualizacji pamięci.",
+  "34f73854d1a2e556": [
+    [
+      "updated",
+      "plural",
+      {
+        "few": ["Zaktualizowano ", ["updated"], " wpisy pamięci (przetworzono: ", ["processed"], ", pominięto: ", ["skipped"], ", błędów: ", ["failed"], ")."],
+        "many": ["Zaktualizowano ", ["updated"], " wpisów pamięci (przetworzono: ", ["processed"], ", pominięto: ", ["skipped"], ", błędów: ", ["failed"], ")."],
+        "one": ["Zaktualizowano ", ["updated"], " wpis pamięci (przetworzono: ", ["processed"], ", pominięto: ", ["skipped"], ", błędów: ", ["failed"], ")."],
+        "other": ["Zaktualizowano ", ["updated"], " wpisu pamięci (przetworzono: ", ["processed"], ", pominięto: ", ["skipped"], ", błędów: ", ["failed"], ")."]
+      }
+    ]
+  ],
+  "2fa54a5917c80da7": [
+    [
+      "updated",
+      "plural",
+      {
+        "few": ["Zaktualizowano ", ["updated"], " wpisy pamięci (przetworzono: ", ["processed"], ", pominięto: ", ["skipped"], ")."],
+        "many": ["Zaktualizowano ", ["updated"], " wpisów pamięci (przetworzono: ", ["processed"], ", pominięto: ", ["skipped"], ")."],
+        "one": ["Zaktualizowano ", ["updated"], " wpis pamięci (przetworzono: ", ["processed"], ", pominięto: ", ["skipped"], ")."],
+        "other": ["Zaktualizowano ", ["updated"], " wpisu pamięci (przetworzono: ", ["processed"], ", pominięto: ", ["skipped"], ")."]
+      }
+    ]
+  ],
+  "b6ebf39691e9fa03": [
+    [
+      "updated",
+      "plural",
+      {
+        "few": ["Zaktualizowano ", ["updated"], " wpisy pamięci (przetworzono: ", ["processed"], ")."],
+        "many": ["Zaktualizowano ", ["updated"], " wpisów pamięci (przetworzono: ", ["processed"], ")."],
+        "one": ["Zaktualizowano ", ["updated"], " wpis pamięci (przetworzono: ", ["processed"], ")."],
+        "other": ["Zaktualizowano ", ["updated"], " wpisu pamięci (przetworzono: ", ["processed"], ")."]
+      }
+    ]
+  ],
   "8ff45796457632f4": ["Wątek ", ["id"]],
   "652b56316179c8ac": "Co tydzień",
   "dfa48ee9d2d04b19": [["count", "plural", { "few": [["count"], " tygodnie"], "many": [["count"], " tygodni"], "one": [["count"], " tydzień"], "other": [["count"], " tygodni"] }]],

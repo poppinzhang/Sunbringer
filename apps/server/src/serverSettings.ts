@@ -88,6 +88,7 @@ import {
 } from "./settingsSecrets.ts";
 
 export {
+  resolveProjectMemoryModelSelection,
   resolveReviewGuideModelSelection,
   resolveSourceControlWriterModelSelection,
 } from "@t3tools/shared/serverSettings";
@@ -323,6 +324,7 @@ const NULLABLE_MODEL_SELECTION_KEYS = [
   "defaultModelSelection",
   "fallbackModelSelection",
   "sourceControlWriterModelSelection",
+  "projectMemoryModelSelection",
   "reviewGuideModelSelection",
   "speechPostProcessingModelSelection",
 ] as const satisfies ReadonlyArray<keyof ServerSettings>;
@@ -331,6 +333,7 @@ const PROJECT_MODEL_SELECTION_KEYS = [
   "defaultModelSelection",
   "textGenerationModelSelection",
   "sourceControlWriterModelSelection",
+  "projectMemoryModelSelection",
   "reviewGuideModelSelection",
 ] as const satisfies ReadonlyArray<keyof ProjectSettingsOverrides>;
 
@@ -1090,6 +1093,7 @@ const ATOMIC_SETTINGS_KEYS: ReadonlySet<string> = new Set([
   "automaticGitFetchInterval",
   "providerHealthRefreshInterval",
   "sourceControlWriterModelSelection",
+  "projectMemoryModelSelection",
   "reviewGuideModelSelection",
   "textGenerationModelSelection",
   "fallbackModelSelection",

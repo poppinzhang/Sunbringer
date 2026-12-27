@@ -25,6 +25,7 @@ import {
   resolveModelFavoriteSlug,
   resolveModelPreferences,
   isModelSelectionProviderEnabled,
+  resolveProjectMemoryModelSelection,
   resolveReviewGuideModelSelection,
   resolveSourceControlWriterModelSelection,
   resolveSpeechPostProcessingModelSelection,
@@ -469,12 +470,14 @@ describe("serverSettings helpers", () => {
         },
       },
       sourceControlWriterModelSelection: selection,
+      projectMemoryModelSelection: selection,
       reviewGuideModelSelection: selection,
       speechPostProcessingModelSelection: selection,
     });
     // A text generator has no provider snapshot; an empty list must not read as unusable.
     const on = settings(true);
     expect(resolveSourceControlWriterModelSelection(on, [], null)).toBe(selection);
+    expect(resolveProjectMemoryModelSelection(on, [], null)).toBe(selection);
     expect(resolveSpeechPostProcessingModelSelection(on, [])).toBe(selection);
     expect(resolveReviewGuideModelSelection(on, [], null)).toBe(selection);
     expect(
@@ -487,6 +490,9 @@ describe("serverSettings helpers", () => {
 
     const off = settings(false);
     expect(resolveSourceControlWriterModelSelection(off, [], null)).toBe(
+      off.textGenerationModelSelection,
+    );
+    expect(resolveProjectMemoryModelSelection(off, [], null)).toBe(
       off.textGenerationModelSelection,
     );
     expect(resolveSpeechPostProcessingModelSelection(off, [])).toBe(
@@ -1200,6 +1206,71 @@ describe("resolveSpeechPostProcessingModelSelection", () => {
     expect(
       applyServerSettingsPatch(pinned, { speechPostProcessingModelSelection: null })
         .speechPostProcessingModelSelection,
+    ).toBeNull();
+  });
+});
+
+describe("resolveProjectMemoryModelSelection", () => {
+  it("falls back to textGenerationModelSelection when unset, disabled, or incapable", () => {
+    const textGeneration = createModelSelection(ProviderInstanceId.make("codex"), "gpt-6-luna");
+    const memoryModel = createModelSelection(
+      ProviderInstanceId.make("claudeAgent"),
+      "claude-haiku",
+      [{ id: "effort", value: "low" }],
+    );
+    const replacementModel = createModelSelection(ProviderInstanceId.make("codex"), "gpt-5.4-mini");
+    const projectId = ProjectId.make("project-memory");
+    const base = { ...DEFAULT_SERVER_SETTINGS, textGenerationModelSelection: textGeneration };
+    expect(resolveProjectMemoryModelSelection(base, undefined, projectId)).toBe(textGeneration);
+
+    const pinned = applyServerSettingsPatch(base, { projectMemoryModelSelection: memoryModel });
+    expect(resolveProjectMemoryModelSelection(pinned, undefined, projectId)).toEqual(memoryModel);
+    // Replacing the selection must not retain stale options from the previous model.
+    expect(
+      applyServerSettingsPatch(pinned, { projectMemoryModelSelection: replacementModel })
+        .projectMemoryModelSelection,
+    ).toEqual(replacementModel);
+
+    // Falls back when the provider is disabled for the project, while keeping it globally.
+    const disabledForProject = {
+      ...pinned,
+      providerInstances: {
+        [memoryModel.instanceId]: {
+          driver: ProviderDriverKind.make("claudeAgent"),
+          enabled: true,
+          config: {},
+        },
+      },
+      projectSettingsOverrides: {
+        [projectId]: { providerInstances: { [memoryModel.instanceId]: { enabled: false } } },
+      },
+    };
+    expect(resolveProjectMemoryModelSelection(disabledForProject, undefined, projectId)).toBe(
+      textGeneration,
+    );
+    expect(resolveProjectMemoryModelSelection(disabledForProject, undefined, null)).toEqual(
+      memoryModel,
+    );
+
+    // Falls back when the reported snapshot cannot generate application text.
+    expect(
+      resolveProjectMemoryModelSelection(
+        pinned,
+        [
+          {
+            instanceId: memoryModel.instanceId,
+            enabled: true,
+            installed: true,
+            supportsTextGeneration: false,
+          },
+        ] as never,
+        projectId,
+      ),
+    ).toBe(textGeneration);
+
+    expect(
+      applyServerSettingsPatch(pinned, { projectMemoryModelSelection: null })
+        .projectMemoryModelSelection,
     ).toBeNull();
   });
 });

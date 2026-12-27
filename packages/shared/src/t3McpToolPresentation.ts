@@ -47,6 +47,7 @@ export type T3McpToolSummaryAction =
   | "worktree-status"
   | "project-list"
   | "project-read"
+  | "project-memory-read"
   | "project-create"
   | "project-update"
   | "project-delete"
@@ -525,6 +526,10 @@ const T3_MCP_TOOL_DEFINITIONS = {
   ),
   sunbringer_project_list: tool(["List", "Listing", "Listed", "projects"], "project-list"),
   sunbringer_project_read: tool(["Read", "Reading", "Read", "a project"], "project-read"),
+  sunbringer_project_memory_read: tool(
+    ["Read", "Reading", "Read", "project memory"],
+    "project-memory-read",
+  ),
   sunbringer_project_create: tool(
     ["Register", "Registering", "Registered", "a project"],
     "project-create",

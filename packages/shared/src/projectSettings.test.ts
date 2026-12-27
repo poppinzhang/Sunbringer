@@ -117,6 +117,7 @@ describe("resolveProjectSettings", () => {
     const disabledSelection = createModelSelection(ProviderInstanceId.make("claudeAgent"), "opus");
     const settings = applyServerSettingsPatch(DEFAULT_SERVER_SETTINGS, {
       sourceControlWriterModelSelection: envSelection,
+      projectMemoryModelSelection: envSelection,
       reviewGuideModelSelection: envSelection,
       providerInstances: {
         [ProviderInstanceId.make("claudeAgent")]: {
@@ -128,6 +129,7 @@ describe("resolveProjectSettings", () => {
         [projectId]: {
           defaultModelSelection: disabledSelection,
           sourceControlWriterModelSelection: disabledSelection,
+          projectMemoryModelSelection: disabledSelection,
           reviewGuideModelSelection: disabledSelection,
         },
       },
@@ -137,6 +139,8 @@ describe("resolveProjectSettings", () => {
     expect(resolved.sources.defaultModelSelection).toBe("environment");
     expect(resolved.settings.sourceControlWriterModelSelection).toEqual(envSelection);
     expect(resolved.sources.sourceControlWriterModelSelection).toBe("environment");
+    expect(resolved.settings.projectMemoryModelSelection).toEqual(envSelection);
+    expect(resolved.sources.projectMemoryModelSelection).toBe("environment");
     expect(resolved.settings.reviewGuideModelSelection).toEqual(envSelection);
     expect(resolved.sources.reviewGuideModelSelection).toBe("environment");
   });
@@ -506,4 +510,58 @@ it("keeps project speech vocabulary on its originating project and clears it to 
     projectSettingsOverrides: { [projectId]: cleared },
   });
   expect(resolveProjectSettings(restored, projectId).settings.speechProjectCustomWords).toEqual([]);
+});
+
+it("resolves project memory overrides and drops disabled text generator selections", () => {
+  const generatorId = ProviderInstanceId.make("openrouter");
+  const envSelection = createModelSelection(ProviderInstanceId.make("codex"), "gpt-5.6-mini");
+  const generatorSelection = createModelSelection(generatorId, "openai/gpt-5-mini");
+  const base = applyServerSettingsPatch(DEFAULT_SERVER_SETTINGS, {
+    projectMemoryEnabled: false,
+    projectMemoryModelSelection: envSelection,
+    textGenerators: {
+      [generatorId]: {
+        kind: "openaiCompatible",
+        baseUrl: "https://openrouter.ai/api/v1",
+        apiKey: "",
+        enabled: true,
+      },
+    },
+    projectSettingsOverrides: {
+      [projectId]: {
+        projectMemoryEnabled: true,
+        projectMemoryModelSelection: generatorSelection,
+      },
+      [otherProjectId]: {
+        projectMemoryModelSelection: null,
+      },
+    },
+  });
+
+  const enabled = resolveProjectSettings(base, projectId);
+  expect(enabled.settings.projectMemoryEnabled).toBe(true);
+  expect(enabled.sources.projectMemoryEnabled).toBe("project");
+  expect(enabled.settings.projectMemoryModelSelection).toEqual(generatorSelection);
+  expect(enabled.sources.projectMemoryModelSelection).toBe("project");
+
+  // Null is a stored nullable override that resets to the default text generation model.
+  const nulled = resolveProjectSettings(base, otherProjectId);
+  expect(nulled.settings.projectMemoryEnabled).toBe(false);
+  expect(nulled.sources.projectMemoryEnabled).toBe("environment");
+  expect(nulled.settings.projectMemoryModelSelection).toBeNull();
+  expect(nulled.sources.projectMemoryModelSelection).toBe("project");
+
+  const withGeneratorDisabled = applyServerSettingsPatch(base, {
+    textGenerators: {
+      [generatorId]: {
+        kind: "openaiCompatible",
+        baseUrl: "https://openrouter.ai/api/v1",
+        apiKey: "",
+        enabled: false,
+      },
+    },
+  });
+  const fallback = resolveProjectSettings(withGeneratorDisabled, projectId);
+  expect(fallback.settings.projectMemoryModelSelection).toEqual(envSelection);
+  expect(fallback.sources.projectMemoryModelSelection).toBe("environment");
 });

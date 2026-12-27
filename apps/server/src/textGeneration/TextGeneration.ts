@@ -29,6 +29,10 @@ export type {
   CommitMessageGenerationResult,
   PrContentGenerationInput,
   PrContentGenerationResult,
+  ProjectMemoryEntryGenerationInput,
+  ProjectMemoryEntryGenerationResult,
+  ProjectMemoryEntryPostmortem,
+  ProjectMemoryEntrySummary,
   ReviewGuideGenerationInput,
   ReviewGuideGenerationResult,
   ThreadTitleGenerationInput,
@@ -47,7 +51,8 @@ type TextGenerationOp =
   | "generateBranchName"
   | "generateThreadTitle"
   | "generateReviewGuide"
-  | "generateTranscriptionPostProcessing";
+  | "generateTranscriptionPostProcessing"
+  | "generateProjectMemoryEntry";
 
 const resolveInstance = (
   registry: ProviderInstanceRegistry.ProviderInstanceRegistry["Service"],
@@ -243,6 +248,17 @@ export const make = Effect.gen(function* () {
           service.generateTranscriptionPostProcessing({ ...input, modelSelection }),
       );
     }),
+    generateProjectMemoryEntry: Effect.fn("TextGeneration.generateProjectMemoryEntry")(
+      function (input) {
+        return generate(
+          "generateProjectMemoryEntry",
+          input.modelSelection,
+          input.projectId,
+          (service, modelSelection) =>
+            service.generateProjectMemoryEntry({ ...input, modelSelection }),
+        );
+      },
+    ),
     generateThreadTitle: Effect.fn("TextGeneration.generateThreadTitle")(function (input) {
       return generate(
         "generateThreadTitle",

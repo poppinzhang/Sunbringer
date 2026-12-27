@@ -670,6 +670,29 @@ export function summarizeT3ToolCalls(
           );
       break;
     }
+    case "project-memory-read": {
+      const count = selected.length;
+      label = done
+        ? resolve(
+            msg`${plural(
+              { count },
+              {
+                "=1": "Read project memory",
+                other: part`Read project memory ${{ count }} times`,
+              },
+            )}`,
+          )
+        : resolve(
+            msg`${plural(
+              { count },
+              {
+                "=1": "Tried to read project memory",
+                other: part`Tried to read project memory ${{ count }} times`,
+              },
+            )}`,
+          );
+      break;
+    }
     case "project-create": {
       const count = countEntities(projectIds);
       label = done

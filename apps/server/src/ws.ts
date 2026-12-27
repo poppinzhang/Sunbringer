@@ -235,6 +235,7 @@ import {
 } from "./orchestration-v2/WireProjection.ts";
 import { dedupeSnapshotBodies } from "@t3tools/shared/orchestrationV2DedupedBodies";
 import * as ProjectStore from "./orchestration-v2/ProjectStore.ts";
+import * as ProjectMemoryService from "./project/ProjectMemoryService.ts";
 import * as ThreadSearch from "./orchestration-v2/ThreadSearch.ts";
 import * as OrchestrationEventStore from "./persistence/OrchestrationEventStore.ts";
 import {
@@ -3332,6 +3333,7 @@ const layerWsRpc = (
         >();
         const applicationEvents = yield* OrchestrationEventStore.OrchestrationEventStore;
         const projectStore = yield* ProjectStore.ProjectStoreV2;
+        const projectMemoryService = yield* ProjectMemoryService.ProjectMemoryService;
         const projectService = yield* ProjectService.ProjectService;
         const managedFolders = yield* ManagedProjectFolders.ManagedProjectFolders;
         const threadWorkspace = yield* ThreadWorkspaceService.ThreadWorkspaceService;
@@ -4588,6 +4590,9 @@ const layerWsRpc = (
             ),
           [WS_METHODS.projectsReadNote]: ({ projectId }) => projectStore.readNote(projectId),
           [WS_METHODS.projectsSaveNote]: (input) => projectStore.saveNote(input),
+          [WS_METHODS.projectsReadMemory]: (input) => projectMemoryService.readMemory(input),
+          [WS_METHODS.projectsBuildMemory]: (input) =>
+            projectMemoryService.buildHistoricalMemory(input),
           [WS_METHODS.projectsWriteFile]: (input) =>
             workspaceFileSystem.writeFile(input).pipe(
               Effect.mapError(

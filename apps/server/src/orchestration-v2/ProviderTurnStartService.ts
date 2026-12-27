@@ -33,6 +33,7 @@ import {
   isCodexRejectedAudioInput,
 } from "../provider/CodexManagedErrors.ts";
 import { modelSelectionsEqual } from "@t3tools/shared/model";
+import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
 import { resolveT3McpToolId } from "@t3tools/shared/t3McpToolPresentation";
 import { projectComposerContextForProvider } from "@t3tools/shared/composerContextReferences";
 import { expandAssistantCitationsForProvider } from "@t3tools/shared/assistantCitations";
@@ -100,6 +101,11 @@ import {
   withInlineContext,
 } from "./ContextHandoffDelivery.ts";
 import { isProviderCommand, outputInstructions } from "./runOutput.ts";
+import {
+  hasEarlierMemoryPrompt,
+  isMemoryEligiblePromptMessage,
+  withProjectMemoryPrompt,
+} from "./projectMemoryPrompt.ts";
 import { canSuggestPrompt } from "@t3tools/provider-core/server/promptSuggestion";
 import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
 import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
@@ -1914,11 +1920,10 @@ export const layer: Layer.Layer<
         session.providerSession.capabilities.turns.supportsNativeGoals === true;
       const goalCommand = goalDriver && parseGoalCommand(providerMessage) !== null;
       const followUp = resumeSource ?? run;
-      const opensThread =
-        followUp.ordinal === 1 &&
-        !projection.attempts.some(
-          (candidate) => candidate.runId === followUp.id && candidate.reason === "steering_restart",
-        );
+      const steeringRestart = projection.attempts.some(
+        (candidate) => candidate.runId === followUp.id && candidate.reason === "steering_restart",
+      );
+      const opensThread = followUp.ordinal === 1 && !steeringRestart;
       const promptMessage = withMessageReferences(providerMessage, session, opensThread);
       // Keep the item ID in the handoff so the next turn knows the retry delivered it.
       const historyWithPromptReference = (
@@ -1940,11 +1945,32 @@ export const layer: Layer.Layer<
         manualResume,
         session,
       }).pipe(Effect.provideService(ProjectionStore.ProjectionStoreV2, projectionStore));
+      const needsProjectMemoryPrompt =
+        !steeringRestart &&
+        isMemoryEligiblePromptMessage(providerMessage) &&
+        !hasEarlierMemoryPrompt(projection, followUp.ordinal, deliveredRunIds);
+      const projectMemoryEnabled = needsProjectMemoryPrompt
+        ? yield* serverSettings.getSettings.pipe(
+            Effect.map(
+              (settings) =>
+                resolveProjectSettings(settings, projection.thread.projectId).settings
+                  .projectMemoryEnabled,
+            ),
+            Effect.orElseSucceed(() => false),
+          )
+        : false;
+      const promptWithProjectMemory = withProjectMemoryPrompt({
+        enabled: projectMemoryEnabled,
+        opensThread: needsProjectMemoryPrompt,
+        thread: projection.thread,
+        message: providerMessage,
+        text: promptText,
+      });
       // Part of the user text, so every way a turn starts carries it, after the user's own words.
       const userText =
         run.outputSchema === undefined || goalCommand || isProviderCommand(providerMessage)
-          ? promptText
-          : `${promptText}\n\n${outputInstructions(run.outputSchema)}`;
+          ? promptWithProjectMemory
+          : `${promptWithProjectMemory}\n\n${outputInstructions(run.outputSchema)}`;
       // A scheduled side session can leave the last visible answer outside the conversation we resume.
       // An undelivered send stays in the retry handoff until a prompt reaches the provider.
       const earlierRuns = projection.runs.filter((source) => source.ordinal < followUp.ordinal);

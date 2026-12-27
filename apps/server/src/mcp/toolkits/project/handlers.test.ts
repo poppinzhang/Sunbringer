@@ -2,7 +2,14 @@
 import * as NodeFSP from "node:fs/promises";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { expect, it } from "@effect/vitest";
-import { EnvironmentId, EventId, ProjectId, RunId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import {
+  EnvironmentId,
+  EventId,
+  IsoDateTime,
+  ProjectId,
+  RunId,
+  ThreadId,
+} from "@t3tools/contracts/baseSchemas";
 import type { ModelSelection } from "@t3tools/contracts/modelSelection";
 import type { OrchestrationV2ThreadShell } from "@t3tools/contracts/orchestrationV2";
 import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
@@ -20,6 +27,7 @@ import * as ThreadImportService from "../../../orchestration-v2/ThreadImportServ
 import * as ThreadLaunch from "../../../orchestration-v2/ThreadLaunchService.ts";
 import * as ThreadManagement from "../../../orchestration-v2/ThreadManagementService.ts";
 import * as ManagedProjectFolders from "../../../project/ManagedProjectFolders.ts";
+import * as ProjectMemoryStore from "../../../project/ProjectMemoryStore.ts";
 import * as Project from "../../../project/ProjectService.ts";
 import * as DocumentText from "../../../provider/DocumentText.ts";
 import * as ProviderRegistryMock from "../../../provider/testUtils/providerRegistryMock.ts";
@@ -61,6 +69,7 @@ const clientLaunchHarness = (input: {
   readonly discard?: ProjectCloneTracker.ProjectCloneTracker["Service"]["discard"];
   readonly execute?: GitVcsDriver.GitVcsDriver["Service"]["execute"];
   readonly defaultAutoPull?: boolean;
+  readonly projectMemoryEnabled?: boolean;
   readonly launched: Array<ThreadLaunch.ThreadLaunchInput>;
   readonly workspaceRoot?: string;
   readonly checkWorktreeBase?: ThreadLaunch.ThreadLaunchService["Service"]["checkWorktreeBase"];
@@ -98,6 +107,9 @@ const clientLaunchHarness = (input: {
         : { newWorktreesStartFromOrigin: input.newWorktreesStartFromOrigin }),
       fallbackModelSelection: input.fallbackModel ?? null,
       ...(input.defaultAutoPull === undefined ? {} : { defaultAutoPull: input.defaultAutoPull }),
+      ...(input.projectMemoryEnabled === undefined
+        ? {}
+        : { projectMemoryEnabled: input.projectMemoryEnabled }),
       ...(input.defaultRuntimeMode === undefined
         ? {}
         : { defaultRuntimeMode: input.defaultRuntimeMode }),
@@ -270,6 +282,7 @@ const clientLaunchHarness = (input: {
 
   const layerDependencies = Layer.mergeAll(
     layerSupport,
+    ProjectMemoryStore.layer.pipe(Layer.provide(layerSupport)),
     ProviderRegistryMock.layer(input.providers ?? []),
     layerWrappedThreads,
     layerWrappedLaunch,
@@ -1617,4 +1630,78 @@ it.effect("a project update or create that is refused tells the agent why", () =
     });
     expect(dropped.at(-1)?.result).toMatchObject({ code: "invalid_request" });
   }),
+);
+
+it.effect(
+  "sunbringer_project_memory_read still lets a fenced caller read its project memory when maintenance is disabled",
+  () =>
+    Effect.gen(function* () {
+      const targetProjectId = ProjectId.make("project:client-target");
+      const callerThread = {
+        ...liveThreadShell(ThreadId.make("thread:memory-caller")),
+        projectId: targetProjectId,
+        linkOrigin: { sessionId: "peer", label: "Peer", access: "approval-required" as const },
+      };
+      const harness = yield* clientLaunchHarness({
+        runtimeModeCeiling: "auto",
+        projectMemoryEnabled: false,
+        callerThread,
+        launched: [],
+      });
+      const { call, built, projectId } = harness;
+
+      // Empty state before any memory entry is written (resolves projectId from caller thread).
+      const empty = yield* call("sunbringer_project_memory_read", {});
+      expect(empty.at(-1)?.result).toEqual({
+        projectId,
+        projectTitle: "client-target",
+        exists: false,
+        content: "",
+        entryCount: 0,
+        updatedAt: null,
+      });
+
+      const memoryStore = yield* ProjectMemoryStore.ProjectMemoryStore.pipe(
+        Effect.provideContext(built),
+      );
+      yield* memoryStore.upsertThreadEntry({
+        projectId,
+        threadId: ThreadId.make("thread:past-bug"),
+        threadTitle: "Fix websocket close",
+        threadLink: "[Fix websocket close](t3-thread://v2/environment/thread:past-bug)",
+        sourceRunId: RunId.make("run:past-bug"),
+        sourceRunCount: 2,
+        threadUpdatedAt: IsoDateTime.make("2026-12-03T10:00:00.000Z"),
+        skipped: false,
+        summary: {
+          title: "Fix websocket close race",
+          task: "Resolved dropped close frames on reconnect.",
+          problem: "Rapid disconnects left listeners attached.",
+          solution: "Unregistered close handlers in scope finalizer.",
+          postmortem: {
+            introducedBy: "Event listener was registered outside Effect.acquireRelease.",
+            resolvedBy: "Moved listener lifecycle into Effect.acquireRelease.",
+          },
+        },
+        updatedAt: IsoDateTime.make("2026-12-03T10:05:00.000Z"),
+      });
+
+      // Readable via explicit projectId even though projectMemoryEnabled is false.
+      const populated = yield* call("sunbringer_project_memory_read", { projectId });
+      expect(populated.at(-1)?.result).toMatchObject({
+        projectId,
+        projectTitle: "client-target",
+        exists: true,
+        entryCount: 1,
+        updatedAt: "2026-12-03T10:05:00.000Z",
+      });
+      const populatedResult = populated.at(-1)?.result as { readonly content: string } | undefined;
+      expect(populatedResult?.content).toContain(
+        "[Fix websocket close](t3-thread://v2/environment/thread:past-bug) (`threadId: thread:past-bug`)",
+      );
+      expect(populatedResult?.content).toContain("- **Postmortem**:");
+      expect(populatedResult?.content).toContain(
+        "  - **How it was introduced**: Event listener was registered outside Effect.acquireRelease.",
+      );
+    }),
 );

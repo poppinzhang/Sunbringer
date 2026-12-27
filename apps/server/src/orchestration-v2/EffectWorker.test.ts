@@ -13,6 +13,7 @@ import {
   TurnItemId,
 } from "@t3tools/contracts/baseSchemas";
 import { ProviderInstanceId, ProviderDriverKind } from "@t3tools/contracts/providerInstance";
+import { ProjectMemoryError } from "@t3tools/contracts/project";
 import { VcsProcessExitError } from "@t3tools/contracts/vcs";
 import * as Cause from "effect/Cause";
 import * as DateTime from "effect/DateTime";
@@ -28,6 +29,7 @@ import * as SqlError from "effect/sql/SqlError";
 import * as TestClock from "effect/testing/TestClock";
 import * as McpAppModelContext from "../mcpApps/McpAppModelContext.ts";
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
+import * as ProjectMemoryStore from "../project/ProjectMemoryStore.ts";
 import * as ProviderInstanceRegistry from "../provider/ProviderInstanceRegistry.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as CheckpointRollbackService from "./CheckpointRollbackService.ts";
@@ -57,6 +59,7 @@ function makeExecutorLayer(input: {
   readonly continueAfterRestart?: boolean;
   readonly rollback?: CheckpointRollbackService.CheckpointRollbackServiceV2Shape["execute"];
   readonly steer?: ProviderTurnControlService.ProviderTurnControlServiceV2Shape["steer"];
+  readonly deleteEntriesForThread?: ProjectMemoryStore.ProjectMemoryStore["Service"]["deleteEntriesForThread"];
   readonly decorateThreads: (
     threads: ThreadManagementService.ThreadManagementService["Service"],
   ) => ThreadManagementService.ThreadManagementService["Service"];
@@ -81,6 +84,13 @@ function makeExecutorLayer(input: {
   ).pipe(Layer.provide(baseRuntime));
   const overrides = Layer.mergeAll(
     decoratedThreads,
+    Layer.effect(
+      ProjectMemoryStore.ProjectMemoryStore,
+      Effect.map(ProjectMemoryStore.ProjectMemoryStore, (store) => ({
+        ...store,
+        deleteEntriesForThread: input.deleteEntriesForThread ?? store.deleteEntriesForThread,
+      })),
+    ).pipe(Layer.provide(ProjectMemoryStore.layer), Layer.provide(layerDatabase)),
     ProviderInstanceRegistry.layerEmpty,
     ServerSettings.layerTest(
       input.continueAfterRestart === true ? { continueThreadsAfterServerUpdate: true } : {},
@@ -122,6 +132,39 @@ function makeExecutorLayer(input: {
     Layer.provide(Layer.merge(baseRuntime, overrides)),
   );
 }
+
+it.effect("a memory cleanup failure does not fail the thread purge", () =>
+  Effect.gen(function* () {
+    const timestamp = DateTime.formatIso(yield* DateTime.now);
+    const cleaned: ThreadId[] = [];
+    const layer = makeExecutorLayer({
+      decorateThreads: (threads) => threads,
+      deleteEntriesForThread: (id) =>
+        Effect.gen(function* () {
+          cleaned.push(id);
+          return yield* new ProjectMemoryError({ reason: "write" });
+        }),
+    });
+    yield* Effect.gen(function* () {
+      const executor = yield* EffectWorker.OrchestrationEffectExecutorV2;
+      yield* executor.execute({
+        id: "effect:purge",
+        commandId: CommandId.make("command:purge"),
+        threadId,
+        request: { type: "thread-content.purge" },
+        status: "running",
+        attemptCount: 1,
+        availableAt: timestamp,
+        leaseOwner: "test-worker",
+        createdAt: timestamp,
+        updatedAt: timestamp,
+        completedAt: null,
+        lastError: null,
+      });
+    }).pipe(Effect.provide(layer));
+    assert.deepStrictEqual(cleaned, [threadId]);
+  }),
+);
 
 it.effect(
   "a 429 delays only that provider and retries rotate parents at the configured capacity",

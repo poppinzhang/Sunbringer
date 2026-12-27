@@ -150,6 +150,11 @@ export function createProjectEnvironmentAtoms<R, E>(
     tag: WS_METHODS.projectsReadNote,
     staleTimeMs: 0,
   });
+  const readMemory = createEnvironmentRpcQueryAtomFamily(runtime, {
+    label: "environment-data:projects:read-memory",
+    tag: WS_METHODS.projectsReadMemory,
+    staleTimeMs: 0,
+  });
   return {
     readNote,
     saveNote: createEnvironmentRpcCommand(runtime, {
@@ -159,6 +164,27 @@ export function createProjectEnvironmentAtoms<R, E>(
       concurrency: projectConcurrency,
       onSuccess: ({ environmentId, input: { projectId } }, registry) =>
         Effect.sync(() => registry.refresh(readNote({ environmentId, input: { projectId } }))),
+    }),
+    readMemory,
+    buildMemory: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:projects:build-memory",
+      tag: WS_METHODS.projectsBuildMemory,
+      scheduler: projectScheduler,
+      concurrency: {
+        mode: "serial",
+        key: ({ environmentId, input }) => JSON.stringify([environmentId, input.projectId ?? "*"]),
+      },
+      onSuccess: ({ environmentId, input: { projectId } }, registry, result) =>
+        Effect.sync(() => {
+          if (projectId !== undefined) {
+            registry.refresh(readMemory({ environmentId, input: { projectId } }));
+            return;
+          }
+          for (const project of result.projects) {
+            const atom = readMemory({ environmentId, input: { projectId: project.projectId } });
+            if (registry.getNodes().has(atom)) registry.refresh(atom);
+          }
+        }),
     }),
     fileMetadata: fileMetadata.metadata,
     fileMetadataThread: fileMetadata.retainThread,

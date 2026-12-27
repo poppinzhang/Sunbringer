@@ -1,7 +1,17 @@
-import { ProjectId } from "@t3tools/contracts/baseSchemas";
-import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
-import { DEFAULT_SERVER_SETTINGS, type ServerSettingsPatch } from "@t3tools/contracts/settings";
+import { textGeneratorModelsKey } from "@t3tools/client-runtime/text-generators";
+import { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
+import { ProjectMemoryError, type ProjectBuildMemoryResult } from "@t3tools/contracts/project";
+import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import type { ServerProvider } from "@t3tools/contracts/server";
+import {
+  DEFAULT_SERVER_SETTINGS,
+  type ServerSettingsPatch,
+  type TextGeneratorModel,
+} from "@t3tools/contracts/settings";
+import { createModelSelection } from "@t3tools/shared/model";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
+import * as Atom from "effect/reactivity/Atom";
+import * as AtomRegistry from "effect/reactivity/AtomRegistry";
 import type { ReactNode } from "react";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -12,9 +22,13 @@ const { Children, mocks } = vi.hoisted(() => ({
   mocks: {
     branchNaming: { onChange: (_patch: ServerSettingsPatch) => {} },
     updateSettings: vi.fn(),
+    buildMemory: vi.fn(),
     alert: vi.fn(),
     targets: [] as ReturnType<typeof environment>[],
     readOnly: new Set<string>(),
+    buildableDenied: new Set<string>(),
+    providersByEnvironment: new Map<string, ReadonlyArray<ServerProvider>>(),
+    generatorModelsByKey: new Map<string, ReadonlyArray<TextGeneratorModel>>(),
     projectSelected: false,
   },
 }));
@@ -22,6 +36,21 @@ const { Children, mocks } = vi.hoisted(() => ({
 vi.mock("react-native", () => ({
   View: Children,
   Alert: { alert: mocks.alert },
+  TextInput: ({
+    value,
+    onChangeText,
+    accessibilityLabel,
+  }: {
+    value: string;
+    onChangeText: (value: string) => void;
+    accessibilityLabel?: string;
+  }) => (
+    <input
+      aria-label={accessibilityLabel}
+      value={value}
+      onChange={(event) => onChangeText(event.currentTarget.value)}
+    />
+  ),
   Pressable: ({
     children,
     disabled,
@@ -39,9 +68,106 @@ vi.mock("react-native", () => ({
   ),
 }));
 vi.mock("@effect/atom-react", () => ({
-  useAtomValue: () => AsyncResult.success({}),
+  useAtomValue: (atom: unknown) => {
+    if (typeof atom === "object" && atom !== null && "__kind" in atom) {
+      const tagged = atom as {
+        readonly __kind: "generatorCatalog";
+        readonly keys: readonly string[];
+      };
+      if (tagged.__kind === "generatorCatalog") {
+        return tagged.keys.map((key) =>
+          AsyncResult.success(mocks.generatorModelsByKey.get(key) ?? []),
+        );
+      }
+    }
+    if (Atom.isAtom(atom)) {
+      const registry = AtomRegistry.make();
+      try {
+        return registry.get(atom);
+      } finally {
+        registry.dispose();
+      }
+    }
+    return AsyncResult.success({});
+  },
   useAtomSet: () => () => {},
 }));
+vi.mock("../../state/projects", () => ({
+  projectEnvironment: {
+    buildMemory: {
+      __command: "buildMemory",
+      label: "environment-data:projects:build-memory",
+      permissionAtom: (environmentId: string) =>
+        Atom.make(() => !mocks.buildableDenied.has(environmentId)),
+    },
+  },
+}));
+vi.mock("./textGenerators", () => ({
+  textGeneratorModels: {
+    catalogAtom: (keysJson: string) => ({
+      __kind: "generatorCatalog",
+      keys: JSON.parse(keysJson) as string[],
+    }),
+  },
+}));
+vi.mock("../../components/ui/Dialog", () => ({
+  alert: mocks.alert,
+}));
+vi.mock("../../components/ui/ListRow", () => ({
+  ListRow: ({
+    label,
+    description,
+    disabled,
+    onPress,
+  }: {
+    label: string;
+    description?: string;
+    disabled?: boolean;
+    onPress: () => void;
+  }) => (
+    <button data-row="list" disabled={disabled} onClick={onPress}>
+      <span>{label}</span>
+      {description ? <span>{description}</span> : null}
+    </button>
+  ),
+}));
+vi.mock("../../components/ui/ListActionRow", () => ({
+  ListActionRow: ({
+    label,
+    description,
+    problem,
+    loading,
+    disabled,
+    onPress,
+  }: {
+    label: string;
+    description?: string;
+    problem?: string;
+    loading?: boolean;
+    disabled?: boolean;
+    onPress: () => void;
+  }) => (
+    <button
+      data-row="action"
+      aria-busy={loading}
+      disabled={Boolean(disabled || loading)}
+      onClick={onPress}
+    >
+      <span>{label}</span>
+      {description ? <span>{description}</span> : null}
+      {problem ? <span role="alert">{problem}</span> : null}
+    </button>
+  ),
+}));
+vi.mock("../../components/ui/ListSection", () => ({ ListSection: Children }));
+vi.mock("../../components/ui/Sheet", () => ({
+  Sheet: ({ title, children }: { title: string; children?: ReactNode }) => (
+    <div role="dialog" aria-label={title}>
+      {children}
+    </div>
+  ),
+}));
+vi.mock("../../components/ui/SheetFormScrollView", () => ({ SheetFormScrollView: Children }));
 vi.mock("../../state/preferences", () => ({
   mobilePreferencesAtom: {},
   saveMobilePreferences: {},
@@ -62,10 +188,17 @@ vi.mock("../../state/session", () => ({
         .filter((environmentId) => !mocks.readOnly.has(environmentId)),
     ),
 }));
-vi.mock("../../state/server", () => ({ serverEnvironment: { updateSettings: {} } }));
+vi.mock("../../state/server", () => ({
+  serverEnvironment: {
+    updateSettings: { __command: "updateSettings" },
+    providersValueAtom: (environmentId: string) =>
+      Atom.make(() => mocks.providersByEnvironment.get(environmentId) ?? []),
+  },
+}));
 vi.mock("../../state/environments", () => ({ useEnvironments: () => ({ environments: [] }) }));
 vi.mock("../../state/use-atom-command", () => ({
-  useAtomCommand: () => mocks.updateSettings,
+  useAtomCommand: (command: { readonly __command?: string }) =>
+    command?.__command === "buildMemory" ? mocks.buildMemory : mocks.updateSettings,
 }));
 vi.mock("../threads/thread-settings-options", () => ({
   RUNTIME_MODE_CHOICES: [],
@@ -100,7 +233,26 @@ vi.mock("./components/SettingsEnvironmentFilterHeader", () => ({
 }));
 vi.mock("./components/DatabaseStorageNotice", () => ({ DatabaseStorageNotice: () => null }));
 vi.mock("./components/SettingsSection", () => ({ SettingsSection: Children }));
-vi.mock("../../components/ui/ListChoiceRow", () => ({ ListChoiceRow: () => null }));
+vi.mock("../../components/ui/ListChoiceRow", () => ({
+  ListChoiceRow: ({
+    label,
+    description,
+    selected,
+    disabled,
+    onPress,
+  }: {
+    label: string;
+    description?: string;
+    selected: boolean;
+    disabled?: boolean;
+    onPress: () => void;
+  }) => (
+    <button role="radio" aria-checked={selected} disabled={disabled} onClick={onPress}>
+      <span>{label}</span>
+      {description ? <span>{description}</span> : null}
+    </button>
+  ),
+}));
 vi.mock("./components/SettingsSwitchRow", () => ({
   SettingsSwitchRow: ({
     label,
@@ -164,8 +316,13 @@ function environment(environmentId: string, label: string) {
         defaultAutoPull: false,
         sidebarAutoSettleOnMerge: false,
       },
+      providers: [],
       environment: {
-        capabilities: { projectSettingsOverrides: true, threadAutoSettlement: true },
+        capabilities: {
+          projectSettingsOverrides: true,
+          threadAutoSettlement: true,
+          projectMemory: true,
+        },
       },
     },
   };
@@ -181,9 +338,13 @@ beforeEach(() => {
   mocks.targets = [environment("local", "Local")];
   mocks.projectSelected = false;
   mocks.readOnly = new Set();
+  mocks.buildableDenied = new Set();
+  mocks.providersByEnvironment = new Map();
+  mocks.generatorModelsByKey = new Map();
   mocks.alert.mockReset();
   mocks.updateSettings.mockReset();
   mocks.updateSettings.mockResolvedValue(AsyncResult.success(undefined));
+  mocks.buildMemory.mockReset();
 });
 
 afterEach(() => {
@@ -306,5 +467,304 @@ describe("SettingsServerControlsRouteScreen", () => {
       environmentId: "remote",
       input: { patch: { revokeCodexMcpToolApprovals: [schedule] } },
     });
+  });
+
+  it("clears project memory overrides when resetting Threads project defaults", async () => {
+    const local = environment("local", "Local");
+    local.serverConfig.settings.projectSettingsOverrides = {
+      [ProjectId.make("project")]: {
+        projectMemoryEnabled: true,
+        projectMemoryModelSelection: {
+          instanceId: ProviderInstanceId.make("codex"),
+          model: "gpt-5.4-mini",
+        },
+        defaultAutoPull: true,
+      },
+    };
+    mocks.targets = [local];
+    mocks.projectSelected = true;
+    act(() => root.render(<SettingsThreadsRouteScreen />));
+
+    const toggle = [...container.querySelectorAll<HTMLButtonElement>('[role="switch"]')].find(
+      (button) => button.textContent === "Cross-session project memory",
+    );
+    expect(toggle).toBeDefined();
+
+    const clearButton = [...container.querySelectorAll<HTMLButtonElement>("button")].find(
+      (button) => button.textContent === "Use defaults",
+    )!;
+    await act(async () => clearButton.click());
+
+    expect(mocks.updateSettings).toHaveBeenCalledExactlyOnceWith({
+      environmentId: "local",
+      input: {
+        patch: {
+          projectSettingsOverrides: {
+            project: { defaultAutoPull: true },
+            "second-checkout": null,
+          },
+        },
+      },
+    });
+  });
+
+  function setupMemoryModels() {
+    const codexId = ProviderInstanceId.make("codex");
+    const claudeId = ProviderInstanceId.make("claudeAgent");
+    const openRouterId = ProviderInstanceId.make("openrouter");
+    const generatorConfig = {
+      kind: "openaiCompatible" as const,
+      label: "OpenRouter",
+      baseUrl: "https://openrouter.ai/api/v1",
+      apiKey: "redacted",
+      enabled: true,
+    };
+    mocks.providersByEnvironment.set("local", [
+      {
+        instanceId: codexId,
+        driver: ProviderDriverKind.make("codex"),
+        displayName: "Codex",
+        enabled: true,
+        installed: true,
+        version: "1.0.0",
+        status: "ready",
+        auth: { status: "authenticated" },
+        checkedAt: "2026-01-01T00:00:00.000Z",
+        models: [
+          { slug: "gpt-5.4-mini", name: "GPT-5.4 Mini", isCustom: false, capabilities: null },
+        ],
+        slashCommands: [],
+        skills: [],
+      },
+      {
+        instanceId: claudeId,
+        driver: ProviderDriverKind.make("claudeAgent"),
+        displayName: "Claude",
+        enabled: true,
+        installed: true,
+        version: "1.0.0",
+        status: "ready",
+        auth: { status: "authenticated" },
+        checkedAt: "2026-01-01T00:00:00.000Z",
+        models: [
+          {
+            slug: "claude-haiku-4-5",
+            name: "Claude Haiku 4.5",
+            isCustom: false,
+            capabilities: null,
+          },
+        ],
+        slashCommands: [],
+        skills: [],
+      },
+    ]);
+    mocks.generatorModelsByKey.set(
+      textGeneratorModelsKey(EnvironmentId.make("local"), openRouterId, generatorConfig),
+      [{ id: "google/gemini-2.5-flash", name: "Gemini 2.5 Flash" }],
+    );
+    return { codexId, claudeId, openRouterId, generatorConfig };
+  }
+
+  it("keeps the picker open without saving incompatible models and writes a shared model to both servers", async () => {
+    const { codexId, openRouterId, generatorConfig } = setupMemoryModels();
+    const local = environment("local", "Local");
+    const remote = environment("remote", "Remote");
+    const otherGenerator = { ...generatorConfig, baseUrl: "https://other.example/v1" };
+    local.serverConfig.settings.projectMemoryEnabled = true;
+    remote.serverConfig.settings.projectMemoryEnabled = true;
+    local.serverConfig.settings.textGenerators = { [openRouterId]: generatorConfig };
+    remote.serverConfig.settings.textGenerators = { [openRouterId]: otherGenerator };
+    mocks.providersByEnvironment.set(
+      "remote",
+      mocks.providersByEnvironment
+        .get("local")!
+        .filter((provider) => provider.instanceId === codexId),
+    );
+    mocks.generatorModelsByKey.set(
+      textGeneratorModelsKey(EnvironmentId.make("remote"), openRouterId, otherGenerator),
+      [{ id: "google/gemini-2.5-flash", name: "Gemini 2.5 Flash" }],
+    );
+    mocks.targets = [local, remote];
+    act(() => root.render(<SettingsThreadsRouteScreen />));
+    act(() => container.querySelector<HTMLButtonElement>('[data-row="list"]')!.click());
+    const radio = (label: string) =>
+      [...container.querySelectorAll<HTMLButtonElement>('[role="dialog"] [role="radio"]')].find(
+        (button) => button.firstElementChild?.textContent === label,
+      )!;
+    for (const label of ["Claude Haiku 4.5", "Gemini 2.5 Flash"]) {
+      const unavailable = radio(label);
+      expect(unavailable.disabled).toBe(true);
+      await act(async () => unavailable.click());
+      expect(mocks.updateSettings).not.toHaveBeenCalled();
+      expect(container.querySelector('[role="dialog"]')).not.toBeNull();
+    }
+    await act(async () => radio("GPT-5.4 Mini").click());
+    expect(mocks.updateSettings).toHaveBeenCalledTimes(2);
+    for (const environmentId of ["local", "remote"]) {
+      expect(mocks.updateSettings).toHaveBeenCalledWith({
+        environmentId,
+        input: {
+          patch: { projectMemoryModelSelection: createModelSelection(codexId, "gpt-5.4-mini") },
+        },
+      });
+    }
+  });
+
+  it("builds only environments with enabled project overrides when defaults are off", async () => {
+    const remote = environment("remote", "Remote");
+    remote.serverConfig.settings.projectSettingsOverrides = {
+      [ProjectId.make("project")]: { projectMemoryEnabled: true },
+    };
+    mocks.targets = [environment("local", "Local"), remote];
+    mocks.buildMemory.mockResolvedValue(
+      AsyncResult.success({
+        projects: [],
+        totalProcessedThreads: 2,
+        totalUpdatedEntries: 1,
+        totalSkippedThreads: 0,
+        totalFailedThreads: 1,
+      }),
+    );
+    act(() => root.render(<SettingsThreadsRouteScreen />));
+    expect(container.querySelector('[data-row="list"]')).toBeNull();
+    const build = container.querySelector<HTMLButtonElement>('[data-row="action"]')!;
+    expect(build).not.toBeNull();
+    await act(async () => build.click());
+    expect(mocks.buildMemory).toHaveBeenCalledExactlyOnceWith({
+      environmentId: "remote",
+      input: {},
+    });
+    expect(mocks.alert).toHaveBeenCalledWith(
+      "Session memory partly built",
+      "Updated 1 memory entry (2 processed, 0 skipped, 1 failed).",
+    );
+  });
+
+  it("toggles project memory, picks a provider or text generator or default model, and gates buildMemory", async () => {
+    const { codexId, claudeId, openRouterId, generatorConfig } = setupMemoryModels();
+
+    // Off: hides Memory model and Build historical session memory rows.
+    act(() => root.render(<SettingsThreadsRouteScreen />));
+    expect(container.querySelector('[data-row="list"]')).toBeNull();
+    expect(container.querySelector('[data-row="action"]')).toBeNull();
+    const memoryToggle = [...container.querySelectorAll<HTMLButtonElement>('[role="switch"]')].find(
+      (button) => button.textContent === "Cross-session project memory",
+    )!;
+    await act(async () => memoryToggle.click());
+    expect(mocks.updateSettings).toHaveBeenLastCalledWith({
+      environmentId: "local",
+      input: { patch: { projectMemoryEnabled: true } },
+    });
+
+    // On: shows model picker (provider + text generator + null default) and runs environment-scoped buildMemory.
+    const local = environment("local", "Local");
+    local.serverConfig.settings.projectMemoryEnabled = true;
+    local.serverConfig.settings.projectMemoryModelSelection = createModelSelection(
+      claudeId,
+      "claude-haiku-4-5",
+    );
+    local.serverConfig.settings.textGenerationModelSelection = createModelSelection(
+      codexId,
+      "gpt-5.4-mini",
+    );
+    local.serverConfig.settings.textGenerators = { [openRouterId]: generatorConfig };
+    mocks.targets = [local];
+    act(() => root.render(<SettingsThreadsRouteScreen key="enabled" />));
+
+    const modelRow = container.querySelector<HTMLButtonElement>('[data-row="list"]')!;
+    expect(modelRow.textContent).toContain("Claude Haiku 4.5 · Claude");
+    act(() => modelRow.click());
+    const dialog = container.querySelector('[role="dialog"]')!;
+    const geminiRadio = [...dialog.querySelectorAll<HTMLButtonElement>('[role="radio"]')].find(
+      (radio) => radio.textContent?.includes("Gemini 2.5 Flash"),
+    )!;
+    await act(async () => geminiRadio.click());
+    expect(mocks.updateSettings).toHaveBeenLastCalledWith({
+      environmentId: "local",
+      input: {
+        patch: {
+          projectMemoryModelSelection: createModelSelection(
+            openRouterId,
+            "google/gemini-2.5-flash",
+          ),
+        },
+      },
+    });
+    expect(container.querySelector('[role="dialog"]')).toBeNull();
+
+    // Pick default -> writes null.
+    act(() => modelRow.click());
+    const defaultRadio = [
+      ...container.querySelectorAll<HTMLButtonElement>('[role="dialog"] [role="radio"]'),
+    ].find((radio) => radio.textContent?.includes("Text generation model (default)"))!;
+    await act(async () => defaultRadio.click());
+    expect(mocks.updateSettings).toHaveBeenLastCalledWith({
+      environmentId: "local",
+      input: { patch: { projectMemoryModelSelection: null } },
+    });
+
+    // Environment-scoped buildMemory sends `{}` and reports counts + alert.
+    const pending = Promise.withResolvers<AsyncResult.Success<ProjectBuildMemoryResult>>();
+    mocks.buildMemory.mockReturnValueOnce(pending.promise);
+    const buildButton = () => container.querySelector<HTMLButtonElement>('[data-row="action"]')!;
+    await act(async () => buildButton().click());
+    expect(mocks.buildMemory).toHaveBeenCalledExactlyOnceWith({
+      environmentId: "local",
+      input: {},
+    });
+    expect(buildButton().getAttribute("aria-busy")).toBe("true");
+    await act(async () => {
+      pending.resolve(
+        AsyncResult.success({
+          projects: [],
+          totalProcessedThreads: 4,
+          totalUpdatedEntries: 2,
+          totalSkippedThreads: 1,
+          totalFailedThreads: 0,
+        }),
+      );
+      await pending.promise;
+    });
+    expect(buildButton().textContent).toContain(
+      "Updated 2 memory entries (4 processed, 1 skipped).",
+    );
+    expect(mocks.alert).toHaveBeenCalledWith(
+      "Historical session memory built",
+      "Updated 2 memory entries (4 processed, 1 skipped).",
+    );
+
+    // Project-scoped buildMemory sends `{ projectId }` and surfaces failures.
+    mocks.buildMemory.mockReset();
+    mocks.alert.mockReset();
+    mocks.buildMemory.mockResolvedValue(
+      AsyncResult.fail(new ProjectMemoryError({ reason: "generation-failed" })),
+    );
+    mocks.projectSelected = true;
+    act(() => root.render(<SettingsThreadsRouteScreen key="project" />));
+    await act(async () => buildButton().click());
+    expect(mocks.buildMemory).toHaveBeenCalledWith({
+      environmentId: "local",
+      input: { projectId: "project" },
+    });
+    expect(mocks.buildMemory).toHaveBeenCalledWith({
+      environmentId: "local",
+      input: { projectId: "second-checkout" },
+    });
+    expect(container.querySelector('[role="alert"]')?.textContent).toBe(
+      "Failed to generate memory for projects.",
+    );
+
+    // Missing buildMemory permission disables the button.
+    mocks.buildableDenied = new Set(["local"]);
+    act(() => root.render(<SettingsThreadsRouteScreen key="denied" />));
+    expect(buildButton().disabled).toBe(true);
+    expect(buildButton().textContent).toContain("You do not have permission");
+
+    // Missing server capability disables the button with upgrade notice.
+    mocks.buildableDenied = new Set();
+    local.serverConfig.environment.capabilities.projectMemory = false;
+    act(() => root.render(<SettingsThreadsRouteScreen key="unsupported" />));
+    expect(buildButton().disabled).toBe(true);
+    expect(buildButton().textContent).toContain("Update this environment");
   });
 });

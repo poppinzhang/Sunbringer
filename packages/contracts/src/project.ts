@@ -299,6 +299,81 @@ export class ProjectNoteError extends Schema.TaggedError<ProjectNoteError>()("Pr
   }
 }
 
+export const ProjectMemory = Schema.Struct({
+  projectId: ProjectId,
+  content: Schema.String,
+  entryCount: NonNegativeInt,
+  revision: NonNegativeInt,
+  updatedAt: Schema.NullOr(IsoDateTime),
+  lastBackfillAt: Schema.NullOr(IsoDateTime),
+});
+export type ProjectMemory = typeof ProjectMemory.Type;
+
+export const ProjectReadMemoryInput = Schema.Struct({
+  projectId: ProjectId,
+});
+export type ProjectReadMemoryInput = typeof ProjectReadMemoryInput.Type;
+
+export const ProjectBuildMemoryInput = Schema.Struct({
+  projectId: Schema.optionalKey(ProjectId),
+});
+export type ProjectBuildMemoryInput = typeof ProjectBuildMemoryInput.Type;
+
+export const ProjectBuildMemoryProjectResult = Schema.Struct({
+  projectId: ProjectId,
+  projectTitle: Schema.String,
+  processedThreads: NonNegativeInt,
+  updatedEntries: NonNegativeInt,
+  skippedThreads: NonNegativeInt,
+  failedThreads: NonNegativeInt,
+});
+export type ProjectBuildMemoryProjectResult = typeof ProjectBuildMemoryProjectResult.Type;
+
+export const ProjectBuildMemoryResult = Schema.Struct({
+  projects: Schema.Array(ProjectBuildMemoryProjectResult),
+  totalProcessedThreads: NonNegativeInt,
+  totalUpdatedEntries: NonNegativeInt,
+  totalSkippedThreads: NonNegativeInt,
+  totalFailedThreads: NonNegativeInt,
+});
+export type ProjectBuildMemoryResult = typeof ProjectBuildMemoryResult.Type;
+
+export class ProjectMemoryError extends Schema.TaggedError<ProjectMemoryError>()(
+  "ProjectMemoryError",
+  {
+    projectId: Schema.optionalKey(ProjectId),
+    reason: Schema.Literals([
+      "project-not-found",
+      "disabled",
+      "generation-failed",
+      "read",
+      "write",
+      "busy",
+    ]),
+    cause: Schema.optional(Schema.Defect()),
+  },
+) {
+  override get message(): string {
+    const target = this.projectId === undefined ? "projects" : `project ${this.projectId}`;
+    switch (this.reason) {
+      case "project-not-found":
+        return this.projectId === undefined
+          ? "Project was not found."
+          : `Project ${this.projectId} was not found.`;
+      case "disabled":
+        return `Project memory is disabled for ${target}.`;
+      case "generation-failed":
+        return `Failed to generate memory for ${target}.`;
+      case "read":
+        return `Failed to read memory for ${target}.`;
+      case "write":
+        return `Failed to write memory for ${target}.`;
+      case "busy":
+        return `Memory build is already in progress for ${target}.`;
+    }
+  }
+}
+
 export class ProjectMutationError extends Schema.TaggedError<ProjectMutationError>()(
   "ProjectMutationError",
   {

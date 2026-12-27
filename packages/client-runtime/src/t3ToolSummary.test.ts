@@ -46,6 +46,31 @@ describe("summarizeT3ToolCalls", () => {
     );
   });
 
+  it("summarizes project memory reads in singular, plural, and failed forms", () => {
+    const ok = completed({ projectId: "project-1" }, { content: "# Memory" });
+    const failed: T3ToolSummaryCall = {
+      input: { projectId: "project-1" },
+      output: undefined,
+      outcome: "failed",
+    };
+    expect(summarizeT3ToolCalls("project-memory-read", [ok])).toEqual({
+      label: "Read project memory",
+      failedCount: 0,
+    });
+    expect(summarizeT3ToolCalls("project-memory-read", [ok, ok])).toEqual({
+      label: "Read project memory 2 times",
+      failedCount: 0,
+    });
+    expect(summarizeT3ToolCalls("project-memory-read", [failed])).toEqual({
+      label: "Tried to read project memory",
+      failedCount: 1,
+    });
+    expect(summarizeT3ToolCalls("project-memory-read", [failed, failed])).toEqual({
+      label: "Tried to read project memory 2 times",
+      failedCount: 2,
+    });
+  });
+
   it("counts the pull requests batch link and unlink calls changed", () => {
     const urls = ["https://github.com/o/r/pull/1", "https://github.com/o/r/pull/1", "not-a-pr"];
     const links = completed({ urls }, { linkedCount: 1 });

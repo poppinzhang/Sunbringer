@@ -229,6 +229,10 @@ export const makeLazyProviderTextGeneration = Effect.fn("ProviderTextGeneration.
         Effect.flatMap(resolve("generateReviewGuide"), (service) =>
           service.generateReviewGuide(input),
         ),
+      generateProjectMemoryEntry: (input) =>
+        Effect.flatMap(resolve("generateProjectMemoryEntry"), (service) =>
+          service.generateProjectMemoryEntry(input),
+        ),
     } satisfies ProviderTextGeneration;
   },
 );

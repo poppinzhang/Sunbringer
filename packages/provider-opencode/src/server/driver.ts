@@ -247,6 +247,11 @@ function selectOpenCodeRuntimeTextGeneration(
         v1: v1.generateTranscriptionPostProcessing(input),
         v2: v2.generateTranscriptionPostProcessing(input),
       }),
+    generateProjectMemoryEntry: (input) =>
+      byOpenCodeRuntime(resolve, {
+        v1: v1.generateProjectMemoryEntry(input),
+        v2: v2.generateProjectMemoryEntry(input),
+      }),
   };
 }
 

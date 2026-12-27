@@ -42,6 +42,7 @@ const unsupportedTextGeneration: ProviderTextGeneration = {
   generateThreadTitle: () => unsupported("generateThreadTitle"),
   generateReviewGuide: () => unsupported("generateReviewGuide"),
   generateTranscriptionPostProcessing: () => unsupported("generateTranscriptionPostProcessing"),
+  generateProjectMemoryEntry: () => unsupported("generateProjectMemoryEntry"),
 };
 const create = Effect.fn("KimiCodeDriver.create")(
   function* (input: ProviderDriverCreateInput<KimiCodeSettings>) {

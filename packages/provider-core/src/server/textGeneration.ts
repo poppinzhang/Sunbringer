@@ -121,6 +121,39 @@ export interface TranscriptionPostProcessingResult {
   transcription: string;
 }
 
+export interface ProjectMemoryEntryPostmortem {
+  readonly introducedBy: string;
+  readonly resolvedBy: string;
+}
+
+export interface ProjectMemoryEntrySummary {
+  readonly title: string;
+  readonly task: string;
+  readonly problem: string;
+  readonly solution: string;
+  readonly postmortem: ProjectMemoryEntryPostmortem | null;
+}
+
+export interface ProjectMemoryEntryGenerationInput {
+  readonly cwd: string;
+  readonly projectTitle: string;
+  readonly threadTitle: string;
+  readonly conversation: string;
+  readonly userTurnCount: number;
+  readonly previousEntry?: ProjectMemoryEntrySummary | undefined;
+  readonly modelSelection: ModelSelection;
+  readonly projectId?: ProjectId | null | undefined;
+}
+
+export interface ProjectMemoryEntryGenerationResult {
+  readonly skip: boolean;
+  readonly title: string;
+  readonly task: string;
+  readonly problem: string;
+  readonly solution: string;
+  readonly postmortem: ProjectMemoryEntryPostmortem | null;
+}
+
 export interface ProviderTextGeneration {
   readonly generateTranscriptionPostProcessing: (
     input: TranscriptionPostProcessingInput,
@@ -145,4 +178,8 @@ export interface ProviderTextGeneration {
   readonly generateReviewGuide: (
     input: ReviewGuideGenerationInput,
   ) => Effect.Effect<ReviewGuideGenerationResult, TextGenerationError>;
+
+  readonly generateProjectMemoryEntry: (
+    input: ProjectMemoryEntryGenerationInput,
+  ) => Effect.Effect<ProjectMemoryEntryGenerationResult, TextGenerationError>;
 }

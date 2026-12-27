@@ -327,8 +327,13 @@ import {
   ProjectListEntriesResult,
   ProjectListIgnoredFilesInput,
   ProjectListIgnoredFilesResult,
+  ProjectBuildMemoryInput,
+  ProjectBuildMemoryResult,
+  ProjectMemory,
+  ProjectMemoryError,
   ProjectNote,
   ProjectNoteError,
+  ProjectReadMemoryInput,
   ProjectSaveNoteInput,
   ProjectSaveNoteResult,
   ProjectReadFileError,
@@ -537,6 +542,8 @@ export const WS_METHODS = {
   projectsMutate: "projects.mutate",
   projectsReadNote: "projects.readNote",
   projectsSaveNote: "projects.saveNote",
+  projectsReadMemory: "projects.readMemory",
+  projectsBuildMemory: "projects.buildMemory",
   projectsEnsureScratch: "projects.ensureScratch",
   projectsCreateNew: "projects.createNew",
   projectsCreateFromThread: "projects.createFromThread",
@@ -1876,6 +1883,18 @@ const WsProjectsSaveNoteRpc = Rpc.make(WS_METHODS.projectsSaveNote, {
   error: Schema.Union([ProjectNoteError, EnvironmentAuthorizationError]),
 });
 
+const WsProjectsReadMemoryRpc = Rpc.make(WS_METHODS.projectsReadMemory, {
+  payload: ProjectReadMemoryInput,
+  success: ProjectMemory,
+  error: Schema.Union([ProjectMemoryError, EnvironmentAuthorizationError]),
+});
+
+const WsProjectsBuildMemoryRpc = Rpc.make(WS_METHODS.projectsBuildMemory, {
+  payload: ProjectBuildMemoryInput,
+  success: ProjectBuildMemoryResult,
+  error: Schema.Union([ProjectMemoryError, EnvironmentAuthorizationError]),
+});
+
 const WsProjectsEnsureScratchRpc = Rpc.make(WS_METHODS.projectsEnsureScratch, {
   payload: Schema.Struct({}),
   success: ProjectEnsureScratchResult,
@@ -2945,6 +2964,8 @@ export const WsRpcGroup = RpcGroup.make(
   WsProjectsMutateRpc,
   WsProjectsReadNoteRpc,
   WsProjectsSaveNoteRpc,
+  WsProjectsReadMemoryRpc,
+  WsProjectsBuildMemoryRpc,
   WsShellOpenInEditorRpc,
   WsFilesystemBrowseRpc,
   WsWorkspaceListFoldersRpc,

@@ -1079,6 +1079,73 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
       }).pipe(Effect.provide(layerServerSettings())),
   );
 
+  it.effect(
+    "persists project memory settings, falls back when disabled, and clears removed instances",
+    () =>
+      Effect.gen(function* () {
+        const serverSettings = yield* ServerSettingsModule.ServerSettingsService;
+        const serverConfig = yield* ServerConfig.ServerConfig;
+        const fileSystem = yield* FileSystem.FileSystem;
+        const instanceId = ProviderInstanceId.make("codex_memory");
+        const projectId = ProjectId.make("project-memory");
+        const projectMemoryModelSelection = {
+          instanceId,
+          model: "gpt-5.4-mini",
+        };
+
+        yield* serverSettings.updateProviderInstance({
+          operation: "create",
+          instanceId,
+          instance: {
+            driver: ProviderDriverKind.make("codex"),
+            enabled: true,
+            config: {},
+          },
+        });
+        yield* serverSettings.updateSettings({
+          projectMemoryEnabled: true,
+          projectMemoryModelSelection,
+          projectSettingsOverrides: {
+            [projectId]: {
+              projectMemoryEnabled: false,
+              projectMemoryModelSelection,
+            },
+          },
+        });
+
+        const disabled = yield* serverSettings.updateSettings({
+          providerInstances: {
+            [instanceId]: {
+              driver: ProviderDriverKind.make("codex"),
+              enabled: false,
+              config: {},
+            },
+          },
+        });
+        assert.isTrue(disabled.projectMemoryEnabled);
+        assert.deepEqual(disabled.projectMemoryModelSelection, projectMemoryModelSelection);
+        assert.deepEqual(
+          ServerSettingsModule.resolveProjectMemoryModelSelection(disabled, undefined, null),
+          disabled.textGenerationModelSelection,
+        );
+
+        const raw = yield* fileSystem.readFileString(serverConfig.settingsPath);
+        const persisted = JSON.parse(raw);
+        assert.isTrue(persisted.projectMemoryEnabled);
+        assert.deepEqual(persisted.projectMemoryModelSelection, projectMemoryModelSelection);
+
+        const removed = yield* serverSettings.updateProviderInstance({
+          operation: "remove",
+          instanceId,
+        });
+        assert.isNull(removed.projectMemoryModelSelection);
+        assert.isUndefined(
+          removed.projectSettingsOverrides[projectId]?.projectMemoryModelSelection,
+        );
+        assert.isFalse(removed.projectSettingsOverrides[projectId]?.projectMemoryEnabled);
+      }).pipe(Effect.provide(layerServerSettings())),
+  );
+
   it.effect("a delayed save cannot recreate a removed registration or its project overrides", () =>
     Effect.gen(function* () {
       const service = yield* ServerSettingsModule.ServerSettingsService;

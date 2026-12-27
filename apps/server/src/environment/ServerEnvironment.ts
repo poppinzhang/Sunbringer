@@ -304,6 +304,7 @@ export const make = Effect.gen(function* () {
       projectCloneTracking: true,
       projectOrganization: true,
       projectNotes: true,
+      projectMemory: true,
       ignoredFileListing: true,
       ignoredFileSearch: true,
       windowsDrivePaths,

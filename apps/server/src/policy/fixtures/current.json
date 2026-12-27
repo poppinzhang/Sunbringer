@@ -71,6 +71,8 @@
     "newWorktreesStartFromOrigin": { "value": true, "locked": true },
     "offeredSourceControlProviders": { "value": {}, "locked": true },
     "previousWorktreesDirectories": { "value": [], "locked": true },
+    "projectMemoryEnabled": { "value": false, "locked": true },
+    "projectMemoryModelSelection": { "value": null, "locked": true },
     "projectSettingsFolded": { "value": false, "locked": true },
     "promptSuggestionsEnabled": { "value": true, "locked": true },
     "protectMessageSecrets": { "value": false, "locked": true },

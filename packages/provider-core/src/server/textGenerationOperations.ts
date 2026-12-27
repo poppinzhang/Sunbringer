@@ -8,13 +8,18 @@ import type { ModelSelection } from "@t3tools/contracts/modelSelection";
 import { formatGeneratedBranchName, sanitizeFeatureBranchName } from "@t3tools/shared/git";
 import { extractJsonObject } from "@t3tools/shared/schemaJson";
 
-import type { ProviderTextGeneration } from "./textGeneration.ts";
+import type {
+  ProjectMemoryEntryGenerationResult,
+  ProviderTextGeneration,
+} from "./textGeneration.ts";
 import {
   buildBranchNamePrompt,
   buildCommitMessagePrompt,
   buildPrContentPrompt,
+  buildProjectMemoryEntryPrompt,
   buildReviewGuidePrompt,
   buildThreadTitlePrompt,
+  type ProjectMemoryEntryOutput,
 } from "./textGenerationPrompts.ts";
 import {
   sanitizeCommitSubject,
@@ -119,6 +124,22 @@ export const generatedThreadTitle = (raw: string) => {
       )
     : Effect.succeed(title);
 };
+
+export function normalizeProjectMemoryEntryResult(
+  generated: typeof ProjectMemoryEntryOutput.Type,
+): ProjectMemoryEntryGenerationResult {
+  const introducedBy = generated.postmortem?.introducedBy.trim() ?? "";
+  const resolvedBy = generated.postmortem?.resolvedBy.trim() ?? "";
+  return {
+    skip: generated.skip,
+    title: generated.title.trim(),
+    task: generated.task.trim(),
+    problem: generated.problem.trim(),
+    solution: generated.solution.trim(),
+    postmortem:
+      introducedBy.length === 0 && resolvedBy.length === 0 ? null : { introducedBy, resolvedBy },
+  };
+}
 
 export function fromRunner(
   name: string,
@@ -247,6 +268,23 @@ export function fromRunner(
     });
   });
 
+  const generateProjectMemoryEntry: ProviderTextGeneration["generateProjectMemoryEntry"] =
+    Effect.fn(`${name}.generateProjectMemoryEntry`)(function* (input) {
+      const generated = yield* run({
+        operation: "generateProjectMemoryEntry",
+        cwd: input.cwd,
+        modelSelection: input.modelSelection,
+        ...buildProjectMemoryEntryPrompt({
+          projectTitle: input.projectTitle,
+          threadTitle: input.threadTitle,
+          conversation: input.conversation,
+          userTurnCount: input.userTurnCount,
+          previousEntry: input.previousEntry,
+        }),
+      });
+      return normalizeProjectMemoryEntryResult(generated);
+    });
+
   return {
     generateCommitMessage,
     generatePrContent,
@@ -254,5 +292,6 @@ export function fromRunner(
     generateThreadTitle,
     generateReviewGuide,
     generateTranscriptionPostProcessing,
+    generateProjectMemoryEntry,
   } satisfies ProviderTextGeneration;
 }

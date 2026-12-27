@@ -419,6 +419,9 @@ export function makeManagedProviders(
       )
         ? settings.sourceControlWriterModelSelection
         : null,
+      projectMemoryModelSelection: allowedSelection(settings, settings.projectMemoryModelSelection)
+        ? settings.projectMemoryModelSelection
+        : null,
       reviewGuideModelSelection: allowedSelection(settings, settings.reviewGuideModelSelection)
         ? settings.reviewGuideModelSelection
         : null,

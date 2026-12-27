@@ -295,6 +295,7 @@ it.effect(
             generateReviewGuide: () => unsupported("generateReviewGuide"),
             generateTranscriptionPostProcessing: () =>
               unsupported("generateTranscriptionPostProcessing"),
+            generateProjectMemoryEntry: () => unsupported("generateProjectMemoryEntry"),
           } satisfies ProviderTextGeneration;
         }),
       }).pipe(

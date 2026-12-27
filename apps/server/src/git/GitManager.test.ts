@@ -320,6 +320,15 @@ function createTextGeneration(
     generateReviewGuide: () => Effect.succeed({ stops: [] }),
     generateTranscriptionPostProcessing: () =>
       Effect.succeed({ transcription: "processed transcript" }),
+    generateProjectMemoryEntry: () =>
+      Effect.succeed({
+        skip: false,
+        title: "Update workflow",
+        task: "Updated workflow",
+        problem: "Workflow needed updates",
+        solution: "Updated the workflow implementation",
+        postmortem: null,
+      }),
     ...overrides,
   };
 
@@ -371,6 +380,7 @@ function createTextGeneration(
     generateReviewGuide: (input) => implementation.generateReviewGuide(input),
     generateTranscriptionPostProcessing: (input) =>
       implementation.generateTranscriptionPostProcessing(input),
+    generateProjectMemoryEntry: (input) => implementation.generateProjectMemoryEntry(input),
   };
 }
 

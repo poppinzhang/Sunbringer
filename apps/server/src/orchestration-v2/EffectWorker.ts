@@ -1,4 +1,4 @@
-import { CommandId, type RunId } from "@t3tools/contracts/baseSchemas";
+import { CommandId, IsoDateTime, type RunId } from "@t3tools/contracts/baseSchemas";
 import { causeErrorTag, errorTag } from "@t3tools/shared/observability";
 import * as Cause from "effect/Cause";
 import * as Context from "effect/Context";
@@ -35,6 +35,7 @@ import * as RuntimeRequestService from "./RuntimeRequestService.ts";
 import * as ThreadTitleRegenerationService from "./ThreadTitleRegenerationService.ts";
 import * as ThreadManagementService from "./ThreadManagementService.ts";
 import * as ServerSettings from "../serverSettings.ts";
+import * as ProjectMemoryStore from "../project/ProjectMemoryStore.ts";
 import * as ProjectService from "../project/ProjectService.ts";
 import * as ProviderInstanceRegistry from "../provider/ProviderInstanceRegistry.ts";
 import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
@@ -136,6 +137,7 @@ export const layerExecutor: Layer.Layer<
     const providerInstances = yield* ProviderInstanceRegistry.ProviderInstanceRegistry;
     const providerRegistry = yield* Effect.serviceOption(ProviderRegistry.ProviderRegistry);
     const projectStore = yield* Effect.serviceOption(ProjectStore.ProjectStoreV2);
+    const projectMemoryStore = yield* Effect.serviceOption(ProjectMemoryStore.ProjectMemoryStore);
     const projectService = yield* Effect.serviceOption(ProjectService.ProjectService);
     const settings = yield* ServerSettings.ServerSettingsService;
     const startRun = (
@@ -785,7 +787,22 @@ export const layerExecutor: Layer.Layer<
           }
           case "thread-content.purge":
             return projectionMaintenance.purgeDeletedThread(effect.threadId).pipe(
-              Effect.asVoid,
+              Effect.andThen(
+                Effect.gen(function* () {
+                  if (Option.isNone(projectMemoryStore)) return;
+                  const now = IsoDateTime.make(DateTime.formatIso(yield* DateTime.now));
+                  yield* projectMemoryStore.value.deleteEntriesForThread(effect.threadId, now).pipe(
+                    Effect.catchCauseIf(
+                      (cause) => !Cause.hasInterruptsOnly(cause),
+                      (cause) =>
+                        Effect.logWarning("Failed to remove project memory for a purged thread", {
+                          threadId: effect.threadId,
+                          cause,
+                        }),
+                    ),
+                  );
+                }),
+              ),
               Effect.mapError(
                 (cause) =>
                   new OrchestrationEffectExecutionError({

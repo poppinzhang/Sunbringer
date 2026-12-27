@@ -348,6 +348,12 @@ export const make = Effect.gen(function* () {
         yield* sql`DELETE FROM project_notes WHERE project_id = ${row.projectId}`.pipe(
           mapError("apply"),
         );
+        yield* sql`DELETE FROM project_memory_entries WHERE project_id = ${row.projectId}`.pipe(
+          mapError("apply"),
+        );
+        yield* sql`DELETE FROM project_memories WHERE project_id = ${row.projectId}`.pipe(
+          mapError("apply"),
+        );
         return yield* upsertRow({
           ...row,
           deletedAt: event.payload.deletedAt,

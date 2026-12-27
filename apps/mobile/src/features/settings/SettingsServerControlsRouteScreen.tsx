@@ -45,6 +45,7 @@ import {
   type ScopedMobileSettingsTarget,
 } from "./settings-scoped-server";
 import { PullRequestGlyph } from "../pull-requests/pullRequestGlyphs";
+import { ProjectMemorySettingsSection } from "./ProjectMemorySettingsSection";
 import { AutoSettleSettingsRows } from "./ThreadSettingsSections";
 import {
   T3_TOOLS_TITLE,
@@ -69,6 +70,8 @@ const PAGE_PROJECT_KEYS: Record<SettingsPage, readonly ProjectScopedServerSettin
     "defaultRuntimeMode",
     "responseStreamingMode",
     "enableAgentBrowserAccess",
+    "projectMemoryEnabled",
+    "projectMemoryModelSelection",
     "sidebarAutoSettleOnMerge",
     "sidebarAutoSettleAfterDays",
   ],
@@ -451,6 +454,14 @@ function ServerSettingsDetail(props: { readonly page: SettingsPage }) {
                     onValueChange={(value) => write({ protectMessageSecrets: value })}
                   />
                 </SettingsSection>
+                <ProjectMemorySettingsSection
+                  targets={displayTargets}
+                  projectSelected={projectSelected}
+                  pending={pendingWrites > 0}
+                  disabledFor={disabledFor}
+                  managedSubtitle={managedSubtitle}
+                  write={write}
+                />
                 <AutoSettleSettingsRows write={write} pending={pendingWrites > 0} />
                 {rememberedApprovals.length > 0 ? (
                   <SettingsSection>

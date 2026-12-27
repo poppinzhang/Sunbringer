@@ -14,6 +14,7 @@ import {
 
 import {
   ProjectFaviconPath,
+  ProjectMemoryError,
   ReceivedProjectIcon,
   StoredProjectIcon,
   ProjectReadFileError,
@@ -157,6 +158,15 @@ describe("project RPC errors", () => {
     expect(contentSearchError.message).not.toContain(cause.message);
     expect(contentSearchError).not.toHaveProperty("query");
     expect(contentSearchError.cause).toBe(cause);
+
+    const memoryError = new ProjectMemoryError({
+      projectId: ProjectId.make("project-1"),
+      reason: "generation-failed",
+      cause,
+    });
+    expect(memoryError.message).toBe("Failed to generate memory for project project-1.");
+    expect(memoryError.message).not.toContain(cause.message);
+    expect(memoryError.cause).toBe(cause);
   });
 
   it("decodes legacy message-only errors during rolling upgrades", () => {

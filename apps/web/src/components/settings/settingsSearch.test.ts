@@ -174,6 +174,19 @@ describe("searchSettings", () => {
     },
   );
 
+  it.each([
+    "Cross-session project memory",
+    "Memory.md",
+    "postmortem",
+    "Memory model",
+    "Build historical session memory",
+    "backfill",
+  ])("lands on the project memory switch for %s", (query) => {
+    expect(searchSettings(query).map((item) => item.targetId ?? item.id)).toContain(
+      "project-memory-enabled",
+    );
+  });
+
   it("finds the Scheduled tasks page", () => {
     expect(searchSettings("scheduled tasks")[0]).toMatchObject({
       id: "scheduled-tasks",
@@ -436,7 +449,12 @@ describe("settings search targets", () => {
     expect(isSettingsSearchScopeAvailable(fallback.scope, "environment")).toBe(true);
     expect(isSettingsSearchScopeAvailable(fallback.scope, "all")).toBe(true);
     expect(isSettingsSearchScopeAvailable(fallback.scope, "project")).toBe(false);
-    for (const id of ["response-streaming", "speech-project-dictionary", "project-actions"]) {
+    for (const id of [
+      "response-streaming",
+      "speech-project-dictionary",
+      "project-actions",
+      "project-memory-enabled",
+    ]) {
       expect(getSettingsSearchTargetScope(id)?.scope).toBe("project-defaults");
     }
     for (const scope of ["all", "environment", "project"] as const) {

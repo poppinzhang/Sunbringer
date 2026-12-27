@@ -51,6 +51,7 @@ const textGeneration: ProviderTextGeneration = {
   generateThreadTitle: () => unsupported("generateThreadTitle"),
   generateReviewGuide: () => unsupported("generateReviewGuide"),
   generateTranscriptionPostProcessing: () => unsupported("generateTranscriptionPostProcessing"),
+  generateProjectMemoryEntry: () => unsupported("generateProjectMemoryEntry"),
 };
 
 const create = Effect.fn("MiniMaxCodeDriver.create")(

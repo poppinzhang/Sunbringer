@@ -26,6 +26,7 @@ import type { ProviderTextGeneration } from "@t3tools/provider-core/server/textG
 import {
   generatedThreadTitle,
   investigationUnsupported,
+  normalizeProjectMemoryEntryResult,
   timeoutResponse,
   TranscriptionPostProcessingOutput,
 } from "@t3tools/provider-core/server/textGenerationOperations";
@@ -33,6 +34,7 @@ import {
   buildBranchNamePrompt,
   buildCommitMessagePrompt,
   buildPrContentPrompt,
+  buildProjectMemoryEntryPrompt,
   buildThreadTitlePrompt,
 } from "@t3tools/provider-core/server/textGenerationPrompts";
 import {
@@ -400,6 +402,15 @@ export const makeMuseTextGeneration = Effect.fn("makeMuseTextGeneration")(functi
     });
   const generateReviewGuide: ProviderTextGeneration["generateReviewGuide"] = () =>
     Effect.fail(investigationUnsupported("generateReviewGuide", "Muse Code"));
+  const generateProjectMemoryEntry: ProviderTextGeneration["generateProjectMemoryEntry"] =
+    Effect.fn("MuseTextGeneration.generateProjectMemoryEntry")(function* (input) {
+      const generated = yield* runMuseJson({
+        operation: "generateProjectMemoryEntry",
+        ...buildProjectMemoryEntryPrompt(input),
+        modelSelection: input.modelSelection,
+      });
+      return normalizeProjectMemoryEntryResult(generated);
+    });
   return {
     generateCommitMessage,
     generatePrContent,
@@ -407,5 +418,6 @@ export const makeMuseTextGeneration = Effect.fn("makeMuseTextGeneration")(functi
     generateThreadTitle,
     generateReviewGuide,
     generateTranscriptionPostProcessing,
+    generateProjectMemoryEntry,
   } satisfies ProviderTextGeneration;
 });

@@ -1132,6 +1132,30 @@ export const SETTINGS_SEARCH_ITEMS = [
     searchTerms: [msg("generated thread titles prompt custom style naming rename regenerate")],
   },
   {
+    id: "project-memory-enabled",
+    title: msg("Cross-session project memory"),
+    to: "/settings/threads",
+    scope: "project-defaults",
+    searchTerms: [msg("memory Memory.md postmortem cross-session history")],
+  },
+  {
+    id: "project-memory-model",
+    title: msg("Memory model"),
+    to: "/settings/threads",
+    // Hidden until project memory is on, so a search lands on the switch that shows it.
+    targetId: "project-memory-enabled",
+    scope: "project-defaults",
+    searchTerms: [msg("project memory model selection text generation")],
+  },
+  {
+    id: "project-memory-build",
+    title: msg("Build historical session memory"),
+    to: "/settings/threads",
+    targetId: "project-memory-enabled",
+    scope: "project-defaults",
+    searchTerms: [msg("build backfill historical sessions threads memory")],
+  },
+  {
     id: "app-version",
     title: msg("Version"),
     to: "/settings/about",

@@ -268,6 +268,7 @@ const STEPS = [msg({ context: "wizard step" })`Connect`, msg("Use it")] as const
 /** Text tasks a generator can write, in the order the settings pages show them. */
 const TASKS = [
   { key: "textGenerationModelSelection", label: msg("Thread titles and other generated text") },
+  { key: "projectMemoryModelSelection", label: msg("Project memory") },
   {
     key: "sourceControlWriterModelSelection",
     label: msg("Commit messages, pull requests, and branch names"),
@@ -586,7 +587,7 @@ function TextGenerationTaskPicker({
   const settings = useEnvironmentSettings(environmentId);
   const updateSettings = useUpdateEnvironmentSettings(environmentId);
   const own = settings[settingKey];
-  // Source control and voice follow the text generation model until they get their own.
+  // The other tasks follow the text generation model until they get their own.
   const selection = own ?? settings.textGenerationModelSelection;
   const targets = useTextGenerationTargets({
     environmentId,

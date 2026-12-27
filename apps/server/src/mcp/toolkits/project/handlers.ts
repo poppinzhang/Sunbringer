@@ -34,6 +34,7 @@ import * as ThreadMessageIntake from "../../../orchestration-v2/ThreadMessageInt
 import * as Claims from "../../../orchestration-v2/AttachmentClaims.ts";
 import * as Project from "../../../project/ProjectService.ts";
 import * as ProjectCloneTracker from "../../../project/ProjectCloneTracker.ts";
+import * as ProjectMemoryStore from "../../../project/ProjectMemoryStore.ts";
 import { mutateProjectWithClone } from "../../../project/ProjectMutation.ts";
 import * as ManagedProjectFolders from "../../../project/ManagedProjectFolders.ts";
 import * as Repositories from "../../../sourceControl/SourceControlRepositoryService.ts";
@@ -957,6 +958,39 @@ export const layer = McpToolAccess.toLayer(ProjectToolkit, {
           message: "The project was not found.",
         });
       return (yield* withSavedProjectSettings)(result.value);
+    }),
+  ),
+  sunbringer_project_memory_read: McpToolAccess.reads((input) =>
+    Effect.gen(function* () {
+      const context = yield* readCaller();
+      const projectId = yield* resolveProjectId(context, input.projectId);
+      const projects = yield* Project.ProjectService;
+      const project = yield* projects.getById(projectId).pipe(Effect.mapError(unavailable));
+      if (Option.isNone(project)) {
+        return yield* new OrchestratorMcpFailure({
+          code: "invalid_request",
+          message: "The project was not found.",
+        });
+      }
+      const memories = yield* ProjectMemoryStore.ProjectMemoryStore;
+      const memory = yield* memories.readMemory(projectId).pipe(
+        Effect.mapError((error) =>
+          error.reason === "project-not-found"
+            ? new OrchestratorMcpFailure({
+                code: "invalid_request",
+                message: "The project was not found.",
+              })
+            : unavailable(),
+        ),
+      );
+      return {
+        projectId,
+        projectTitle: project.value.title,
+        exists: memory.content.trim().length > 0,
+        content: memory.content,
+        entryCount: memory.entryCount,
+        updatedAt: memory.updatedAt,
+      };
     }),
   ),
   sunbringer_project_create: McpToolAccess.writesEnvironment(

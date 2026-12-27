@@ -589,6 +589,22 @@ it.layer(layerPolicy)("ManagedPolicy.load", (it) => {
         }).speechPostProcessingModelSelection,
         allowed,
       );
+      assert.isNull(
+        policy.providers.applyLimits({
+          ...DEFAULT_SERVER_SETTINGS,
+          projectMemoryModelSelection: {
+            instanceId: ProviderInstanceId.make("claudeAgent"),
+            model: "claude-haiku-4-5",
+          },
+        }).projectMemoryModelSelection,
+      );
+      assert.deepEqual(
+        policy.providers.applyLimits({
+          ...DEFAULT_SERVER_SETTINGS,
+          projectMemoryModelSelection: allowed,
+        }).projectMemoryModelSelection,
+        allowed,
+      );
     }),
   );
 

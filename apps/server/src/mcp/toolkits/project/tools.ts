@@ -1,6 +1,7 @@
 import { McpAttachmentInput } from "../attachment/input.ts";
 import {
   GitRefName,
+  IsoDateTime,
   NonBlankString,
   NonNegativeInt,
   TrimmedNonEmptyString,
@@ -52,6 +53,7 @@ import * as Tool from "effect/ai/Tool";
 import * as Toolkit from "effect/ai/Toolkit";
 import * as ProjectService from "../../../project/ProjectService.ts";
 import * as ProjectCloneTracker from "../../../project/ProjectCloneTracker.ts";
+import * as ProjectMemoryStore from "../../../project/ProjectMemoryStore.ts";
 import * as ManagedProjectFolders from "../../../project/ManagedProjectFolders.ts";
 import * as ThreadManagementService from "../../../orchestration-v2/ThreadManagementService.ts";
 import * as SourceControlRepositoryService from "../../../sourceControl/SourceControlRepositoryService.ts";
@@ -116,6 +118,27 @@ const ProjectReadTool = Tool.make("sunbringer_project_read", {
 })
   .annotate(Tool.Readonly, true)
   .annotate(Tool.Destructive, false);
+const ProjectMemoryReadTool = Tool.make("sunbringer_project_memory_read", {
+  ...shared,
+  description:
+    "Read Sunbringer's managed cross-session Memory.md for this project (past tasks, fixes, postmortems, thread links). Omit projectId for this thread's project.",
+  parameters: Schema.Struct({
+    environmentId: OrchestratorMcpEnvironmentTarget,
+    projectId: Schema.optional(ProjectId),
+  }),
+  success: Schema.Struct({
+    projectId: ProjectId,
+    projectTitle: Schema.String,
+    exists: Schema.Boolean,
+    content: Schema.String,
+    entryCount: NonNegativeInt,
+    updatedAt: Schema.NullOr(IsoDateTime),
+  }),
+  dependencies: [...shared.dependencies, ProjectMemoryStore.ProjectMemoryStore],
+})
+  .annotate(Tool.Readonly, true)
+  .annotate(Tool.Destructive, false)
+  .annotate(Tool.Idempotent, true);
 const ProjectCreateTool = Tool.make("sunbringer_project_create", {
   ...shared,
   description:
@@ -295,6 +318,7 @@ export const ProjectToolkit = Toolkit.make(
   ThreadImportTool,
   ProjectListTool,
   ProjectReadTool,
+  ProjectMemoryReadTool,
   ProjectCreateTool,
   ProjectUpdateTool,
   ProjectDeleteTool,

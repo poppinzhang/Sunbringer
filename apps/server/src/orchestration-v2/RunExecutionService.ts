@@ -4,6 +4,7 @@ import {
   CommandId,
   type EventId,
   type NodeId,
+  type ProjectId,
   type ProviderSessionId,
   type ProviderThreadId,
   type ProviderTurnId,
@@ -857,6 +858,7 @@ export const layer: Layer.Layer<
 
     const writeFinalRunEvents = Effect.fn("RunExecutionService.writeFinalRunEvents")(
       function* (input: {
+        readonly projectId: ProjectId;
         readonly run: OrchestrationV2Run;
         readonly rootNode: OrchestrationV2ExecutionNode;
         readonly checkpointScope: OrchestrationV2CheckpointScope;
@@ -1267,6 +1269,26 @@ export const layer: Layer.Layer<
           yield* eventSink.writeWithEffects(finalization);
         }
         yield* input.refreshAfterTurn;
+        if (persistedStatus === "completed" && finalizationObserver.onRunCompleted !== undefined) {
+          yield* finalizationObserver
+            .onRunCompleted({
+              projectId: input.projectId,
+              threadId: input.run.threadId,
+              runId: input.run.id,
+            })
+            .pipe(
+              Effect.catchCause((cause) =>
+                Cause.hasInterruptsOnly(cause)
+                  ? Effect.interrupt
+                  : Effect.logWarning("failed to notify post-completion observer", {
+                      projectId: input.projectId,
+                      threadId: input.run.threadId,
+                      runId: input.run.id,
+                      cause,
+                    }),
+              ),
+            );
+        }
         return true;
       },
     );
@@ -1366,6 +1388,7 @@ export const layer: Layer.Layer<
                 cause,
               });
               yield* writeFinalRunEvents({
+                projectId: input.appThread.projectId,
                 run: input.run,
                 rootNode: input.rootNode,
                 checkpointScope: input.checkpointScope,
@@ -1506,6 +1529,7 @@ export const layer: Layer.Layer<
                   ? yield* input.loadDroppedInlineHandoffs()
                   : undefined;
               return yield* writeFinalRunEvents({
+                projectId: input.appThread.projectId,
                 run: input.run,
                 rootNode: input.rootNode,
                 checkpointScope: input.checkpointScope,
@@ -2563,6 +2587,7 @@ export const layer: Layer.Layer<
                   let nextRetryWarningAt = completedAt;
                   const writeFailedRun = (snapshot: typeof abandonedProviderTurn) =>
                     writeFinalRunEvents({
+                      projectId: input.appThread.projectId,
                       run: input.run,
                       rootNode: input.rootNode,
                       checkpointScope: input.checkpointScope,
@@ -2782,6 +2807,7 @@ export const layer: Layer.Layer<
                     Ref.get(openRunOwnedSubagents).pipe(
                       Effect.flatMap((openSubagents) =>
                         writeFinalRunEvents({
+                          projectId: input.appThread.projectId,
                           run: input.run,
                           rootNode: input.rootNode,
                           checkpointScope: input.checkpointScope,
