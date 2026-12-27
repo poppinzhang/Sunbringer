@@ -234,6 +234,7 @@ it.each([
   [`${url}/commits`, "commits"],
   [`${url}/checks?check_run_id=1`, "checks"],
   [`${forgejo}/files`, "code"],
+  [`${url}/artifacts`, "artifacts"],
   [`${bitbucket}/diff`, "code"],
   [`${bitbucket}/commits`, "commits"],
   [`${azure}?_a=files`, "code"],

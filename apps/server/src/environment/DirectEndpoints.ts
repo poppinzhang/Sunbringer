@@ -208,7 +208,11 @@ export const make = Effect.gen(function* () {
     : Effect.succeed(false);
   yield* Effect.forkDetach(onCloudVm);
 
-  const servedEndpoint = yield* Ref.make<Option.Option<string>>(Option.none());
+  const serveState = yield* Ref.make<{
+    readonly servedUrl: Option.Option<string>;
+    readonly httpsOwnsPort: boolean;
+    readonly tailnetIpv4Addresses: ReadonlyArray<string>;
+  }>({ servedUrl: Option.none(), httpsOwnsPort: false, tailnetIpv4Addresses: [] });
   let boundCaptureSeq = 0;
   let latestBoundCapture: {
     readonly seq: number;
@@ -232,18 +236,26 @@ export const make = Effect.gen(function* () {
       onCloudVm: isCloudVm,
       ...(isolatedBridges === undefined ? {} : { isolatedBridges }),
     });
-    const servedUrl = yield* Ref.get(servedEndpoint);
     // Order by interface capture time so a slower bridge check cannot regress a newer sample.
     const endpoints =
       latestBoundCapture !== null && captureSeq < latestBoundCapture.seq
         ? latestBoundCapture.endpoints
         : (latestBoundCapture = { seq: captureSeq, endpoints: bound }).endpoints;
+    const { servedUrl, httpsOwnsPort, tailnetIpv4Addresses } = yield* Ref.get(serveState);
+    // Serve answers plain HTTP on its HTTPS port with a 400, so those addresses cannot connect.
+    const usable = httpsOwnsPort
+      ? endpoints.filter(
+          (endpoint) =>
+            endpoint.kind !== "tailnet" &&
+            !tailnetIpv4Addresses.includes(new URL(endpoint.httpBaseUrl).hostname),
+        )
+      : endpoints;
     const embedded = Option.isSome(embeddedTailnet)
       ? embeddedTailnetEndpoints(yield* embeddedTailnet.value.getStatus)
       : [];
-    const listed = new Set(endpoints.map((endpoint) => endpoint.httpBaseUrl));
+    const listed = new Set(usable.map((endpoint) => endpoint.httpBaseUrl));
     return [
-      ...endpoints,
+      ...usable,
       ...embedded.filter((endpoint) => !listed.has(endpoint.httpBaseUrl)),
       ...(Option.isSome(servedUrl)
         ? [{ kind: "tailnet" as const, httpBaseUrl: servedUrl.value }]
@@ -254,25 +266,36 @@ export const make = Effect.gen(function* () {
   const resolve = Effect.gen(function* () {
     // Serve setup can fail without stopping startup; advertise only after it answers as this server.
     if (config.tailscaleServeEnabled) {
-      const servedUrl = yield* readTailscaleStatus.pipe(
-        Effect.map((status) => status.magicDnsName),
-        Effect.flatMap((magicDnsName) => {
-          if (magicDnsName === null) return Effect.succeed(null);
+      const discovered = yield* readTailscaleStatus.pipe(
+        Effect.flatMap(({ magicDnsName, tailnetIpv4Addresses }) => {
+          if (magicDnsName === null) {
+            return Effect.succeed({
+              servedUrl: Option.none<string>(),
+              httpsOwnsPort: false,
+              tailnetIpv4Addresses,
+            });
+          }
           const httpBaseUrl = buildTailscaleHttpsBaseUrl({
             magicDnsName,
             servePort: config.tailscaleServePort,
           });
           return probeTailscaleHttpsEndpoint({ baseUrl: httpBaseUrl, environmentId }).pipe(
-            Effect.map((reachable) => (reachable ? httpBaseUrl : null)),
+            Effect.map((result) => ({
+              servedUrl: result === "matched" ? Option.some(httpBaseUrl) : Option.none<string>(),
+              httpsOwnsPort: result !== "unreachable" && config.tailscaleServePort === config.port,
+              tailnetIpv4Addresses,
+            })),
           );
         }),
         Effect.timeoutOption(TAILSCALE_ENDPOINT_TIMEOUT),
-        Effect.map(Option.flatMap(Option.fromNullishOr)),
-        Effect.orElseSucceed(() => Option.none<string>()),
+        Effect.orElseSucceed(() => Option.none()),
         Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
         Effect.provideService(HttpClient.HttpClient, httpClient),
       );
-      yield* Ref.set(servedEndpoint, servedUrl);
+      // No answer does not show that Serve released the port, so only the unverified URL goes.
+      yield* Ref.update(serveState, (current) =>
+        Option.getOrElse(discovered, () => ({ ...current, servedUrl: Option.none<string>() })),
+      );
     }
     return yield* resolveAvailable();
   });

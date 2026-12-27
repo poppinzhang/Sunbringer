@@ -15,7 +15,7 @@ export const GlmZcodeSettings = makeProviderSettingsSchema(
     binaryPath: TrimmedString.pipe(
       Schema.withDecodingDefault(Effect.succeed("")),
       Schema.annotateKey({
-        title: "Binary path",
+        title: "Command",
         description: "Path to the GLM ZCode app bundle, zcode.cjs runtime, or CLI binary.",
         providerSettingsForm: { placeholder: "ZCode.app or zcode.cjs", clearWhenEmpty: "omit" },
       }),
@@ -23,8 +23,8 @@ export const GlmZcodeSettings = makeProviderSettingsSchema(
     homePath: TrimmedString.pipe(
       Schema.withDecodingDefault(Effect.succeed("")),
       Schema.annotateKey({
-        title: "ZCODE_DATA_BASE_DIR path",
-        description: "Custom GLM ZCode data directory. Keeps sessions and settings separate.",
+        title: "Config folder",
+        description: "Where GLM ZCode keeps its settings and sessions. Sets ZCODE_DATA_BASE_DIR.",
         providerSettingsForm: { placeholder: "~/.zcode", clearWhenEmpty: "omit" },
       }),
     ),

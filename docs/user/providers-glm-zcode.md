@@ -10,13 +10,13 @@ Run [GLM ZCode](https://zcode.z.ai/) (Z.ai / BigModel) natively in Sunbringer us
    - **Linux**: `/opt/ZCode` or `/usr/lib/zcode`
    - **Windows**: `%LOCALAPPDATA%\Programs\ZCode` or `%ProgramFiles%\ZCode`
 
-   If ZCode is installed elsewhere, set **Binary path** to your ZCode app bundle, `zcode.cjs`, or CLI entrypoint. Running a standalone `zcode.cjs` outside ZCode Desktop (such as `/usr/lib/zcode`) requires Node.js 22+ on `PATH`.
+   If ZCode is installed elsewhere, set **Command** to your ZCode app bundle, `zcode.cjs`, or CLI entrypoint. Running a standalone `zcode.cjs` outside ZCode Desktop (such as `/usr/lib/zcode`) requires Node.js 22+ on `PATH`.
 
 3. Sign in from **Settings → Providers → GLM ZCode** using one of the supported methods:
    - **Z.ai subscription** or **BigModel subscription**: Complete browser sign-in (works locally, remotely over LAN, SSH, or Tailscale, and on mobile). Sunbringer manages credentials independently per instance without prompting for ZCode Desktop's OS keychain.
    - **Z.ai API key** or **BigModel API key**: Enter your Coding Plan API key in the sign-in flow, or set `ZAI_API_KEY` or `BIGMODEL_API_KEY` in the instance's environment settings.
 
-- **Multiple accounts**: Add extra GLM ZCode instances in **Settings → Providers**. Each instance stores its own credentials and session data independently (with an optional custom `ZCODE_DATA_BASE_DIR` path).
+- **Multiple accounts**: Add extra GLM ZCode instances in **Settings → Providers**. Each instance stores its own credentials and session data independently (with an optional **Config folder**, `ZCODE_DATA_BASE_DIR`).
 
 ## Usage and quotas
 

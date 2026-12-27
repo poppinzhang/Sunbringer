@@ -6,28 +6,28 @@ import { render } from "../../../test/render";
 
 const updateSettings = vi.hoisted(() => vi.fn());
 
-vi.mock(import("../../hooks/useSettings"), async (original) => ({
+vi.mock(import("./SettingsItemRow"), async (original) => ({
   ...(await original()),
-  useUpdateEnvironmentSettings: (() => updateSettings) as never,
+  useSaveEnvironmentSettings: (() => updateSettings) as never,
 }));
 vi.mock(import("./SecretSourceInput"), async (original) => ({
   ...(await original()),
   useSecretSources: () => [],
 }));
 
-import { AddUsageLimitSourceDialog } from "./AddUsageLimitSourceDialog";
+import { UsageLimitSourceDialog } from "./AddUsageLimitSourceDialog";
 
-describe("AddUsageLimitSourceDialog", () => {
+describe("UsageLimitSourceDialog", () => {
   it("adds the hub when Enter is pressed in a field", async () => {
-    updateSettings.mockClear();
-    const onOpenChange = vi.fn();
+    updateSettings.mockReset().mockResolvedValue(true);
+    const onClose = vi.fn();
     await using _screen = await render(
-      <AddUsageLimitSourceDialog
-        open
-        onOpenChange={onOpenChange}
+      <UsageLimitSourceDialog
+        target={{ kind: "cliproxy", saved: null }}
         environmentId={EnvironmentId.make("local")}
         environmentLabel="This Mac"
         sources={{}}
+        onClose={onClose}
       />,
     );
 
@@ -43,6 +43,6 @@ describe("AddUsageLimitSourceDialog", () => {
         }),
       },
     });
-    expect(onOpenChange).toHaveBeenCalledWith(false);
+    await vi.waitFor(() => expect(onClose).toHaveBeenCalledOnce());
   });
 });

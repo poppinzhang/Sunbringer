@@ -410,13 +410,14 @@ const awaitGateReader = (gatePath: string) =>
   );
 
 /**
- * Offers each of `filePaths` to `finished` once its `cat` child has exited. A
- * deadline fires for every read still in flight, so a test must wait for the
- * unblocked reads before it moves the clock.
+ * Offers to `reads` each child that reads a `blocked` file once it has spawned,
+ * when its deadline is already scheduled on the TestClock, and each child that
+ * reads only a `readable` one once it has exited. A deadline fires for every
+ * read still in flight, so a test must wait for these before it moves the clock.
  */
 const layerReportingProcessRunner = (
-  filePaths: ReadonlySet<string>,
-  finished: Queue.Queue<string>,
+  files: { readonly blocked: ReadonlySet<string>; readonly readable: ReadonlySet<string> },
+  reads: Queue.Queue<string>,
 ) =>
   Layer.effect(
     ProcessRunner.ProcessRunner,
@@ -424,9 +425,12 @@ const layerReportingProcessRunner = (
       const runner = yield* ProcessRunner.ProcessRunner;
       return ProcessRunner.ProcessRunner.of({
         run: (input) => {
-          const filePath = input.args.at(-1) ?? "";
-          return filePaths.has(filePath)
-            ? runner.run(input).pipe(Effect.ensuring(Queue.offer(finished, filePath)))
+          const read = input.args.join(" ");
+          if (input.args.some((arg) => files.blocked.has(arg))) {
+            return runner.run({ ...input, onSpawn: () => Queue.offerUnsafe(reads, read) });
+          }
+          return input.command === "cat" && files.readable.has(input.args.at(-1) ?? "")
+            ? runner.run(input).pipe(Effect.ensuring(Queue.offer(reads, read)))
             : runner.run(input);
         },
       });
@@ -4025,25 +4029,25 @@ describe.skipIf(HostProcess.Platform.defaultValue() === "win32")(
           });
         }
 
-        const finishedNeighbourReads = yield* Queue.unbounded<string>();
+        const reads = yield* Queue.unbounded<string>();
+        const configPaths = (paths: ReadonlyArray<string>) =>
+          new Set(paths.map((repo) => path.join(repo, ".git", "config")));
         const processRunner = layerReportingProcessRunner(
-          new Set([repos[0], repos[2]].map((repo) => path.join(repo, ".git", "config"))),
-          finishedNeighbourReads,
+          { blocked: configPaths([repos[1]]), readable: configPaths([repos[0], repos[2]]) },
+          reads,
         );
 
         for (let attempt = 1; attempt <= 2; attempt++) {
           const scan = yield* Effect.forkChild(
             runScan({ claudeHomePath, codexHomePath, processRunner }),
           );
-          const result = yield* Effect.scoped(
-            Effect.gen(function* () {
-              yield* awaitGateReader(path.join(repos[1], ".git", "config"));
-              yield* Queue.take(finishedNeighbourReads);
-              yield* Queue.take(finishedNeighbourReads);
-              yield* TestClock.adjust("2 seconds");
-              return yield* Fiber.join(scan);
-            }),
-          );
+          // One child reads all three configs, and the blocked one costs it a deadline.
+          yield* Queue.take(reads);
+          yield* TestClock.adjust("2 seconds");
+          // Then each is read alone.
+          yield* Queue.takeN(reads, repos.length);
+          yield* TestClock.adjust("2 seconds");
+          const result = yield* Fiber.join(scan);
           expect(
             result.candidates.map((candidate) => ({ path: candidate.path, git: candidate.git })),
             `scan ${attempt}`,
@@ -4062,53 +4066,62 @@ describe.skipIf(HostProcess.Platform.defaultValue() === "win32")(
       }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
     );
 
-    it.effect("reads every blocked git config of a scan under one deadline", () =>
-      Effect.gen(function* () {
-        const path = yield* Path.Path;
-        const fileSystem = yield* FileSystem.FileSystem;
-        const claudeHomePath = yield* makeTempDir("sunbringer-claude-home-");
-        const codexHomePath = yield* makeTempDir("sunbringer-codex-home-");
-        const root = yield* makeTempDir("sunbringer-workspace-blocked-configs-");
-        const repos = [path.join(root, "repo-a"), path.join(root, "repo-b")];
-        for (const repo of repos) {
-          yield* fileSystem.makeDirectory(path.join(repo, ".git"), { recursive: true });
-          yield* makeOpenGate(path.join(repo, ".git", "config"));
-        }
-        // Two linked worktrees of one bare repository share its blocked config.
-        const bareGitDir = path.join(root, "bare.git");
-        yield* fileSystem.makeDirectory(bareGitDir);
-        yield* makeOpenGate(path.join(bareGitDir, "config"));
-        const worktrees = [path.join(root, "wt-1"), path.join(root, "wt-2")];
-        for (const worktree of worktrees) {
-          const gitDir = path.join(bareGitDir, "worktrees", path.basename(worktree));
-          yield* fileSystem.makeDirectory(gitDir, { recursive: true });
-          yield* fileSystem.writeFileString(path.join(gitDir, "commondir"), "../..\n");
-          yield* fileSystem.makeDirectory(worktree);
-          yield* fileSystem.writeFileString(path.join(worktree, ".git"), `gitdir: ${gitDir}\n`);
-        }
-        for (const [index, cwd] of [...repos, ...worktrees].entries()) {
-          yield* writeTranscript({
-            filePath: path.join(claudeHomePath, "projects", `-slug-${index}`, "a.jsonl"),
-            contents: claudeSessionLine(cwd),
-            mtimeMs: Date.parse(`2026-01-0${index + 1}T00:00:00.000Z`),
-          });
-        }
+    it.effect(
+      "reads every blocked git config of a scan under one deadline after their batch's",
+      () =>
+        Effect.gen(function* () {
+          const path = yield* Path.Path;
+          const fileSystem = yield* FileSystem.FileSystem;
+          const claudeHomePath = yield* makeTempDir("sunbringer-claude-home-");
+          const codexHomePath = yield* makeTempDir("sunbringer-codex-home-");
+          const root = yield* makeTempDir("sunbringer-workspace-blocked-configs-");
+          const repos = [path.join(root, "repo-a"), path.join(root, "repo-b")];
+          for (const repo of repos) {
+            yield* fileSystem.makeDirectory(path.join(repo, ".git"), { recursive: true });
+            yield* makeOpenGate(path.join(repo, ".git", "config"));
+          }
+          // Two linked worktrees of one bare repository share its blocked config.
+          const bareGitDir = path.join(root, "bare.git");
+          yield* fileSystem.makeDirectory(bareGitDir);
+          yield* makeOpenGate(path.join(bareGitDir, "config"));
+          const worktrees = [path.join(root, "wt-1"), path.join(root, "wt-2")];
+          for (const worktree of worktrees) {
+            const gitDir = path.join(bareGitDir, "worktrees", path.basename(worktree));
+            yield* fileSystem.makeDirectory(gitDir, { recursive: true });
+            yield* fileSystem.writeFileString(path.join(gitDir, "commondir"), "../..\n");
+            yield* fileSystem.makeDirectory(worktree);
+            yield* fileSystem.writeFileString(path.join(worktree, ".git"), `gitdir: ${gitDir}\n`);
+          }
+          for (const [index, cwd] of [...repos, ...worktrees].entries()) {
+            yield* writeTranscript({
+              filePath: path.join(claudeHomePath, "projects", `-slug-${index}`, "a.jsonl"),
+              contents: claudeSessionLine(cwd),
+              mtimeMs: Date.parse(`2026-01-0${index + 1}T00:00:00.000Z`),
+            });
+          }
 
-        const scan = yield* Effect.forkChild(
-          runScan({ claudeHomePath, codexHomePath }).pipe(
-            Effect.map(({ candidates }) => candidates.map(({ path }) => path).toSorted()),
-          ),
-        );
-        // Every blocked config is open before any deadline passes; reading them
-        // one after another would leave the later ones unopened.
-        yield* Effect.forEach(
-          [...repos.map((repo) => path.join(repo, ".git")), bareGitDir],
-          (gitDir) => awaitGateReader(path.join(gitDir, "config")),
-          { concurrency: "unbounded" },
-        );
-        yield* TestClock.adjust("2 seconds");
-        expect(yield* Fiber.join(scan)).toEqual(repos);
-      }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+          const configs = [...repos.map((repo) => path.join(repo, ".git")), bareGitDir].map(
+            (gitDir) => path.join(gitDir, "config"),
+          );
+          const reads = yield* Queue.unbounded<string>();
+          const processRunner = layerReportingProcessRunner(
+            { blocked: new Set(configs), readable: new Set() },
+            reads,
+          );
+          const scan = yield* Effect.forkChild(
+            runScan({ claudeHomePath, codexHomePath, processRunner }).pipe(
+              Effect.map(({ candidates }) => candidates.map(({ path }) => path).toSorted()),
+            ),
+          );
+          // One child reads all the configs and stops at the first.
+          yield* Queue.take(reads);
+          yield* TestClock.adjust("2 seconds");
+          // Every blocked config is being read before the next deadline passes; reading
+          // them one after another would leave the later ones unread.
+          yield* Queue.takeN(reads, configs.length);
+          yield* TestClock.adjust("2 seconds");
+          expect(yield* Fiber.join(scan)).toEqual(repos);
+        }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
     );
 
     it.effect("completes every scan when a .git pointer file or commondir never opens", () =>
@@ -4138,10 +4151,16 @@ describe.skipIf(HostProcess.Platform.defaultValue() === "win32")(
           });
         }
 
-        const finishedPointerReads = yield* Queue.unbounded<string>();
+        const reads = yield* Queue.unbounded<string>();
         const processRunner = layerReportingProcessRunner(
-          new Set([path.join(worktree, ".git")]),
-          finishedPointerReads,
+          {
+            blocked: new Set([
+              path.join(pointerCheckout, ".git"),
+              path.join(worktreeGitDir, "commondir"),
+            ]),
+            readable: new Set([path.join(worktree, ".git")]),
+          },
+          reads,
         );
 
         // One scanner across scans: later scans skip the files that blocked.
@@ -4151,20 +4170,12 @@ describe.skipIf(HostProcess.Platform.defaultValue() === "win32")(
             Effect.map(({ candidates }) => candidates.map(({ path }) => path)),
           );
           const first = yield* Effect.forkChild(scanPaths);
-          // Pointer files are read first, then the commondir files they lead to.
-          yield* Effect.scoped(
-            Effect.gen(function* () {
-              yield* awaitGateReader(path.join(pointerCheckout, ".git"));
-              yield* Queue.take(finishedPointerReads);
-              yield* TestClock.adjust("2 seconds");
-            }),
-          );
-          yield* Effect.scoped(
-            Effect.gen(function* () {
-              yield* awaitGateReader(path.join(worktreeGitDir, "commondir"));
-              yield* TestClock.adjust("2 seconds");
-            }),
-          );
+          // Pointer files are read first, by one child and then alone, then the one
+          // commondir file they lead to.
+          for (const count of [1, 2, 1]) {
+            yield* Queue.takeN(reads, count);
+            yield* TestClock.adjust("2 seconds");
+          }
           expect(yield* Fiber.join(first)).toEqual([pointerCheckout]);
           for (let attempt = 2; attempt <= LIBUV_POOL_SIZE + 1; attempt++) {
             expect(yield* scanPaths, `scan ${attempt}`).toEqual([pointerCheckout]);

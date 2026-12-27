@@ -22,6 +22,7 @@ import {
   DIALOG_POPUP_CLASS,
 } from "~/components/ui/dialog-styles";
 import { ScrollArea } from "~/components/ui/scroll-area";
+import { CloseOnBack, PopupActionsProvider, usePopupActionsRef } from "./open-popups";
 import { usePortalContainer } from "./portal-container";
 
 const ControlledOpenContext = createContext<boolean | undefined>(undefined);
@@ -45,12 +46,14 @@ function RetainedWhileClosed({ open, children }: { open: boolean; children: Reac
 function renderRetainedPopup(props: ComponentProps<"div">, state: { open: boolean }) {
   return (
     <div {...props}>
+      <CloseOnBack open={state.open} />
       <RetainedWhileClosed open={state.open}>{props.children}</RetainedWhileClosed>
     </div>
   );
 }
 
 function Dialog<Payload>(props: DialogPrimitive.Root.Props<Payload>) {
+  const actionsRef = usePopupActionsRef(props.actionsRef);
   const portalContainer = usePortalContainer();
   const ownerDoc =
     portalContainer?.ownerDocument ?? (typeof document !== "undefined" ? document : undefined);
@@ -63,13 +66,16 @@ function Dialog<Payload>(props: DialogPrimitive.Root.Props<Payload>) {
   if (isOpen !== prevOpen) {
     setPrevOpen(isOpen);
     if (isOpen) {
-      setOpener(captureDialogOpener(ownerDoc));
+      // Read in the updater: React Compiler would cache a bare call and reuse the first opener.
+      setOpener(() => captureDialogOpener(ownerDoc));
     }
   }
   return (
     <ControlledOpenContext value={props.open}>
       <DialogOpenerContext value={opener}>
-        <DialogPrimitive.Root {...props} />
+        <PopupActionsProvider value={actionsRef}>
+          <DialogPrimitive.Root {...props} actionsRef={actionsRef} />
+        </PopupActionsProvider>
       </DialogOpenerContext>
     </ControlledOpenContext>
   );

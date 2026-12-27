@@ -27,7 +27,9 @@ vi.mock("../../hooks/useSettings", async (importOriginal) => ({
       },
     },
   }),
-  useUpdateEnvironmentSettings: () => () => {},
+  useUpdateEnvironmentSettings:
+    () => (_patch: unknown, options?: { readonly onSaved?: () => void }) =>
+      options?.onSaved?.(),
 }));
 
 vi.mock("../../textGenerators", async (importOriginal) => ({
@@ -83,7 +85,7 @@ it("clears the model search on Escape without closing the models dialog", async 
   await expect.element(dialog).not.toBeInTheDocument();
 });
 
-it("submits step 1 of the text generator wizard on Enter when Connect is enabled", async () => {
+it("submits step 1 of the text generator wizard on Enter, or says what is missing", async () => {
   checkTextGeneratorConfig.mockClear();
   await using _screen = await render(
     <TextGeneratorsSettings
@@ -97,9 +99,9 @@ it("submits step 1 of the text generator wizard on Enter when Connect is enabled
   await userEvent.click(page.getByRole("radio", { name: "Custom" }));
 
   const baseUrl = page.getByLabelText("Base URL");
-  await expect.element(page.getByRole("button", { name: "Connect" })).toBeDisabled();
   await userEvent.click(baseUrl);
   await userEvent.keyboard("{Enter}");
+  await expect.element(page.getByText("Enter an http:// or https:// address.")).toBeVisible();
   expect(checkTextGeneratorConfig).not.toHaveBeenCalled();
 
   await userEvent.type(baseUrl, "http://localhost:11434/v1{Enter}");

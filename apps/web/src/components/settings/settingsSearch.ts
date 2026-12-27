@@ -63,6 +63,7 @@ export interface SettingsSearchItem {
   readonly scope?: SettingsSearchScope;
   readonly desktopOnly?: boolean;
   readonly macOnly?: boolean;
+  readonly nonMacOnly?: boolean;
   readonly windowsOnly?: boolean;
   readonly releaseChannelOnly?: boolean;
   readonly secretProvidersOnly?: boolean;
@@ -96,7 +97,7 @@ export interface SettingsSearchAvailability {
   readonly hasSecretProvidersEnvironment?: boolean;
 }
 
-export const SETTINGS_SECTION_LABELS: Readonly<Record<SettingsPath, string>> = {
+export const SETTINGS_SECTION_LABELS: Readonly<Record<SettingsPath, string | Msg>> = {
   "/settings/diagnostics": msg("Diagnostics"),
   "/settings/projects": msg("Projects"),
   "/settings/general": msg("General"),
@@ -121,7 +122,9 @@ export const SETTINGS_SECTION_LABELS: Readonly<Record<SettingsPath, string>> = {
   "/settings/labs": msg("Labs"),
   "/settings/about": msg("About"),
   "/settings/voice": msg("Voice"),
-  "/settings/archived": msg("Archive"),
+  "/settings/archived": msg({
+    context: "noun, settings page of archived threads",
+  })`Archive`,
 };
 
 /** Sidebar labels; an entry of its own lets a translator shorten one below its page title. */
@@ -306,6 +309,8 @@ export const SETTINGS_SEARCH_ITEMS = [
     to: "/settings/maintenance",
     scope: "environment-defaults",
     searchTerms: [
+      msg("Delete old browser artifacts"),
+      msg("Delete old rotated logs"),
       msg(
         "disk storage delete old browser artifacts screenshots captures rotated logs cleanup retention",
       ),
@@ -323,6 +328,10 @@ export const SETTINGS_SEARCH_ITEMS = [
     title: msg("Project overview"),
     to: "/settings/projects",
     searchTerms: [
+      msg("Project icon"),
+      msg("Checkouts"),
+      msg("Archive"),
+      msg({ context: "verb, archives a project" })`Archive`,
       msg("Pin"),
       msg("Pinned projects come first in project pickers."),
       msg("name icon emoji image checkout remove delete"),
@@ -459,7 +468,11 @@ export const SETTINGS_SEARCH_ITEMS = [
     id: "code-font",
     title: msg("Code font"),
     to: "/settings/appearance",
-    searchTerms: [msg("typography family size monospace code blocks diffs file previews")],
+    searchTerms: [
+      msg("Typography"),
+      msg("Monospace font"),
+      msg("typography family size monospace code blocks diffs file previews"),
+    ],
   },
   {
     id: "terminal-font",
@@ -533,7 +546,7 @@ export const SETTINGS_SEARCH_ITEMS = [
     id: "auto-resume-limited-threads",
     title: msg("Resume after usage limits"),
     to: "/settings/threads",
-    searchTerms: [msg("usage quota rate limit reset recover continue")],
+    searchTerms: [msg("Usage limits"), msg("usage quota rate limit reset recover continue")],
   },
   {
     id: "working-shelf",
@@ -584,6 +597,12 @@ export const SETTINGS_SEARCH_ITEMS = [
     to: "/settings/labs",
     searchTerms: [msg("beta popout pop out detach floating standalone thread window")],
     desktopOnly: true,
+  },
+  {
+    id: "fold-background-updates",
+    title: msg("Fold background updates"),
+    to: "/settings/labs",
+    searchTerms: [msg("beta collapse hide subagent review pull request watch status replies chat")],
   },
 
   {
@@ -710,6 +729,11 @@ export const SETTINGS_SEARCH_ITEMS = [
     searchTerms: [msg("speech voice translate english auto detect")],
   },
   {
+    id: "speech-translate-to-english",
+    title: msg("Translate to English"),
+    to: "/settings/voice",
+  },
+  {
     id: "speech-dictionary",
     title: msg("Dictionary"),
     to: "/settings/voice",
@@ -784,7 +808,12 @@ export const SETTINGS_SEARCH_ITEMS = [
     id: "speech-hardware",
     title: msg("Transcription hardware and model unloading"),
     to: "/settings/voice",
-    searchTerms: [msg("speech voice stt advanced gpu cpu acceleration memory unload idle")],
+    searchTerms: [
+      msg("Unload model"),
+      msg("Model memory"),
+      msg("Unload now"),
+      msg("speech voice stt advanced gpu cpu acceleration memory unload idle"),
+    ],
   },
   {
     id: "speech-streaming",
@@ -807,10 +836,20 @@ export const SETTINGS_SEARCH_ITEMS = [
     searchTerms: [msg("test voice speech model transcription recognition")],
   },
   {
+    id: "keep-running-in-tray",
+    title: msg("Keep running in tray"),
+    to: "/settings/labs",
+    searchTerms: [
+      msg("beta system tray background close window minimize hide server agents remote"),
+    ],
+    desktopOnly: true,
+    nonMacOnly: true,
+  },
+  {
     id: "auto-settle-inactive-threads",
     title: msg("Auto-settle inactive threads"),
     to: "/settings/threads",
-    searchTerms: [msg("sidebar inactivity days no activity automatically")],
+    searchTerms: [msg("Auto-settle"), msg("sidebar inactivity days no activity automatically")],
     requiresThreadAutoSettlement: true,
     scope: "project-defaults",
   },
@@ -825,7 +864,7 @@ export const SETTINGS_SEARCH_ITEMS = [
     id: "auto-settle-merged-threads",
     title: msg("Auto-settle merged threads"),
     to: "/settings/threads",
-    searchTerms: [msg("pull request merge closed automatically sidebar")],
+    searchTerms: [msg("Auto-settle"), msg("pull request merge closed automatically sidebar")],
     requiresThreadAutoSettlement: true,
     scope: "project-defaults",
   },
@@ -857,7 +896,10 @@ export const SETTINGS_SEARCH_ITEMS = [
     id: "notifications-only-when-needed",
     title: msg("Only when a thread needs you"),
     to: "/settings/general",
-    searchTerms: [msg("notification sound quiet completion finished approval input failure")],
+    searchTerms: [
+      msg("Notifications"),
+      msg("notification sound quiet completion finished approval input failure"),
+    ],
   },
   {
     id: "in-app-notifications",
@@ -870,6 +912,7 @@ export const SETTINGS_SEARCH_ITEMS = [
     title: msg("Language"),
     to: "/settings/general",
     searchTerms: [
+      msg("Display"),
       msg(
         "locale translation english deutsch german español spanish français french português portuguese brasil brazilian chinese 中文 japanese 日本語 korean 한국어 russian русский swedish svenska sprache idioma langue 语言 言語 언어 язык",
       ),
@@ -880,13 +923,14 @@ export const SETTINGS_SEARCH_ITEMS = [
     id: "usage-limits-show-used",
     title: msg("Show usage consumed"),
     to: "/settings/general",
-    searchTerms: [msg("usage limits bars direction used remaining quota percent")],
+    searchTerms: [msg("Display"), msg("usage limits bars direction used remaining quota percent")],
   },
   {
     id: "time-format",
     title: msg("Time format"),
     to: "/settings/general",
     searchTerms: [
+      msg("Display"),
       msg("timestamp clock locale system browser os 12 hour 24 hour"),
       msg("System default"),
       msg("12-hour"),
@@ -898,7 +942,7 @@ export const SETTINGS_SEARCH_ITEMS = [
     title: msg("Response streaming"),
     to: "/settings/threads",
     scope: "project-defaults",
-    searchTerms: [msg("output token paragraph buffered wait turn legacy")],
+    searchTerms: [msg("Text generation"), msg("output token paragraph buffered wait turn legacy")],
   },
   {
     id: "hide-whitespace-changes",
@@ -977,6 +1021,7 @@ export const SETTINGS_SEARCH_ITEMS = [
     title: msg("Open subagents and side chats in"),
     to: "/settings/chat",
     searchTerms: [
+      msg("Subagents and side chats"),
       msg(
         "subagent side chat linked thread click right panel side panel main view command ctrl middle click",
       ),
@@ -993,6 +1038,7 @@ export const SETTINGS_SEARCH_ITEMS = [
     title: msg("Provider update checks"),
     to: "/settings/maintenance",
     searchTerms: [
+      msg("Updates"),
       msg(
         "installed cli versions newer available codex claude cursor grok fx kiro deepseek dsh minimax mcode m plan region kimi glm zcode z.ai bigmodel copilot opencode",
       ),
@@ -1005,6 +1051,7 @@ export const SETTINGS_SEARCH_ITEMS = [
     to: "/settings/maintenance",
     scope: "project-defaults",
     searchTerms: [
+      msg("Updates"),
       msg(
         "resume running active interrupted work restart reboot machine crash desktop update automatically",
       ),
@@ -1111,7 +1158,10 @@ export const SETTINGS_SEARCH_ITEMS = [
     title: msg("Text generation model"),
     to: "/settings/threads",
     scope: "project-defaults",
-    searchTerms: [msg("generated thread titles source control content default provider")],
+    searchTerms: [
+      msg("Text generation"),
+      msg("generated thread titles source control content default provider"),
+    ],
   },
   {
     id: "prompt-suggestions",
@@ -1119,6 +1169,7 @@ export const SETTINGS_SEARCH_ITEMS = [
     to: "/settings/threads",
     scope: "environment-defaults",
     searchTerms: [
+      msg("Text generation"),
       msg(
         "tab complete autocomplete completion predict next prompt message claude codex ghost text",
       ),
@@ -1129,7 +1180,10 @@ export const SETTINGS_SEARCH_ITEMS = [
     title: msg("Thread title instructions"),
     to: "/settings/threads",
     scope: "project-defaults",
-    searchTerms: [msg("generated thread titles prompt custom style naming rename regenerate")],
+    searchTerms: [
+      msg("Text generation"),
+      msg("generated thread titles prompt custom style naming rename regenerate"),
+    ],
   },
   {
     id: "project-memory-enabled",
@@ -1195,6 +1249,8 @@ export const SETTINGS_SEARCH_ITEMS = [
     title: msg("Diagnostics"),
     to: "/settings/maintenance",
     searchTerms: [
+      msg("Trace Diagnostics"),
+      msg("Span Logs"),
       msg("logs traces processes resource history failures spans cpu memory"),
       msg("Live Processes"),
       msg("Latest Failures"),
@@ -1265,7 +1321,16 @@ export const SETTINGS_SEARCH_ITEMS = [
     title: msg("Providers"),
     to: "/settings/providers",
     searchTerms: [
+      msg("Show in Usage"),
+      msg("Native sessions"),
+      msg({ context: "settings field, the program a provider runs" })`Command`,
+      msg("Display name"),
       msg("ChatGPT account"),
+      msg("ChatGPT usage"),
+      msg("Installation"),
+      msg("Launch settings"),
+      msg("Config folder"),
+      msg("Account folder"),
       msg(
         "agents cli codex claude cursor grok fx kiro deepseek dsh minimax mcode m plan region kimi moonshot glm zcode z.ai bigmodel opencode github copilot antigravity google sign in sign out install subscription instances authentication api key models configuration binary path config directory codex_home shadow home dsh_home kimi_code_home zcode_data_base_dir endpoint arguments environment variables display name accent color custom favorite hidden auto compact native sessions import resume",
       ),
@@ -1273,11 +1338,11 @@ export const SETTINGS_SEARCH_ITEMS = [
   },
   {
     id: "usage-providers",
-    title: msg("Usage providers"),
+    title: msg("Usage sources"),
     to: "/settings/providers",
     searchTerms: [
       msg(
-        "usage sources CLIProxyAPI CLI proxy hub quota subscription limits management key add remove",
+        "usage providers CLIProxyAPI CLI proxy hub HTTP quota subscription limits management key bearer token add edit remove",
       ),
     ],
     providerSettingsOnly: true,
@@ -1368,6 +1433,7 @@ export const SETTINGS_SEARCH_ITEMS = [
     scope: "environment",
     // One entry: Found in your agents is hidden from connections that can't add servers.
     searchTerms: [
+      msg("Found in your agents"),
       msg("tools mcp server add edit remove sign in sign out oauth gateway connector token revoke"),
       msg("import mcp servers claude codex grok cursor kiro antigravity config"),
     ],
@@ -1377,7 +1443,10 @@ export const SETTINGS_SEARCH_ITEMS = [
     title: msg("Agent browser access"),
     to: "/settings/browser",
     scope: "project-defaults",
-    searchTerms: [msg("allow disable enable open drive preview tools sessions project override")],
+    searchTerms: [
+      msg("Agent access"),
+      msg("allow disable enable open drive preview tools sessions project override"),
+    ],
   },
   {
     id: "device-sources",
@@ -1445,6 +1514,7 @@ export const SETTINGS_SEARCH_ITEMS = [
     id: "browser-recording-frame-rate",
     title: msg("Browser recording frame rate"),
     to: "/settings/browser",
+    searchTerms: [msg("Recordings")],
   },
   {
     id: "browser-recording-key-presses",
@@ -1468,7 +1538,10 @@ export const SETTINGS_SEARCH_ITEMS = [
     id: "browser-search-engine",
     title: msg("Search engine"),
     to: "/settings/browser",
-    searchTerms: [msg("address bar duckduckgo google bing brave kagi ecosia custom url")],
+    searchTerms: [
+      msg("Custom search URL"),
+      msg("address bar duckduckgo google bing brave kagi ecosia custom url"),
+    ],
   },
   {
     id: "pull-request-links-open-in-app",
@@ -1542,6 +1615,8 @@ export const SETTINGS_SEARCH_ITEMS = [
     title: msg("Worktree branch naming"),
     to: "/settings/worktrees",
     searchTerms: [
+      msg("Branch prefix"),
+      msg("Branch naming instructions"),
       msg("Branches"),
       msg("static semantic prefix custom prompt instructions feat fix refactor chore"),
     ],
@@ -1947,6 +2022,7 @@ export function settingsForThisPlatform(
       (isElectron || item.desktopOnly !== true) &&
       (!item.releaseChannelOnly || isElectron) &&
       (!item.macOnly || isMacPlatform(platform)) &&
+      (!item.nonMacOnly || !isMacPlatform(platform)) &&
       (!item.windowsOnly || isWindowsPlatform(platform)),
   );
 }
@@ -1976,7 +2052,7 @@ export function searchSettings(
       const displayedNavLabel = translate(navLabel);
       const fields = [
         title,
-        normalizeSearchText(SETTINGS_SECTION_LABELS[item.to]),
+        normalizeSearchText(mSource(SETTINGS_SECTION_LABELS[item.to])),
         displayedTitle,
         normalizeSearchText(translate(SETTINGS_SECTION_LABELS[item.to])),
         normalizeSearchText(displayedNavLabel),

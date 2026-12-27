@@ -199,7 +199,7 @@ export const makeKimiCodeProvider = Effect.fn("KimiCode.makeProvider")(function*
           status: "error",
           auth: { status: "unknown" },
           message: missing
-            ? "Install Kimi Code or set its binary path in provider settings."
+            ? "Install Kimi Code or set its command in provider settings."
             : "Could not run the Kimi Code version check.",
         },
         checkedAt,

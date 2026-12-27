@@ -262,7 +262,8 @@ export const makeGlmZcodeAdapter = Effect.fn("GlmZcode.makeAdapter")(function* (
           );
         }),
       );
-      if (!runtime) return yield* openError("Install ZCode Desktop or set its binary path.");
+      if (!runtime)
+        return yield* openError("Install ZCode Desktop or set its command in provider settings.");
       if (!auth) {
         yield* hooks.onAuthRequired;
         return yield* openError("Sign in or configure a Coding Plan API key.", true);
@@ -899,7 +900,7 @@ export const makeGlmZcodeAdapter = Effect.fn("GlmZcode.makeAdapter")(function* (
         const basedOnZCodeBuiltinRevision = runtime.basedOnZCodeBuiltinRevision;
         if (!basedOnZCodeBuiltinRevision)
           return yield* openError(
-            "Set the ZCode binary path to an installation with its builtin provider catalog.",
+            "Set the ZCode command to an installation with its builtin provider catalog.",
           );
         const inactive = accountProviderIdForFamily(auth.family === "zai" ? "bigmodel" : "zai");
         const overlay = (entitled: boolean) => ({ access: { type: "zhipu-account", entitled } });

@@ -1490,7 +1490,7 @@ describe("EnvironmentSupervisor", () => {
     }).pipe(Effect.provide(TestClock.layer())),
   );
 
-  it.effect("replaces a remote socket only after 2.5 seconds of silence", () =>
+  it.effect("replaces a remote socket whose host answers at once after a second of silence", () =>
     Effect.gen(function* () {
       const harness = yield* makeSilentSocketHarness({ replacement: "fails" });
       const supervisor = yield* EnvironmentSupervisor.make(PUBLIC_ENTRY, {
@@ -1499,7 +1499,7 @@ describe("EnvironmentSupervisor", () => {
 
       yield* awaitState(supervisor.state, (state) => state.phase === "connected");
       yield* harness.wake("application-active-probe");
-      yield* TestClock.adjust("2499 millis");
+      yield* TestClock.adjust("999 millis");
       expect(yield* Ref.get(harness.sessionCount)).toBe(1);
 
       yield* TestClock.adjust("1 millis");
@@ -1644,12 +1644,12 @@ describe("EnvironmentSupervisor", () => {
 
       yield* awaitState(supervisor.state, (state) => state.phase === "connected");
       yield* harness.wake("application-active-probe");
-      yield* TestClock.adjust("1 second");
+      yield* TestClock.adjust("400 millis");
       yield* harness.wake("network-changed");
-      yield* TestClock.adjust("500 millis");
+      yield* TestClock.adjust("200 millis");
       yield* Ref.update(frames, (count) => count + 1);
-      // The running check sees the frame at 1.6 s, so a fresh one starts then.
-      yield* TestClock.adjust("2599 millis");
+      // The running check sees the frame at 0.7 s, so a fresh one starts then.
+      yield* TestClock.adjust("1099 millis");
       expect(yield* Ref.get(harness.sessionCount)).toBe(1);
 
       yield* TestClock.adjust("1 millis");
@@ -3285,6 +3285,46 @@ describe("EnvironmentSupervisor routes", () => {
           ),
         ).toBe("bearer:tailnet-dns");
       }).pipe(Effect.provide(TestClock.layer())),
+  );
+
+  it.effect("a resume does not adopt a route withdrawn while its replacement connected", () =>
+    Effect.gen(function* () {
+      const replacementDialing = yield* Deferred.make<void>();
+      const finishReplacement = yield* Deferred.make<void>();
+      let publicDials = 0;
+      const harness = yield* makeHarness({
+        probe: (attempt) => (attempt === 1 ? Effect.never : Effect.void),
+        prepare: Effect.fnUntraced(function* (_attempt, target) {
+          if (isPublic(target)) {
+            publicDials += 1;
+            // The public route stops answering, so the resume's replacement takes the LAN route.
+            if (publicDials === 2) return yield* transient();
+          } else {
+            yield* Deferred.succeed(replacementDialing, undefined);
+            yield* Deferred.await(finishReplacement);
+          }
+          return preparedFor(target);
+        }),
+      });
+      const supervisor = yield* EnvironmentSupervisor.make(LAN_THEN_PUBLIC_ENTRY, {
+        initiallyDesired: true,
+        initialPreferredRouteId: Option.some(connectionRouteId(PUBLIC_TARGET)),
+      }).pipe(Effect.provide(harness.dependencies));
+
+      yield* awaitState(supervisor.state, (state) => state.phase === "connected");
+      yield* harness.wake("application-active-probe");
+      yield* TestClock.adjust("150 millis");
+      yield* Deferred.await(replacementDialing);
+
+      yield* supervisor.updateEntry!(PUBLIC_ENTRY);
+      yield* Deferred.succeed(finishReplacement, undefined);
+      yield* awaitState(
+        supervisor.state,
+        (state) => state.phase === "connected" && state.generation === 2,
+      );
+      const active = Option.getOrThrow(yield* SubscriptionRef.get(supervisor.prepared));
+      expect(routeName(active.target)).toBe("public");
+    }).pipe(Effect.provide(TestClock.layer())),
   );
 });
 

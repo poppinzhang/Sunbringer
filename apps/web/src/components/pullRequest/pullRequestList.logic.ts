@@ -35,6 +35,7 @@ import { toSortableTimestamp } from "@t3tools/client-runtime/state/thread-sort";
 import { resolveEventKeys, type ShortcutEventLike } from "@t3tools/shared/keybindingMatching";
 import { foldPullRequestCompletionSearch } from "@t3tools/shared/pullRequestComposerTrigger";
 import type { PullRequestListSort } from "./pullRequestListPreferences";
+import { UNDATED_PULL_REQUEST_UPDATED_AT } from "./pullRequestSnapshotStorage";
 
 export interface EnvironmentPullRequestStat extends PullRequestDiffStat {
   readonly environmentId: EnvironmentId;
@@ -1056,8 +1057,6 @@ export function findProjectForRepository<
   const scoped = findScopedProject(candidates, input.scopedEnvironmentId, input.scopedProjectId);
   return scoped ?? candidates[0];
 }
-
-export const UNDATED_PULL_REQUEST_UPDATED_AT = "1970-01-01T00:00:00.000Z";
 
 // The live summary wins; null in it is an explicit clear, absent falls back to the saved snapshot.
 export function linkedPullRequestRowDetails(

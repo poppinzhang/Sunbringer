@@ -109,31 +109,9 @@ function layerMockSpawner(
 }
 
 describe("tailscale", () => {
-  it.effect("does not treat a non-T3 response on the HTTPS probe path as reachable", () =>
+  it.effect("tells this server from any other HTTPS answer on the Serve URL", () =>
     Effect.gen(function* () {
-      for (const [body, status] of [
-        ["<!doctype html><title>Other application</title>", 200],
-        [null, 204],
-      ] as const) {
-        const reachable = yield* probeTailscaleHttpsEndpoint({
-          baseUrl: "https://desktop.example.ts.net",
-          environmentId: "this-environment",
-        }).pipe(
-          Effect.provideService(
-            HttpClient.HttpClient,
-            HttpClient.make((request) =>
-              Effect.succeed(HttpClientResponse.fromWeb(request, new Response(body, { status }))),
-            ),
-          ),
-        );
-        assert.isFalse(reachable, `HTTP ${status} without a T3 descriptor`);
-      }
-    }),
-  );
-
-  it.effect("does not treat another T3 server behind the Serve URL as this server", () =>
-    Effect.gen(function* () {
-      const answer = (environmentId: string) =>
+      const answerJson = (environmentId: string) =>
         HttpClient.make((request) =>
           Effect.succeed(
             HttpClientResponse.fromWeb(
@@ -148,14 +126,39 @@ describe("tailscale", () => {
             ),
           ),
         );
-      const probe = (served: string) =>
+      const probeWith = (client: HttpClient.HttpClient) =>
         probeTailscaleHttpsEndpoint({
           baseUrl: "https://desktop.example.ts.net",
           environmentId: "this-environment",
-        }).pipe(Effect.provideService(HttpClient.HttpClient, answer(served)));
+        }).pipe(Effect.provideService(HttpClient.HttpClient, client));
 
-      assert.isTrue(yield* probe("this-environment"));
-      assert.isFalse(yield* probe("another-environment"));
+      assert.equal(yield* probeWith(answerJson("this-environment")), "matched");
+      assert.equal(yield* probeWith(answerJson("another-environment")), "other-https");
+      for (const [body, status] of [
+        ["<!doctype html><title>Other application</title>", 200],
+        [null, 204],
+      ] as const) {
+        const otherApplication = HttpClient.make((request) =>
+          Effect.succeed(HttpClientResponse.fromWeb(request, new Response(body, { status }))),
+        );
+        assert.equal(yield* probeWith(otherApplication), "other-https", `HTTP ${status}`);
+      }
+
+      // Headers alone prove HTTPS owns the port, even when the body never arrives.
+      const stalledBody = yield* Effect.forkScoped(
+        probeWith(
+          HttpClient.make((request) =>
+            Effect.succeed(
+              HttpClientResponse.fromWeb(
+                request,
+                new Response(new ReadableStream({ start() {} }), { status: 200 }),
+              ),
+            ),
+          ),
+        ),
+      );
+      yield* TestClock.adjust(Duration.seconds(3));
+      assert.equal(yield* Fiber.join(stalledBody), "other-https");
     }),
   );
 
@@ -292,6 +295,7 @@ describe("tailscale", () => {
       const status = yield* parseTailscaleStatus(tailscaleStatusJson);
       assert.deepEqual(status, {
         running: null,
+        stopped: false,
         magicDnsName: "desktop.tail.ts.net",
         tailnetIpv4Addresses: ["100.100.100.100"],
         httpsServeEnabled: null,

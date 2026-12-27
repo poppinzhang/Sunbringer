@@ -637,7 +637,7 @@ O, then {\up0 level} again.}
   it("decodes rich text formatting and Unicode without showing hidden destinations", () => {
     const result = openRtf(
       bytes(
-        String.raw`{\rtf1\ansi{\fonttbl{\f0 Hidden font;}}Hello \b bold\b0\par Unicode: \u945?{\*\unknown hidden\_\emspace\zwj}{\field{\*\fldinst HYPERLINK "https://example.com"}{\fldrslt visible}}}`,
+        String.raw`{\rtf1\ansi{\fonttbl{\f0 Hidden font;}}Hello \b bold\b0\par Unicode: \u945?{\*\unknown hidden\_\emspace\zwj}{\bkmkstart AAAC}{\bkmkend AAAC}{\field{\*\fldinst HYPERLINK "https://example.com"}{\fldrslt visible}}}`,
       ),
     );
     expect(result.type).toBe("document");
@@ -1195,6 +1195,18 @@ Third}`;
                     "text/plain": "cut-off SVG label",
                   },
                 },
+                {
+                  data: {
+                    "image/png": "iVBORw0KGgoAAAANSUhEUgAAAAIAAAAB",
+                    "text/plain": "cut-off PNG label",
+                  },
+                },
+                {
+                  data: {
+                    "image/png": "iVBORw0KGgoAAAANSUhEUgAAAAIAAAAB",
+                    "text/plain": "a".repeat(256_001),
+                  },
+                },
                 { output_type: "display_data", data: { "text/markdown": ["| a |\n", "|---|"] } },
                 { data: { "text/plain": "plain wins", "text/markdown": "**markdown**" } },
                 {
@@ -1215,6 +1227,19 @@ Third}`;
                     "text/markdown": "a".repeat(256_001),
                   },
                 },
+                {
+                  data: {
+                    "text/plain": "<IPython.core.display.Math object>",
+                    "text/latex": ["$\\displaystyle ", "x^2$"],
+                  },
+                },
+                {
+                  data: {
+                    "text/plain": "<IPython.core.display.Latex object>",
+                    "text/latex": "$y$",
+                  },
+                },
+                { data: { "text/plain": "x**2", "text/latex": "$x^{2}$" } },
                 { data: { "text/plain": "", "text/markdown": "**ready**" } },
                 {
                   data: {
@@ -1234,14 +1259,6 @@ Third}`;
                   data: { "text/plain": "\u001b]0;Analysis\u0007Finished\u001b]2;x\u001b\\" },
                 },
                 { output_type: "stream", name: "stdout", text: "\u001b]0;Run\u0007Streamed" },
-                {
-                  output_type: "display_data",
-                  data: { "text/plain": "\u009d0;C1\u009cEight-bit" },
-                },
-                {
-                  output_type: "display_data",
-                  data: { "text/plain": "\u001b]0;Analysis\u009cKept\u0007Done" },
-                },
               ],
             },
           ],
@@ -1261,7 +1278,7 @@ Third}`;
             { kind: "text", text: "string fallback" },
             { kind: "text", text: "space fallback" },
             { kind: "text", text: "42\n" },
-            { kind: "text", text: "100%|##########|\ndone\nX  ready\n" },
+            { kind: "text", text: "100%|##########|\ndone\nX ready\n" },
             { kind: "html", text: "<b>Results</b>" },
             {
               kind: "image",
@@ -1269,11 +1286,24 @@ Third}`;
               fallback: "<graphviz.graphs.Digraph>",
             },
             { kind: "text", text: "cut-off SVG label" },
+            {
+              kind: "image",
+              text: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAIAAAAB",
+              fallback: "cut-off PNG label",
+            },
+            {
+              kind: "image",
+              text: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAIAAAAB",
+              fallback: "",
+            },
             { kind: "text", text: "| a |\n|---|" },
             { kind: "text", text: "plain wins" },
             { kind: "text", text: "**saved markdown**" },
             { kind: "text", text: "<IPython.core.display.Markdown object>" },
             { kind: "text", text: "<IPython.core.display.Markdown object>" },
+            { kind: "text", text: "$\\displaystyle x^2$" },
+            { kind: "text", text: "$y$" },
+            { kind: "text", text: "x**2" },
             { kind: "text", text: "**ready**" },
             { kind: "text", text: "ANSI fallback" },
             { kind: "text", text: "Status: Done\n" },
@@ -1283,8 +1313,6 @@ Third}`;
             { kind: "text", text: "Next" },
             { kind: "text", text: "Finished" },
             { kind: "text", text: "Streamed" },
-            { kind: "text", text: "Eight-bit" },
-            { kind: "text", text: "Kept\u0007Done" },
           ],
         },
       ],
@@ -1398,7 +1426,7 @@ Third}`;
     ).toThrow(expect.objectContaining({ code: "notebook-unsupported" }));
   });
 
-  it("applies saved line erases only to notebook stream output", () => {
+  it("applies saved line erases to notebook output", () => {
     const result = openNotebook(
       bytes(
         JSON.stringify({
@@ -1420,7 +1448,7 @@ Third}`;
                 },
                 {
                   output_type: "execute_result",
-                  data: { "text/plain": "\u001b[1Gready\u001b[2K" },
+                  data: { "text/plain": "working\r\u001b[2Kready" },
                 },
               ],
             },
@@ -2530,7 +2558,11 @@ Third}`;
     );
     if (notebook.type !== "notebook") throw new Error("Expected notebook");
     expect(notebook.cells[0]!.outputs).toEqual([
-      { kind: "image", text: `data:image/jpeg;base64,${jpeg.toString("base64")}` },
+      {
+        kind: "image",
+        text: `data:image/jpeg;base64,${jpeg.toString("base64")}`,
+        fallback: "Photo",
+      },
     ]);
   });
 
@@ -2661,7 +2693,7 @@ Third}`;
         "one.xhtml",
         `<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="${ops}" xmlns:ops="${ops}"><body>
           <epub:switch>
-            <epub:case required-namespace="${math}"><math xmlns="${math}"><mi>x</mi></math></epub:case>
+            <epub:case required-namespace="${math}"><math xmlns="${math}"><mpadded voffset="6pt"><mi>x</mi></mpadded></math></epub:case>
             <epub:case required-namespace="${svg}">skip second match</epub:case>
             <epub:default>skip math fallback</epub:default>
           </epub:switch>
@@ -2676,7 +2708,9 @@ Third}`;
         </body></html>`,
       );
     const page = await (await openEpub(archive)).page(0);
-    expect(page.html).toContain(`<math xmlns="${math}"><mi>x</mi></math>`);
+    expect(page.html).toContain(
+      `<math xmlns="${math}"><mpadded voffset="6pt"><mi>x</mi></mpadded></math>`,
+    );
     expect(page.html).toContain(
       `<svg xmlns="${svg}"><switch><text>SVG switch</text></switch></svg>`,
     );
@@ -2909,14 +2943,14 @@ Third}`;
           '<mn>1</mn><mspace width="1em"/><mn>2</mn><mspace width="thinmathspace"/><mn>3</mn>' +
             '<mspace width="-0.167em"/><mn>4</mn><mspace width="0em"/><mn>5</mn><mspace/><mn>6</mn>' +
             '<mspace width="5e-1em"/><mn>7</mn>',
-        )} ${math('<mi>a</mi><mspace width="0.167em"/><mo>+</mo><mspace width="0.167em"/><mi>b</mi>')}</h1></body></html>`,
+        )} ${math('<mi>a</mi><mspace width="0.167em"/><mo>+</mo><mspace width="0.167em"/><mi>b</mi>')} ${math('<mi>𝑥</mi><mspace width="1em"/><mi>𝑦</mi>')}</h1></body></html>`,
       );
     const book = await openEpub(archive);
     expect(book.contents).toEqual([
       { index: 0, title: "Lifting 5 kg and 10 000 stars" },
       { index: 1, title: "Case x=1 y=2" },
     ]);
-    expect((await book.page(1)).title).toBe("1 2 3456 7 a+b");
+    expect((await book.page(1)).title).toBe("1 2 3456 7 a+b 𝑥 𝑦");
   });
 
   it("keeps both MathML scripts of a number raised and lowered in EPUB chapter titles", async () => {

@@ -1,7 +1,7 @@
 import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import { type ComponentProps, useState } from "react";
 import { expect, it, vi } from "vite-plus/test";
-import { userEvent, page } from "vite-plus/test/browser";
+import { page, userEvent } from "vite-plus/test/browser";
 import "~/index.css";
 import { act, render } from "../../../test/render";
 import { ProviderModelsSection } from "./ProviderModelsSection";
@@ -72,8 +72,9 @@ it("keeps custom model drafts until they save, so a failed save can be retried",
   await act(() => saves[2]!(true));
   await expect.element(add).toBeEnabled();
 
-  await userEvent.click(screen.getByRole("button", { name: "Edit kept-model", exact: true }));
+  await openEditor("kept-model");
   const displayName = screen.getByRole("textbox", { name: "Display name", exact: true });
+  await expect.element(displayName).toHaveFocus();
   await userEvent.fill(displayName, "Renamed");
   await userEvent.click(screen.getByRole("button", { name: "Save", exact: true }));
   await act(() => saves[3]!(false));
@@ -90,7 +91,7 @@ it("keeps changes typed while an earlier save succeeds", async () => {
   await using screen = await render(
     section({ onChange, models: [{ ...kept, isCustom: true }], customModels: [kept] }),
   );
-  await screen.getByRole("button", { name: "Edit kept-model", exact: true }).click();
+  await openEditor("kept-model");
   const displayName = screen.getByRole("textbox", { name: "Display name", exact: true });
   const save = screen.getByRole("button", { name: "Save", exact: true });
   await userEvent.fill(displayName, "Submitted draft");
@@ -102,6 +103,11 @@ it("keeps changes typed while an earlier save succeeds", async () => {
   await act(() => saves[1]!(true));
   await expect.element(displayName).not.toBeInTheDocument();
 });
+
+async function openEditor(slug: string) {
+  await userEvent.click(page.getByRole("button", { name: `More actions for ${slug}` }));
+  await userEvent.click(page.getByRole("menuitem", { name: "Edit name and options" }));
+}
 
 const models: ServerProviderModel[] = ["a", "b", "c", "d", "e"].map((id) => ({
   slug: `model-${id}`,
@@ -122,7 +128,7 @@ const rowSlugs = (container: HTMLElement) =>
     row.getAttribute("data-model-slug"),
   );
 
-it("keeps a model in place when it is shown again after disabling all", async () => {
+it("keeps a model in place when it is shown again after hiding all", async () => {
   await using screen = await render(<StatefulModelsSection />);
   const order = models.map((model) => model.slug);
   expect(rowSlugs(screen.container)).toEqual(order);
@@ -134,14 +140,14 @@ it("keeps a model in place when it is shown again after disabling all", async ()
   expect(rowSlugs(screen.container)).toEqual(order);
 });
 
-it("regroups the list when all models are disabled and enabled again", async () => {
+it("regroups the list when all models are hidden and shown again", async () => {
   await using screen = await render(<StatefulModelsSection />);
   const toggle = screen.getByRole("switch", { name: "Show Model C in the model picker" });
   await toggle.click();
   await expect.element(toggle).toBeChecked();
 
-  await screen.getByRole("button", { name: "Disable all" }).click();
-  await screen.getByRole("button", { name: "Enable all" }).click();
+  await screen.getByRole("button", { name: "Hide all" }).click();
+  await screen.getByRole("button", { name: "Show all" }).click();
   await expect.element(toggle).toBeChecked();
 
   expect(rowSlugs(screen.container)).toEqual(models.map((model) => model.slug));
@@ -164,7 +170,7 @@ it("cancels adding or editing a custom model on Escape without closing Settings"
   await expect.element(addInput).not.toBeInTheDocument();
   await expect.element(settings).toHaveAttribute("data-open");
 
-  await userEvent.click(page.getByRole("button", { name: "Edit kept-model", exact: true }));
+  await openEditor("kept-model");
   const displayName = page.getByRole("textbox", { name: "Display name", exact: true });
   await userEvent.click(displayName);
   await expect.element(displayName).toHaveFocus();
@@ -225,9 +231,8 @@ it("saves the custom model editor on Enter in text inputs without affecting IME 
   await using screen = await render(
     section({ onChange, models: [{ ...kept, isCustom: true }], customModels: [kept] }),
   );
-  const edit = screen.getByRole("button", { name: "Edit kept-model", exact: true });
   const displayName = screen.getByRole("textbox", { name: "Display name", exact: true });
-  await userEvent.click(edit);
+  await openEditor("kept-model");
   await userEvent.fill(displayName, "Renamed");
   for (const init of [{ isComposing: true, keyCode: 13 }, { keyCode: 229 }]) {
     await act(() => {
@@ -242,7 +247,7 @@ it("saves the custom model editor on Enter in text inputs without affecting IME 
   await expect.element(displayName).not.toBeInTheDocument();
   expect(onChange).not.toHaveBeenCalled();
 
-  await userEvent.click(edit);
+  await openEditor("kept-model");
   await userEvent.fill(displayName, "Renamed");
   await userEvent.keyboard("{Enter}");
   await expect.element(displayName).not.toBeInTheDocument();
@@ -258,7 +263,7 @@ it("names the custom model field and links its error for screen readers", async 
   await expect.element(input).not.toHaveAttribute("aria-invalid", "true");
 
   await userEvent.type(input, "{Enter}");
-  await expect.element(screen.getByRole("alert")).toHaveTextContent("Enter a model slug.");
+  await expect.element(screen.getByRole("alert")).toHaveTextContent("Enter a model ID.");
   await expect.element(input).toHaveAttribute("aria-invalid", "true");
-  await expect.element(input).toHaveAccessibleDescription("Enter a model slug.");
+  await expect.element(input).toHaveAccessibleDescription("Enter a model ID.");
 });

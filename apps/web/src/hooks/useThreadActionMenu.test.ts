@@ -199,7 +199,7 @@ describe("thread menu permissions", () => {
     "settle",
     "archive",
     "move-workspace",
-  ] as const)("%s rechecks after the native menu closes", async (action) => {
+  ] as const)("%s rechecks after the menu closes", async (action) => {
     state.granted.add("secondary");
     const choice = deferred<ThreadActionMenuId | null>();
     state.show.mockReturnValue(choice.promise);

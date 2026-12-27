@@ -12,16 +12,13 @@ export const deepSeekHarnessClient = defineProviderClient({
   label: "DeepSeek Harness",
   featured: false,
   settingsSchema: DeepSeekHarnessSettings,
-  environmentFields: [
-    {
-      name: "DEEPSEEK_API_KEY",
-      label: "DeepSeek API key",
-      description:
-        "Optional. Authenticates with the DeepSeek API instead of a saved DeepSeek Harness account login.",
-      placeholder: "Paste API key",
-      sensitive: true,
-    },
-  ],
+  signInKey: {
+    name: "DEEPSEEK_API_KEY",
+    label: "DeepSeek API key",
+    placeholder: "Paste API key",
+    action: "Use API key",
+    choice: "Sign in, or use an API key.",
+  },
   // Source: https://www.deepseek.com/harness/favicon.svg
   icon: {
     viewBox: "0 0 50 50",

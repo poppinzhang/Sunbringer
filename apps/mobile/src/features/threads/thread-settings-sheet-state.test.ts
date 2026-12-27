@@ -91,8 +91,8 @@ describe("thread settings sheet state", () => {
       { id: "effort", value: "high" },
       { id: "serviceTier", value: "priority" },
     ];
-    rememberModelOptions("codex", "gpt-other", remembered);
     const pressed = modelOption("gpt-other");
+    rememberModelOptions({ ...pressed.selection, options: remembered });
 
     const pending = pendingModelAfterPress({
       pressed,
@@ -112,11 +112,14 @@ describe("thread settings sheet state", () => {
   });
 
   it("keeps catalog defaults for scheduled-task picks even when options are remembered", () => {
-    rememberModelOptions("codex", "gpt-other", [
-      { id: "effort", value: "high" },
-      { id: "serviceTier", value: "priority" },
-    ]);
     const pressed = modelOption("gpt-other");
+    rememberModelOptions({
+      ...pressed.selection,
+      options: [
+        { id: "effort", value: "high" },
+        { id: "serviceTier", value: "priority" },
+      ],
+    });
 
     const next = pendingModelAfterPress({
       pressed,

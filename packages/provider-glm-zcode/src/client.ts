@@ -7,22 +7,6 @@ export const glmZcodeClient = defineProviderClient({
   featured: false,
   acpRegistryAgentIds: ["zcode", "zcode-acp", "zcode-acp-server", "glm-zcode"],
   settingsSchema: GlmZcodeSettings,
-  environmentFields: [
-    {
-      name: "ZAI_API_KEY",
-      label: "Z.ai Coding Plan API key",
-      description: "Optional. Use a Z.ai international Coding Plan API key instead of signing in.",
-      placeholder: "Paste API key",
-      sensitive: true,
-    },
-    {
-      name: "BIGMODEL_API_KEY",
-      label: "BigModel Coding Plan API key",
-      description: "Optional. Use a BigModel China Coding Plan API key instead of signing in.",
-      placeholder: "Paste API key",
-      sensitive: true,
-    },
-  ],
   // Source: https://github.com/zai-org/ZCode/blob/82a618d43999f50b22115cfba5d602ec2c6b9e8b/packages/ui/src/components/ui/ZCodeAboutLogo.tsx
   icon: {
     viewBox: "0 0 256 218",

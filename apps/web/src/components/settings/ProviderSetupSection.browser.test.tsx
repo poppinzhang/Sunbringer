@@ -122,7 +122,6 @@ function section(options: SectionOptions = {}) {
       binaryPath={options.binaryPath}
       enabled={options.enabled ?? true}
       readOnly={options.readOnly ?? false}
-      onEnable={vi.fn()}
       displayName="Antigravity"
       managedRuntime
     />
@@ -179,11 +178,9 @@ function resetSetup() {
 }
 
 describe("Antigravity setup", () => {
-  it("can start installation before the first install snapshot arrives", async () => {
+  it("cannot cancel an install until its start request returns", async () => {
     resetSetup();
     setup.auth = authState({ phase: "idle", flowId: null, authorizationUrl: null });
-    const idleInstallation = setup.installation!;
-    setup.installation = null;
     let resolveStart!: () => void;
     const command = new Promise<{ _tag: "Success"; value: undefined }>((resolve) => {
       resolveStart = () => resolve({ _tag: "Success", value: undefined });
@@ -192,12 +189,8 @@ describe("Antigravity setup", () => {
     await using screen = await renderSetup({ provider: { ...provider, installed: false } });
 
     await screen.click("Install Antigravity");
-    await expect
-      .element(screen.getByRole("status").filter({ hasText: "Starting installation." }))
-      .toBeVisible();
-
     setup.installation = {
-      ...idleInstallation,
+      ...setup.installation!,
       operationId: "install-1",
       phase: "downloading",
       downloadedBytes: 1_000_000,

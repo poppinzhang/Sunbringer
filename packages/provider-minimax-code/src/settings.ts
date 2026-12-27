@@ -11,7 +11,8 @@ export const MiniMaxCodeSettings = makeProviderSettingsSchema(
     ),
     binaryPath: makeBinaryPathSetting("mcode").pipe(
       Schema.annotateKey({
-        title: "Binary path",
+        title: "Command",
+        description: "Program to run, as a name or a full path.",
         providerSettingsForm: { placeholder: "mcode", clearWhenEmpty: "omit" },
       }),
     ),
@@ -21,6 +22,7 @@ export const MiniMaxCodeSettings = makeProviderSettingsSchema(
         title: "Account region",
         providerSettingsForm: {
           control: "select",
+          signIn: true,
           options: [
             { value: "global", label: "Global" },
             { value: "cn", label: "Mainland China" },

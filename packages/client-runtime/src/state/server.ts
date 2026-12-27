@@ -653,6 +653,17 @@ export function splitMoreInfoLink(message: string): MoreInfoLinkParts {
   }
 }
 
+/** Why the server refuses to install `targetVersion` until it restarts; null when it may install. */
+export function refusedUpdateReason(
+  config: Pick<ServerConfig, "refusedUpdates"> | null | undefined,
+  targetVersion: string,
+): string | null {
+  return (
+    config?.refusedUpdates?.find((refusal) => refusal.targetVersion === targetVersion)?.reason ??
+    null
+  );
+}
+
 function isRpcSocketError(error: unknown): boolean {
   if (!isRpcClientError(error)) {
     return false;
@@ -1943,7 +1954,8 @@ export function createServerEnvironmentAtoms<R, E>(
           ...(subscription.providerCatalogsOnDemand === true
             ? { providerCatalogsOnDemand: true }
             : {}),
-          ...(options.omitRefreshedProviders === true ? { omitProviders: true } : {}),
+          // A caller that reads the reply can ask for the providers.
+          omitProviders: input.omitProviders ?? options.omitRefreshedProviders === true,
           // The held lists are stale or missing, so the cwd snapshot brings the current ones.
           ...(provider?.catalogDigest !== undefined &&
           provider.loadedCatalogDigest !== provider.catalogDigest
@@ -1973,6 +1985,7 @@ export function createServerEnvironmentAtoms<R, E>(
             input.refreshModels ?? false,
             input.modelCatalogOnly ?? false,
             input.limitsOnly ?? false,
+            input.omitProviders ?? options.omitRefreshedProviders === true,
           ]),
       },
     }),

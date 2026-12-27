@@ -20,7 +20,8 @@ export function useEnvironmentStateHeldFor(environmentId: EnvironmentId | null, 
     deadline: deadlineAfter(delayMs),
   }));
   if (held.environmentId !== environmentId) {
-    setHeld({ environmentId, deadline: deadlineAfter(delayMs) });
+    // Read in the updater: React Compiler would cache a bare call and reuse the first deadline.
+    setHeld(() => ({ environmentId, deadline: deadlineAfter(delayMs) }));
   }
   const elapsed = useDeadlinePassed(held.environmentId === null ? null : held.deadline);
   return environmentId !== null && held.environmentId === environmentId && elapsed;

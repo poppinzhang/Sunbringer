@@ -324,6 +324,7 @@ const makeHarness = Effect.fn("autoDispatchFailoverTest.makeHarness")(function* 
     OrchestratorMcpService.layer.pipe(
       Layer.provide(Layer.mock(ThreadLaunchService.ThreadLaunchService)({})),
       Layer.provide(Layer.mock(GitVcsDriver.GitVcsDriver)({})),
+      Layer.provide(SqlitePersistence.layerMemory),
     ),
     layerRecovery,
   ).pipe(

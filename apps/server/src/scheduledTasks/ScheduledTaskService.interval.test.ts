@@ -1,7 +1,12 @@
 import { expect, it } from "@effect/vitest";
 import { EventId, ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
-import { ScheduledTaskUpsertInput } from "@t3tools/contracts/scheduledTask";
+import {
+  type ScheduledTaskError,
+  type ScheduledTaskMutationResult,
+  ScheduledTaskUpsertInput,
+} from "@t3tools/contracts/scheduledTask";
+import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
@@ -12,6 +17,7 @@ import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import * as SqlClient from "effect/sql/SqlClient";
+import * as Statement from "effect/sql/Statement";
 import * as TestClock from "effect/testing/TestClock";
 import { afterEach, vi } from "vite-plus/test";
 
@@ -180,6 +186,61 @@ const slowLaunchLayer = makeScheduledTaskServiceLayer({
     isNonGitProject: () => Effect.succeed(false),
   }),
 });
+
+it.effect("a task turned on while its interrupted Run now is recorded keeps its next run", () =>
+  Effect.gen(function* () {
+    const entered = yield* Deferred.make<void>();
+    const layer = makeScheduledTaskServiceLayer({
+      decorateLaunch: (real) => ({
+        ...real,
+        launch: () => Deferred.succeed(entered, undefined).pipe(Effect.andThen(Effect.never)),
+        isNonGitProject: () => Effect.succeed(false),
+      }),
+    });
+
+    yield* TestClock.setTime(Date.parse("2026-07-01T12:00:00.000Z"));
+    yield* Effect.gen(function* () {
+      const service = yield* ScheduledTaskService.ScheduledTaskService;
+      const { task } = yield* service.upsert(
+        yield* decodeInput({
+          ...input,
+          enabled: false,
+          schedule: { type: "interval", everyMs: 10 * 60_000 },
+        }),
+      );
+      const outside = yield* Effect.context<never>();
+      const turnedOn =
+        yield* Deferred.make<Fiber.Fiber<ScheduledTaskMutationResult, ScheduledTaskError>>();
+      // Turns the task on, outside the recording's transaction, just before the failure is written.
+      const turnOnWhileRecording: Statement.Transformer = (statement) => {
+        const [query] = statement.compile();
+        if (!query.includes("last_run_status = 'failed'")) return Effect.succeed(statement);
+        return service.setEnabled({ id: task.id, enabled: true }).pipe(
+          Effect.updateContext((_: Context.Context<never>) => outside),
+          Effect.forkDetach({ startImmediately: true }),
+          Effect.flatMap((fiber) => Deferred.succeed(turnedOn, fiber)),
+          Effect.as(statement),
+        );
+      };
+      const manual = yield* service
+        .runNow({ id: task.id })
+        .pipe(
+          Effect.provideService(Statement.CurrentTransformer, turnOnWhileRecording),
+          Effect.forkChild,
+        );
+      yield* Deferred.await(entered);
+      yield* Fiber.interrupt(manual);
+      yield* Fiber.join(yield* Deferred.await(turnedOn));
+
+      const [after] = (yield* service.list()).tasks;
+      expect(after).toMatchObject({
+        enabled: true,
+        lastRunStatus: "failed",
+        nextRunAt: "2026-07-01T12:10:00.000Z",
+      });
+    }).pipe(Effect.provide(layer));
+  }).pipe(Effect.provideService(ServerActivation, Effect.never)),
+);
 
 it.effect("runs a one-time schedule once and rejects past times", () =>
   Effect.gen(function* () {

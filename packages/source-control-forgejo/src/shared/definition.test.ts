@@ -139,7 +139,7 @@ describe("Forgejo change request URLs", () => {
 });
 
 describe("Forgejo repository pages", () => {
-  it("reads the repository from branch, tag and commit views", () => {
+  it("reads the repository from its own page and from branch, tag and commit views", () => {
     const repositoryUrl = (url: string) => definition.repositoryUrlFromPage?.(new URL(url), true);
     expect(repositoryUrl("https://codeberg.org/forgejo/forgejo/src/branch/forgejo/README.md")).toBe(
       "https://codeberg.org/forgejo/forgejo",
@@ -150,7 +150,10 @@ describe("Forgejo repository pages", () => {
     expect(repositoryUrl("https://codeberg.org/forgejo/forgejo/src/commit/abc123")).toBe(
       "https://codeberg.org/forgejo/forgejo",
     );
-    expect(repositoryUrl("https://codeberg.org/forgejo/forgejo")).toBeNull();
+    expect(repositoryUrl("https://codeberg.org/forgejo/forgejo#installation")).toBe(
+      "https://codeberg.org/forgejo/forgejo",
+    );
+    expect(repositoryUrl("https://codeberg.org/explore/repos")).toBeNull();
   });
 });
 

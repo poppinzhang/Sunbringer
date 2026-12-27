@@ -18,17 +18,17 @@ export const DeepSeekHarnessSettings = makeProviderSettingsSchema(
     ),
     binaryPath: makeBinaryPathSetting("dsh").pipe(
       Schema.annotateKey({
-        title: "Binary path",
-        description: "Path to the DeepSeek Harness (dsh) binary.",
+        title: "Command",
+        description: "Program to run, as a name or a full path.",
         providerSettingsForm: { placeholder: "dsh", clearWhenEmpty: "omit" },
       }),
     ),
     homePath: TrimmedString.pipe(
       Schema.withDecodingDefault(Effect.succeed("")),
       Schema.annotateKey({
-        title: "DSH_HOME path",
+        title: "Config folder",
         description:
-          "Custom DeepSeek Harness home directory. Keeps sessions and credentials separate.",
+          "Where DeepSeek Harness keeps its settings, sign-in and sessions. Sets DSH_HOME.",
         providerSettingsForm: { placeholder: "~/.dsh", clearWhenEmpty: "omit" },
       }),
     ),

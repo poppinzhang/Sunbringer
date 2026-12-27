@@ -7,8 +7,8 @@ Run the [Kiro CLI](https://kiro.dev/docs/cli/) (V3 engine) in Sunbringer with yo
 1. Install the Kiro CLI on the server machine:
    - macOS / Linux: `curl -fsSL https://cli.kiro.dev/install | bash`
    - Windows 11 (PowerShell): `irm 'https://cli.kiro.dev/install.ps1' | iex`
-2. Run `kiro-cli login` (or set `KIRO_API_KEY` in the instance's environment variables on Kiro Pro+).
-3. Open **Settings → Providers**, add **Kiro**, and refresh. Set **Binary path** if `kiro-cli` (typically `~/.local/bin`) isn't on `PATH`. If you skipped step 2, choose **Sign in** in the provider's details.
+2. Run `kiro-cli login` (or choose **Use API key** in Kiro's settings on Kiro Pro+).
+3. Open **Settings → Providers**, add **Kiro**, and refresh. Set **Command** if `kiro-cli` (typically `~/.local/bin`) isn't on `PATH`. If you skipped step 2, choose **Sign in** in the provider's details.
 
 ## Models and custom agents
 
@@ -27,3 +27,7 @@ Run the [Kiro CLI](https://kiro.dev/docs/cli/) (V3 engine) in Sunbringer with yo
 - **Steering**: Text follow-ups join the running turn after the current step; messages with images restart the turn.
 - **Forking**: Uses Kiro's native conversation copy up to the selected message.
 - **Compaction**: Supports `/compact` as well as Kiro's automatic compaction.
+
+## Limitations
+
+- **Not supported**: Sunbringer text generation (titles, commit messages, PR descriptions, branch names). Pick another provider for those in **Settings → Threads → Text generation model**.

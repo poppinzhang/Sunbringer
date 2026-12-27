@@ -36,6 +36,7 @@ const punctuatedHeadings = [
   "Fix (web)",
   "What's next?",
   "Edit `markdown-stream.ts` and **wordsHast**",
+  "Move `src/a.ts:42` to `@scope/name`",
 ];
 
 describe("splitMarkdownBlocks", () => {
@@ -82,6 +83,7 @@ describe("splitMarkdownBlocks", () => {
     "Look at `foo\nbar` <details><summary>More</summary> `baz`\n\nHidden body</details>",
     "a ` b\nUse `<details>` x\n\nbody</details>",
     "## `foo`\n\ntext\n\n## **foo**\n\n[back](#foo-1)",
+    "## Edit `file`\n\nUse <a\n    >word\n\nmore \\<a> here</a>",
     '## `foo`\n\nSee <a id="foo">x</a>\n\n[foo](#foo)',
     'See <a id="foo">x</a>\n\n## `foo`\n\n[foo](#foo)',
     '## Foo\n\nSee <a id="foo">x</a>\n\n[foo](#foo)',
@@ -120,9 +122,9 @@ describe("splitMarkdownBlocks", () => {
   });
 
   it.each(punctuatedHeadings)("keeps splitting headings with prose punctuation: %s", (heading) => {
-    expect(splitMarkdownBlocks(`## ${heading}\n\nNext paragraph.`)).toEqual([
+    expect(splitMarkdownBlocks(`## ${heading}\n\nStop when a < b.`)).toEqual([
       `## ${heading}\n\n`,
-      "Next paragraph.",
+      "Stop when a < b.",
     ]);
   });
 

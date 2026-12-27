@@ -5,12 +5,12 @@ Run [Muse Code](https://dev.meta.ai/docs/muse-code) on your Sunbringer server. M
 ## Set up Muse Code
 
 1. Install Muse Code on the server machine.
-2. Open **Settings → Providers**, select the environment, add **Muse Code** (set **Binary path** if not on `PATH`), and refresh provider status.
+2. Open **Settings → Providers**, select the environment, add **Muse Code** (set **Command** if not on `PATH`), and refresh provider status.
 3. Choose **Sign in** in the provider's details, or run `muse login` on the host as the user running Sunbringer.
 
 > Note: Provider status does not verify login—if you are signed out, turns fail until you sign in again.
 
-- **API key**: Sunbringer ignores inherited server `META_API_KEY`. To bill an instance via API key instead of `muse login`, add `META_API_KEY` in that instance's **Environment** settings (overrides the saved login).
+- **API key**: Sunbringer ignores inherited server `META_API_KEY`. To bill an instance via API key instead of `muse login`, add `META_API_KEY` in that instance's **Environment variables** (overrides the saved login).
 - **Multiple instances**: Instances on the same host share `muse login` unless given their own `META_API_KEY`.
 - **Updates**: In-app updates work when Sunbringer recognizes the Muse launcher; otherwise update Muse on the host manually.
 

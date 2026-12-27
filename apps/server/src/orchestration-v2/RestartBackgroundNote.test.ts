@@ -20,6 +20,7 @@ import type {
 import * as DateTime from "effect/DateTime";
 
 import {
+  answeringRestartContinuation,
   cancelledRosterTaskWork,
   cancelledTurnItemWork,
   isAwaitedWork,
@@ -332,6 +333,22 @@ it("counts a prompted mid-turn or chained continuation as delivering the note", 
 });
 
 // regression: #34401 Stop interrupted a parent's delegated tasks without telling its agent
+it.each(["restartContinuationOfRunId", "quotaFailoverOfRunId"] as const)(
+  "a stopped redo of another run's work leaves the answer to the run before it, across %s",
+  (link) => {
+    const asked = run(1, claudeThread, { status: "interrupted" });
+    const answer = run(2, claudeThread, {
+      [link]: asked.id,
+      restartCancelledBackgroundWork: [{ ...lost[0]!, runId: RunId.make("run:0") }],
+    });
+    const redo = run(3, claudeThread, {
+      restartContinuationOfRunId: answer.id,
+      status: "cancelled",
+    });
+    assert.equal(answeringRestartContinuation([asked, answer, redo], asked).id, answer.id);
+  },
+);
+
 it("tells the next completed turn about delegated tasks its Stop interrupted, once", () => {
   const at = (minute: number) => DateTime.makeUnsafe(`2026-10-03T10:0${minute}:00.000Z`);
   const spawning = run(1, claudeThread, {

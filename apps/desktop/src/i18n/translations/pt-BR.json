@@ -162,6 +162,7 @@
   "e70c04e71faf3b55": "Zoom",
   "212f81a832f97856": "Trazer tudo para a frente",
   "b6cdad5a66a21f36": "Ajuda",
+  "e7526290d42a763c": ["Abrir ", ["appName"]],
   "dfd3d27f73300f64": ["Finalizando a atualização · etapa ", ["current"], " de ", ["total"]],
   "e3badd669f1312f1": "Esta etapa pode demorar um pouco.",
   "92ac186efbb7fe72": "Conectando ao WSL…",

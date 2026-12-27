@@ -19,6 +19,7 @@ function taskMenu(
   tasks: DesktopTrayTasks,
   headerType: "header" | "normal",
   select: (task: DesktopTrayTaskSelection) => void,
+  open: Electron.MenuItemConstructorOptions | undefined,
 ): Electron.Menu {
   const sections = [
     [msg("Pinned"), tasks.pinned],
@@ -40,6 +41,7 @@ function taskMenu(
   if (items.length === 0) {
     items.push({ label: m(msg("No tasks")), enabled: false }, { type: "separator" });
   }
+  if (open !== undefined) items.push(open);
   items.push({ role: "quit", label: m(msg("Quit")) });
   return Electron.Menu.buildFromTemplate(items);
 }
@@ -72,12 +74,32 @@ const createTaskTray = Effect.fn("desktop.tray.create")(function* () {
         ),
     );
   };
+  const open = () => {
+    runFork(
+      desktopWindow.activate.pipe(
+        Effect.catchCause((cause) =>
+          Effect.logWarning("Could not open the window from desktop tray", cause),
+        ),
+      ),
+    );
+  };
   const tray = yield* Effect.acquireRelease(
     Effect.sync(() => new Electron.Tray(icon.value)),
     (tray) => Effect.sync(() => tray.destroy()),
   );
   let tasks: DesktopTrayTasks = { pinned: [], active: [], running: [] };
-  const refresh = () => tray.setContextMenu(taskMenu(tasks, headerType, select));
+  // A hidden macOS window comes back from the Dock; on Windows only this menu can bring it back.
+  const refresh = () =>
+    tray.setContextMenu(
+      taskMenu(
+        tasks,
+        headerType,
+        select,
+        platform === "win32"
+          ? { label: m(msg`Open ${{ appName: environment.displayName }}`), click: open }
+          : undefined,
+      ),
+    );
   tray.setToolTip(environment.displayName);
   refresh();
   if (platform === "win32") {

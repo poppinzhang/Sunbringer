@@ -1,4 +1,4 @@
-import { createRef } from "react";
+import { createRef, useState } from "react";
 import { describe, expect, it } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
 
@@ -104,5 +104,33 @@ describe("dialog initial focus", () => {
     });
 
     await expect.element(page.getByRole("dialog")).toHaveFocus();
+  });
+});
+
+describe("dialog return focus", () => {
+  it("goes to the control that opened it this time", async () => {
+    function Host() {
+      const [open, setOpen] = useState(false);
+      return (
+        <>
+          <Button onClick={() => setOpen(true)}>First</Button>
+          <Button onClick={() => setOpen(true)}>Second</Button>
+          <Dialog open={open} onOpenChange={setOpen}>
+            <DialogPopup>
+              <DialogTitle>Details</DialogTitle>
+            </DialogPopup>
+          </Dialog>
+        </>
+      );
+    }
+    await using _screen = await render(<Host />);
+
+    for (const name of ["First", "Second"]) {
+      const opener = page.getByRole("button", { name });
+      await userEvent.click(opener);
+      await expect.element(page.getByRole("dialog", { name: "Details" })).toBeVisible();
+      await userEvent.keyboard("{Escape}");
+      await expect.element(opener).toHaveFocus();
+    }
   });
 });

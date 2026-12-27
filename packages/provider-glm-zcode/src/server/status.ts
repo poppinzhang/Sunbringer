@@ -111,7 +111,9 @@ export const makeGlmZcodeProvider = Effect.fn("GlmZcode.makeProvider")(function*
           return yield* new ProviderSetupError({
             instanceId,
             operation: "session",
-            detail: resolved ? signIn : "Install ZCode Desktop or set its binary path.",
+            detail: resolved
+              ? signIn
+              : "Install ZCode Desktop or set its command in provider settings.",
           });
         yield* writePersonalProviderConfig(personalConfigPath, auth).pipe(
           Effect.mapError(
@@ -316,7 +318,7 @@ export const makeGlmZcodeProvider = Effect.fn("GlmZcode.makeProvider")(function*
           version: null,
           status: "error",
           auth: { status: "unknown" },
-          message: "Install ZCode Desktop or set its binary path in provider settings.",
+          message: "Install ZCode Desktop or set its command in provider settings.",
         },
         checkedAt,
       );

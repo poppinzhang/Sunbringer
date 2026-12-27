@@ -52,7 +52,7 @@ export const probeMiniMaxCli = Effect.fn("MiniMaxCode.probeCli")(function* (
         installed: false,
         version: null,
         message: isCommandMissingCause(cause)
-          ? `Install MiniMax Code with \`${installCommand}\` or set its binary path.`
+          ? `Install MiniMax Code with \`${installCommand}\` or set its command in provider settings.`
           : "Could not check the MiniMax Code executable.",
       }),
     ),

@@ -29,13 +29,13 @@ Run [Kimi Code](https://code.kimi.com) (`kimi`, v2.9+) in Sunbringer over ACP (`
    - **Kimi Code subscription (recommended)**: Choose **Sign in** in **Settings → Providers → Kimi Code** to start built-in device-code sign-in (works locally, remotely, and on mobile). Pick **Kimi Code (kimi.com)** (`mainland-cn`) or **Kimi Code Global (kimi.ai)** (`global`) to match your account region. You can also sign out directly from Settings.
    - **Kimi API key (optional)**: Paste your key into **Kimi API key** (`KIMI_API_KEY`) in the provider's environment settings if you prefer API-key billing over a Kimi membership subscription. For a `kimi.ai` API key on a fresh home directory, also set `KIMI_CODE_BASE_URL=https://api.kimi.ai/coding/v1`.
 
-- **Multiple accounts**: Credentials and configuration live in `KIMI_CODE_HOME` (`~/.kimi-code` by default). Add extra Kimi Code instances in **Settings → Providers** with distinct **KIMI_CODE_HOME path** values (for example, `~/.kimi-code-personal`) to keep accounts isolated.
-- **Binary path**: Set **Binary path** if `kimi` is installed outside `~/.kimi-code/bin/kimi` and not on the server's `PATH`.
+- **Multiple accounts**: Credentials and configuration live in `KIMI_CODE_HOME` (`~/.kimi-code` by default). Add extra Kimi Code instances in **Settings → Providers** with distinct **Config folder** values (for example, `~/.kimi-code-personal`) to keep accounts isolated.
+- **Command**: Set **Command** if `kimi` is installed outside `~/.kimi-code/bin/kimi` and not on the server's `PATH`.
 - **Updates**: Click **Update now** in Sunbringer for one-click updates via `kimi upgrade --yes` (native installs) or npm (`@moonshot-ai/kimi-code`).
 
 ## Usage and quotas
 
-- **Subscription accounts**: Allow **Usage access** in **Settings → Providers → Kimi Code** (or when prompted in **Usage & Limits**) to show live quota windows directly in Sunbringer—including the 5-hour session window, weekly window, monthly window, and monthly spend cap (when a Booster Wallet spend limit is enabled)—with reset countdowns and quota-aware auto dispatch. See [Usage and limits](./usage.md).
+- **Subscription accounts**: Turn on **Show in Usage** in **Settings → Providers → Kimi Code** (or when prompted in **Usage**) to show live quota windows directly in Sunbringer—including the 5-hour session window, weekly window, monthly window, and monthly spend cap (when a Booster Wallet spend limit is enabled)—with reset countdowns and quota-aware auto dispatch. See [Usage and limits](./usage.md).
 - **API key accounts**: Link out to the Kimi Code Console instead of showing subscription quota windows.
 
 ## Models and thinking

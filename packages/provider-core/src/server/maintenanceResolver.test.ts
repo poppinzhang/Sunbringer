@@ -334,6 +334,9 @@ it.layer(
         ),
         Effect.forkChild({ startImmediately: true }),
       );
+      // A stalled request is tried once more.
+      yield* TestClock.adjust("4 seconds");
+      expect(lookup.pollUnsafe()).toBeUndefined();
       yield* TestClock.adjust("4 seconds");
       expect(lookup.pollUnsafe()).toBeDefined();
       expect(yield* Fiber.join(lookup)).toBeNull();
@@ -532,6 +535,7 @@ it.layer(
         const npmBinDir = NodePath.join(tempDir, "npm-bin");
         const npmPath = NodePath.join(npmBinDir, "npm");
         writeExecutable(npmPath);
+        writeExecutable(NodePath.join(npmBinDir, "vp"));
         const vitePlusNodePath = NodePath.join(tempDir, "vite-plus-node/bin/node");
         const binaryPath = NodePath.join(tempDir, ".vite-plus/bin/package-tool");
         writeExecutable(binaryPath);
@@ -842,6 +846,7 @@ it.layer(
         ]);
         // A version manager's Node, which only the provider's settings put on PATH.
         const providerEnv = { PATH: NodePath.join(tempDir, "bin") };
+        writeExecutable(NodePath.join(tempDir, "bin", "npm"));
 
         const capabilities = yield* resolveProviderMaintenanceCapabilitiesEffect(
           packageToolUpdate,
@@ -909,6 +914,7 @@ it.layer(
             "@example",
             "package-tool",
           ]);
+          writeExecutable(NodePath.join(tempDir, "bin", "npm"));
           const dispatcherDir = NodePath.join(tempDir, base, "omarchy/agent-accounts/bin");
           NodeFS.mkdirSync(dispatcherDir, { recursive: true });
           NodeFS.writeFileSync(
@@ -1499,6 +1505,7 @@ it.layer(
       const shim = NodePath.join(tempDir, "package-tool.cmd");
       NodeFS.mkdirSync(tempDir, { recursive: true });
       NodeFS.writeFileSync(shim, "@echo off\r\n");
+      NodeFS.writeFileSync(NodePath.join(tempDir, "npm.cmd"), "@echo off\r\n");
       NodeFS.mkdirSync(NodePath.join(tempDir, "node_modules", "@example", "package-tool"), {
         recursive: true,
       });
@@ -1509,7 +1516,7 @@ it.layer(
 
       const capabilities = yield* resolveProviderMaintenanceCapabilitiesEffect(packageToolUpdate, {
         binaryPath: shim,
-        env: { PATH: "", PATHEXT: ".COM;.EXE;.BAT;.CMD" },
+        env: { PATH: tempDir, PATHEXT: ".COM;.EXE;.BAT;.CMD" },
       }).pipe(
         Effect.provideService(HostProcess.Platform, "win32"),
         Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, noSpawn),
@@ -1591,10 +1598,16 @@ it.layer(
           "package-tool",
         ]);
 
-        const updateCommand = (spawner: ChildProcessSpawner.ChildProcessSpawner["Service"]) =>
+        const pnpmBinDir = NodePath.join(tempDir, "pnpm-bin");
+        writeExecutable(NodePath.join(pnpmBinDir, windowsHost ? "pnpm.cmd" : "pnpm"));
+
+        const updateCommand = (
+          spawner: ChildProcessSpawner.ChildProcessSpawner["Service"],
+          path = pnpmBinDir,
+        ) =>
           resolveProviderMaintenanceCapabilitiesEffect(packageToolUpdate, {
             binaryPath: link,
-            env: { PATH: "" },
+            env: { PATH: path },
           }).pipe(
             Effect.map((capabilities) => capabilities.update),
             Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
@@ -1616,6 +1629,8 @@ it.layer(
         expect((yield* updateCommand(noSpawn))?.command).toBe(
           "pnpm add -g @example/package-tool@latest",
         );
+        // Without pnpm on PATH the update could only fail, so it stays manual.
+        expect(yield* updateCommand(noSpawn, "")).toBeNull();
       }),
   );
 
@@ -1985,6 +2000,7 @@ it.layer(
       Effect.gen(function* () {
         const tempDir = yield* makeTempDir("t3-bun-capabilities");
         const bunBinDir = NodePath.join(tempDir, ".bun", "bin");
+        writeExecutable(NodePath.join(bunBinDir, "bun"));
         writeExecutable(NodePath.join(bunBinDir, "package-tool"));
 
         const capabilities = yield* resolveProviderMaintenanceCapabilitiesEffect(
@@ -2121,10 +2137,12 @@ it.layer(
           NodePath.join("..", "lib", packageBin, "native-package-tool.exe"),
           launcher,
         );
+        const npmBinDir = NodePath.join(tempDir, "npm-bin");
+        writeExecutable(NodePath.join(npmBinDir, "npm"));
 
         const capabilities = yield* resolveProviderMaintenanceCapabilitiesEffect(
           nativePackageToolUpdate,
-          { binaryPath: launcher, env: { PATH: "" } },
+          { binaryPath: launcher, env: { PATH: npmBinDir } },
         ).pipe(Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, noSpawn));
 
         expect(capabilities.update).toMatchObject({
@@ -2154,12 +2172,13 @@ it.layer(
         const link = NodePath.join(tempDir, "bin", "package-tool");
         NodeFS.mkdirSync(NodePath.dirname(link), { recursive: true });
         NodeFS.symlinkSync(target, link);
+        writeExecutable(NodePath.join(keg, "bin", windowsHost ? "npm.cmd" : "npm"));
 
         const capabilities = yield* resolveProviderMaintenanceCapabilitiesEffect(
           packageToolUpdate,
           {
             binaryPath: link,
-            env: { PATH: "" },
+            env: { PATH: NodePath.join(keg, "bin") },
           },
         ).pipe(Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, noSpawn));
 
@@ -2734,6 +2753,7 @@ it.layer(
         writeExecutable(target);
         NodeFS.mkdirSync(NodePath.dirname(binaryPath), { recursive: true });
         NodeFS.symlinkSync(target, binaryPath);
+        writeExecutable(NodePath.join(mise.miseBinDir, "npm"));
 
         const capabilities = yield* resolveProviderMaintenanceCapabilitiesEffect(miseToolUpdate, {
           binaryPath,
@@ -3042,10 +3062,12 @@ it.layer(
         "@example",
         "package-tool",
       ]);
+      const yarnBinDir = NodePath.join(tempDir, "yarn-bin");
+      writeExecutable(NodePath.join(yarnBinDir, windowsHost ? "yarn.cmd" : "yarn"));
 
       const capabilities = yield* resolveProviderMaintenanceCapabilitiesEffect(packageToolUpdate, {
         binaryPath: link,
-        env: { PATH: "" },
+        env: { PATH: yarnBinDir },
       }).pipe(Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, noSpawn));
 
       expect(capabilities.update).toMatchObject({
@@ -3069,9 +3091,10 @@ it.layer(
         writeExecutable(shim);
         const link = NodePath.join(voltaHome, "bin", "package-tool");
         NodeFS.symlinkSync(shim, link);
+        writeExecutable(NodePath.join(voltaHome, "bin", windowsHost ? "volta.cmd" : "volta"));
         const resolve = resolveProviderMaintenanceCapabilitiesEffect(packageToolUpdate, {
           binaryPath: link,
-          env: { PATH: "" },
+          env: { PATH: NodePath.join(voltaHome, "bin") },
         }).pipe(Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, noSpawn));
 
         expect((yield* resolve).update).toBeNull();
@@ -3111,9 +3134,10 @@ it.layer(
         const shim = NodePath.join(voltaHome, "bin", "package-tool.CMD");
         NodeFS.mkdirSync(NodePath.dirname(shim), { recursive: true });
         NodeFS.writeFileSync(shim, script);
+        NodeFS.writeFileSync(NodePath.join(voltaHome, "bin", "volta.cmd"), "@echo off\r\n");
         const resolve = resolveProviderMaintenanceCapabilitiesEffect(packageToolUpdate, {
           binaryPath: shim,
-          env: { PATH: "" },
+          env: { PATH: NodePath.join(voltaHome, "bin"), PATHEXT: ".COM;.EXE;.BAT;.CMD" },
         }).pipe(
           Effect.provideService(HostProcess.Platform, "win32"),
           Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, noSpawn),
@@ -3241,32 +3265,48 @@ it.layer(
         writeExecutable(NodePath.join(tempDir, "bin", "brew"));
         const kegBinary = NodePath.join(tempDir, "Caskroom", "package-tool", "1.0.0", "tool");
         writeExecutable(kegBinary);
+        const unversionedBinary = NodePath.join(
+          tempDir,
+          "Caskroom",
+          "package-tool",
+          "latest",
+          "tool",
+        );
+        writeExecutable(unversionedBinary);
         // Like Homebrew, `brew info` reads cached metadata; only `brew update` refreshes it.
         let metadataRefreshed = false;
-        const capabilities = yield* resolveProviderMaintenanceCapabilitiesEffect(
-          packageToolUpdate,
-          { binaryPath: kegBinary, env: { PATH: "" } },
-        ).pipe(
-          Effect.provideService(HostProcess.Platform, "darwin"),
-          Effect.provideService(
-            ChildProcessSpawner.ChildProcessSpawner,
-            stdoutSpawner((_command, args) => {
-              if (args[0] === "--prefix") return `${tempDir}\n`;
-              if (args[0] === "update") {
-                metadataRefreshed = true;
-                return "";
-              }
-              const version = metadataRefreshed ? "1.1.0" : "1.0.0";
-              return JSON.stringify({ formulae: [], casks: [{ version }] });
-            }),
-          ),
-        );
+        const resolve = (binaryPath: string) =>
+          resolveProviderMaintenanceCapabilitiesEffect(packageToolUpdate, {
+            binaryPath,
+            env: { PATH: "" },
+          }).pipe(
+            Effect.provideService(HostProcess.Platform, "darwin"),
+            Effect.provideService(
+              ChildProcessSpawner.ChildProcessSpawner,
+              stdoutSpawner((_command, args) => {
+                if (args[0] === "--prefix") return `${tempDir}\n`;
+                if (args[0] === "update") {
+                  metadataRefreshed = true;
+                  return "";
+                }
+                const version = metadataRefreshed ? "1.1.0" : "1.0.0";
+                return JSON.stringify({ formulae: [], casks: [{ version }] });
+              }),
+            ),
+          );
+        const capabilities = yield* resolve(kegBinary);
 
         // A status probe only reads; the refresh an explicit check runs is what fetches.
         expect(yield* capabilities.lookupLatestVersion!).toBe("1.0.0");
         expect(metadataRefreshed).toBe(false);
         yield* capabilities.refreshLatestVersionSource!.run;
         expect(yield* capabilities.lookupLatestVersion!).toBe("1.1.0");
+
+        // Without a release to compare, a lookup would always read as a failed check.
+        const unversioned = yield* resolve(unversionedBinary);
+        expect(unversioned.lookupLatestVersion).toBeUndefined();
+        expect(unversioned.refreshLatestVersionSource).toBeUndefined();
+        expect(unversioned.latestVersion).toBeNull();
       }),
   );
 
@@ -3296,7 +3336,9 @@ it.layer(
             ),
           );
         };
-        const refresh = (yield* resolveKeg("package-tool")).refreshLatestVersionSource!;
+        const capabilities = yield* resolveKeg("package-tool");
+        const refresh = capabilities.refreshLatestVersionSource!;
+        expect(refresh.lockKey).toBe(capabilities.update?.lockKey);
         // Both kegs take the same update lock, so an explicit check runs one refresh for them.
         expect((yield* resolveKeg("other-tool")).refreshLatestVersionSource!.key).toBe(refresh.key);
 

@@ -3,7 +3,7 @@ import { describe, expect, it } from "vite-plus/test";
 import { resolveThreadSyncPhase } from "@t3tools/client-runtime/state/threads";
 
 describe("resolveThreadSyncPhase", () => {
-  it("reports a failed sync instead of syncing over cached messages", () => {
+  it("reports a failed sync instead of loading or syncing", () => {
     expect(
       resolveThreadSyncPhase({
         detailExists: true,
@@ -19,7 +19,7 @@ describe("resolveThreadSyncPhase", () => {
         status: "synchronizing",
         hasError: true,
       }),
-    ).toBe("loading");
+    ).toBe("failed");
     expect(
       resolveThreadSyncPhase({
         detailExists: true,

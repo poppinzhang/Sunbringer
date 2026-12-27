@@ -586,14 +586,16 @@ export const signWindowsArchiveContents = Effect.fn("signWindowsArchiveContents"
       .filter((entry) => entry.endsWith("sunbringer-tailnet.exe"))
       .map((entry) => path.join(input.contentDir, entry));
     const targets = [...helperExecutables, input.executablePath];
-    const hostPlatform = yield* HostProcess.Platform;
+    if ((yield* HostProcess.Platform) !== "win32") {
+      yield* signWithJsign(targets);
+      const labels = targets.map((target) => path.relative(input.contentDir, target));
+      yield* Effect.log(
+        `[cli-archive] Signed ${labels.join(", ")} (Azure Trusted Signing via jsign).`,
+      );
+      return;
+    }
     for (const target of targets) {
       const label = path.relative(input.contentDir, target);
-      if (hostPlatform !== "win32") {
-        yield* signWithJsign(target);
-        yield* Effect.log(`[cli-archive] Signed ${label} (Azure Trusted Signing via jsign).`);
-        continue;
-      }
       const quote = (value: string) => `'${value.replaceAll("'", "''")}'`;
       const script = [
         "$ErrorActionPreference = 'Stop';",

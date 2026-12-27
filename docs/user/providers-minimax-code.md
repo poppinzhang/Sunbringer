@@ -4,11 +4,11 @@ Run MiniMax's official [MiniMax Code](https://github.com/MiniMax-AI/minimax-code
 
 ## Set up MiniMax Code
 
-1. Open **Settings → Providers → Add provider → Show more → MiniMax Code** and add the provider.
+1. Open **Settings → Providers → Add provider**, choose **MiniMax Code**, and add the provider.
 2. Install `mcode` on the server machine using the install action on the provider card in **Settings → Providers**, or run MiniMax's installer in a terminal:
    - macOS / Linux: `curl -fsSL https://filecdn.minimax.chat/public/install.sh | bash`
    - Windows (PowerShell): `irm https://filecdn.minimax.chat/public/install.ps1 | iex`
-3. Enable the provider and choose **Account region** (**Global** by default, or **Mainland China**). Set **Binary path** if `mcode` (default `mcode`, installed under `~/.minimax-code`) is elsewhere and not on the server's `PATH`.
+3. Enable the provider and choose **Account region** (**Global** by default, or **Mainland China**). Set **Command** if `mcode` (default `mcode`, installed under `~/.minimax-code`) is elsewhere and not on the server's `PATH`.
 4. Authenticate with either method:
    - **Subscription sign-in**: With the provider enabled, choose **Sign in** in **Settings → Providers → MiniMax Code**. Sunbringer runs `mcode`'s device sign-in for the selected region and shows a verification URL and one-time code—open the URL in your browser and enter the code. Settings then shows your account state and offers **Sign out**.
    - **M Plan API key (optional)**: Paste your key (`sk-cp-…`) into **M Plan API key** (`MCODE_PROVIDER_API_KEY`) in the instance's settings to use key authentication instead of device sign-in. While a key is set, **Sign in** and **Sign out** are hidden and your `~/.minimax` subscription login is left untouched; removing the key clears the local key configuration and returns to subscription sign-in.
@@ -23,7 +23,7 @@ For remote sign-out, run `mcode logout --region global` or `mcode logout --regio
 
 Sunbringer displays remaining percentage and reset times across **Usage → Limits**, `/usage-limits`, thread details, and quota-aware auto dispatch for the five-hour and weekly windows your plan reports (unmetered windows, such as the five-hour window on Scale plans, are omitted). If your plan reports a metered video allowance, it appears separately.
 
-Grant **Usage access** in **Usage** or **Settings → Providers → MiniMax Code** to read quota with either your subscription sign-in or your M Plan API key. You can turn it off in provider settings. If MiniMax rejects a subscription quota read, Sunbringer shows that quota is unavailable for that sign-in. An expired access token can be retried after `mcode` renews it.
+Turn on **Show in Usage** for MiniMax Code when **Usage** asks or in **Settings → Providers** to read quota with either your subscription sign-in or your M Plan API key. If MiniMax rejects a subscription quota read, Sunbringer shows that quota is unavailable for that sign-in. An expired access token can be retried after `mcode` renews it.
 
 ## Models and thinking effort
 

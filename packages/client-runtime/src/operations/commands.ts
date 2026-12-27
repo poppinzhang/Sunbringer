@@ -158,6 +158,7 @@ export interface UpdateThreadMetadataInput extends ThreadCommandInput {
   readonly worktreePath?: string | null;
   readonly regenerateTitle?: boolean;
   readonly linkedPullRequest?: ThreadLinkedPullRequest | null;
+  readonly expectedBranch?: string | null | undefined;
   readonly expectedEmpty?: boolean;
 }
 
@@ -385,7 +386,7 @@ const nextSession = (
   supervisor: EnvironmentSupervisor.EnvironmentSupervisor["Service"],
   previous: Option.Option<RpcSession>,
 ) =>
-  Effect.raceFirst(
+  Effect.raceAllFirst([
     SubscriptionRef.changes(supervisor.session).pipe(
       Stream.filter(
         (session) =>
@@ -398,7 +399,8 @@ const nextSession = (
       Stream.runHead,
       Effect.as(Option.none()),
     ),
-  );
+    (supervisor.closed ?? Effect.never).pipe(Effect.as(Option.none())),
+  ]);
 
 const awaitSession = Effect.fn("EnvironmentCommands.awaitSession")(function* () {
   const supervisor = yield* EnvironmentSupervisor.EnvironmentSupervisor;
@@ -773,6 +775,7 @@ export const updateThreadMetadata = Effect.fn("EnvironmentCommands.updateThreadM
         ...(input.title === undefined ? {} : { title: input.title }),
         ...(input.branch === undefined ? {} : { branch: input.branch }),
         ...(input.worktreePath === undefined ? {} : { worktreePath: input.worktreePath }),
+        ...(input.expectedBranch === undefined ? {} : { expectedBranch: input.expectedBranch }),
         ...(input.expectedEmpty === true ? { expectedEmpty: true } : {}),
         ...(input.regenerateTitle === undefined ? {} : { regenerateTitle: input.regenerateTitle }),
         ...(input.linkedPullRequest === undefined

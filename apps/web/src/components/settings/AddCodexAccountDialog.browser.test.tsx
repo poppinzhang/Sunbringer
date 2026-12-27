@@ -10,9 +10,11 @@ import "~/index.css";
 import { act, render } from "../../../test/render";
 import { AppAtomRegistryProvider, appAtomRegistry as registry } from "../../rpc/atomRegistry";
 
-const setup = vi.hoisted(() => ({
-  update: vi.fn(async () => ({ _tag: "Success" as const })),
-}));
+const persistProviderInstance = vi.hoisted(() =>
+  vi.fn<(mutation: { readonly instanceId: string }) => Promise<{ readonly _tag: "Success" }>>(
+    async () => ({ _tag: "Success" }),
+  ),
+);
 
 const providersAtom = vi.hoisted(() => ({ current: null as unknown }));
 
@@ -21,17 +23,8 @@ vi.mock(import("../../state/server"), async (original) => {
   return {
     ...actual,
     providersIgnoringCheckedAtAtom: (() => providersAtom.current) as never,
-    serverEnvironment: {
-      ...actual.serverEnvironment,
-      providersValueAtom: (() => providersAtom.current) as never,
-      updateSettings: setup.update as never,
-    },
   };
 });
-vi.mock(import("../../state/use-atom-command"), async (original) => ({
-  ...(await original()),
-  useAtomCommand: ((command: unknown) => command) as never,
-}));
 vi.mock(import("../../state/session"), async (original) => ({
   ...(await original()),
   useEnvironmentScope: () => true,
@@ -39,7 +32,7 @@ vi.mock(import("../../state/session"), async (original) => ({
 }));
 vi.mock(import("../../hooks/useSettings"), async (original) => ({
   ...(await original()),
-  useEnvironmentSettings: (() => ({ providerInstances: {} })) as never,
+  usePersistEnvironmentProviderInstanceMutation: (() => persistProviderInstance) as never,
 }));
 
 import { AddCodexAccountDialog } from "./AddCodexAccountDialog";
@@ -64,13 +57,6 @@ function codexProvider(
     slashCommands: [],
     setup: { canAuthenticate: true, canInstall: false },
   };
-}
-
-function createdInstanceId(): ProviderInstanceId {
-  const [call] = setup.update.mock.calls as unknown as [
-    [{ input: { patch: { providerInstances: Record<string, unknown> } } }],
-  ];
-  return ProviderInstanceId.make(Object.keys(call[0].input.patch.providerInstances)[0]!);
 }
 
 function Owner({
@@ -113,8 +99,10 @@ describe("AddCodexAccountDialog", () => {
       </AppAtomRegistryProvider>,
     );
 
-    await userEvent.click(page.getByRole("button", { name: "Continue" }));
-    const instanceId = createdInstanceId();
+    await userEvent.click(page.getByRole("button", { name: "Add provider" }));
+    const instanceId = ProviderInstanceId.make(
+      persistProviderInstance.mock.calls[0]![0].instanceId,
+    );
     await act(() => registry.set(atom, [codexProvider(instanceId, { status: "unauthenticated" })]));
     // Telling the owner about the account does not skip the dialog's own sign-in.
     await expect.element(page.getByText("Sign in to ChatGPT")).toBeVisible();

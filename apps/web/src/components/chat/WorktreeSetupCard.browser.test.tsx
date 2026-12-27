@@ -1,4 +1,4 @@
-import { ThreadId } from "@t3tools/contracts/baseSchemas";
+import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import type { WorktreeSetupSnapshot } from "@t3tools/contracts/worktreeSetup";
 import { expect, it, vi } from "vite-plus/test";
 
@@ -44,7 +44,13 @@ function snapshot(overrides: Partial<WorktreeSetupSnapshot>): WorktreeSetupSnaps
 }
 
 const card = (value: WorktreeSetupSnapshot) => (
-  <WorktreeSetupCard snapshot={value} onCancel={null} onWorkLocally={null} onOpenTerminal={null} />
+  <WorktreeSetupCard
+    environmentId={EnvironmentId.make("local")}
+    snapshot={value}
+    onCancel={null}
+    onWorkLocally={null}
+    onOpenTerminal={null}
+  />
 );
 
 it("ticks the running stage while finished stages keep their duration", async () => {

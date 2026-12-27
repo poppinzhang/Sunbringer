@@ -937,7 +937,7 @@ jobs:
       - name: Write release notes
         if: needs.preflight.outputs.release_channel != 'preview' && needs.preflight.outputs.previous_tag != ''
         continue-on-error: true
-        timeout-minutes: 5
+        timeout-minutes: 10
         env:
           GH_TOKEN: ${{ github.token }}
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}

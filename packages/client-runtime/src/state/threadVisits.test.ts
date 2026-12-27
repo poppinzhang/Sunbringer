@@ -1,6 +1,7 @@
 import { it as effectIt } from "@effect/vitest";
 import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import {
+  type latestResultCompletedAt,
   ORCHESTRATION_V2_WS_METHODS,
   OrchestrationV2ShellStreamItem,
   type OrchestrationV2Command,
@@ -44,6 +45,7 @@ interface Shell {
   readonly lastVisitedAt?: string | null;
   readonly opens?: { readonly openedAt: number } | null;
   readonly latestRun: { readonly completedAt: string | null } | null;
+  readonly source?: Parameters<typeof latestResultCompletedAt>[0];
   readonly wokeAt?: string | null;
 }
 
@@ -741,6 +743,7 @@ it("does not resend a lost-ack open or overwrite mark-unread when openedAt advan
     lastVisitedAt: at(0),
     opens: { openedAt: 1_000 },
     latestRun: { completedAt: at(8) },
+    source: { latestRunCompletedAt: DateTime.makeUnsafe(at(8)) },
   });
   t.setOnline(false);
   t.mount();

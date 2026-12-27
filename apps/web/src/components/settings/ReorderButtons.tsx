@@ -1,4 +1,4 @@
-import { T, useGT } from "gt-react";
+import { useGT } from "gt-react";
 import { ArrowDownIcon, ArrowUpIcon } from "lucide-react";
 import { Button } from "../ui/button";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
@@ -20,38 +20,30 @@ export function ReorderButtons({
       <SharedTooltipTrigger
         render={
           <Button
-            size="icon-micro"
+            size="icon-xs"
             variant="ghost-muted"
             disabled={!canMoveUp}
             onClick={() => onMove(-1)}
             aria-label={gt`Move ${{ name }} up`}
           />
         }
-        label={
-          <>
-            <T>Move up</T>
-          </>
-        }
+        label={gt`Move up`}
       >
-        <ArrowUpIcon className="size-3" />
+        <ArrowUpIcon />
       </SharedTooltipTrigger>
       <SharedTooltipTrigger
         render={
           <Button
-            size="icon-micro"
+            size="icon-xs"
             variant="ghost-muted"
             disabled={!canMoveDown}
             onClick={() => onMove(1)}
             aria-label={gt`Move ${{ name }} down`}
           />
         }
-        label={
-          <>
-            <T>Move down</T>
-          </>
-        }
+        label={gt`Move down`}
       >
-        <ArrowDownIcon className="size-3" />
+        <ArrowDownIcon />
       </SharedTooltipTrigger>
     </>
   );

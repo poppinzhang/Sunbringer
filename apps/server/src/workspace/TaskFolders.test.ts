@@ -22,6 +22,8 @@ import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Queue from "effect/Queue";
 import type * as Scope from "effect/Scope";
+import * as Stream from "effect/Stream";
+
 import { makeThread, threadCreatedEvent } from "../../testkit/PersistenceFixtures.ts";
 import * as ServerConfig from "../config.ts";
 import * as ProjectionStore from "../orchestration-v2/ProjectionStore.ts";
@@ -40,6 +42,7 @@ import * as NodePath from "@effect/platform-node/NodePath";
 import { TaskFolderError } from "@t3tools/contracts/workspaceFolders";
 import * as Exit from "effect/Exit";
 import * as SqlClient from "effect/sql/SqlClient";
+import { withWorkspaceLease } from "./workspaceLease.ts";
 
 const threadId = ThreadId.make("thread:task-folders");
 
@@ -813,6 +816,35 @@ it.live("refuses a forced retry after another thread takes the worktree", () =>
   ),
 );
 
+it.live("finishes removing a worktree after the client that asked disconnects", () =>
+  withState((state) =>
+    Effect.gen(function* () {
+      const { fileSystem, path, tmp, run, repository } = yield* fixture;
+      const cwd = yield* repository("shop");
+      state.workspaceRoot = cwd;
+      const parent = path.join(tmp, "worktrees");
+      const worktreePath = path.join(parent, "feature");
+      yield* run(cwd, "worktree", "add", "-q", "-b", "feature", worktreePath);
+      const taskFolders = yield* TaskFolders.TaskFolders;
+      const watching = yield* Deferred.make<void>();
+      const moving = yield* fileSystem
+        .watch(parent, { onReady: () => Deferred.doneUnsafe(watching, Effect.void) })
+        .pipe(Stream.runHead, Effect.forkScoped);
+      yield* Deferred.await(watching);
+      const request = yield* taskFolders
+        .removeWorktree({ cwd, path: worktreePath, force: true, projectCommands: "permitted" })
+        .pipe(Effect.forkScoped);
+      yield* Fiber.join(moving);
+      yield* Fiber.interrupt(request);
+
+      // The removal holds the lease until it is done.
+      yield* withWorkspaceLease(worktreePath, Effect.void);
+      assert.deepEqual(yield* fileSystem.readDirectory(parent), []);
+      assert.isFalse(yield* fileSystem.exists(path.join(cwd, ".git", "worktrees", "feature")));
+    }).pipe(Effect.scoped),
+  ),
+);
+
 it.live("keeps a nested checkout until the thread using its task folder is deleted", () =>
   withState((state) =>
     Effect.gen(function* () {
@@ -1577,6 +1609,58 @@ it.live("fails a plain folder whose every found repository fails", () =>
       assert.include(String((error as { readonly detail?: string }).detail), "broken worktree");
       assert.isDefined((error as { readonly cause?: unknown }).cause);
       assert.deepEqual(yield* (yield* TaskFolderStore.TaskFolderStore).list, []);
+    }),
+  ),
+);
+
+it.live("leaves out a found folder that holds only a bare repository and its worktrees", () =>
+  withState((state) =>
+    Effect.gen(function* () {
+      const { fileSystem, path, tmp, run, repository } = yield* fixture;
+      const taskFolders = yield* TaskFolders.TaskFolders;
+      const store = yield* TaskFolderStore.TaskFolderStore;
+      const shop = path.join(tmp, "shop");
+      const container = path.join(shop, "tools");
+      const source = yield* repository("source");
+      yield* run(tmp, "clone", "--bare", source, path.join(container, ".bare"));
+      yield* fileSystem.writeFileString(path.join(container, ".git"), "gitdir: ./.bare\n");
+      yield* run(container, "worktree", "add", "main", "main");
+      state.workspaceRoot = shop;
+      state.trackedFolders = [];
+
+      const alone = yield* create("feature").pipe(Effect.flip);
+      assert.include(alone.detail, "branches in tools");
+      assert.deepEqual(yield* store.list, []);
+
+      const api = yield* repository("shop/api");
+      const found = yield* create("feature");
+      assert.deepEqual(
+        found.taskFolder.repositories.map((checkout) => checkout.repositoryPath),
+        [api],
+      );
+      assert.deepEqual(
+        found.skippedRepositories.map((skipped) => skipped.path),
+        [container],
+      );
+
+      const named = { projectId, repositories: [{ path: api }, { path: container }] };
+      const start = {
+        branch: "named",
+        projectStart: { refName: "main", baseRefName: "main" },
+        startFromOrigin: false,
+        projectCommands: "permitted",
+      } as const;
+      const agentPlan = yield* taskFolders.plan({ ...named, discoveredOptional: true });
+      const delegated = yield* taskFolders.create({ ...start, plan: agentPlan! });
+      assert.deepEqual(
+        delegated.skippedRepositories.map((skipped) => skipped.path),
+        [container],
+      );
+      const personPlan = yield* taskFolders.plan(named);
+      const refused = yield* taskFolders
+        .create({ ...start, branch: "chosen", plan: personPlan! })
+        .pipe(Effect.flip);
+      assert.include(refused.detail, "branches in tools");
     }),
   ),
 );

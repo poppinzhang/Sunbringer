@@ -34,6 +34,7 @@ it.effect(
     Effect.gen(function* () {
       const handlers = new Map<string, DesktopIpc.DesktopIpcHandleListener>();
       const selected = yield* Deferred.make<DesktopTrayTaskSelection>();
+      const opened = yield* Deferred.make<void>();
       const primary = { environmentId: "local", threadId: "work", title: "A & B" };
       const remote = { ...primary, environmentId: "remote" };
       const menu = () => native.setContextMenu.mock.lastCall![0];
@@ -53,6 +54,7 @@ it.effect(
             "Running",
             "A && B",
             "separator",
+            "Open Sunbringer",
             "Quit",
           ]);
           const remoteRow = menu()[4]!;
@@ -63,7 +65,10 @@ it.effect(
             threadId: "work",
           });
           yield* publish({ pinned: [], active: [], running: [] });
-          expect(menu().some((row) => row.click)).toBe(false);
+          const [open, ...others] = menu().filter((row) => row.click);
+          expect(others).toEqual([]);
+          Reflect.apply(open!.click!, undefined, []);
+          yield* Deferred.await(opened);
           expect(menu().at(-1)?.role).toBe("quit");
         }),
       ).pipe(
@@ -82,6 +87,7 @@ it.effect(
           } as DesktopEnvironment.DesktopEnvironment["Service"]),
           Layer.mock(DesktopWindow.DesktopWindow, {
             dispatchTrayTask: (task) => Deferred.succeed(selected, task).pipe(Effect.asVoid),
+            activate: Deferred.succeed(opened, undefined).pipe(Effect.asVoid),
           }),
         ]),
       );

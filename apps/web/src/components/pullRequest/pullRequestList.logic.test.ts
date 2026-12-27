@@ -37,7 +37,6 @@ import {
   largestPullRequestReadCount,
   findScopedProject,
   linkedPullRequestRowDetails,
-  UNDATED_PULL_REQUEST_UPDATED_AT,
   pullRequestListAnsweredEmpty,
   pullRequestStatsRefreshBatches,
   withDiffStat,
@@ -54,6 +53,7 @@ import {
 } from "./pullRequestList.logic";
 import { pullRequestSurfaceId } from "~/rightPanelStore";
 import { pullRequestGroups } from "./pullRequestListGroups.logic";
+import { UNDATED_PULL_REQUEST_UPDATED_AT } from "./pullRequestSnapshotStorage";
 import type { ThreadPullRequestSnapshot } from "@t3tools/contracts/threadPullRequest";
 import {
   readPullRequestListPreferences,

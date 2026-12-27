@@ -187,30 +187,44 @@ describe("createCodeViewFileReveal", () => {
   });
 
   it("drops a pending reveal when another diff's viewer replaces it, but repositions a range a remount loses", () => {
-    const reveal = createCodeViewFileReveal();
+    const draws: Array<() => void> = [];
+    const draw = () => {
+      for (const run of draws.splice(0)) run();
+    };
+    const reveal = createCodeViewFileReveal(undefined, (run) => draws.push(run));
     const first = viewer([]);
     // Item ids carry the diff's scope, so another diff's viewer holds other ids.
     const second = viewer(["b"]);
     reveal.attach(first);
 
     reveal.request("a");
+    draw();
     reveal.attach(null);
     reveal.attach(second);
     second.items.add("a");
     reveal.flush();
+    draw();
     expect(second.scrolls).toEqual([]);
 
     reveal.request("a");
+    draw();
     expect(second.scrolls).toHaveLength(1);
 
-    // The first diff load remounts the viewer right after a range scroll, so it is repeated once.
+    // The first diff load remounts the viewer right after a range scroll, so it is repeated there.
     const range = { start: 3, end: 4, side: "additions" } as const;
     const remounted = viewer(["a"]);
     reveal.request("a", range);
+    draw();
+    expect(second.scrolls).toHaveLength(2);
     reveal.attach(null);
     reveal.attach(remounted);
-    reveal.flush();
+    draw();
     expect(remounted.scrolls).toEqual([{ type: "range", id: "a", range, align: "center" }]);
+    // That scroll left the view where it was, so the reveal is over.
+    draw();
+    reveal.flush();
+    draw();
+    expect(remounted.scrolls).toHaveLength(1);
 
     // A remounted viewer starts at the top, so an off-screen file must be scrolled into view again.
     const virtualized = () => {
@@ -230,13 +244,17 @@ describe("createCodeViewFileReveal", () => {
     const afterRemount = virtualized();
     reveal.attach(beforeRemount);
     reveal.request("a", range);
+    draw();
     beforeRemount.show();
     reveal.flush();
+    draw();
     reveal.attach(null);
     reveal.attach(afterRemount);
+    draw();
     expect(afterRemount.scrolls).toEqual([{ type: "item", id: "a", align: "start" }]);
     afterRemount.show();
     reveal.flush();
+    draw();
     expect(afterRemount.scrolls).toEqual([
       { type: "item", id: "a", align: "start" },
       { type: "range", id: "a", range, align: "center" },
@@ -245,10 +263,12 @@ describe("createCodeViewFileReveal", () => {
     // Scrolling away before that second pass keeps the user where they went.
     const scrolledAway = viewer(["a"]);
     reveal.request("a", range);
+    draw();
     reveal.cancel();
     reveal.attach(null);
     reveal.attach(scrolledAway);
     reveal.flush();
+    draw();
     expect(scrolledAway.scrolls).toEqual([]);
   });
 });

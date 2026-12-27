@@ -4,6 +4,8 @@ Drive Sunbringer from your phone, browser, or another desktop app while your age
 
 Set the server name in **Settings → Environments → Rename environment**, or run `sunbringer environment name "Studio"` on the host. Devices follow that name unless they have their own alias. To use a different name on one device, edit **Name on this device** there. Clear that field to follow the server again. Running `sunbringer environment name --reset` restores the host's machine name.
 
+Closing the desktop app's last window stops its local server on Windows and Linux. Turn on **Settings → Labs → Keep running in tray** to keep Sunbringer in the system tray instead, where it can still notify you, until you choose **Quit** from the tray icon. On Linux, this needs a desktop with a system tray. Use the [background service](./background-service.md) for unattended access.
+
 ## Pair over a LAN or private network
 
 - **Desktop host**: Enable **Settings → Sharing & access → Network access** (restarts desktop) and create a one-time pairing link.
@@ -110,6 +112,7 @@ Link two Sunbringer machines so agents on one can launch, message, delegate to, 
 
 - **Access boundary**: Agents never get more permissions on the target than the link's access level or their own thread mode. Below Full access, linked agents can only modify threads they started and skip project setup scripts.
 - **Delegation**: Agents can target a linked machine with `delegate_task`, or ask you to link an unlinked machine via an in-thread approval card.
+- **Plain HTTP on a LAN**: A link can use a machine's plain `http://` IP address in a private range (`10.x`, `172.16–31.x`, `192.168.x`) when it is the only kind of address offered. If you also offer an HTTPS or Tailscale address, as picking a machine from the list does when it has one, the link uses only that and never falls back to plain HTTP. Forget an existing encrypted link before switching to plain HTTP. Plain HTTP to any other address or hostname is refused, except loopback and Tailscale addresses. If the server sends its requests through a proxy, add the exact LAN address to `NO_PROXY` (ranges like `192.168.0.0/16` don't work). Otherwise the link's credentials pass through the proxy unencrypted.
 
 ### Read a linked machine's threads
 

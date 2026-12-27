@@ -94,10 +94,7 @@ describe("provider environment helpers", () => {
     expect(
       nextProviderEnvironmentWithFieldValue(
         [{ name: "OPENAI_API_KEY", value: "old-key", sensitive: false }],
-        {
-          name: "OPENAI_API_KEY",
-          label: "OpenAI API key",
-        },
+        { name: "OPENAI_API_KEY" },
         "new-key",
       ),
     ).toEqual([{ name: "OPENAI_API_KEY", value: "new-key", sensitive: true }]);

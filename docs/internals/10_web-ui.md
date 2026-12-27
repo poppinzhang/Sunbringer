@@ -188,3 +188,8 @@ that calls no hook. Lint misses some bailouts, notably `try` with `finally` and
 compiles every file and fails on any skip. Async handlers rarely need `try`: an
 atom command settles into a result, so cleanup can follow the `await`. `useStableCallback` still
 marks handlers that leave a large component, as described above.
+
+A plain call during render is cached by its arguments, even inside an `if` that adjusts state. A
+call that reads the clock or the DOM, such as `if (changed) setHeld(deadlineAfter(delayMs))`, then
+returns its first answer every later time, and nothing reports it. Read inside the updater:
+`setHeld(() => deadlineAfter(delayMs))`.

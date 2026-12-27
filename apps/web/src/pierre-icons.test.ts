@@ -1,6 +1,7 @@
-import { assert, describe, it } from "vite-plus/test";
+import { assert, describe, expect, it } from "vite-plus/test";
 
 import {
+  basenameOfPath,
   hasSpecificPierreIconForFileName,
   resolvePierreIconForEntry,
   syntheticFileNameForLanguageId,
@@ -97,6 +98,28 @@ describe("Pierre file icons", () => {
     assert.equal(
       resolvePierreIconForEntry(syntheticFileNameForLanguageId(dialect), "file")?.name,
       baseIcon,
+    );
+  });
+
+  it.each([
+    ["C:\\repo\\.gitignore", "/repo/.gitignore", "file-tree-builtin-git"],
+    ["C:\\repo\\package.json", "/repo/package.json", "file-tree-builtin-npm"],
+    ["\\\\server\\share\\Dockerfile", "/repo/Dockerfile", "file-tree-builtin-docker"],
+    ["src\\config\\.prettierrc.json", "src/config/.prettierrc.json", "file-tree-builtin-prettier"],
+  ])(
+    "resolves Windows path %s to the same icon as POSIX path %s",
+    (windowsPath, posixPath, expectedIcon) => {
+      expect(resolvePierreIconForEntry(windowsPath, "file")).toEqual(
+        resolvePierreIconForEntry(posixPath, "file"),
+      );
+      expect(resolvePierreIconForEntry(windowsPath, "file")?.name).toBe(expectedIcon);
+    },
+  );
+
+  it("preserves literal backslashes in POSIX paths", () => {
+    expect(basenameOfPath("src/a\\package.json")).toBe("a\\package.json");
+    expect(resolvePierreIconForEntry("/tmp/dir/a\\package.json", "file")?.name).toBe(
+      "file-tree-builtin-json",
     );
   });
 });

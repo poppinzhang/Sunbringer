@@ -510,7 +510,7 @@ it.layer(layerOpenCodeTextGenerationTest)("OpenCodeTextGeneration", (it) => {
               },
             },
             rawText: "secret-org",
-            detail: "The model provider's usage or rate limit was reached. Try again later.",
+            detail: "The model provider's rate limit was reached. Try again later.",
           },
           {
             error: {
@@ -523,7 +523,7 @@ it.layer(layerOpenCodeTextGenerationTest)("OpenCodeTextGeneration", (it) => {
               },
             },
             rawText: "secret-host",
-            detail: "The model provider failed the request (HTTP 503).",
+            detail: "The model service is temporarily busy. Try again shortly.",
           },
           {
             error: { name: "UnknownError", data: { message: "Provider stack trace secret-token" } },

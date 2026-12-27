@@ -15,16 +15,17 @@ export const KimiCodeSettings = makeProviderSettingsSchema(
     ),
     binaryPath: makeBinaryPathSetting("kimi").pipe(
       Schema.annotateKey({
-        title: "Binary path",
-        description: "Path to the Kimi Code (kimi) binary.",
+        title: "Command",
+        description: "Program to run, as a name or a full path.",
         providerSettingsForm: { placeholder: "kimi", clearWhenEmpty: "omit" },
       }),
     ),
     homePath: TrimmedString.pipe(
       Schema.withDecodingDefault(Effect.succeed("")),
       Schema.annotateKey({
-        title: "KIMI_CODE_HOME path",
-        description: "Custom Kimi Code home directory. Keeps sessions and credentials separate.",
+        title: "Config folder",
+        description:
+          "Where Kimi Code keeps its settings, sign-in and sessions. Sets KIMI_CODE_HOME.",
         providerSettingsForm: { placeholder: "~/.kimi-code", clearWhenEmpty: "omit" },
       }),
     ),

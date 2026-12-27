@@ -220,7 +220,7 @@ const probeDeepSeekHarnessCli = Effect.fn("probeDeepSeekHarnessCli")(function* (
       installed: false,
       version: null,
       errorMessage: missing
-        ? "DeepSeek Harness (`dsh`) is not installed. Install `@deepseek-ai/dsh` (requires Node.js 24.9+) or set Binary path."
+        ? "DeepSeek Harness (`dsh`) is not installed. Install `@deepseek-ai/dsh` (requires Node.js 24.9+) or set its command in provider settings."
         : `Failed to run \`${binaryPath} --version\`.`,
     };
   }

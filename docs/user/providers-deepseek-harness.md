@@ -11,9 +11,9 @@ Run [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) (`dsh`) 
    ```
 
 2. Authenticate with one of the two supported methods (they do not fall back to each other):
-   - **DeepSeek API key**: Open **Settings → Providers → Add provider → Show more → DeepSeek Harness**, and paste your key into **DeepSeek API key** (`DEEPSEEK_API_KEY`).
+   - **DeepSeek API key**: Open **Settings → Providers → Add provider → DeepSeek Harness**, and paste your key into **DeepSeek API key** (`DEEPSEEK_API_KEY`).
    - **DeepSeek Harness account login**: Sign in on the server machine using `dsh web` or the DeepSeek Harness desktop app. Sunbringer reuses the login saved in `DSH_HOME` (`~/.dsh` by default).
-3. Enable the provider. Set **Binary path** if `dsh` isn't on the server's `PATH`, or set **DSH_HOME path** to keep sessions and credentials separate across instances.
+3. Enable the provider. Set **Command** if `dsh` isn't on the server's `PATH`, or set **Config folder** (`DSH_HOME`) to keep sessions and credentials separate across instances.
 
 Sunbringer's background status check runs only `dsh --version` so it never creates empty sessions or triggers sign-in prompts. Because that check cannot see your sign-in, the provider is available as soon as `dsh` is installed. Available models load when a session starts, and sign-in is confirmed once a turn completes. If `dsh` reports a credential error, the provider shows as not authenticated; after you sign in or set a key, refresh the provider status and try again.
 

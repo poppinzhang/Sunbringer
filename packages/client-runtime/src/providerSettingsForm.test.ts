@@ -8,12 +8,12 @@ import { sourceControlClients } from "./sourceControlClients.ts";
 import { providerClients } from "./providerClients.ts";
 import {
   deriveProviderSettingsFields,
-  localizeProviderEnvironmentField,
   nextProviderConfigWithFieldValue,
   reconcileRowsDraft,
   seedRowsDraft,
   toCommandArgumentRows,
 } from "./providerSettingsForm.ts";
+import { signInKeyText } from "./providerInstanceSettings.ts";
 import { mSource, type M } from "gt-i18n";
 
 describe("ProviderSettingsForm helpers", () => {
@@ -72,7 +72,7 @@ describe("ProviderSettingsForm helpers", () => {
     ]);
   });
 
-  it("offers both MiniMax account regions and keeps the M Plan key in the secret environment fields", () => {
+  it("offers both MiniMax account regions beside its sign-in, or an M Plan key", () => {
     const definition = providerClients.get(ProviderDriverKind.make("minimaxCode"));
     expect(definition).toBeDefined();
     const fields = deriveProviderSettingsFields(definition!);
@@ -80,14 +80,13 @@ describe("ProviderSettingsForm helpers", () => {
     expect(fields[0]).toMatchObject({
       label: "Account region",
       control: "select",
+      signIn: true,
       options: [
         { label: "Global", value: "global" },
         { label: "Mainland China", value: "cn" },
       ],
     });
-    expect(definition?.environmentFields).toEqual([
-      expect.objectContaining({ name: "MCODE_PROVIDER_API_KEY", sensitive: true }),
-    ]);
+    expect(definition?.signInKey?.name).toBe("MCODE_PROVIDER_API_KEY");
   });
 
   it("resolves every Kimi Code settings and API key string through the translation table", () => {
@@ -103,31 +102,27 @@ describe("ProviderSettingsForm helpers", () => {
     ).toEqual([
       {
         key: "binaryPath",
-        label: "[Binary path]",
-        description: "[Path to the Kimi Code (kimi) binary.]",
+        label: "[Command]",
+        description: "[Program to run, as a name or a full path.]",
       },
       {
         key: "homePath",
-        label: "[KIMI_CODE_HOME path]",
-        description: "[Custom Kimi Code home directory. Keeps sessions and credentials separate.]",
+        label: "[Config folder]",
+        description:
+          "[Where Kimi Code keeps its settings, sign-in and sessions. Sets KIMI_CODE_HOME.]",
       },
     ]);
-    expect(
-      definition!.environmentFields?.map((field) =>
-        localizeProviderEnvironmentField(field, translated),
-      ),
-    ).toEqual([
-      {
-        name: "KIMI_API_KEY",
-        label: "[Kimi API key]",
-        description: "[Use an API key for this instance in place of a Kimi Code subscription.]",
-        placeholder: "[Paste API key]",
-        sensitive: true,
-      },
-    ]);
+    expect(signInKeyText(definition!.signInKey!, translated)).toEqual({
+      name: "KIMI_API_KEY",
+      label: "[Kimi API key]",
+      description: "[Use an API key for this instance in place of a Kimi Code subscription.]",
+      placeholder: "[Paste API key]",
+      action: "[Use API key]",
+      choice: "[Sign in, or use an API key.]",
+    });
   });
 
-  it("resolves every GLM ZCode settings and Coding Plan key string through the translation table", () => {
+  it("resolves every GLM ZCode settings string through the translation table", () => {
     const definition = providerClients.get(ProviderDriverKind.make("glmZcode"));
     expect(definition).toBeDefined();
     // Text missing from the table would come back as authored, without the brackets.
@@ -140,37 +135,16 @@ describe("ProviderSettingsForm helpers", () => {
     ).toEqual([
       {
         key: "binaryPath",
-        label: "[Binary path]",
+        label: "[Command]",
         description: "[Path to the GLM ZCode app bundle, zcode.cjs runtime, or CLI binary.]",
         placeholder: "[ZCode.app or zcode.cjs]",
       },
       {
         key: "homePath",
-        label: "[ZCODE_DATA_BASE_DIR path]",
-        description: "[Custom GLM ZCode data directory. Keeps sessions and settings separate.]",
+        label: "[Config folder]",
+        description: "[Where GLM ZCode keeps its settings and sessions. Sets ZCODE_DATA_BASE_DIR.]",
         // A path, so it stays as authored in every language.
         placeholder: "~/.zcode",
-      },
-    ]);
-    expect(
-      definition!.environmentFields?.map((field) =>
-        localizeProviderEnvironmentField(field, translated),
-      ),
-    ).toEqual([
-      {
-        name: "ZAI_API_KEY",
-        label: "[Z.ai Coding Plan API key]",
-        description:
-          "[Optional. Use a Z.ai international Coding Plan API key instead of signing in.]",
-        placeholder: "[Paste API key]",
-        sensitive: true,
-      },
-      {
-        name: "BIGMODEL_API_KEY",
-        label: "[BigModel Coding Plan API key]",
-        description: "[Optional. Use a BigModel China Coding Plan API key instead of signing in.]",
-        placeholder: "[Paste API key]",
-        sensitive: true,
       },
     ]);
   });

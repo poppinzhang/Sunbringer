@@ -1202,7 +1202,8 @@ describe("DeepSeekHarnessAdapter", () => {
         if (rollback) {
           yield* setMode("full-access");
           yield* worker.drain();
-          const baseline = (yield* orch.getThreadProjection(threadId)).checkpoints.find(
+          const before = yield* orch.getThreadProjection(threadId);
+          const baseline = before.checkpoints.find(
             (checkpoint) => checkpoint.ordinalWithinScope === 0,
           );
           assert.isDefined(baseline);
@@ -1227,14 +1228,13 @@ describe("DeepSeekHarnessAdapter", () => {
           yield* worker.drain();
           const edited = yield* orch.getThreadProjection(threadId);
           assert.equal(edited.runs[0]?.status, "rolled_back");
-          assert.equal(
-            edited.providerThreads[0]?.nativeThreadRef?.nativeId,
-            launches.at(-1)?.newId,
-          );
+          // The next message names the session, which the reopened process creates meanwhile.
+          assert.isNull(edited.providerThreads[0]?.nativeThreadRef);
           assert.equal(launches.at(-1)?.mode, "danger-full-access");
           if (scenario === "rollback kept the selected permissions") {
             const rollbackSession = launches.at(-1)!;
             yield* send(2, "Continue in full access.");
+            yield* send(3, "Stay in full access.");
             const after = yield* orch.getThreadProjection(threadId);
             assert.equal(after.runs.at(-1)?.status, "completed");
             assert.equal(
@@ -1246,8 +1246,10 @@ describe("DeepSeekHarnessAdapter", () => {
             return;
           }
           if (scenario === "a legacy rollback has no recorded creation mode") {
+            // Older servers kept a session through a rollback and did not record its mode.
             const thread = edited.providerThreads[0]!;
-            const { runtimeModeAtCreation: _mode, ...legacyRef } = thread.nativeThreadRef!;
+            const { runtimeModeAtCreation: _mode, ...legacyRef } =
+              before.providerThreads[0]!.nativeThreadRef!;
             yield* (yield* EventSink.EventSinkV2).write({
               events: [
                 {

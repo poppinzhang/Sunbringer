@@ -8,14 +8,13 @@ export const miniMaxCodeClient = defineProviderClient({
   featured: false,
   quotaRequiresUsageAccess: true,
   settingsSchema: MiniMaxCodeSettings,
-  environmentFields: [
-    {
-      name: "MCODE_PROVIDER_API_KEY",
-      label: "M Plan API key",
-      placeholder: "sk-cp-…",
-      sensitive: true,
-    },
-  ],
+  signInKey: {
+    name: "MCODE_PROVIDER_API_KEY",
+    label: "M Plan API key",
+    placeholder: "sk-cp-…",
+    action: "Use API key",
+    choice: "Sign in, or use an API key.",
+  },
   // Source: https://cdn.hailuoai.video/open-hailuo-video-web/public_assets/agent-archon/download/2026-09-25/content-symbol.webp
   icon: {
     image: "provider-minimax-code/src/icon.png",

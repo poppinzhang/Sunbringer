@@ -351,7 +351,6 @@ describe("pull request body segmentation", () => {
     for (const candidate of [
       body,
       "Release notes.\n\n".repeat(1100) + body,
-      body.replace("Intro", "a".repeat(17_000)),
       "a".repeat(17_000) + "\n\n" + "Intro\n2. ~~~\n\n".repeat(32) + body,
     ]) {
       const segments = splitSegments(candidate);

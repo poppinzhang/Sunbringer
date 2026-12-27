@@ -26,11 +26,11 @@ See [Install Sunbringer](./install.md#command-line) for installation.
 
 ## Threads, projects, and workflows
 
-| Command               | Description                                                                                                                                                                                                                                              |
-| --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `sunbringer thread`   | Script threads on the host (`start`, `send`, `show`, `configure`, `settle`, `unsettle`, `list`; supports `--wait`, `--json`, `--worktree`, `--provider`, `--model`, `--option`). See [Host scripts](./outside-agents.md#host-scripts-sunbringer-thread). |
-| `sunbringer project`  | Manage projects on the host (e.g. `sunbringer project add <path> --track <folder>`).                                                                                                                                                                     |
-| `sunbringer workflow` | Start and steer durable workflows (`start`, `list`, `show`, `resume`, `cancel`, `questions`, `signal`, `withdraw`, `hooks`, `store`). See [Workflows](./workflows.md).                                                                                   |
+| Command               | Description                                                                                                                                                                                                                                                         |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `sunbringer thread`   | Script threads on the host (`start`, `send`, `show`, `configure`, `settle`, `unsettle`, `list`; supports `--wait`, `--json`, `--worktree`, `--local`, `--provider`, `--model`, `--option`). See [Host scripts](./outside-agents.md#host-scripts-sunbringer-thread). |
+| `sunbringer project`  | Manage projects on the host (e.g. `sunbringer project add <path> --track <folder>`).                                                                                                                                                                                |
+| `sunbringer workflow` | Start and steer durable workflows (`start`, `list`, `show`, `resume`, `cancel`, `questions`, `signal`, `withdraw`, `hooks`, `store`). See [Workflows](./workflows.md).                                                                                              |
 
 ## Environments, auth, themes, and policy
 

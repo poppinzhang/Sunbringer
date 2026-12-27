@@ -9,11 +9,11 @@ Run [fx](https://fx.sh) in Sunbringer using the fx login and backends configured
    curl -fsSL https://fx.sh/setup.sh | bash
    ```
 2. Run `fx login` on that machine, or sign in from Settings after the next step.
-3. Enable **fx** in **Settings → Providers** and refresh (set **Binary path** if `fx` isn't on `PATH`). To sign in here, choose a backend and **Sign in** in the provider's details.
+3. Enable **fx** in **Settings → Providers** and refresh (set **Command** if `fx` isn't on `PATH`). To sign in here, choose a backend and **Sign in** in the provider's details.
 
 All fx instances on a machine share that machine's fx login.
 
-- **Updates**: Click **Update now** in **Settings → Providers** for standalone (`fx upgrade`) or Homebrew (`fx-agent`) installs. Update mise, MacPorts, Nix, or dev-channel installs manually.
+- **Updates**: Click **Update** in **Settings → Providers** for standalone (`fx upgrade`) or Homebrew (`fx-agent`) installs. Update mise, MacPorts, Nix, or dev-channel installs manually.
 
 ## Backends, models, skills, and MCP
 
