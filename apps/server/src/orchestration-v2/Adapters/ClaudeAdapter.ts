@@ -3138,6 +3138,7 @@ export const CLAUDE_READ_ONLY_T3_MCP_ALLOWED_TOOLS: ReadonlyArray<string> = [
   "mcp__t3-code__sunbringer_worktree_list",
   "mcp__t3-code__sunbringer_project_list",
   "mcp__t3-code__sunbringer_project_read",
+  "mcp__t3-code__sunbringer_project_memory_read",
   "mcp__t3-code__sunbringer_thread_search",
   "mcp__t3-code__sunbringer_preview_list",
   "mcp__t3-code__sunbringer_environment_read",
