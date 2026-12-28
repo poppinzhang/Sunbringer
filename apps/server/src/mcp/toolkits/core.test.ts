@@ -1837,14 +1837,16 @@ it.effect(
         layerOrchestratorServer({
           wrapThreads: () => ({
             listProjectThreads: () => Effect.succeed([unsettled, settled]),
-            getShellSnapshot: () =>
-              Effect.succeed({
-                schemaVersion: 1,
-                snapshotSequence: 1,
-                archivedThreads: [],
-                projects: [],
-                threads: [unsettled, settled],
-              }),
+            readShellSnapshot: () =>
+              Effect.succeed(
+                Effect.succeed({
+                  schemaVersion: 1,
+                  snapshotSequence: 1,
+                  archivedThreads: [],
+                  projects: [],
+                  threads: [unsettled, settled],
+                }),
+              ),
           }),
           getProject: (projectId) =>
             Effect.succeedSome({

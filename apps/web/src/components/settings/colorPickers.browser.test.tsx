@@ -278,6 +278,7 @@ describe("provider accent color picker", () => {
     await userEvent.click(page.getByRole("button", { name: "Add color", exact: true }));
     expect(screen.onCommit).toHaveBeenLastCalledWith("#2563eb");
 
-    expect(byLabel("Change accent color for Codex").style.backgroundColor).toBe("rgb(37, 99, 235)");
+    const swatch = byLabel("Change accent color for Codex").querySelector("span");
+    expect(swatch?.style.backgroundColor).toBe("rgb(37, 99, 235)");
   });
 });
