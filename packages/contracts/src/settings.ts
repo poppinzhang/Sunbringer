@@ -1292,9 +1292,8 @@ export const AUTO_DISPATCH_TASK_GROUPS = [
 ] as const;
 export type AutoDispatchTaskGroup = (typeof AUTO_DISPATCH_TASK_GROUPS)[number];
 
-/** Auto-dispatch groups in display order; the orchestrator hands work to the others. */
-export const AUTO_DISPATCH_GROUPS = ["orchestrator", ...AUTO_DISPATCH_TASK_GROUPS] as const;
-export type AutoDispatchGroup = (typeof AUTO_DISPATCH_GROUPS)[number];
+/** The orchestrator hands work to the other groups. */
+export type AutoDispatchGroup = "orchestrator" | AutoDispatchTaskGroup;
 
 const decodeAutoDispatchAgent = Schema.decodeUnknownOption(ModelSelection);
 const AutoDispatchAgents = Schema.Array(Schema.Unknown).pipe(

@@ -1,9 +1,14 @@
+import {
+  AUTO_DISPATCH_TASK_GROUP_COPY,
+  moveAutoDispatchAgent,
+  setAutoDispatchAgent,
+} from "@t3tools/client-runtime/auto-dispatch";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { ModelSelection } from "@t3tools/contracts/modelSelection";
 import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import type { ServerProvider } from "@t3tools/contracts/server";
 import {
-  AUTO_DISPATCH_GROUPS,
+  AUTO_DISPATCH_TASK_GROUPS,
   type AutoDispatchGroup,
   MAX_AUTO_DISPATCH_GROUP_AGENTS,
   type UnifiedSettings,
@@ -11,7 +16,7 @@ import {
 import { createModelSelection, pickModelSelection } from "@t3tools/shared/model";
 import { useNavigate } from "@tanstack/react-router";
 import * as Equal from "effect/Equal";
-import { msg, T, useGT, useMessages, Var, type Msg } from "gt-react";
+import { T, useGT, useMessages, Var } from "gt-react";
 import { PlusIcon, XIcon } from "lucide-react";
 
 import { cn } from "../../lib/utils";
@@ -46,47 +51,6 @@ import {
   useScopedSettingsMixed,
   useUpdateScopedSettings,
 } from "./useScopedSettings";
-
-type TaskGroup = Exclude<AutoDispatchGroup, "orchestrator">;
-
-const TASK_GROUPS = AUTO_DISPATCH_GROUPS.filter(
-  (group): group is TaskGroup => group !== "orchestrator",
-);
-
-const TASK_GROUP_COPY: Readonly<Record<TaskGroup, { title: string | Msg; description: string }>> = {
-  coding: {
-    title: msg({ context: "auto dispatch model group" })`Coding`,
-    description: msg("Writes, edits, and debugs code."),
-  },
-  uiDesign: {
-    title: msg({ context: "auto dispatch model group" })`UI design`,
-    description: msg("Designs interfaces, layouts, and visual styles."),
-  },
-  writing: {
-    title: msg({ context: "auto dispatch model group" })`Writing`,
-    description: msg("Writes docs, reports, and other text."),
-  },
-  imageProcessing: {
-    title: msg({ context: "auto dispatch model group" })`Image processing`,
-    description: msg("Creates, edits, and analyzes images."),
-  },
-  modeling: {
-    title: msg({ context: "auto dispatch model group" })`Modeling`,
-    description: msg("Builds 3D, data, and system models."),
-  },
-  supervision: {
-    title: msg({ context: "auto dispatch model group" })`Supervision`,
-    description: msg("Reviews the work of other agents and checks the results."),
-  },
-  costOptimization: {
-    title: msg({ context: "auto dispatch model group" })`Cost optimization`,
-    description: msg("Takes simple tasks to keep costs down."),
-  },
-  other: {
-    title: msg({ context: "auto dispatch model group" })`Other tasks`,
-    description: msg("Takes tasks that fit no other group."),
-  },
-};
 
 // The add picker lists models to add, so none of them shows as the current pick.
 const NO_SELECTED_MODELS: ReadonlyArray<ModelSelection> = [];
@@ -214,14 +178,14 @@ export function AutoDispatchSettingsPanel() {
             />
           }
         />
-        {TASK_GROUPS.map((group) => (
+        {AUTO_DISPATCH_TASK_GROUPS.map((group) => (
           <AutoDispatchGroupRow
             key={group}
             editor={editor}
             group={group}
             id={`auto-dispatch-${group}`}
-            title={m(TASK_GROUP_COPY[group].title)}
-            description={m(TASK_GROUP_COPY[group].description)}
+            title={m(AUTO_DISPATCH_TASK_GROUP_COPY[group].title)}
+            description={m(AUTO_DISPATCH_TASK_GROUP_COPY[group].description)}
           />
         ))}
       </SettingsSection>
@@ -287,21 +251,14 @@ function AutoDispatchGroupRow({
             label={gt`${{ group: title }} agent ${{ number: index + 1 }}`}
             removeLabel={gt`Remove ${{ group: title }} agent ${{ number: index + 1 }}`}
             getModelDisabledReason={disabledReasonExcept(index)}
-            onChange={(next) =>
-              save(agents.map((candidate, position) => (position === index ? next : candidate)))
-            }
+            onChange={(next) => save(setAutoDispatchAgent(agents, index, next))}
             onRemove={() => save(agents.filter((_, position) => position !== index))}
             reorder={
               agents.length > 1
                 ? {
                     canMoveUp: index > 0,
                     canMoveDown: index < agents.length - 1,
-                    onMove: (direction) => {
-                      const next = [...agents];
-                      const [moved] = next.splice(index, 1);
-                      if (moved) next.splice(index + direction, 0, moved);
-                      save(next);
-                    },
+                    onMove: (direction) => save(moveAutoDispatchAgent(agents, index, direction)),
                   }
                 : null
             }
@@ -330,7 +287,7 @@ function AutoDispatchGroupRow({
                 ? { onOpenProviderSetup: editor.openProviderSetup }
                 : {})}
               onInstanceModelChange={(instanceId, model) =>
-                save([...agents, createModelSelection(instanceId, model)])
+                save(setAutoDispatchAgent(agents, null, createModelSelection(instanceId, model)))
               }
             />
             {full ? (

@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { CommandId, EnvironmentId, MessageId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import type { QueuedThreadMessage } from "./thread-outbox-model";
 
 const state = vi.hoisted(() => ({
@@ -97,6 +98,14 @@ describe("editing a pending message", () => {
     });
     expect(await editPendingThreadMessage(message)).toBe(true);
     expect(state.held).toEqual({});
+  });
+  it("returns an auto dispatched message to the composer with its agent still picked", async () => {
+    const agent = { instanceId: ProviderInstanceId.make("codex"), model: "gpt-5.4" };
+    const context = { version: 1, records: [], autoDispatch: true } as const;
+    await editPendingThreadMessage({ ...message, modelSelection: agent, context });
+    expect(state.draft).toMatchObject({ modelSelection: agent, autoDispatchPick: agent });
+    await editPendingThreadMessage({ ...message, modelSelection: agent });
+    expect(state.draft).toMatchObject({ modelSelection: agent, autoDispatchPick: null });
   });
   it("does not reclaim a message already being dispatched", async () => {
     state.dispatching = { [message.messageId]: true };

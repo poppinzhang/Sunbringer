@@ -109,8 +109,8 @@ import {
   copyableAttachmentContextRecord,
   previewAnnotationContextReference,
   responseContextReference,
-  withAutoDispatch,
 } from "../../lib/composerContextRecords";
+import { withAutoDispatch } from "@t3tools/client-runtime/auto-dispatch";
 import { environmentServerConfigsAtom, serverEnvironment } from "../../state/server";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { startComposerTurn, threadEnvironment } from "../../state/threads";

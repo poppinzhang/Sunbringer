@@ -1,3 +1,4 @@
+import { isSameAgent } from "@t3tools/client-runtime/auto-dispatch";
 import { rankModelPickerSearch } from "@t3tools/client-runtime/model-search";
 import type { ModelOption, ProviderGroup } from "../../lib/modelOptions";
 import type { ModelSelection } from "@t3tools/contracts/modelSelection";
@@ -49,6 +50,23 @@ export function favoriteCatalogModels(
         ),
     ),
   );
+}
+
+/** Auto dispatch's agents as catalog rows, in its order. An agent missing from the catalog has none. */
+export function autoDispatchCatalogModels(
+  groups: ReadonlyArray<ProviderGroup>,
+  agents: ReadonlyArray<ModelSelection>,
+): ReadonlyArray<ModelOption> {
+  const models = groups.flatMap((group) => group.models);
+  return agents.flatMap((agent) => {
+    const row = models.find(
+      (model) =>
+        isCatalogModelVisible(model) &&
+        (model.key === modelFavoriteKey(agent.instanceId, agent.model) ||
+          isSameAgent(model.selection, agent)),
+    );
+    return row ? [{ ...row, selection: agent }] : [];
+  });
 }
 
 export function pendingModelAfterPress(input: {

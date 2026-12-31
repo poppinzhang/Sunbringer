@@ -3,6 +3,7 @@ export const SETTINGS_PAGE_TARGETS = [
   "SettingsEnvironments",
   "SettingsAccess",
   "SettingsThreads",
+  "SettingsAutoDispatch",
   "SettingsAbout",
   "SettingsArchive",
   "SettingsAppearance",

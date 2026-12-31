@@ -78,8 +78,8 @@ Mobile keeps local copies of draft attachments so you can preview them and queue
 Auto dispatch has one model split your request into subtasks and hand each one to the model
 you chose for that kind of work.
 
-1. In **Settings → Auto dispatch**, turn it on. Add a model under **Orchestration** and add
-   models to the groups you want, such as **Coding** or **Writing**.
+1. In **Settings → Auto dispatch**, turn it on. Add an **Orchestrator model** and add models
+   to the groups you want, such as **Coding** or **Writing**.
 2. Start a new thread. It opens on the first orchestrator in the list. To use another one,
    open the **Sunbringer** tab in the composer's model picker and pick it.
 3. Send your request. The orchestrator starts a subagent for each subtask, runs independent
@@ -88,11 +88,11 @@ you chose for that kind of work.
 Later messages in the same thread go to the orchestrator too. It sends a follow-up on earlier
 work to the subagent that did it, which still has its context, and starts a new subagent for
 new work or another kind of work. The thread keeps its orchestrator when you restart Sunbringer or
-change the models under **Orchestration**. Turning auto dispatch off stops it in every thread.
+change the **Orchestrator model**. Turning auto dispatch off stops it in every thread.
 
 A subtask whose group has no model runs on the **Other tasks** model, or on the orchestrator's
 model when that group is empty too. Picking a model from another tab sends your next messages
-without auto dispatch. Auto dispatch is available on web and desktop.
+without auto dispatch. Auto dispatch is available on web, desktop, and mobile.
 
 List each group's models in the order you want them tried. By default, a new subtask skips a
 model when its reported remaining allowance is below 5%. Change this percentage in

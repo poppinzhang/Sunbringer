@@ -76,6 +76,7 @@ import {
   resolveThreadOutboxDispatchStep,
   resolveThreadOutboxFailureAction,
   resolveQueuedThreadSettings,
+  sentAutoDispatchPick,
   shouldRetryThreadOutboxDelivery,
   threadOutboxRetryDelayMs,
   type QueuedThreadCreation,
@@ -437,6 +438,7 @@ export const recoverEditedCreationAfterDelivery = Effect.fn("ThreadOutbox.recove
       );
       updateComposerDraftSettings(draftKey, {
         ...(kept.modelSelection !== undefined ? { modelSelection: kept.modelSelection } : {}),
+        autoDispatchPick: sentAutoDispatchPick(kept),
         ...(kept.runtimeMode !== undefined ? { runtimeMode: kept.runtimeMode } : {}),
         ...(kept.interactionMode !== undefined ? { interactionMode: kept.interactionMode } : {}),
       });
@@ -554,6 +556,7 @@ export const restoreRejectedQueuedMessage = Effect.fn("ThreadOutbox.restoreRejec
       if (editing()) return yield* withdraw(getComposerDraftSnapshot(draftKey));
       updateComposerDraftSettings(draftKey, {
         ...(queuedMessage.modelSelection ? { modelSelection: queuedMessage.modelSelection } : {}),
+        autoDispatchPick: sentAutoDispatchPick(queuedMessage),
         ...(queuedMessage.runtimeMode ? { runtimeMode: queuedMessage.runtimeMode } : {}),
         ...(queuedMessage.interactionMode
           ? { interactionMode: queuedMessage.interactionMode }

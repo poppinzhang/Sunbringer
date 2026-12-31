@@ -13,6 +13,7 @@ import {
   withRememberedModelOptions,
 } from "../../state/use-model-option-memory";
 import {
+  autoDispatchCatalogModels,
   canCommitPendingModel,
   favoriteCatalogModels,
   pendingModelAfterPress,
@@ -84,6 +85,19 @@ describe("thread settings sheet state", () => {
         new Set([retired.key]),
       ),
     ).toEqual([]);
+  });
+
+  it("lists orchestrator agents with the options auto dispatch sets for them", () => {
+    const listed = modelOption("gpt-5");
+    const agent = { ...listed.selection, options: [{ id: "effort", value: "high" }] };
+    const retired = { ...modelOption("gpt-old"), isRetired: true };
+    const missing = { ...agent, model: "gpt-gone" };
+    expect(
+      autoDispatchCatalogModels(
+        [{ providerKey: "codex", providerLabel: "Codex", models: [retired, listed] }],
+        [missing, retired.selection, agent],
+      ),
+    ).toEqual([{ ...listed, selection: agent }]);
   });
 
   it("restores remembered options when switching models", () => {

@@ -54,6 +54,7 @@ import { SymbolView } from "../../components/ui/AppSymbol";
 import { AppText as Text } from "../../components/ui/AppText";
 import { AppBar } from "../../components/ui/AppBar";
 import { ProviderIcon, ProviderInstanceIcon } from "../../components/ProviderIcon";
+import { SunbringerMark } from "../../components/SunbringerMark";
 import { ThemedSwitch } from "../../components/ui/ThemedSwitch";
 import { themeColorWithAlpha } from "../../lib/mobileTheme";
 import { withUniwind } from "uniwind";
@@ -88,6 +89,7 @@ import {
 import { useQuietThreadStructure } from "../../state/use-thread-detail";
 import { activeComposerDraftKey, useQueuedRunEdit } from "../../state/queued-run-edit";
 import { selectThreadModel } from "../../state/thread-model-selection";
+import { useThreadAutoDispatch } from "../../state/use-thread-auto-dispatch";
 import { useThreadSelection } from "../../state/use-thread-selection";
 import { useSelectedThreadWorktree } from "../../state/use-selected-thread-worktree";
 import { providerWorkspaceSnapshotRefresh } from "../../state/provider-workspace-snapshot-refresh";
@@ -113,6 +115,7 @@ import {
   selectableChoices,
 } from "./thread-settings-options";
 import {
+  autoDispatchCatalogModels,
   canCommitPendingModel,
   favoriteCatalogModels,
   isCatalogModelVisible,
@@ -133,11 +136,14 @@ const THREAD_SETTINGS_CATALOG_LAYOUT_TRANSITION = LinearTransition.duration(180)
 const THREAD_SETTINGS_OPTIONS_LAYOUT_TRANSITION = LinearTransition.duration(180);
 const THREAD_SETTINGS_OPTION_ENTER_TRANSITION = FadeIn.duration(140);
 const THREAD_SETTINGS_OPTION_EXIT_TRANSITION = FadeOut.duration(100);
+const NO_AUTO_DISPATCH_AGENTS: ReadonlyArray<ModelSelection> = [];
 const EMPTY_MODEL_FAVORITES: ReadonlyArray<{
   readonly provider: ProviderInstanceId;
   readonly model: string;
 }> = [];
 const FAVORITES_SECTION_KEY = "section:favorites";
+const AUTO_DISPATCH_SECTION_KEY = "section:auto-dispatch";
+const PRODUCT_NAME = "Sunbringer";
 // Servers that predate `migrateModelPreferences` drop it and keep reporting null favorites.
 const attemptedMigrationGenerations = new Map<EnvironmentId, number>();
 function ProviderHeader(props: {
@@ -222,7 +228,50 @@ function OptionMenu(props: {
     onPress: () => void;
   }>;
   readonly isLast?: boolean;
+  /** Shows the value without letting it change. */
+  readonly locked?: boolean;
 }) {
+  const row = (
+    <View
+      className={cn(
+        "min-h-[48px] flex-row items-center gap-2 ml-[16px] pr-[14px] py-[10px]",
+        !props.isLast && "border-b border-border-subtle",
+      )}
+    >
+      <Text
+        className={cn(
+          "shrink text-base",
+          props.locked ? "text-foreground-muted" : "text-foreground",
+        )}
+        numberOfLines={1}
+      >
+        {props.label}
+      </Text>
+      <View className="grow" />
+      <Text className="shrink text-[15px] text-foreground-muted" numberOfLines={1}>
+        {props.value}
+      </Text>
+      {props.locked ? null : (
+        <SymbolView
+          name={{ ios: "chevron.up.chevron.down", android: "keyboard_arrow_down" }}
+          size={12}
+          tintColorClassName="accent-icon-subtle"
+          type="monochrome"
+        />
+      )}
+    </View>
+  );
+  if (props.locked) {
+    return (
+      <View
+        accessible
+        accessibilityLabel={[props.label, props.value].filter(Boolean).join(", ")}
+        accessibilityState={{ disabled: true }}
+      >
+        {row}
+      </View>
+    );
+  }
   return (
     <Menu
       accessible
@@ -243,26 +292,7 @@ function OptionMenu(props: {
         }
       }}
     >
-      <View
-        className={cn(
-          "min-h-[48px] flex-row items-center gap-2 ml-[16px] pr-[14px] py-[10px]",
-          !props.isLast && "border-b border-border-subtle",
-        )}
-      >
-        <Text className="shrink text-base text-foreground" numberOfLines={1}>
-          {props.label}
-        </Text>
-        <View className="grow" />
-        <Text className="shrink text-[15px] text-foreground-muted" numberOfLines={1}>
-          {props.value}
-        </Text>
-        <SymbolView
-          name={{ ios: "chevron.up.chevron.down", android: "keyboard_arrow_down" }}
-          size={12}
-          tintColorClassName="accent-icon-subtle"
-          type="monochrome"
-        />
-      </View>
+      {row}
     </Menu>
   );
 }
@@ -270,15 +300,29 @@ function OptionMenu(props: {
 function SwitchRow(props: {
   readonly label: string;
   readonly value: boolean;
+  readonly isLast: boolean;
+  readonly locked: boolean;
   readonly onValueChange: (value: boolean) => void;
 }) {
   return (
-    <View className="ml-4 min-h-[48px] flex-row items-center justify-between gap-2 border-b border-border-subtle pr-3.5 py-2">
-      <Text className="shrink text-base text-foreground" numberOfLines={1}>
+    <View
+      className={cn(
+        "ml-4 min-h-[48px] flex-row items-center justify-between gap-2 pr-3.5 py-2",
+        !props.isLast && "border-b border-border-subtle",
+      )}
+    >
+      <Text
+        className={cn(
+          "shrink text-base",
+          props.locked ? "text-foreground-muted" : "text-foreground",
+        )}
+        numberOfLines={1}
+      >
         {props.label}
       </Text>
       <ThemedSwitch
         accessibilityLabel={props.label}
+        disabled={props.locked}
         onValueChange={props.onValueChange}
         value={props.value}
       />
@@ -286,7 +330,16 @@ function SwitchRow(props: {
   );
 }
 
+type PickerAutoDispatch = {
+  /** The orchestrator's agents, listed under their own rail entry above the providers. */
+  readonly agents: ReadonlyArray<ModelSelection>;
+  /** The selected model was picked there, so Auto dispatch sets its options. */
+  readonly active: boolean;
+  readonly onSelect: (agent: ModelSelection) => void;
+};
+
 type ThreadSettingsSessionProps = {
+  readonly autoDispatch?: PickerAutoDispatch;
   readonly environmentId: EnvironmentId | null;
   readonly projectId: ProjectId | null;
   readonly cwd: string | null;
@@ -300,8 +353,9 @@ type ThreadSettingsSessionProps = {
   readonly onClose: () => void;
   readonly restoreSelection?: (selection: ModelSelection) => ModelSelection;
   readonly onUpdateOptionSelections: (selections: ReadonlyArray<ProviderOptionSelection>) => void;
-  readonly runtimeMode: RuntimeMode;
-  readonly onUpdateRuntimeMode: (mode: RuntimeMode) => void;
+  /** Absent where only a model is being chosen, not a thread's settings. */
+  readonly runtimeMode?: RuntimeMode;
+  readonly onUpdateRuntimeMode?: (mode: RuntimeMode) => void;
 };
 
 /** The composer draft the sheet edits: the thread's own, or a queued message being edited. */
@@ -323,9 +377,12 @@ type ThreadSettingsSessionValue = {
   readonly pendingHiddenKeys: ReadonlySet<string>;
   readonly manageHidden: boolean;
   readonly setManageHidden: (value: boolean) => void;
-  readonly runtimeMode: RuntimeMode;
+  /** The orchestrator's agents this picker can choose, as catalog rows. */
+  readonly autoDispatchModels: ReadonlyArray<ModelOption>;
+  readonly autoDispatchActive: boolean;
+  readonly runtimeMode: RuntimeMode | undefined;
   readonly runtimeModeChoices: ReadonlyArray<RuntimeModeChoice>;
-  readonly onUpdateRuntimeMode: (mode: RuntimeMode) => void;
+  readonly onUpdateRuntimeMode: ((mode: RuntimeMode) => void) | undefined;
   readonly displayedDescriptors: ReadonlyArray<ProviderOptionDescriptor>;
   readonly promptTraits: ReturnType<typeof getPromptControlledTraits>;
   readonly displayedModelSelection: ModelSelection | null;
@@ -338,6 +395,7 @@ type ThreadSettingsSessionValue = {
   readonly applyOptionChange: (id: string, value: string | boolean) => void;
   readonly isApplied: (option: ModelOption) => boolean;
   readonly pressModel: (option: ModelOption) => void;
+  readonly pressAutoDispatchModel: (option: ModelOption) => void;
   readonly setSearchQuery: (query: string) => void;
   readonly toggleProvider: (providerKey: string) => void;
   /** The provider whose catalog for this folder the picker keeps fresh. */
@@ -425,17 +483,25 @@ function ThreadSettingsSessionProvider(
       modelFavoriteKey(favorite.provider, resolveModelFavoriteSlug(catalogProviders, favorite)),
     ),
   );
+  const autoDispatchModels = autoDispatchCatalogModels(
+    props.providerGroups,
+    props.autoDispatch?.agents ?? NO_AUTO_DISPATCH_AGENTS,
+  );
+  const autoDispatchActive = props.autoDispatch?.active === true;
   const [railChoice, setRailChoice] = useState<string>();
   const rail =
     railChoice === FAVORITES_SECTION_KEY ||
+    (railChoice === AUTO_DISPATCH_SECTION_KEY && autoDispatchModels.length > 0) ||
     (railChoice !== undefined && providerGroups.some((group) => group.providerKey === railChoice))
       ? railChoice
-      : favoriteCatalogModels(providerGroups, favoriteKeys).length > 0
-        ? FAVORITES_SECTION_KEY
-        : (providerGroups.find((group) => group.providerKey === props.selectedModel?.instanceId)
-            ?.providerKey ??
-          providerGroups[0]?.providerKey ??
-          FAVORITES_SECTION_KEY);
+      : autoDispatchActive && autoDispatchModels.length > 0
+        ? AUTO_DISPATCH_SECTION_KEY
+        : favoriteCatalogModels(providerGroups, favoriteKeys).length > 0
+          ? FAVORITES_SECTION_KEY
+          : (providerGroups.find((group) => group.providerKey === props.selectedModel?.instanceId)
+              ?.providerKey ??
+            providerGroups[0]?.providerKey ??
+            FAVORITES_SECTION_KEY);
   const toggleFavorite = async (option: ModelOption) => {
     const environmentId = props.environmentId;
     if (!favoritesLoaded || !environmentId) return;
@@ -550,10 +616,10 @@ function ThreadSettingsSessionProvider(
     appliedRuntimeModeLimits,
     messages,
   );
-  const compatibleRuntimeMode = compatibleRuntimeModeForChoices(
-    props.runtimeMode,
-    runtimeModeChoices,
-  );
+  const compatibleRuntimeMode =
+    props.runtimeMode === undefined
+      ? undefined
+      : compatibleRuntimeModeForChoices(props.runtimeMode, runtimeModeChoices);
 
   const applyOptionChange = (id: string, value: string | boolean) => {
     const descriptor = displayedDescriptors.find((entry) => entry.id === id);
@@ -586,10 +652,20 @@ function ThreadSettingsSessionProvider(
     });
   };
 
+  const keepRuntimeModeCompatible = (option: ModelOption) => {
+    if (props.runtimeMode === undefined) return;
+    const mode = compatibleRuntimeModeForChoices(
+      props.runtimeMode,
+      runtimeModeChoicesForSupportedModes(option.supportedRuntimeModes),
+    );
+    if (mode !== props.runtimeMode) props.onUpdateRuntimeMode?.(mode);
+  };
+
   const pressModel = (option: ModelOption) => {
     const selection = pendingModelAfterPress({
       pressed: option,
-      pressedIsApplied: isApplied(option),
+      // Picking the shown model outside its tab leaves auto dispatch.
+      pressedIsApplied: isApplied(option) && !autoDispatchActive,
       restoreSelection: props.restoreSelection,
     });
     if (selection && !canCommitPendingModel(selection, props.providerGroups)) {
@@ -602,12 +678,15 @@ function ThreadSettingsSessionProvider(
     void Haptics.selectionAsync();
     if (selection) {
       props.onSelectModel(selection);
-      const mode = compatibleRuntimeModeForChoices(
-        props.runtimeMode,
-        runtimeModeChoicesForSupportedModes(selection.supportedRuntimeModes),
-      );
-      if (mode !== props.runtimeMode) props.onUpdateRuntimeMode(mode);
+      keepRuntimeModeCompatible(selection);
     }
+    props.onClose();
+  };
+
+  const pressAutoDispatchModel = (option: ModelOption) => {
+    void Haptics.selectionAsync();
+    props.autoDispatch?.onSelect(option.selection);
+    keepRuntimeModeCompatible(option);
     props.onClose();
   };
 
@@ -615,7 +694,9 @@ function ThreadSettingsSessionProvider(
   // Like the web picker's open tab: scanning every provider would spawn a probe per provider.
   const providerInstanceId = props.selectedModel?.instanceId;
   const scannedInstanceId =
-    rail === FAVORITES_SECTION_KEY ? providerInstanceId : ProviderInstanceId.make(rail);
+    rail === FAVORITES_SECTION_KEY || rail === AUTO_DISPATCH_SECTION_KEY
+      ? providerInstanceId
+      : ProviderInstanceId.make(rail);
   const workspaceScan =
     props.cwd && scannedInstanceId ? { instanceId: scannedInstanceId, cwd: props.cwd } : null;
 
@@ -623,6 +704,8 @@ function ThreadSettingsSessionProvider(
     environmentId,
     ...(providerInstanceId ? { providerInstanceId } : {}),
     providerGroups,
+    autoDispatchModels,
+    autoDispatchActive,
     canManageHidden,
     manageHidden,
     setManageHidden: setShowHidden,
@@ -643,6 +726,7 @@ function ThreadSettingsSessionProvider(
     applyOptionChange,
     isApplied,
     pressModel,
+    pressAutoDispatchModel,
     rail,
     selectRail: setRailChoice,
     setSearchQuery,
@@ -701,6 +785,8 @@ type ThreadSettingsCatalogItem =
       readonly key: string;
       readonly option: ModelOption;
       readonly showProvider?: boolean;
+      /** Picking this row sends messages by auto dispatch. */
+      readonly autoDispatch?: boolean;
     }
   | {
       readonly kind: "notice";
@@ -719,9 +805,12 @@ type ThreadSettingsCatalogItem =
 function ThreadSettingsModelListRow(props: {
   readonly option: ModelOption;
   readonly showProvider?: boolean | undefined;
+  readonly autoDispatch?: boolean | undefined;
 }) {
   const session = useThreadSettingsSession();
-  const onPress = () => session.pressModel(props.option);
+  const autoDispatch = props.autoDispatch === true;
+  const onPress = () =>
+    autoDispatch ? session.pressAutoDispatchModel(props.option) : session.pressModel(props.option);
 
   return (
     <ModelRow
@@ -737,7 +826,7 @@ function ThreadSettingsModelListRow(props: {
       hiddenUpdatePending={session.pendingHiddenKeys.has(props.option.key)}
       option={props.option}
       showProvider={props.showProvider === true}
-      selected={session.isApplied(props.option)}
+      selected={session.isApplied(props.option) && (!autoDispatch || session.autoDispatchActive)}
     />
   );
 }
@@ -824,6 +913,16 @@ function buildThreadSettingsCatalogItems(
   const searching = session.searchQuery.trim().length > 0;
   const groups = session.providerGroups;
   const items: ThreadSettingsCatalogItem[] = [];
+  if (!searching && session.rail === AUTO_DISPATCH_SECTION_KEY) {
+    items.push({ kind: "header", key: AUTO_DISPATCH_SECTION_KEY });
+    items.push(
+      ...modelItems(session.autoDispatchModels, true).map((item) => ({
+        ...item,
+        autoDispatch: true,
+      })),
+    );
+    return items;
+  }
   if (searching || session.rail === FAVORITES_SECTION_KEY) {
     const models = searching
       ? searchCatalogModels(groups, session.searchQuery, session.favoriteKeys)
@@ -878,6 +977,11 @@ function ThreadSettingsOptionsItem(props: {
         .get(session.environmentId)
         ?.providers.find((provider) => provider.instanceId === session.providerInstanceId) ?? null)
     : null;
+  const { runtimeMode, onUpdateRuntimeMode } = session;
+  const locked = session.autoDispatchActive;
+  if (runtimeMode === undefined && session.displayedDescriptors.length === 0) return null;
+  const isLastRow = (index: number) =>
+    runtimeMode === undefined && index === session.displayedDescriptors.length - 1;
 
   return (
     <View className="px-[10px] pt-[10px] pb-[12px]">
@@ -891,12 +995,17 @@ function ThreadSettingsOptionsItem(props: {
             {`· ${session.currentModelLabel}`}
           </Text>
         ) : null}
+        {locked && session.displayedDescriptors.length > 0 ? (
+          <Text className="ml-auto shrink-0 pr-1.5 text-xs text-foreground-muted">
+            {gt`Set in Auto dispatch.`}
+          </Text>
+        ) : null}
       </View>
       <Animated.View
         className="overflow-hidden rounded-2xl bg-grouped-card"
         layout={THREAD_SETTINGS_OPTIONS_LAYOUT_TRANSITION}
       >
-        {session.displayedDescriptors.map((descriptor) => {
+        {session.displayedDescriptors.map((descriptor, index) => {
           if (descriptor.type === "select") {
             const primary = descriptor.id === session.promptTraits.primarySelectDescriptor?.id;
             const controlled = primary && session.promptTraits.ultrathinkPromptControlled;
@@ -917,6 +1026,8 @@ function ThreadSettingsOptionsItem(props: {
                 layout={THREAD_SETTINGS_OPTIONS_LAYOUT_TRANSITION}
               >
                 <OptionMenu
+                  locked={locked}
+                  isLast={isLastRow(index)}
                   label={descriptor.label}
                   value={
                     controlled
@@ -955,6 +1066,8 @@ function ThreadSettingsOptionsItem(props: {
               layout={THREAD_SETTINGS_OPTIONS_LAYOUT_TRANSITION}
             >
               <SwitchRow
+                locked={locked}
+                isLast={isLastRow(index)}
                 label={descriptor.label}
                 value={descriptor.currentValue ?? false}
                 onValueChange={(value) => session.applyOptionChange(descriptor.id, value)}
@@ -962,26 +1075,28 @@ function ThreadSettingsOptionsItem(props: {
             </Animated.View>
           );
         })}
-        <Animated.View layout={THREAD_SETTINGS_OPTIONS_LAYOUT_TRANSITION}>
-          <OptionMenu
-            isLast
-            label={gt({ context: "agent permission mode setting" })`Runtime`}
-            value={(() => {
-              const label = session.runtimeModeChoices.find(
-                (choice) => choice.mode === session.runtimeMode,
-              )?.label;
-              return label === undefined ? undefined : m(label);
-            })()}
-            choices={session.runtimeModeChoices.map((choice) => ({
-              id: choice.mode,
-              label: m(choice.label),
-              description: choice.disabledReason ?? m(choice.description),
-              disabled: choice.disabledReason !== undefined,
-              selected: choice.mode === session.runtimeMode,
-              onPress: () => session.onUpdateRuntimeMode(choice.mode),
-            }))}
-          />
-        </Animated.View>
+        {runtimeMode === undefined ? null : (
+          <Animated.View layout={THREAD_SETTINGS_OPTIONS_LAYOUT_TRANSITION}>
+            <OptionMenu
+              isLast
+              label={gt({ context: "agent permission mode setting" })`Runtime`}
+              value={(() => {
+                const label = session.runtimeModeChoices.find(
+                  (choice) => choice.mode === runtimeMode,
+                )?.label;
+                return label === undefined ? undefined : m(label);
+              })()}
+              choices={session.runtimeModeChoices.map((choice) => ({
+                id: choice.mode,
+                label: m(choice.label),
+                description: choice.disabledReason ?? m(choice.description),
+                disabled: choice.disabledReason !== undefined,
+                selected: choice.mode === runtimeMode,
+                onPress: () => onUpdateRuntimeMode?.(choice.mode),
+              }))}
+            />
+          </Animated.View>
+        )}
       </Animated.View>
     </View>
   );
@@ -991,6 +1106,9 @@ function ModelRail() {
   const gt = useGT();
   const session = useThreadSettingsSession();
   const choices = [
+    ...(session.autoDispatchModels.length > 0
+      ? [{ key: AUTO_DISPATCH_SECTION_KEY, label: PRODUCT_NAME, model: undefined }]
+      : []),
     {
       key: FAVORITES_SECTION_KEY,
       label: gt({ context: "section heading for favorite models" })`Favorites`,
@@ -1047,6 +1165,11 @@ function ModelRail() {
                     />
                   )}
                 </View>
+              ) : key === AUTO_DISPATCH_SECTION_KEY ? (
+                <SunbringerMark
+                  colorClassName={selected ? "accent-foreground" : "accent-foreground-muted"}
+                  size={24}
+                />
               ) : (
                 <SymbolView
                   name="star.fill"
@@ -1163,7 +1286,10 @@ function ThreadSettingsMainContent(props: {
   const pinsOptions =
     !searching && height >= Math.max(400, 200 + session.displayedDescriptors.length * 50);
   const showModel = !catalogItems.some(
-    (item) => item.kind === "model" && session.isApplied(item.option),
+    (item) =>
+      item.kind === "model" &&
+      session.isApplied(item.option) &&
+      (item.autoDispatch !== true || session.autoDispatchActive),
   );
   const listItems =
     searching || pinsOptions
@@ -1189,6 +1315,8 @@ function ThreadSettingsMainContent(props: {
               iconUrl={model.providerIconUrl}
               size={15}
             />
+          ) : item.key === AUTO_DISPATCH_SECTION_KEY ? (
+            <SunbringerMark colorClassName="accent-foreground-muted" size={15} />
           ) : (
             <SymbolView
               name="star.fill"
@@ -1198,8 +1326,10 @@ function ThreadSettingsMainContent(props: {
             />
           )}
           <Text className="shrink text-xs font-t3-semibold text-foreground-muted" numberOfLines={1}>
-            {item.group?.providerLabel ??
-              gt({ context: "section heading for favorite models" })`Favorites`}
+            {item.key === AUTO_DISPATCH_SECTION_KEY
+              ? gt`Auto dispatch`
+              : (item.group?.providerLabel ??
+                gt({ context: "section heading for favorite models" })`Favorites`)}
           </Text>
         </View>
       );
@@ -1224,7 +1354,13 @@ function ThreadSettingsMainContent(props: {
       return <ThreadSettingsSubProviderListHeader item={item} />;
     }
     if (item.kind === "model") {
-      return <ThreadSettingsModelListRow option={item.option} showProvider={item.showProvider} />;
+      return (
+        <ThreadSettingsModelListRow
+          option={item.option}
+          showProvider={item.showProvider}
+          autoDispatch={item.autoDispatch}
+        />
+      );
     }
     if (item.kind === "notice") {
       return <Text className="mx-8 mt-2 text-xs text-foreground-muted">{item.text}</Text>;
@@ -1369,6 +1505,14 @@ export function ExistingThreadSettingsRouteScreen({
   const draftSettings = useComposerDraftSettings(draftKey);
   const threadDraftSettings = useComposerDraftSettings(threadKey);
   const prompt = useComposerDraft(draftKey).text;
+  const autoDispatch = useThreadAutoDispatch({
+    threadRef: selectedThreadDetailRef,
+    projectId: selectedThread?.projectId ?? null,
+    settings: selectedEnvironmentRuntime?.serverConfig?.settings,
+    edit: draftKey === threadKey ? null : queuedRunEdit,
+    pick: draftSettings.autoDispatchPick,
+    shown: draftSettings.modelSelection ?? selectedThread?.modelSelection ?? null,
+  });
 
   if (!selectedThread) {
     return <View className="flex-1 bg-sheet" />;
@@ -1391,12 +1535,17 @@ export function ExistingThreadSettingsRouteScreen({
     lockedProviderInstanceId,
     selectedThread.projectId,
   );
-  const updateModelSelection = (selection: ModelSelection) =>
-    selectThreadModel(route.params, selection, m);
+  // Without agents there is no auto dispatch to leave, so the pick stays unset.
+  const leftAutoDispatch = autoDispatch.agents.length > 0 ? null : undefined;
 
   return (
     <ThreadSettingsPickerScreen
       key={draftKey}
+      autoDispatch={{
+        agents: autoDispatch.agents,
+        active: autoDispatch.active,
+        onSelect: (agent) => selectThreadModel(route.params, agent, m, agent),
+      }}
       environmentId={selectedThread.environmentId}
       projectId={selectedThread.projectId}
       cwd={selectedThreadCwd}
@@ -1409,13 +1558,13 @@ export function ExistingThreadSettingsRouteScreen({
       onSelectModel={(option) => {
         const selection = withStoredThreadModelOptions(option, selectedThread.modelSelection);
         rememberModelOptions(selection);
-        updateModelSelection(selection);
+        selectThreadModel(route.params, selection, m, leftAutoDispatch);
       }}
       restoreSelection={withRememberedModelOptions}
       onUpdateOptionSelections={(options) => {
         const selection = { ...modelSelection, options };
         rememberModelOptions(selection);
-        updateModelSelection(selection);
+        selectThreadModel(route.params, selection, m);
       }}
       runtimeMode={threadDraftSettings.runtimeMode ?? selectedThread.runtimeMode}
       onUpdateRuntimeMode={(runtimeMode) => updateComposerDraftSettings(threadKey, { runtimeMode })}
@@ -1430,6 +1579,11 @@ export function NewTaskThreadSettingsRouteScreen() {
 
   return (
     <ThreadSettingsPickerScreen
+      autoDispatch={{
+        agents: flow.autoDispatchAgents,
+        active: flow.autoDispatchActive,
+        onSelect: flow.selectAutoDispatchAgent,
+      }}
       environmentId={flow.selectedEnvironmentId}
       projectId={flow.selectedProject?.id ?? null}
       cwd={flow.workspaceCwd}

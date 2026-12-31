@@ -1,3 +1,4 @@
+import { AUTO_DISPATCH_TASK_GROUP_COPY } from "@t3tools/client-runtime/auto-dispatch";
 import { languageSearchTerms } from "@t3tools/client-runtime/locales";
 import { foldSearchQuery, rankSearchItems, scoreSearchTerms } from "@t3tools/shared/paletteSearch";
 import { mSource, msg, type Msg } from "gt-react-native";
@@ -183,6 +184,18 @@ const SETTINGS_SEARCH_TERMS = {
     msg({ context: "settings search keyword" })`usage limits`,
     msg({ context: "settings search keyword" })`auto-resume`,
     msg({ context: "settings search keyword" })`thread behavior`,
+  ],
+  SettingsAutoDispatch: [
+    msg("Orchestrator model"),
+    msg("Model groups"),
+    msg("Minimum usage left"),
+    msg("Allow spending credits"),
+    msg({ context: "settings search keyword" })`agents`,
+    msg({ context: "settings search keyword" })`subagents`,
+    msg({ context: "settings search keyword" })`models`,
+    msg({ context: "settings search keyword" })`usage limits`,
+    msg({ context: "settings search keyword" })`quota`,
+    ...Object.values(AUTO_DISPATCH_TASK_GROUP_COPY).map(({ title }) => title),
   ],
   SettingsFollowUp: [
     msg({ context: "settings search keyword" })`follow-ups`,

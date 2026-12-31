@@ -23,6 +23,7 @@ import {
   RUNTIME_MODE_CHOICES,
   withManagedRuntimeModeLimits,
 } from "../threads/thread-settings-options";
+import { AutoDispatchSettingsSections } from "./AutoDispatchSettingsSections";
 import { SettingsScreen } from "./components/SettingsScreen";
 import { useSettingsEnvironmentMenu } from "./components/SettingsEnvironmentFilterHeader";
 import { BranchNamingSettings } from "./components/BranchNamingSettings";
@@ -55,10 +56,11 @@ import {
   supportsSharedSettingsSync,
 } from "@t3tools/client-runtime/state/shared-settings";
 
-type SettingsPage = "threads" | "source-control" | "worktrees" | "maintenance";
+type SettingsPage = "threads" | "auto-dispatch" | "source-control" | "worktrees" | "maintenance";
 
 const PAGE_TITLES: Record<SettingsPage, string | Msg> = {
   threads: msg({ context: "settings page title" })`Threads`,
+  "auto-dispatch": msg("Auto dispatch"),
   "source-control": msg("Source control & issues"),
   worktrees: msg("Worktrees"),
   maintenance: msg("Maintenance"),
@@ -74,6 +76,12 @@ const PAGE_PROJECT_KEYS: Record<SettingsPage, readonly ProjectScopedServerSettin
     "projectMemoryModelSelection",
     "sidebarAutoSettleOnMerge",
     "sidebarAutoSettleAfterDays",
+  ],
+  "auto-dispatch": [
+    "autoDispatchEnabled",
+    "autoDispatch",
+    "autoDispatchMinRemainingPercent",
+    "autoDispatchAllowCredits",
   ],
   "source-control": ["defaultAutoPull", "removeAgentCreditsOnMerge"],
   worktrees: [
@@ -180,6 +188,10 @@ function planServerSettingsWrites(
 
 export function SettingsThreadsRouteScreen() {
   return <ServerSettingsDetail page="threads" />;
+}
+
+export function SettingsAutoDispatchRouteScreen() {
+  return <ServerSettingsDetail page="auto-dispatch" />;
 }
 
 export function SettingsEnvironmentSourceControlRouteScreen() {
@@ -556,6 +568,16 @@ function ServerSettingsDetail(props: { readonly page: SettingsPage }) {
                   </SettingsSection>
                 ) : null}
               </>
+            ) : null}
+
+            {props.page === "auto-dispatch" ? (
+              <AutoDispatchSettingsSections
+                targets={displayTargets}
+                pending={pendingWrites > 0}
+                disabledFor={disabledFor}
+                managedSubtitle={managedSubtitle}
+                write={write}
+              />
             ) : null}
 
             {props.page === "source-control" ? (

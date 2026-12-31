@@ -18,6 +18,7 @@ import {
 } from "@t3tools/contracts/providerPolicy";
 import { readEnvironmentScope } from "./session";
 import { useAtomValue } from "@effect/atom-react";
+import { withAutoDispatch } from "@t3tools/client-runtime/auto-dispatch";
 import { compactBeforeSendTokens } from "@t3tools/client-runtime/state/context-window";
 import { threadRuntimeIsActive } from "@t3tools/client-runtime/state/shell";
 import {
@@ -108,6 +109,7 @@ import {
   scheduleUnusedComposerAttachmentCleanup,
   setComposerDraftText,
   setFreshSessionPending,
+  updateComposerDraftSettings,
   useComposerDraft,
   useComposerDraftSettings,
 } from "./use-composer-drafts";
@@ -146,6 +148,7 @@ import {
   useSelectedThreadOutline,
   useThreadStructureValue,
 } from "./use-thread-detail";
+import { useThreadAutoDispatch } from "./use-thread-auto-dispatch";
 import { useThreadSelection } from "./use-thread-selection";
 import { enqueueThreadOutboxMessage } from "./thread-outbox";
 import { hasComposerDraftOperations } from "./composerDraftOperations";
@@ -387,6 +390,14 @@ export function useThreadComposerState(input: {
     ? resolveThreadModelSelection(serverConfig, selectedThread)
     : null;
   const modelSelection = selectedDraft.modelSelection ?? threadModelSelection;
+  const autoDispatch = useThreadAutoDispatch({
+    threadRef: selectedThreadDetailRef,
+    projectId: selectedThread?.projectId ?? null,
+    settings: serverConfig?.settings,
+    edit: queuedRunEdit,
+    pick: selectedDraft.autoDispatchPick,
+    shown: modelSelection,
+  });
   const handoffSelection = isModelSelectionUnavailable(
     serverConfig,
     modelSelection,
@@ -659,6 +670,7 @@ export function useThreadComposerState(input: {
       draftContext: draft.context,
       draftAttachments: draft.attachments,
       uploaded: prepared.value.attachments,
+      autoDispatchPick: draft.autoDispatchPick,
     });
     const result = await editQueuedRun({
       environmentId: thread.environmentId,
@@ -947,6 +959,7 @@ export function useThreadComposerState(input: {
         current.text !== draft.text ||
         JSON.stringify(current.context) !== JSON.stringify(draft.context) ||
         JSON.stringify(current.modelSelection) !== JSON.stringify(draft.modelSelection) ||
+        JSON.stringify(current.autoDispatchPick) !== JSON.stringify(draft.autoDispatchPick) ||
         current.runtimeMode !== draft.runtimeMode ||
         current.interactionMode !== draft.interactionMode ||
         current.attachments.length !== attachments.length ||
@@ -998,7 +1011,10 @@ export function useThreadComposerState(input: {
       commandId: CommandId.make(metadata.commandId),
       text,
       attachments,
-      context: draft.context,
+      context: withAutoDispatch(
+        draft.context,
+        autoDispatch.agentFor(draft.autoDispatchPick, modelSelection) !== null,
+      ),
       modelSelection,
       runtimeMode: draft.runtimeMode ?? thread.runtimeMode,
       interactionMode: DEFAULT_PROVIDER_INTERACTION_MODE,
@@ -1012,6 +1028,8 @@ export function useThreadComposerState(input: {
     });
     clearComposerDraftContent(threadKey, { deferAttachmentCleanup: true });
     if (freshContext) setFreshSessionPending(threadKey, false);
+    // The sent message now says whether the thread auto dispatches.
+    updateComposerDraftSettings(threadKey, { autoDispatchPick: undefined });
     enqueuePromise.then(
       () => {
         // A toggle made while this send was in flight belongs to the next message.
@@ -1031,6 +1049,7 @@ export function useThreadComposerState(input: {
         });
         appendComposerDraftAttachments(threadKey, attachments, { restore: true });
         if (freshContext) setFreshSessionPending(threadKey, true);
+        updateComposerDraftSettings(threadKey, { autoDispatchPick: draft.autoDispatchPick });
         setThreadComposerError(
           threadKey,
           errorDisplayMessage(error, resolve) ?? resolve(msg("Failed to save the queued message.")),
@@ -1183,6 +1202,7 @@ export function useThreadComposerState(input: {
     cancelQueuedRunEdit,
     onRemoveQueuedEditAttachment,
     modelSelection,
+    autoDispatchActive: autoDispatch.active,
     pendingHandoff,
     canSwitchThreadProvider,
     runtimeMode,

@@ -2780,6 +2780,31 @@ describe("mobile composer drafts", () => {
     });
   });
 
+  it("saves an auto dispatch pick, and leaving it, with the draft until its model clears", () => {
+    const agent = { instanceId: ProviderInstanceId.make("codex"), model: "gpt-5.4" };
+    for (const autoDispatchPick of [agent, null]) {
+      const { drafts } = decodePersistedComposerState({
+        schemaVersion: 1,
+        drafts: {
+          "environment-1:thread-1": {
+            text: "send this",
+            attachments: [],
+            modelSelection: agent,
+            autoDispatchPick,
+          },
+        },
+      });
+      expect(drafts["environment-1:thread-1"]).toMatchObject({ autoDispatchPick });
+      const sent = clearComposerDraftContentState(drafts, "environment-1:thread-1");
+      expect(sent["environment-1:thread-1"]).toMatchObject({ text: "", autoDispatchPick });
+      expect(
+        clearComposerDraftContentState(drafts, "environment-1:thread-1", {
+          clearModelSelection: true,
+        }),
+      ).toEqual({});
+    }
+  });
+
   it("drops another environment's upload stamp when a draft moves across machines", () => {
     const uploadedElsewhere: DraftComposerAttachment = {
       id: "image-1",

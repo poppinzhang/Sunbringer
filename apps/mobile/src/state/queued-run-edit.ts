@@ -1,3 +1,4 @@
+import { withAutoDispatch } from "@t3tools/client-runtime/auto-dispatch";
 import { withoutVoiceReferences } from "@t3tools/client-runtime/user-message";
 import type { MessageId, RunId } from "@t3tools/contracts/baseSchemas";
 import type { ChatAttachment, UploadChatAttachment } from "@t3tools/contracts/chatAttachment";
@@ -120,9 +121,11 @@ function exitQueuedRunEdit(threadKey: string, edit: QueuedRunEdit): void {
   const importing = hasComposerAttachmentImports(editDraftKey);
   const editRestorable =
     recoveredText.trim().length > 0 || editDraft.attachments.length > 0 || importing;
+  // A pick can also switch auto dispatch on or off for the same model.
   const modelChanged =
-    editDraft.modelSelection !== undefined &&
-    !Equal.equals(editDraft.modelSelection, edit.modelSelection);
+    editDraft.autoDispatchPick !== undefined ||
+    (editDraft.modelSelection !== undefined &&
+      !Equal.equals(editDraft.modelSelection, edit.modelSelection));
   const recovery = resolveQueuedEditExit({
     editChanged:
       modelChanged ||
@@ -139,7 +142,10 @@ function exitQueuedRunEdit(threadKey: string, edit: QueuedRunEdit): void {
   });
   if (recovery === "kept") {
     if (modelChanged)
-      updateComposerDraftSettings(threadKey, { modelSelection: editDraft.modelSelection });
+      updateComposerDraftSettings(threadKey, {
+        modelSelection: editDraft.modelSelection,
+        autoDispatchPick: editDraft.autoDispatchPick,
+      });
     // The merge publishes the draft before writing it, so a failed write only delays persistence to the next one.
     mergeComposerDraftContent(threadKey, {
       text: recoveredText,
@@ -265,6 +271,7 @@ export function resolveQueuedEditPayload(input: {
   readonly draftContext: OrchestrationMessageContext | undefined;
   readonly draftAttachments: ReadonlyArray<{ readonly id: string }>;
   readonly uploaded: ReadonlyArray<ChatAttachment | UploadChatAttachment>;
+  readonly autoDispatchPick?: ModelSelection | null | undefined;
 }): {
   readonly attachments: ReadonlyArray<ChatAttachment | UploadChatAttachment>;
   readonly context: OrchestrationMessageContext | undefined;
@@ -288,10 +295,16 @@ export function resolveQueuedEditPayload(input: {
       (record) => !("attachmentId" in record) || liveIds.has(record.attachmentId),
     ),
   );
-  // An omitted context keeps the message's old records, so clearing the last one is sent explicitly.
+  const wasAutoDispatched = input.edit.context?.autoDispatch === true;
+  const autoDispatch =
+    input.autoDispatchPick === undefined ? wasAutoDispatched : input.autoDispatchPick !== null;
+  // An omitted context keeps the message's old one, so clearing any of it is sent explicitly.
   const clearsRecords = records.length === 0 && (input.edit.context?.records.length ?? 0) > 0;
   return {
     attachments,
-    context: records.length > 0 || clearsRecords ? { version: 1, records } : undefined,
+    context:
+      records.length > 0 || clearsRecords || autoDispatch !== wasAutoDispatched
+        ? withAutoDispatch({ version: 1, records }, autoDispatch)
+        : undefined,
   };
 }

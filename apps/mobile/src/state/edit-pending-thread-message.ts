@@ -8,6 +8,7 @@ import {
   threadOutboxRevision,
   type QueuedThreadMessage,
 } from "./thread-outbox";
+import { sentAutoDispatchPick } from "./thread-outbox-model";
 import { removeThreadOutboxMessage } from "./thread-outbox-removal";
 import {
   flushComposerDrafts,
@@ -60,6 +61,7 @@ export async function editPendingThreadMessage(message: QueuedThreadMessage): Pr
     }
     updateComposerDraftSettings(draftKey, {
       ...(message.modelSelection ? { modelSelection: message.modelSelection } : {}),
+      autoDispatchPick: sentAutoDispatchPick(message),
       ...(message.runtimeMode ? { runtimeMode: message.runtimeMode } : {}),
       ...(message.interactionMode ? { interactionMode: message.interactionMode } : {}),
       ...(message.freshContext ? { freshContext: true } : {}),

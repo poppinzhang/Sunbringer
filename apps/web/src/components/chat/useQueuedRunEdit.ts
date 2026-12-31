@@ -70,7 +70,7 @@ import {
 } from "../../state/threads";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { stackedThreadToast, toastManager } from "../ui/toast";
-import { isSameAgent } from "./autoDispatchPick";
+import { isSameAgent } from "@t3tools/client-runtime/auto-dispatch";
 import type { ChatComposerHandle } from "./ChatComposer";
 import {
   environmentFileUploadLimit,

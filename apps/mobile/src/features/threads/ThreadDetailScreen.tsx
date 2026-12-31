@@ -377,6 +377,8 @@ export interface ThreadDetailScreenProps {
   readonly onSendCommand: (text: string) => Promise<MessageId | null>;
   readonly onReconnectEnvironment: () => void;
   readonly canSwitchThreadProvider: boolean;
+  /** The next message goes to the auto dispatch orchestrator. */
+  readonly autoDispatchActive: boolean;
   readonly onRespondToApproval: ApprovalResponder;
   readonly onSelectUserInputOption: (
     requestId: RuntimeRequestId,
@@ -2320,6 +2322,7 @@ function ThreadDetailBody(
                         isDraft={Boolean(props.draftMode)}
                         canOperateThread={props.canOperateThread}
                         reportedModelSelection={reportedModelSelection}
+                        autoDispatchActive={props.autoDispatchActive}
                         editorRef={composerEditorRef}
                         promptSuggestion={
                           props.draftMode ||

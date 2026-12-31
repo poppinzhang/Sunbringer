@@ -1,5 +1,10 @@
 import { ActiveNewTaskContext, ActiveNewTaskEnvironmentContext } from "../../state/active-new-task";
 import { orderPinnedEnvironmentsFirst } from "@t3tools/client-runtime/state/presentation";
+import {
+  activeAutoDispatchAgent,
+  autoDispatchAgentsForThread,
+  withAutoDispatch,
+} from "@t3tools/client-runtime/auto-dispatch";
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
 import { mSource, msg, useMessages } from "gt-react-native";
 import { resolveNewThreadModelSelection } from "@t3tools/shared/usageLimits";
@@ -32,6 +37,7 @@ import type { ModelOption, ProviderGroup } from "../../lib/modelOptions";
 import {
   buildModelOptions,
   groupByProvider,
+  isModelSelectionUnavailable,
   resolveDefaultableModelSelection,
   resolveNewTaskModelSelection,
   resolveSelectableModelSelection,
@@ -191,6 +197,11 @@ type NewTaskFlowContextValue = {
   readonly selectedModelOption: ModelOption | null;
   readonly selectedProviderStatus: ServerProvider | null;
   readonly providerGroups: ReadonlyArray<ProviderGroup>;
+  /** The orchestrator's agents, empty while auto dispatch is off for the project. */
+  readonly autoDispatchAgents: ReadonlyArray<ModelSelection>;
+  /** The thread starts by auto dispatch, on the selected model. */
+  readonly autoDispatchActive: boolean;
+  readonly selectAutoDispatchAgent: (agent: ModelSelection) => void;
   /** `group` is the group a new draft's thread joins; an existing draft keeps its own. */
   readonly setProject: (project: EnvironmentProject, group?: ThreadGroup) => void;
   /** The flow's project, read when a continuation resumes after an await. */
@@ -481,9 +492,27 @@ export function NewTaskFlowProvider(
     storedStickyModelSelection,
     selectedProject?.id ?? null,
   );
+  const autoDispatchAgents = autoDispatchAgentsForThread(projectSettings.settings, null);
+  // A configured default model wins; otherwise auto dispatch replaces the remembered model.
+  const defaultAutoDispatchAgent = projectSettings.settings.defaultModelSelection
+    ? null
+    : (autoDispatchAgents.find(
+        (agent) =>
+          resolveSelectableModelSelection(
+            selectedEnvironmentServerConfig,
+            agent,
+            selectedProject?.id ?? null,
+          ) !== null &&
+          !isModelSelectionUnavailable(
+            selectedEnvironmentServerConfig,
+            agent,
+            selectedProject?.id ?? null,
+          ),
+      ) ?? null);
+  const rememberedModelSelection = defaultAutoDispatchAgent ?? stickyModelSelection;
   const modelOptions = buildModelOptions(
     selectedEnvironmentServerConfig,
-    draftModelSelection ?? projectDefaultModelSelection ?? stickyModelSelection,
+    draftModelSelection ?? projectDefaultModelSelection ?? rememberedModelSelection,
     undefined,
     selectedProject?.id ?? null,
   );
@@ -491,13 +520,13 @@ export function NewTaskFlowProvider(
   const selectedDefaultModel = resolveNewTaskModelSelection({
     draftSelection: draftModelSelection,
     projectDefaultSelection: projectDefaultModelSelection,
-    stickySelection: stickyModelSelection,
+    stickySelection: rememberedModelSelection,
     modelOptions,
   });
   const selectedModel = resolveNewThreadModelSelection({
     defaultSelection: selectedDefaultModel,
     explicitSelection:
-      draftModelSelection ?? (projectDefaultModelSelection ? null : stickyModelSelection),
+      draftModelSelection ?? (projectDefaultModelSelection ? null : rememberedModelSelection),
     fallbackSelection: selectedEnvironmentServerConfig?.settings.fallbackModelSelection ?? null,
     providers: selectedEnvironmentServerConfig?.providers ?? [],
     ...(selectedEnvironmentServerConfig
@@ -506,6 +535,21 @@ export function NewTaskFlowProvider(
     projectId: selectedProject?.id ?? null,
     now: modelSelectionNow,
   }).selection;
+  /** Whether a draft sends `selection` by auto dispatch. `picked` is the model it chose itself. */
+  const isAutoDispatched = (
+    pick: ModelSelection | null | undefined,
+    picked: ModelSelection | null,
+    selection: ModelSelection,
+  ) =>
+    activeAutoDispatchAgent(
+      picked === null ? defaultAutoDispatchAgent : (pick ?? null),
+      null,
+      autoDispatchAgents,
+      selection,
+    ) !== null;
+  const autoDispatchActive =
+    selectedModel !== null &&
+    isAutoDispatched(selectedProjectDraft.autoDispatchPick, draftModelSelection, selectedModel);
   const selectedModelKey = selectedModel
     ? `${selectedModel.instanceId}:${selectedModel.model}`
     : null;
@@ -538,8 +582,19 @@ export function NewTaskFlowProvider(
       option.capabilities,
     );
     rememberModelOptions(selection);
-    updateComposerDraftSettings(selectedProjectDraftKey, { modelSelection: selection });
+    updateComposerDraftSettings(selectedProjectDraftKey, {
+      modelSelection: selection,
+      autoDispatchPick: undefined,
+    });
     setStickyComposerModelSelection(selection);
+  };
+  const selectAutoDispatchAgent = (agent: ModelSelection) => {
+    if (!selectedProjectDraftKey) return;
+    updateComposerDraftSettings(selectedProjectDraftKey, {
+      modelSelection: agent,
+      autoDispatchPick: agent,
+    });
+    setStickyComposerModelSelection(agent);
   };
   const setSelectedModelOptions = (options: ReadonlyArray<ProviderOptionSelection> | undefined) => {
     if (!selectedModel || !selectedProjectDraftKey) {
@@ -831,13 +886,13 @@ export function NewTaskFlowProvider(
     }
     const draft = getComposerDraftSnapshot(selectedProjectDraftKey);
     const text = trimMessageText(draft.text);
-    const draftModelSelection =
-      resolveSelectableModelSelection(
-        selectedEnvironmentServerConfig,
-        draft.modelSelection ?? null,
-        selectedProject.id,
-      ) ?? selectedModel;
-    if ((text.length === 0 && draft.attachments.length === 0) || !draftModelSelection) {
+    const pickedModelSelection = resolveSelectableModelSelection(
+      selectedEnvironmentServerConfig,
+      draft.modelSelection ?? null,
+      selectedProject.id,
+    );
+    const modelSelection = pickedModelSelection ?? selectedModel;
+    if ((text.length === 0 && draft.attachments.length === 0) || !modelSelection) {
       return null;
     }
     if (
@@ -859,8 +914,11 @@ export function NewTaskFlowProvider(
       commandId: CommandId.make(metadata.commandId),
       text,
       attachments: draft.attachments,
-      context: draft.context,
-      modelSelection: draftModelSelection,
+      context: withAutoDispatch(
+        draft.context,
+        isAutoDispatched(draft.autoDispatchPick, pickedModelSelection, modelSelection),
+      ),
+      modelSelection,
       runtimeMode: resolveNewThreadRuntimeMode(
         draft.runtimeMode,
         defaultRuntimeMode,
@@ -1019,6 +1077,9 @@ export function NewTaskFlowProvider(
     selectedModelOption,
     selectedProviderStatus,
     providerGroups,
+    autoDispatchAgents,
+    autoDispatchActive,
+    selectAutoDispatchAgent,
     setProject,
     getSelectedProjectKey: () => {
       const { draftKey, projectKey } = readFlow();

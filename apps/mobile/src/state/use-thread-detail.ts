@@ -63,13 +63,15 @@ export function useSelectedThreadDetailError(): Option.Option<ThreadSyncError> {
   );
 }
 
+export function useThreadHistory(ref: ScopedThreadRef | null): EnvironmentThreadState["history"] {
+  return useAtomValue(
+    ref === null ? EMPTY_THREAD_HISTORY_ATOM : environmentThreadDetails.historyAtom(ref),
+  );
+}
+
 export function useSelectedThreadDetailHistory(): EnvironmentThreadState["history"] {
   const { selectedThreadDetailRef } = useThreadSelection();
-  return useAtomValue(
-    selectedThreadDetailRef === null
-      ? EMPTY_THREAD_HISTORY_ATOM
-      : environmentThreadDetails.historyAtom(selectedThreadDetailRef),
-  );
+  return useThreadHistory(selectedThreadDetailRef);
 }
 
 /** Keeps its value through streamed text; runs, sessions, and item status still update. */

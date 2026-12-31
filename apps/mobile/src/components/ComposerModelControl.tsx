@@ -10,12 +10,14 @@ import { resolveProviderOptionDescriptors } from "../lib/providerOptions";
 import { AppText as Text } from "./ui/AppText";
 import { ComposerInlineControl } from "./ComposerToolbar";
 import { ProviderIcon, ProviderInstanceIcon, providerInstanceNameLabel } from "./ProviderIcon";
+import { SunbringerMark } from "./SunbringerMark";
 
 export function ComposerModelControl(props: {
   readonly modelOption: ModelOption | null;
   readonly selection: ModelSelection | null;
   readonly provider: ProviderDriverKind | undefined;
   readonly reportedSelection?: ModelSelection | null | undefined;
+  readonly autoDispatchActive: boolean;
   readonly prompt: string;
   readonly surfaceColor: string;
   readonly disabled?: boolean;
@@ -57,6 +59,7 @@ export function ComposerModelControl(props: {
     <ComposerInlineControl
       accessibilityLabel={[
         gt`Model and reasoning settings`,
+        props.autoDispatchActive ? gt`Auto dispatch` : null,
         label,
         badge?.showBadge ? badge.displayName : null,
         summary,
@@ -67,7 +70,9 @@ export function ComposerModelControl(props: {
       disabled={props.disabled}
       emphasized
       renderIcon={(size) =>
-        badge?.showBadge ? (
+        props.autoDispatchActive ? (
+          <SunbringerMark colorClassName="accent-foreground" size={size} />
+        ) : badge?.showBadge ? (
           <ProviderInstanceIcon
             iconUrl={props.modelOption?.providerIconUrl}
             provider={props.modelOption?.providerDriver}

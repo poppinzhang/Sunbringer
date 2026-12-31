@@ -503,7 +503,7 @@ import {
   codexArtifactTemplatePromptToAppend,
   type CodexArtifactTemplate,
 } from "@t3tools/shared/codexArtifactTemplates";
-import { autoDispatchedThreadAgent } from "./chat/autoDispatchPick";
+import { autoDispatchedThreadAgent } from "@t3tools/client-runtime/auto-dispatch";
 
 const EMPTY_PROVIDERS: ServerProvider[] = [];
 const ACTIVE_RUN_STATUSES: ReadonlySet<string> = new Set([

@@ -1,4 +1,5 @@
 import type { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import { DEFAULT_SERVER_SETTINGS, type ServerSettings } from "@t3tools/contracts/settings";
 import { describe, expect, it } from "vite-plus/test";
 
@@ -101,6 +102,37 @@ describe("mobile project settings scope", () => {
     ]);
     expect(firstSettings.responseStreamingMode).toBe("paragraph");
     expect(secondSettings.responseStreamingMode).toBe("turn");
+  });
+
+  it("starts a project's auto dispatch override from the groups it inherited", () => {
+    const agent = (model: string) => ({ instanceId: ProviderInstanceId.make("codex"), model });
+    const inherited = {
+      ...DEFAULT_SERVER_SETTINGS.autoDispatch,
+      orchestrator: [agent("planner")],
+    };
+    const environments = [
+      environment(firstId, { ...DEFAULT_SERVER_SETTINGS, autoDispatch: inherited }),
+    ];
+    const patch = { autoDispatch: { coding: [agent("coder")] } };
+    expect(
+      planMobileScopedSettingsPatch(
+        resolveMobileSettingsTargets(environments, [{ environmentId: firstId, id: firstProject }]),
+        true,
+        patch,
+      ),
+    ).toEqual([
+      {
+        environmentId: firstId,
+        patch: {
+          projectSettingsOverrides: {
+            [firstProject]: { autoDispatch: { ...inherited, coding: [agent("coder")] } },
+          },
+        },
+      },
+    ]);
+    expect(
+      planMobileScopedSettingsPatch(resolveMobileSettingsTargets(environments, null), false, patch),
+    ).toEqual([{ environmentId: firstId, patch }]);
   });
 
   it("removes a project override when a picker sends null for a key that cannot store it", () => {

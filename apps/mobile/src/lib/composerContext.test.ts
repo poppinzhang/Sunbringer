@@ -348,6 +348,20 @@ describe("mobile composer context", () => {
     expect(prompt).toContain("4 | build failed\n5 | retry");
     expect(prompt).not.toContain('unavailable="true"');
   });
+
+  it("keeps the auto dispatch flag beside the rebound records", () => {
+    expect(
+      uploadedComposerContext(
+        { version: 1, records: [image], autoDispatch: true },
+        [{ id: "local-image" }],
+        [{ id: "uploaded-image" }],
+      ),
+    ).toEqual({
+      version: 1,
+      records: [{ ...image, attachmentId: "uploaded-image" }],
+      autoDispatch: true,
+    });
+  });
 });
 
 describe("host context compatibility", () => {

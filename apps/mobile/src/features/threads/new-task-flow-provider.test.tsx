@@ -5,7 +5,8 @@ import { createEnvironmentSubscriptionAtomFamily } from "@t3tools/client-runtime
 import { AuthFilesystemReadScope } from "@t3tools/contracts/auth";
 import { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
 import type { VcsListRefsResult } from "@t3tools/contracts/git";
-import { DEFAULT_SERVER_SETTINGS } from "@t3tools/contracts/settings";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import { DEFAULT_SERVER_SETTINGS, type ServerSettings } from "@t3tools/contracts/settings";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Queue from "effect/Queue";
@@ -434,6 +435,76 @@ it("keeps the first line's indentation in a multiline first message", async () =
     createdAt: "2026-10-26T00:00:00Z",
   });
   expect(message?.text).toBe('    if ready:\n        print("go")');
+});
+
+it("starts a new task on the first usable orchestrator agent until another model is picked", async () => {
+  using screen = setup();
+  const model = (slug: string) => ({ slug, name: slug, isCustom: false, capabilities: null });
+  const agent = (slug: string) => ({ instanceId: ProviderInstanceId.make("codex"), model: slug });
+  const signedOut = { instanceId: ProviderInstanceId.make("claude"), model: "planner" };
+  const configure = (settings: Partial<ServerSettings>) =>
+    mocks.serverConfig.mockReturnValue({
+      settings: {
+        ...DEFAULT_SERVER_SETTINGS,
+        autoDispatchEnabled: true,
+        autoDispatch: {
+          ...DEFAULT_SERVER_SETTINGS.autoDispatch,
+          orchestrator: [signedOut, agent("planner")],
+        },
+        ...settings,
+      },
+      providers: [
+        {
+          instanceId: "codex",
+          driver: "codex",
+          enabled: true,
+          installed: true,
+          auth: { status: "authenticated" },
+          models: [model("plain"), model("planner")],
+        },
+        {
+          instanceId: "claude",
+          driver: "claudeAgent",
+          enabled: true,
+          installed: true,
+          auth: { status: "unauthenticated" },
+          models: [model("planner")],
+        },
+      ],
+    });
+  configure({});
+  await screen.render(true);
+  act(() => screen.current.setPrompt("Plan the release"));
+  const sent = () => {
+    const message = screen.current.buildPendingTaskMessage({
+      commandId: "command-1",
+      messageId: "message-1",
+      threadId: "thread-1",
+      createdAt: "2026-10-26T00:00:00Z",
+    });
+    expect(message?.context?.autoDispatch === true).toBe(screen.current.autoDispatchActive);
+    return [message?.modelSelection?.model, screen.current.autoDispatchActive];
+  };
+  expect(sent()).toEqual(["planner", true]);
+
+  // The same model picked under its provider leaves auto dispatch.
+  act(() => screen.current.setSelectedModelKey("codex:planner"));
+  expect(sent()).toEqual(["planner", false]);
+  act(() => screen.current.selectAutoDispatchAgent(agent("planner")));
+  expect(sent()).toEqual(["planner", true]);
+  act(() => screen.current.setSelectedModelKey("codex:plain"));
+  expect(sent()).toEqual(["plain", false]);
+
+  act(() =>
+    mocks.writeSettings(screen.current.draftKey, {
+      modelSelection: undefined,
+      autoDispatchPick: undefined,
+    }),
+  );
+  expect(sent()).toEqual(["planner", true]);
+  configure({ defaultModelSelection: agent("plain") });
+  await screen.render(true);
+  expect(sent()).toEqual(["plain", false]);
 });
 
 it("owns a status stream only while the draft is active, retaining draft choices on reopen", async () => {

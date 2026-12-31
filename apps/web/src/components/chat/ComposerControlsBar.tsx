@@ -31,7 +31,8 @@ import { resolveComposerControlsOwnership } from "./composerControlsOwnership";
 import { useAtomValue } from "@effect/atom-react";
 import { appAtomRegistry } from "../../rpc/atomRegistry";
 import { AppMark } from "../AppIcon";
-import { activeAutoDispatchAgent, autoDispatchPickAtom } from "./autoDispatchPick";
+import { activeAutoDispatchAgent } from "@t3tools/client-runtime/auto-dispatch";
+import { autoDispatchPickAtom } from "./autoDispatchPick";
 
 /**
  * The composer footer controls: the model picker (which also holds effort, speed and

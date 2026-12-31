@@ -21,6 +21,7 @@ import {
 } from "../../../../packages/client-runtime/src/state/orchestrationV2TestFixtures";
 import type { DraftComposerImageAttachment } from "../lib/composerImages";
 import type { QueuedRunEdit } from "./queued-run-edit";
+import type { QueuedThreadMessage } from "./thread-outbox-model";
 import type { PendingThreadRequests } from "@t3tools/client-runtime/state/thread-requests";
 import { sendApprovalFeedback } from "@t3tools/client-runtime/state/thread-requests";
 import * as DateTime from "effect/DateTime";
@@ -53,6 +54,7 @@ const state = vi.hoisted(() => ({
     attachments: [] as DraftComposerImageAttachment[],
     context: undefined as OrchestrationMessageContext | undefined,
     modelSelection: undefined as ModelSelection | undefined,
+    autoDispatchPick: undefined as ModelSelection | null | undefined,
     runtimeMode: undefined as RuntimeMode | undefined,
   },
   serverConfig: null as ServerConfig | null,
@@ -173,7 +175,10 @@ vi.mock("@effect/atom-react", async () => {
   const { appAtomRegistry } = await import("./atom-registry");
   return { useAtomValue: <A>(atom: Atom.Atom<A>) => appAtomRegistry.get(atom) };
 });
-vi.mock("./entities", () => ({ useEnvironmentServerConfig: () => null }));
+vi.mock("./entities", () => ({
+  useEnvironmentServerConfig: () => null,
+  useThreadShellSelector: <A>(_ref: unknown, select: (shell: null) => A) => select(null),
+}));
 vi.mock("./orchestration", () => ({ orchestrationEnvironment: {} }));
 vi.mock("./query", () => ({ useEnvironmentQuery: () => ({ data: undefined }) }));
 vi.mock("./session", () => ({
@@ -183,6 +188,10 @@ vi.mock("./session", () => ({
 vi.mock("./use-thread-selection", () => ({
   useThreadSelection: () => ({
     selectedThread: state.thread,
+    selectedThreadDetailRef: {
+      environmentId: state.thread.environmentId,
+      threadId: state.thread.id,
+    },
     selectedThreadCreation: null,
     selectedEnvironmentRuntime: {
       connectionState: state.connectionState,
@@ -201,6 +210,7 @@ vi.mock("./use-thread-detail", () => ({
   useQuietVisibleTurnItemsValue: <A>(_ref: unknown, select: (rows: ReadonlyArray<never>) => A) =>
     select([]),
   useSelectedThreadPendingRequests: () => state.pendingRequests,
+  useThreadHistory: () => ({ hasMoreHistory: false }),
 }));
 vi.mock("./use-atom-command", () => ({ useAtomCommand: <A>(command: A) => command }));
 vi.mock("./threads", async () => {
@@ -289,6 +299,7 @@ beforeEach(() => {
     attachments: [],
     context: undefined,
     modelSelection: undefined,
+    autoDispatchPick: undefined,
     runtimeMode: undefined,
   };
   state.freshPending = false;
@@ -415,6 +426,39 @@ describe("mobile task permissions", () => {
     expect(await composer.onSendMessage()).toBe("message");
     expect(state.enqueue).toHaveBeenLastCalledWith(expect.objectContaining({ freshContext: true }));
     expect(state.setFreshPending).toHaveBeenCalledWith("secondary:thread", false);
+  });
+
+  it("flags a message for auto dispatch only while its orchestrator agent is picked and listed", async () => {
+    state.grantedEnvironments.add("secondary");
+    const agent = { instanceId: ProviderInstanceId.make("codex"), model: "gpt-5.4" };
+    const configure = (autoDispatchEnabled: boolean) => {
+      state.serverConfig = {
+        providers: [{ instanceId: "codex", driver: "codex", enabled: true }],
+        environment: { capabilities: {} },
+        settings: {
+          ...DEFAULT_SERVER_SETTINGS,
+          autoDispatchEnabled,
+          autoDispatch: { ...DEFAULT_SERVER_SETTINGS.autoDispatch, orchestrator: [agent] },
+        },
+      } as unknown as ServerConfig;
+    };
+    const sentFlag = async (pick: ModelSelection | null) => {
+      state.draft = { ...state.draft, modelSelection: agent, autoDispatchPick: pick };
+      const composer = useThreadComposerState(NO_SIDE_CHATS);
+      await composer.onSendMessage();
+      const [message] = state.enqueue.mock.lastCall as unknown as [QueuedThreadMessage];
+      expect(composer.autoDispatchActive).toBe(message.context?.autoDispatch === true);
+      return message.context?.autoDispatch;
+    };
+
+    configure(true);
+    expect(await sentFlag(agent)).toBe(true);
+    expect(state.updateSettings).toHaveBeenLastCalledWith("secondary:thread", {
+      autoDispatchPick: undefined,
+    });
+    expect(await sentFlag(null)).toBeUndefined();
+    configure(false);
+    expect(await sentFlag(agent)).toBeUndefined();
   });
 
   it("compacts a stale thread before sending unless kept or a fresh session is armed", async () => {

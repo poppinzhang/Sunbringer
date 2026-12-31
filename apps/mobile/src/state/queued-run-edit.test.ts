@@ -32,6 +32,7 @@ import {
   waitForComposerDraftsLoaded,
 } from "./use-composer-drafts";
 import { mSource } from "gt-react-native";
+import type { ModelSelection } from "@t3tools/contracts/modelSelection";
 import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import { selectThreadModel } from "./thread-model-selection";
 import { scopedThreadKey } from "../lib/scopedEntities";
@@ -155,6 +156,30 @@ describe("resolveQueuedEditPayload", () => {
       "photo",
       "unchipped",
     ]);
+  });
+
+  it("keeps the message's auto dispatch unless a model was picked in the edit", () => {
+    const agent = { instanceId: ProviderInstanceId.make("codex"), model: "gpt-5.4" };
+    const flag = { version: 1, records: [], autoDispatch: true } as const;
+    const payload = (
+      context: OrchestrationMessageContext | undefined,
+      autoDispatchPick: ModelSelection | null | undefined,
+      draftContext?: OrchestrationMessageContext,
+    ) =>
+      resolveQueuedEditPayload({
+        edit: { ...edit([image("kept")]), context },
+        draftContext,
+        draftAttachments: [],
+        uploaded: [],
+        autoDispatchPick,
+      }).context;
+
+    // The server keeps the old context, flag included, when none is sent.
+    expect(payload(flag, undefined)).toBeUndefined();
+    expect(payload(flag, undefined, context(["kept"]))).toMatchObject({ autoDispatch: true });
+    expect(payload(flag, null)).toEqual({ version: 1, records: [] });
+    expect(payload(undefined, agent)).toEqual(flag);
+    expect(payload(undefined, null)).toBeUndefined();
   });
 
   it("sends an empty context when the user removed the message's only record", () => {

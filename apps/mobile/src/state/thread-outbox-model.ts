@@ -128,6 +128,13 @@ export interface QueuedThreadMessage {
   readonly createdAt: string;
 }
 
+/** The auto dispatch pick to restore when an unsent message goes back to the composer. */
+export function sentAutoDispatchPick(
+  message: Pick<QueuedThreadMessage, "context" | "modelSelection">,
+): ModelSelectionType | null {
+  return message.context?.autoDispatch === true ? (message.modelSelection ?? null) : null;
+}
+
 export interface ThreadSettingsSnapshot {
   readonly modelSelection: ModelSelectionType;
   readonly runtimeMode: RuntimeModeType;

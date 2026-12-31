@@ -94,7 +94,11 @@ export function planMobileScopedSettingsPatch(
       ) {
         delete next[key];
       } else {
-        next[key] = value;
+        // An override holds every group, so a patch of some starts from the target's own.
+        next[key] =
+          key === "autoDispatch"
+            ? { ...target.settings.autoDispatch, ...patch.autoDispatch }
+            : value;
       }
     }
     const overrides = writes.get(target.environment.environmentId) ?? {};

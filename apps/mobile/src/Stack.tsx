@@ -129,6 +129,7 @@ import { SettingsLanguageRouteScreen } from "./features/settings/SettingsLanguag
 import {
   SettingsEnvironmentMaintenanceRouteScreen,
   SettingsThreadsRouteScreen,
+  SettingsAutoDispatchRouteScreen,
   SettingsWorktreesRouteScreen,
   SettingsEnvironmentSourceControlRouteScreen,
 } from "./features/settings/SettingsServerControlsRouteScreen";
@@ -147,6 +148,7 @@ import {
   ScheduledTaskBranchPickerRouteScreen,
   ScheduledTaskThreadPickerRouteScreen,
 } from "./features/settings/ScheduledTaskPickerScreens";
+import { SettingsAutoDispatchAgentRouteScreen } from "./features/settings/SettingsAutoDispatchAgentRouteScreen";
 import { SettingsKeyboardRouteScreen } from "./features/settings/SettingsKeyboardRouteScreen";
 import {
   SettingsVoiceAdvancedRouteScreen,
@@ -201,6 +203,7 @@ const ROUTE_TITLES: Readonly<Record<string, string | Msg>> = {
   })`Provider`,
   SettingsIssueTracker: msg("Issue tracker"),
   SettingsEnvironmentAgentBehavior: msg("Threads"),
+  SettingsAutoDispatch: msg("Auto dispatch"),
   SettingsWorktrees: msg("Worktrees"),
   SettingsLabs: msg("Labs"),
   SettingsProviderAccounts: msg("Providers"),
@@ -327,6 +330,15 @@ const SETTINGS_SCREENS = {
     screen: SettingsThreadsRouteScreen,
     linking: "settings/agent-behavior",
     options: settingsPage(),
+  }),
+  SettingsAutoDispatch: createNativeStackScreen({
+    screen: SettingsAutoDispatchRouteScreen,
+    linking: "settings/auto-dispatch",
+    options: settingsPage(),
+  }),
+  SettingsAutoDispatchAgent: createNativeStackScreen({
+    screen: SettingsAutoDispatchAgentRouteScreen,
+    options: THREAD_SETTINGS_ROUTE,
   }),
   SettingsWorktrees: createNativeStackScreen({
     screen: SettingsWorktreesRouteScreen,

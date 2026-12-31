@@ -419,9 +419,8 @@ import { appAtomRegistry } from "../../rpc/atomRegistry";
 import {
   activeAutoDispatchAgent,
   autoDispatchAgentsForThread,
-  autoDispatchPickAtom,
-  type ProviderModelPickOptions,
-} from "./autoDispatchPick";
+} from "@t3tools/client-runtime/auto-dispatch";
+import { autoDispatchPickAtom, type ProviderModelPickOptions } from "./autoDispatchPick";
 import { composerCommandKeyHandler } from "./composerCommandKey";
 import { promptSuggestionToAccept, usePromptSuggestion } from "./usePromptSuggestion";
 import { useFreshSessionArmed } from "./freshSessionArms";

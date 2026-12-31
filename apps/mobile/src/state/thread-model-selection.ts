@@ -29,6 +29,8 @@ export function selectThreadModel(
   },
   value: ModelSelection,
   m: M,
+  /** The pick's auto dispatch agent, `null` when it leaves auto dispatch, `undefined` to keep it. */
+  autoDispatchPick?: ModelSelection | null,
 ): void {
   const threadKey = scopedThreadKey(ref.environmentId, ref.threadId);
   // Its own object, so an older reply for an equal pick cannot release this one.
@@ -39,7 +41,10 @@ export function selectThreadModel(
     getQueuedRunEdit(threadKey),
   );
   if (draftKey !== threadKey && isQueuedRunEditSaving(threadKey)) return;
-  updateComposerDraftSettings(draftKey, { modelSelection });
+  updateComposerDraftSettings(draftKey, {
+    modelSelection,
+    ...(autoDispatchPick === undefined ? {} : { autoDispatchPick }),
+  });
   if (draftKey !== threadKey) return;
   const thread = appAtomRegistry.get(environmentThreadShells.threadShellAtom(ref));
   // Another instance replaces the live session, which may hold an open question; that pick

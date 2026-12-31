@@ -383,6 +383,13 @@ export function CommandPalette(props: {
         run: () => openSettings(navigation, "SettingsEnvironments"),
       },
       {
+        key: "autoDispatch",
+        kind: "action",
+        title: gt`Auto dispatch`,
+        searchTerms: ["orchestrator", "model groups", "agents"],
+        run: () => openSettings(navigation, "SettingsAutoDispatch"),
+      },
+      {
         key: "scheduledTasks",
         kind: "action",
         title: gt`Scheduled tasks`,
