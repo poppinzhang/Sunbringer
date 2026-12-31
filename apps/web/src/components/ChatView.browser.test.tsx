@@ -1598,7 +1598,10 @@ it("opening Settings without a page event closes the composer model picker and p
   // The desktop menu's open-settings accelerator navigates with no key or pointer event in the page.
   await act(() => app.router.navigate({ to: "/settings" }));
   await expect.element(page.getByRole("dialog", { name: "Settings" })).toBeVisible();
-  await expect.element(search).not.toBeInTheDocument();
+  // The closed picker can stay mounted, laid out invisibly for its next opening.
+  await expect
+    .poll(() => search.query()?.checkVisibility({ visibilityProperty: true }) ?? false)
+    .toBe(false);
 
   await act(() => app.router.navigate({ to: "/draft/$draftId", params: { draftId } }));
   await page.getByRole("button", { name: /^Permissions: / }).click();
