@@ -1,4 +1,4 @@
-import { beforeEach } from "vite-plus/test";
+import { beforeEach, vi } from "vite-plus/test";
 import { commands } from "vite-plus/test/browser";
 
 declare module "vite-plus/test/browser" {
@@ -11,6 +11,12 @@ declare module "vite-plus/test/browser" {
     pointerUp: () => Promise<void>;
   }
 }
+
+// Several browsers share a CI runner's few cores, where one update can outlast Vitest's 1 s
+// default. `vi.waitFor` has no option for it; vite.config.ts sets the same limit for `expect.poll`.
+const waitFor = vi.waitFor;
+vi.waitFor = (callback, options) =>
+  waitFor(callback, typeof options === "number" ? options : { timeout: 5_000, ...options });
 
 // Files in one browser session share an origin, so storage a previous file persisted (a collapsed
 // sidebar folder, composer drafts, a cached server config) would seed this file's stores when

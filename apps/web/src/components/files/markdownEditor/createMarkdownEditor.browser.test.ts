@@ -5,6 +5,7 @@ import { cdp, page, userEvent } from "vite-plus/test/browser";
 import type { DiffThemeName } from "~/lib/diffRendering";
 import { isMacPlatform } from "~/lib/utils";
 
+import { fakeTimers } from "../../../../test/render";
 import { createMarkdownEditor, type MarkdownEditorHandle } from "./createMarkdownEditor";
 import "./markdownEditor.css";
 
@@ -69,7 +70,10 @@ function select(
     const at = (place: string) => view.posAtDOM(...textNode(element, place));
     const { doc, tr } = view.state;
     view.dispatch(tr.setSelection(TextSelection.create(doc, at(text), at(end))));
+    // 20 ms after it gains focus, ProseMirror undoes a caret move it has not heard of yet.
+    using _timers = fakeTimers();
     view.focus();
+    vi.runOnlyPendingTimers();
   });
 }
 
