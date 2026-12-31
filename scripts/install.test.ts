@@ -382,8 +382,8 @@ describe.skipIf(HostProcess.Platform.defaultValue() !== "linux")("install.sh t3 
         env: { HOME: root, SUNBRINGER_HOME: "~/t3-data" },
       });
       expect(installed.code, installed.output).toBe(0);
-      expect(await NodeFSP.readFile(NodePath.join(binDir, "t3"), "utf8")).toBe(
-        launcherScript(NodePath.join(installed.target, "t3")),
+      expect(await NodeFSP.readFile(NodePath.join(binDir, "sunbringer"), "utf8")).toBe(
+        launcherScript(NodePath.join(installed.target, "sunbringer")),
       );
       expect(await NodeFSP.readdir(cwd)).toEqual([]);
     } finally {
