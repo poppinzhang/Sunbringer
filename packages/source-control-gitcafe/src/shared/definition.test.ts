@@ -148,6 +148,10 @@ describe("GitCafe repository page URLs", () => {
         "https://git.cafe/poppinzhang/Sunbringer",
       ],
       [
+        "https://git.cafe/poppinzhang/Sunbringer#install",
+        "https://git.cafe/poppinzhang/Sunbringer",
+      ],
+      [
         "https://alice:tok@staging.git.cafe:8443/poppinzhang/Sunbringer/pulls/?state=open#top",
         "https://alice:tok@staging.git.cafe:8443/poppinzhang/Sunbringer",
       ],

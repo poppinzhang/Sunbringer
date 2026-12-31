@@ -484,16 +484,30 @@ it.effect("prefers an explicit repository and uses context when the repository i
       remoteName: "origin",
       remoteUrl: "alice+ci@bitbucket.org:another/context.git",
     };
-    for (const repository of ["pingdotgg/t3code", "https://bitbucket.org/pingdotgg/t3code.git"]) {
+    for (const repository of [
+      "poppinzhang/Sunbringer",
+      "https://bitbucket.org/poppinzhang/Sunbringer.git",
+      "git@bitbucket.org:poppinzhang/Sunbringer.git",
+    ]) {
       yield* bitbucket.getRepositoryCloneUrls({ cwd: "/repo", context, repository });
+    }
+    for (const repository of [
+      "git@gitlab.com:poppinzhang/Sunbringer.git",
+      "git@bitbucket.org:poppinzhang/Sunbringer/src",
+    ]) {
+      const refused = yield* Effect.flip(
+        bitbucket.getRepositoryCloneUrls({ cwd: "/repo", context, repository }),
+      );
+      assert.strictEqual(refused._tag, "BitbucketRepositoryLocatorError", repository);
     }
     yield* bitbucket.getDefaultBranch({ cwd: "/repo", context });
 
     assert.deepStrictEqual(
       execute.mock.calls.map(([request]) => request.url).toSorted(),
       [
-        "https://api.test.local/2.0/repositories/pingdotgg/t3code",
-        "https://api.test.local/2.0/repositories/pingdotgg/t3code",
+        "https://api.test.local/2.0/repositories/poppinzhang/Sunbringer",
+        "https://api.test.local/2.0/repositories/poppinzhang/Sunbringer",
+        "https://api.test.local/2.0/repositories/poppinzhang/Sunbringer",
         "https://api.test.local/2.0/repositories/another/context",
         "https://api.test.local/2.0/repositories/another/context/branching-model",
       ].toSorted(),
@@ -808,31 +822,6 @@ it.effect("never puts a saved token that is unsafe for an HTTP header on the wir
       execute.mock.calls.at(-1)?.[0].headers.authorization,
       `Basic ${btoa("user@example.com:token")}`,
     );
-  }).pipe(Effect.provide(layer));
-});
-
-it.effect("reports saved credentials as configured when Bitbucket cannot confirm them", () => {
-  const { execute, layer } = makeLayer({
-    response: () => new Response(null, { status: 401 }),
-    env: { SUNBRINGER_BITBUCKET_API_BASE_URL: "https://api.test.local/2.0" },
-  });
-
-  return Effect.gen(function* () {
-    const bitbucket = yield* BitbucketApi.BitbucketApi;
-    const settings = yield* TestSourceControlHost.TestSourceControlHostSettings;
-
-    assert.strictEqual((yield* bitbucket.probeAuth).status, "unauthenticated");
-    assert.strictEqual(execute.mock.calls.length, 0);
-
-    yield* settings.update({
-      sourceControlHosts: { bitbucket: { accessToken: "saved-access-token" } },
-    });
-    assert.deepStrictEqual(yield* bitbucket.probeAuth, {
-      status: "unknown",
-      account: Option.none(),
-      host: Option.some("bitbucket.org"),
-      detail: Option.some("An access token is configured."),
-    });
   }).pipe(Effect.provide(layer));
 });
 

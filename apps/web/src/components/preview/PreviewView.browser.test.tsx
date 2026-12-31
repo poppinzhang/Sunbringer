@@ -35,9 +35,11 @@ const mocks = vi.hoisted(() => ({
   idleDesktopTab: false,
   idleDesktopOverlay: false,
   loading: false,
+  unreachableDesktopOverlay: false,
   nativeServerTab: false,
   streamedServerTab: false,
   serverEpoch: null as string | null,
+  serverControl: null as ((control: { controller: "you" }) => void) | null,
   servers: [] as PreviewableServer[],
   recordingTabIds: new Set<string>(),
   recordingRuntimeTabId: null as string | null,
@@ -114,7 +116,15 @@ vi.mock(import("~/previewStateStore"), async (original) => ({
         hasWebContents: true,
         navStatus: mocks.idleDesktopOverlay
           ? { _tag: "Idle" }
-          : { _tag: "Success", url: "http://example.com/", title: "Example" },
+          : mocks.unreachableDesktopOverlay
+            ? {
+                _tag: "LoadFailed",
+                url: "http://example.com/",
+                title: "",
+                code: -2,
+                description: "ERR_FAILED",
+              }
+            : { _tag: "Success", url: "http://example.com/", title: "Example" },
         canGoBack: false,
         canGoForward: false,
         loading: mocks.loading,
@@ -207,9 +217,13 @@ vi.mock(import("~/browser/browserViewportActions"), { spy: true });
 // The real surface opens a preview stream to the server; only its box matters here.
 vi.mock(import("~/browser/ServerBrowserSurface"), async (original) => ({
   ...(await original()),
-  ServerBrowserSurface: ((props: { className?: string }) => (
-    <div data-testid="server-browser-surface" className={props.className} />
-  )) as never,
+  ServerBrowserSurface: ((props: {
+    className?: string;
+    onControl: NonNullable<typeof mocks.serverControl>;
+  }) => {
+    mocks.serverControl = props.onControl;
+    return <div data-testid="server-browser-surface" className={props.className} />;
+  }) as never,
 }));
 
 import { useComposerDraftStore } from "~/composerDraftStore";
@@ -273,9 +287,11 @@ function setup() {
   mocks.idleDesktopTab = false;
   mocks.idleDesktopOverlay = false;
   mocks.loading = false;
+  mocks.unreachableDesktopOverlay = false;
   mocks.nativeServerTab = false;
   mocks.streamedServerTab = false;
   mocks.serverEpoch = null;
+  mocks.serverControl = null;
   mocks.servers = [];
   mocks.recordingTabIds = new Set();
   mocks.recordingRuntimeTabId = null;
@@ -536,7 +552,7 @@ describe("PreviewView", () => {
     expect(mocks.addImage).not.toHaveBeenCalled();
   });
 
-  it("lets the pointer reach a local server card above an idle server-rendered tab", async () => {
+  it("lets the pointer reach a local server card above an idle server-rendered tab once in control", async () => {
     setup();
     mocks.idleServerTab = true;
     mocks.servers = [
@@ -553,7 +569,9 @@ describe("PreviewView", () => {
     ];
     await using _screen = await render(<ToastProvider timeout={0}>{view()}</ToastProvider>);
     const card = page.getByRole("button", { name: /localhost:8081/ });
-    await expect.element(card).toBeVisible();
+    await expect.element(card).toBeDisabled();
+    await act(async () => mocks.serverControl!({ controller: "you" } as never));
+    await expect.element(card).toBeEnabled();
 
     const rect = card.element().getBoundingClientRect();
     const hit = document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2);
@@ -665,5 +683,15 @@ describe("PreviewView", () => {
     await expect
       .element(page.getByRole("button", { name: "Float preview over chat" }))
       .toBeEnabled();
+  });
+
+  it("keeps Stop recording enabled when the recorded page fails", async () => {
+    setup();
+    mocks.unreachableDesktopOverlay = true;
+    mocks.recordingRuntimeTabId = TEST_RUNTIME_TAB_ID;
+    mocks.recordingTabIds = new Set([TEST_RUNTIME_TAB_ID]);
+    await using _screen = await render(view());
+
+    await expect.element(page.getByRole("button", { name: "Stop recording" })).toBeEnabled();
   });
 });

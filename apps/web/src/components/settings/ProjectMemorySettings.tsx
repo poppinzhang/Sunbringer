@@ -193,7 +193,7 @@ function ProjectMemoryModelRow() {
                 selection.model,
               )}
               triggerClassName={SETTINGS_PICKER_TRIGGER_CLASSNAME}
-              triggerAriaLabel={gt`Memory model`}
+              settingLabel={gt`Memory model`}
               {...(mixedModel ? { triggerLabel: gt`Mixed` } : {})}
               getModelDisabledReason={modelDisabledReason}
               {...(environmentId

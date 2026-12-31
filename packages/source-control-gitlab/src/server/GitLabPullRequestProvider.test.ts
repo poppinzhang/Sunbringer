@@ -553,9 +553,9 @@ describe("getChangeRequest base freshness", () => {
     reviewerUsers: [],
   };
 
-  it.effect.each(["getChangeRequestPreview", "getChangeRequestSummary"] as const)(
-    "%s preserves merge request fields without fetching project settings or fork permissions",
-    (operation) =>
+  it.effect(
+    "getChangeRequestSummary preserves merge request fields without fetching project settings or fork permissions",
+    () =>
       Effect.gen(function* () {
         const detailInputs: Array<{ readonly maintainerEdits?: boolean }> = [];
         const provider = yield* make.pipe(
@@ -566,12 +566,11 @@ describe("getChangeRequest base freshness", () => {
                 return Effect.succeed(detail);
               },
               getListStates: () => Effect.succeed(new Map()),
-
               listMergeRequestStats: () => Effect.succeed([]),
             }),
           ),
         );
-        const read = provider[operation];
+        const read = provider.getChangeRequestSummary;
         assert.isDefined(read);
         expect(
           yield* read({ cwd: "/w", repository: "acme/web", host: "gitlab.com", number: 7 }),

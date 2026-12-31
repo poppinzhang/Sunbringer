@@ -11,6 +11,8 @@ import {
 import * as DesktopIpc from "./DesktopIpc.ts";
 import { installNotificationBadge } from "./methods/notificationBadge.ts";
 import { installTaskTray } from "./methods/taskTray.ts";
+import * as ThreadNotificationsIpc from "./methods/threadNotifications.ts";
+import * as DesktopThreadNotifications from "../app/DesktopThreadNotifications.ts";
 import { getClientSettings, setClientSettings } from "./methods/clientSettings.ts";
 import { getConnectionCatalog, setConnectionCatalog } from "./methods/connectionCatalog.ts";
 import {
@@ -104,6 +106,10 @@ export const installDesktopIpcHandlers = Effect.fn("desktop.ipc.installHandlers"
   const ipc = yield* DesktopIpc.DesktopIpc;
   yield* installNotificationBadge();
   yield* installTaskTray();
+  yield* (yield* DesktopThreadNotifications.DesktopThreadNotifications).register;
+  yield* ipc.handle(ThreadNotificationsIpc.show);
+  yield* ipc.handle(ThreadNotificationsIpc.close);
+  yield* ipc.handle(ThreadNotificationsIpc.setReady);
   yield* PreviewIpc.installPreviewEventForwarding();
 
   yield* ipc.handle(AppActivationIpc.setReady);

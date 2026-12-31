@@ -1294,6 +1294,17 @@ export function createServerEnvironmentAtoms<R, E>(
       Atom.withLabel(`environment-data:server:providers:${environmentId}`),
     ),
   );
+  // A server picks an instance's installer when it is watched. Only Codex on a ChatGPT connection,
+  // which runs a download of Sunbringer's own, reports its folders.
+  const providerInstallerAtom = Atom.family((key: string) => {
+    const [environmentId, instanceId] = JSON.parse(key) as [EnvironmentId, string];
+    return Atom.make((get) => {
+      const provider = get(providersValueAtom(environmentId))?.find(
+        (candidate) => candidate.instanceId === instanceId,
+      );
+      return provider && provider.runtimePaths !== undefined;
+    });
+  });
   // Changes only when what `tools.list` reads does: MCP/skill settings or providers' skill scans.
   const toolsListInputs = Atom.family((environmentId: EnvironmentId) =>
     Atom.make((get) => {
@@ -1690,6 +1701,8 @@ export function createServerEnvironmentAtoms<R, E>(
       label: "environment-data:provider:install-state",
       tag: WS_METHODS.providerInstallSubscribe,
       idleTtlMs: 0,
+      restartTrigger: ({ environmentId, input }) =>
+        providerInstallerAtom(JSON.stringify([environmentId, input.instanceId])),
     }),
     getProviderInstanceActivity: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:provider:activity",

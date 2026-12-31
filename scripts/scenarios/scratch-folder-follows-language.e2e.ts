@@ -50,7 +50,7 @@ test(
               )
                 continue;
               for (const value of message.values) {
-                if (value.type === "snapshot") {
+                if (value.type === "snapshot" || value.type === "compactSnapshot") {
                   value.config.scratchWorkspaceRoot = scratchWorkspaceRoot;
                   changed = true;
                 }
@@ -66,7 +66,7 @@ test(
       } as typeof WebSocket.prototype.addEventListener;
     }, project);
 
-    await t3.open("/settings/labs");
+    await t3.open("/settings/general");
     await screen.getByLabel("Boring sidebar (group by project)", { exact: true }).tap();
     await screen.getByLabel("Two-line folder rows", { exact: true }).waitFor();
 

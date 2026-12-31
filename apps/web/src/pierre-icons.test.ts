@@ -8,6 +8,9 @@ import {
   T3_PIERRE_ICONS,
 } from "./pierre-icons";
 
+const iconEntryName = (entry: string | { readonly name: string }) =>
+  typeof entry === "string" ? entry : entry.name;
+
 describe("Pierre file icons", () => {
   it.each(["constructor", "__proto__"])("names %s fences as an ordinary file extension", (id) => {
     const fileName = syntheticFileNameForLanguageId(id);
@@ -66,7 +69,9 @@ describe("Pierre file icons", () => {
       [
         ...Object.values(T3_PIERRE_ICONS.byFileName),
         ...Object.values(T3_PIERRE_ICONS.byFileExtension),
-      ].filter((name) => name.startsWith("t3-")),
+      ]
+        .map(iconEntryName)
+        .filter((name) => name.startsWith("t3-")),
     );
     for (const iconName of customIconNames) {
       assert.include(T3_PIERRE_ICONS.spriteSheet, `id="${iconName}"`);

@@ -155,7 +155,7 @@ export function useProviderInstanceEditor(
     const providerInstanceOrder = moveItemByOne(order, position, direction);
     if (!canReorder || providerInstanceOrder === order) return;
     void run(async () => {
-      await writeSettings(resolveMobileSettingsTargets([environment], []), [
+      await writeSettings(resolveMobileSettingsTargets([environment], []), () => [
         { environmentId, patch: { providerInstanceOrder } },
       ]);
       return true;
@@ -212,7 +212,7 @@ export function useProviderInstanceEditor(
           [environment],
           projectIds.map((id) => ({ environmentId, id })),
         ),
-        [
+        () => [
           {
             environmentId,
             patch: {

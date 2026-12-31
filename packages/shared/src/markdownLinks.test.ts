@@ -389,7 +389,7 @@ describe("extractMarkdownLinkHrefs", () => {
 
   it.each([
     ["[".repeat(32_000), []],
-    ["[a](<foo)bar> invalid [b](ok)", ["<foo", "ok"]],
+    ["[a](<foo)bar> invalid [b](ok)", ["ok"]],
     ["[[[nested](src/main.ts) [unfinished", ["src/main.ts"]],
     ["![x [a.ts](src/a.ts)](img.png) [a.ts](lib/a.ts)", ["img.png", "lib/a.ts"]],
     ["[a\n# heading\nb](src/a.ts) [a.ts](lib/a.ts)", ["lib/a.ts"]],
@@ -397,10 +397,7 @@ describe("extractMarkdownLinkHrefs", () => {
     ["> [a\n> ---\n> b](src/a.ts) [a.ts](lib/a.ts)", ["lib/a.ts"]],
     ["[a\n***\nb](src/a.ts) [a.ts](lib/a.ts)", ["lib/a.ts"]],
     ["[a\nb](src/a.ts)\n===\n\n- [c](lib/a.ts)", ["src/a.ts", "lib/a.ts"]],
-    [
-      "[![a](a.png)](src/index.ts) [![b](b.png)](lib/index.ts)",
-      ["a.png", "src/index.ts", "b.png", "lib/index.ts"],
-    ],
+    ["[![a](a.png)](src/index.ts) [![b](b.png)](lib/index.ts)", ["src/index.ts", "lib/index.ts"]],
     [String.raw`[\![a](a.png)](src/index.ts) [label!](ok)`, ["a.png", "ok"]],
     ["See [the [docs] guide](docs/guide.md) and [[1]](src/a.ts)", ["docs/guide.md", "src/a.ts"]],
     ["[a [b](x) [c \\[d](y) [e\\]](z)", ["x", "y", "z"]],

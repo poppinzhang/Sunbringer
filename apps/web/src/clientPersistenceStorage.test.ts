@@ -38,8 +38,8 @@ afterEach(() => {
 });
 
 describe("clientPersistenceStorage", () => {
-  it.each(["not-json", '{"wordWrap":"invalid"}'])(
-    "does not treat invalid saved settings as absent: %s",
+  it.each(["not-json", '{"wordWrap":'])(
+    "does not treat malformed saved settings as absent: %s",
     async (value) => {
       const testWindow = getTestWindow();
       testWindow.localStorage.setItem("t3code:client-settings:v1", value);

@@ -10,7 +10,12 @@ vi.mock("../../lib/rootNavigation", () => ({ rootNavigationRef: {} }));
 vi.mock("../../state/atom-registry", () => ({ appAtomRegistry: {} }));
 vi.mock("@effect/atom-react", () => ({ useAtomValue: () => null }));
 vi.mock("./voiceDestination", () => ({ voicePrewarmConnectionAtom: {} }));
+vi.mock("../../components/ui/Dialog", () => ({}));
+vi.mock("../layout/workspace-inspector-sheet", async () => ({
+  InspectorSheetContext: (await import("react")).createContext(null),
+}));
 vi.mock("@react-navigation/native", () => ({
+  useNavigation: () => ({ navigate: () => {} }),
   useRoute: () => ({ key: "thread-1", name: "Thread" }),
   useFocusEffect: (callback: () => void | (() => void)) => useEffect(callback, [callback]),
 }));
@@ -18,7 +23,13 @@ vi.mock("./VoiceInputProvider", () => ({
   useGlobalVoiceInput: () => {
     const session = harness.session!;
     const snapshot = useSyncExternalStore(session.subscribe, session.getSnapshot);
-    return { ...snapshot, isAvailable: true, isBusy: false, session };
+    return {
+      ...snapshot,
+      isAvailable: true,
+      isBusy: false,
+      disconnectedDestination: null,
+      session,
+    };
   },
 }));
 

@@ -20,18 +20,22 @@ const withTerminals = <A, E>(use: (terminals: AcpClientTerminals) => Effect.Effe
   Effect.gen(function* () {
     const terminals = yield* makeAcpClientTerminals({
       defaultCwd: process.cwd(),
+      providerSessionId: "provider/session",
     });
     return yield* use(terminals).pipe(Effect.ensuring(terminals.disposeAll));
   }).pipe(Effect.provide(NodeServices.layer));
 
 describe("AcpClientTerminals", () => {
-  it.live("runs a command, buffers output, and reports the exit status", () =>
+  it.live("sends EOF to the command and reports its output and exit status", () =>
     withTerminals((terminals) =>
       Effect.gen(function* () {
         const created = yield* terminals.create({
           sessionId: "session",
           command: process.execPath,
-          args: ["-e", "console.log('hello from acp'); process.exit(3);"],
+          args: [
+            "-e",
+            "process.stdin.on('end', () => { console.log('hello from acp'); process.exitCode = 3; }).resume();",
+          ],
         });
 
         const exit = yield* terminals.waitForExit({
@@ -76,7 +80,10 @@ describe("AcpClientTerminals", () => {
         getOutputFd: () => Stream.empty,
         unref: Effect.succeed(Effect.void),
       });
-      const terminals = yield* makeAcpClientTerminals({ defaultCwd: process.cwd() }).pipe(
+      const terminals = yield* makeAcpClientTerminals({
+        defaultCwd: process.cwd(),
+        providerSessionId: "provider/session",
+      }).pipe(
         Effect.provideService(
           ChildProcessSpawner.ChildProcessSpawner,
           ChildProcessSpawner.make(() => Effect.succeed(child)),
@@ -103,6 +110,7 @@ describe("AcpClientTerminals", () => {
       const inheritedEnvironment = yield* HostProcess.Environment;
       const terminals = yield* makeAcpClientTerminals({
         defaultCwd: process.cwd(),
+        providerSessionId: "provider/session",
         environmentForSession: (sessionId) =>
           sessionId === "unknown"
             ? undefined
@@ -115,21 +123,31 @@ describe("AcpClientTerminals", () => {
       inheritedEnvironment.SUNBRINGER_TEST_INHERITED = "refreshed";
 
       for (const [sessionId, expected] of [
-        ["session-a", "token-a||session-a|refreshed|SUNBRINGER_TEST_OVERRIDE=request"],
-        ["session-b", "token-b||session-b|refreshed|SUNBRINGER_TEST_OVERRIDE=request"],
-        ["unknown", "|||refreshed|SUNBRINGER_TEST_OVERRIDE=inherited"],
+        [
+          "session-a",
+          "token-a||session-a|refreshed|SUNBRINGER_LISTENER_OWNER=provider%2Fsession|SUNBRINGER_TEST_OVERRIDE=request",
+        ],
+        [
+          "session-b",
+          "token-b||session-b|refreshed|SUNBRINGER_LISTENER_OWNER=provider%2Fsession|SUNBRINGER_TEST_OVERRIDE=request",
+        ],
+        [
+          "unknown",
+          "|||refreshed|SUNBRINGER_LISTENER_OWNER=provider%2Fsession|SUNBRINGER_TEST_OVERRIDE=inherited",
+        ],
       ] as const) {
         const created = yield* terminals.create({
           sessionId,
           command: process.execPath,
           args: [
             "-e",
-            "const env = process.env; process.stdout.write([env.SUNBRINGER_ACP_MCP_AUTHORIZATION ?? '', env.sunbringer_Acp_Mcp_Endpoint ?? '', env.SUNBRINGER_THREAD_ID ?? '', env.SUNBRINGER_TEST_INHERITED, ...Object.keys(env).filter((name) => name.toUpperCase() === 'SUNBRINGER_TEST_OVERRIDE').map((name) => name + '=' + env[name])].join('|'))",
+            "const env = process.env; process.stdout.write([env.SUNBRINGER_ACP_MCP_AUTHORIZATION ?? '', env.sunbringer_Acp_Mcp_Endpoint ?? '', env.SUNBRINGER_THREAD_ID ?? '', env.SUNBRINGER_TEST_INHERITED, ...Object.keys(env).filter((name) => ['SUNBRINGER_TEST_OVERRIDE', 'SUNBRINGER_LISTENER_OWNER'].includes(name.toUpperCase())).map((name) => name + '=' + env[name])].join('|'))",
           ],
           ...(sessionId === "unknown"
             ? {}
             : {
                 env: [
+                  { name: "Sunbringer_Listener_Owner", value: "request-owner" },
                   { name: "SUNBRINGER_TEST_OVERRIDE", value: "first" },
                   { name: "sunbringer_Test_Override", value: "second" },
                   { name: "SUNBRINGER_TEST_OVERRIDE", value: "request" },
@@ -146,6 +164,7 @@ describe("AcpClientTerminals", () => {
         SUNBRINGER_ACP_MCP_AUTHORIZATION: "launching-thread-token",
         sunbringer_Acp_Mcp_Endpoint: "launching-thread-endpoint",
         SUNBRINGER_THREAD_ID: "launching-thread",
+        SUNBRINGER_LISTENER_OWNER: "launching-session",
         SUNBRINGER_TEST_INHERITED: "kept",
         SUNBRINGER_TEST_OVERRIDE: "inherited",
       }),
@@ -159,6 +178,7 @@ describe("AcpClientTerminals", () => {
     Effect.gen(function* () {
       const terminals = yield* makeAcpClientTerminals({
         defaultCwd: process.cwd(),
+        providerSessionId: "provider/session",
         shellCommands: true,
         environmentForSession: () => ({ SUNBRINGER_ACP_MCP_NODE: "mailbox-probe" }),
       });
@@ -202,6 +222,37 @@ describe("AcpClientTerminals", () => {
           expect(output.output).toBe(expected);
         }),
       ),
+  );
+
+  it.live("trims released snapshots before output the agent can still request", () =>
+    withTerminals((terminals) =>
+      Effect.gen(function* () {
+        const sessionId = "session";
+        const limit = 8 * 1024 * 1024;
+        const run = Effect.fnUntraced(function* (bytes: number) {
+          const terminal = yield* terminals.create({
+            sessionId,
+            command: process.execPath,
+            args: ["-e", `process.stdout.write(Buffer.alloc(${bytes}, 97))`],
+            outputByteLimit: limit,
+          });
+          const request = { sessionId, ...terminal };
+          yield* terminals.waitForExit(request);
+          return request;
+        });
+        const pending = yield* run(4);
+        const released = yield* run(limit);
+        yield* terminals.release(released);
+        yield* run(limit);
+
+        const result = yield* terminals.output(pending);
+        expect(result.output).toBe("aaaa");
+        expect(result.truncated).toBe(false);
+        const snapshot = terminals.readOutputSnapshot(sessionId, released.terminalId);
+        expect(snapshot?.truncated).toBe(true);
+        expect(snapshot?.output.length).toBe(limit - 4);
+      }),
+    ),
   );
 
   it.live("kills long-running commands and rejects released terminal handles", () =>
@@ -255,7 +306,10 @@ describe("AcpClientTerminals", () => {
         getOutputFd: () => Stream.empty,
         unref: Effect.succeed(Effect.void),
       });
-      const terminals = yield* makeAcpClientTerminals({ defaultCwd: process.cwd() }).pipe(
+      const terminals = yield* makeAcpClientTerminals({
+        defaultCwd: process.cwd(),
+        providerSessionId: "provider/session",
+      }).pipe(
         Effect.provideService(
           ChildProcessSpawner.ChildProcessSpawner,
           ChildProcessSpawner.make(() => Effect.succeed(child)),
@@ -311,6 +365,7 @@ describe("AcpClientTerminals", () => {
         });
         const terminals = yield* makeAcpClientTerminals({
           defaultCwd: process.cwd(),
+          providerSessionId: "provider/session",
           ...(forceKillAfter === undefined ? {} : { forceKillAfter }),
         }).pipe(
           Effect.provideService(
@@ -350,6 +405,7 @@ describe("AcpClientTerminals", () => {
       let stdout = "";
       const terminals = yield* makeAcpClientTerminals({
         defaultCwd: process.cwd(),
+        providerSessionId: "provider/session",
         forceKillAfter: "50 millis",
       }).pipe(
         Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, {

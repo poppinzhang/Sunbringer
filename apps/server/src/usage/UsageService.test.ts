@@ -4405,7 +4405,11 @@ describe("UsageService", () => {
           await NodeFSP.rm(cachePath);
           await NodeFSP.writeFile(
             NodePath.join(stateDir, "usage-scan-cache-v10.json"),
-            encodeUnknownJsonString({ ...document, version: 10 }),
+            encodeUnknownJsonString({
+              ...document,
+              version: 10,
+              codexRepeatedSnapshot: undefined,
+            }),
           );
           await NodeFSP.appendFile(
             live,

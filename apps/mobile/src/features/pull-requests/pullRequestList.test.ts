@@ -357,15 +357,9 @@ describe("mobile PR scan and filters", () => {
       ).map((row) => row.number),
     ).toEqual([1]);
   });
-  it("does not label unsupported review summaries as reviewed or match text locally on host-search results", () => {
+  it("matches text locally only on hosts without their own search", () => {
     expect(
-      filterPullRequestList(
-        [entry(1)],
-        { ...DEFAULT_PR_LIST_CONTROLS, filters: { review: "approved" } },
-        {},
-        "body text",
-        new Set(),
-      ),
+      filterPullRequestList([entry(1)], DEFAULT_PR_LIST_CONTROLS, {}, "body text", new Set()),
     ).toHaveLength(1);
     expect(
       filterPullRequestList(

@@ -218,7 +218,7 @@ async function openMemorySettings(
   };
 }
 
-const memoryModel = (screen: Screen) => screen.getByRole("button", { name: "Memory model" });
+const memoryModel = (screen: Screen) => screen.getByRole("button", { name: /^Memory model/ });
 const buildButton = (screen: Screen) =>
   screen.getByRole("button", { name: "Build historical session memory" });
 

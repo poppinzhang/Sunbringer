@@ -17,11 +17,11 @@ import {
   deriveLocalBranchNameFromRemoteRef,
   resolveEffectiveEnvMode,
   resolveBranchToolbarPrBranch,
-  resolveDefaultWorktreeBaseBranch,
   resolveLockedWorkspaceLabel,
   offersWorkspaceModes,
   toBranchActionErrorMessage,
 } from "./BranchToolbar.logic";
+import { resolveDefaultWorktreeBaseBranch } from "@t3tools/client-runtime/state/vcs";
 import { mSource } from "gt-react";
 
 describe("toBranchActionErrorMessage", () => {

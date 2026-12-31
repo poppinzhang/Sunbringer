@@ -47,7 +47,7 @@ describe("startKeybindingsUpdateToasts", () => {
   it("only toasts invalid reloads the server reports after start", async () => {
     const added = Promise.withResolvers<void>();
     mocks.addToast.mockImplementationOnce(() => added.resolve());
-    const stop = startKeybindingsUpdateToasts();
+    const stop = startKeybindingsUpdateToasts({ navigate: vi.fn() } as never);
     try {
       appAtomRegistry.set(mocks.state, { latestEvent: keybindingsUpdated([]) });
       appAtomRegistry.set(mocks.state, {
@@ -58,7 +58,7 @@ describe("startKeybindingsUpdateToasts", () => {
 
       await added.promise;
       expect(mocks.addToast.mock.calls.map(([toast]) => toast.title)).toEqual([
-        "Invalid keybindings configuration",
+        "Couldn’t read your keybindings",
       ]);
     } finally {
       stop();

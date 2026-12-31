@@ -20,6 +20,8 @@ set -eu
 repo="poppinzhang/Sunbringer"
 base_url="${SUNBRINGER_RELEASE_BASE_URL:-https://github.com/${repo}/releases/download}"
 sunbringer_home="${SUNBRINGER_HOME:-$HOME/.sunbringer}"
+# A quoted value or a service file leaves `~` for us to expand, as the server does.
+case "$sunbringer_home" in "~" | "~/"*) sunbringer_home="$HOME${sunbringer_home#"~"}" ;; esac
 case "$sunbringer_home" in
   /*) ;;
   *)

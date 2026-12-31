@@ -3,11 +3,7 @@ import { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
 import { ProjectMemoryError, type ProjectBuildMemoryResult } from "@t3tools/contracts/project";
 import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import type { ServerProvider } from "@t3tools/contracts/server";
-import {
-  DEFAULT_SERVER_SETTINGS,
-  type ServerSettingsPatch,
-  type TextGeneratorModel,
-} from "@t3tools/contracts/settings";
+import { DEFAULT_SERVER_SETTINGS, type TextGeneratorModel } from "@t3tools/contracts/settings";
 import { createModelSelection } from "@t3tools/shared/model";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
@@ -17,10 +13,13 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
+import type { WorktreeTexts } from "./useWorktreeTexts";
+
 const { Children, mocks } = vi.hoisted(() => ({
   Children: ({ children }: { children?: ReactNode }) => children,
   mocks: {
-    branchNaming: { onChange: (_patch: ServerSettingsPatch) => {} },
+    worktree: { texts: null as WorktreeTexts | null },
+    selects: new Map<string, (id: string) => void>(),
     updateSettings: vi.fn(),
     buildMemory: vi.fn(),
     alert: vi.fn(),
@@ -173,9 +172,11 @@ vi.mock("../../state/preferences", () => ({
   saveMobilePreferences: {},
 }));
 vi.mock("./components/AutoSettleDaysField", () => ({ AutoSettleDaysField: () => null }));
-vi.mock("./components/IssueTrackerSection", () => ({ IssueTrackerSection: () => null }));
-vi.mock("./components/SourceControlProvidersSection", () => ({
-  SourceControlProvidersSection: () => null,
+vi.mock("./components/IssueTrackerList", () => ({ IssueTrackerList: () => null }));
+vi.mock("./components/SourceControlAccounts", () => ({ ProjectAccountSection: () => null }));
+vi.mock("./components/VersionControlSection", () => ({ VersionControlSection: () => null }));
+vi.mock("./components/SourceControlProviderList", () => ({
+  SourceControlProviderList: () => null,
 }));
 vi.mock("react-native-safe-area-context", () => ({ useSafeAreaInsets: () => ({ bottom: 0 }) }));
 vi.mock("@react-navigation/native", () => ({ useNavigation: () => ({}) }));
@@ -193,8 +194,10 @@ vi.mock("../../state/server", () => ({
     updateSettings: { __command: "updateSettings" },
     providersValueAtom: (environmentId: string) =>
       Atom.make(() => mocks.providersByEnvironment.get(environmentId) ?? []),
+    settingsValueAtom: () => null,
   },
 }));
+vi.mock("../../state/atom-registry", () => ({ appAtomRegistry: { get: () => null } }));
 vi.mock("../../state/environments", () => ({ useEnvironments: () => ({ environments: [] }) }));
 vi.mock("../../state/use-atom-command", () => ({
   useAtomCommand: (command: { readonly __command?: string }) =>
@@ -231,6 +234,12 @@ vi.mock("./components/SettingsEnvironmentFilterHeader", () => ({
     items: [],
   }),
 }));
+vi.mock("./components/SourceControlWritingSections", () => ({
+  SourceControlWritingSections: () => null,
+}));
+vi.mock("./components/SettingSwitch", () => ({ SettingSwitch: () => null }));
+vi.mock("./components/SettingsSelectRow", () => ({ SettingsSelectRow: () => null }));
+vi.mock("./InstructionsSheet", () => ({ InstructionsSheet: () => null }));
 vi.mock("./components/DatabaseStorageNotice", () => ({ DatabaseStorageNotice: () => null }));
 vi.mock("./components/SettingsSection", () => ({ SettingsSection: Children }));
 vi.mock("../../components/ui/ListChoiceRow", () => ({
@@ -275,14 +284,40 @@ vi.mock("./components/SettingsSwitchRow", () => ({
     </button>
   ),
 }));
-vi.mock("./components/SettingsRow", () => ({ SettingsRow: () => null }));
 vi.mock("./AutoDispatchSettingsSections", () => ({ AutoDispatchSettingsSections: () => null }));
-vi.mock("./components/BranchNamingSettings", () => ({
-  BranchNamingSettings: (props: { onChange: (patch: ServerSettingsPatch) => void }) => {
-    mocks.branchNaming.onChange = props.onChange;
+vi.mock("../../components/ui/ScopedSwitchRow", () => ({
+  ScopedSwitchRow: (props: {
+    label: string;
+    state: { value: boolean; disabled: boolean };
+    onChange: (value: boolean) => void;
+  }) => (
+    <button
+      role="switch"
+      disabled={props.state.disabled}
+      onClick={() => props.onChange(!props.state.value)}
+    >
+      {props.label}
+    </button>
+  ),
+}));
+vi.mock("./ModelSetting", () => ({ ModelSettingRow: () => null }));
+vi.mock("./TextSetting", () => ({ TextSettingRow: () => null, TextSettingSheet: () => null }));
+vi.mock("./WorktreeSettings", () => ({
+  BRANCH_NAMING_CHOICES: [{ mode: "custom", label: "Custom", description: "" }],
+  BranchNamesSection: (props: { children: ReactNode; texts: WorktreeTexts }) => {
+    mocks.worktree.texts = props.texts;
+    return props.children;
+  },
+  WorktreeCleanupSection: () => null,
+  WorktreeLocationRow: () => null,
+}));
+vi.mock("./components/SettingsSelectRow", () => ({
+  SettingsSelectRow: (props: { label: string; onSelect: (id: string) => void }) => {
+    mocks.selects.set(props.label, props.onSelect);
     return null;
   },
 }));
+vi.mock("./components/SettingsRow", () => ({ SettingsRow: () => null }));
 vi.mock("./settings-environment-filter", () => ({
   useSettingsEnvironmentFilter: () => ({
     selectedTargets: mocks.targets,
@@ -353,13 +388,14 @@ afterEach(() => {
 });
 
 describe("SettingsServerControlsRouteScreen", () => {
-  it("sends a draft saved during a pending write once that write settles", async () => {
+  it("sends text saved during a pending write once that write settles", async () => {
     const pending = Promise.withResolvers<AsyncResult.Success<void>>();
     mocks.updateSettings.mockReturnValueOnce(pending.promise);
     act(() => root.render(<SettingsWorktreesRouteScreen />));
 
-    act(() => mocks.branchNaming.onChange({ branchNamingMode: "custom" }));
-    act(() => mocks.branchNaming.onChange({ branchNameInstructions: "Use issue IDs." }));
+    await act(async () => mocks.selects.get("Naming")!("custom"));
+    act(() => mocks.worktree.texts!.field("branchNameInstructions").setText("Use issue IDs."));
+    act(() => mocks.worktree.texts!.save());
     expect(mocks.updateSettings).toHaveBeenCalledOnce();
 
     await act(async () => pending.resolve(AsyncResult.success(undefined)));
@@ -383,12 +419,26 @@ describe("SettingsServerControlsRouteScreen", () => {
         (button) => button.textContent === label,
       )!;
 
-    act(() => toggle("Agent browser access").click());
-    act(() => toggle("Auto-settle merged threads").click());
+    await act(async () => toggle("Agent browser access").click());
+    await act(async () => toggle("Merged threads").click());
 
     // Both rewrite the whole project override, so a second write planned now would drop the first.
     expect(mocks.updateSettings).toHaveBeenCalledOnce();
     await act(async () => pending.resolve(AsyncResult.success(undefined)));
+  });
+
+  // regression: #18381 branch naming text saves when you leave the screen
+  it("saves everything typed in one patch when the screen closes", async () => {
+    act(() => root.render(<SettingsWorktreesRouteScreen />));
+    act(() => mocks.worktree.texts!.field("branchNamePrefix").setText("feat/"));
+    act(() => mocks.worktree.texts!.field("branchNameInstructions").setText("New rules."));
+    await act(async () => root.unmount());
+    root = createRoot(container);
+
+    expect(mocks.updateSettings).toHaveBeenCalledExactlyOnceWith({
+      environmentId: "local",
+      input: { patch: { branchNamePrefix: "feat/", branchNameInstructions: "New rules." } },
+    });
   });
 
   it("disables auto-settle when a selected environment cannot save settings", () => {
@@ -400,7 +450,7 @@ describe("SettingsServerControlsRouteScreen", () => {
     act(() => root.render(<SettingsThreadsRouteScreen />));
 
     const autoSettle = [...container.querySelectorAll<HTMLButtonElement>('[role="switch"]')].find(
-      (button) => button.textContent === "Auto-settle merged threads",
+      (button) => button.textContent === "Merged threads",
     )!;
     expect(autoSettle.disabled).toBe(true);
   });

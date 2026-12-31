@@ -266,26 +266,40 @@ describe("DesktopClientSettings", () => {
     ),
   );
 
-  it.effect.each([
-    { label: "malformed JSON", contents: "{not-json" },
-    { label: "invalid legacy settings", contents: '{"settings":{"fontSizeCode":"large"}}' },
-  ])("reports $label without treating the settings file as absent", (document) =>
+  it.effect("reports malformed JSON without treating the settings file as absent", () =>
     withClientSettings(
       Effect.gen(function* () {
         const environment = yield* DesktopEnvironment.DesktopEnvironment;
         const fileSystem = yield* FileSystem.FileSystem;
         const settings = yield* DesktopClientSettings.DesktopClientSettings;
         yield* fileSystem.makeDirectory(environment.stateDir, { recursive: true });
-        yield* fileSystem.writeFileString(environment.clientSettingsPath, document.contents);
+        yield* fileSystem.writeFileString(environment.clientSettingsPath, "{not-json");
 
         const error = yield* settings.get.pipe(Effect.flip);
         assert.instanceOf(error, DesktopClientSettings.DesktopClientSettingsReadError);
         assert.equal(error.operation, "decode-document");
         assert.equal(error.path, environment.clientSettingsPath);
         assert.instanceOf(error.cause, Schema.SchemaError);
-        assert.equal(
-          yield* fileSystem.readFileString(environment.clientSettingsPath),
-          document.contents,
+        assert.equal(yield* fileSystem.readFileString(environment.clientSettingsPath), "{not-json");
+      }),
+    ),
+  );
+
+  it.effect("keeps every other setting when one value in the file is unreadable", () =>
+    withClientSettings(
+      Effect.gen(function* () {
+        const environment = yield* DesktopEnvironment.DesktopEnvironment;
+        const fileSystem = yield* FileSystem.FileSystem;
+        const settings = yield* DesktopClientSettings.DesktopClientSettings;
+        yield* fileSystem.makeDirectory(environment.stateDir, { recursive: true });
+        yield* fileSystem.writeFileString(
+          environment.clientSettingsPath,
+          `{ "fontSizeCode": 19, "fontSizeInterface": 17 }\n`,
+        );
+
+        assert.deepEqual(
+          yield* settings.get,
+          Option.some({ ...DEFAULT_CLIENT_SETTINGS, fontSizeInterface: 17 }),
         );
       }),
     ),

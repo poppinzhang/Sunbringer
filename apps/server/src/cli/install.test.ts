@@ -219,7 +219,7 @@ it.layer(NodeServices.layer)("sunbringer install", (it) => {
       yield* fs.symlink(path.join(root, "bin"), binJunction);
       const otherWinBin = path.join(root, "other-win-bin");
       yield* fs.makeDirectory(otherWinBin);
-      yield* fs.writeFileString(path.join(otherWinBin, "sunbringer.exe"), "");
+      yield* fs.writeFileString(path.join(otherWinBin, "sunbringer.EXE"), "");
       const windowsOnPath = (PATH: string) =>
         provide(installCli().pipe(Effect.provideService(HostProcess.Platform, "win32")), { PATH });
       const viaJunction = yield* windowsOnPath(`${binJunction};${otherWinBin}`);
@@ -245,15 +245,15 @@ it.layer(NodeServices.layer)("sunbringer install", (it) => {
         assert.equal(actual?.toLowerCase(), expected.toLowerCase());
       const shadowedWin = yield* windowsOnPath(`${otherWinBin};${binJunction}`);
       assert.isFalse(shadowedWin.onPath);
-      assertShadowedBy(shadowedWin.shadowedBy, path.join(otherWinBin, "sunbringer.exe"));
+      assertShadowedBy(shadowedWin.shadowedBy, path.join(otherWinBin, "sunbringer.EXE"));
       // A higher-precedence sunbringer.exe in binDir (direct or junctioned) still shadows sunbringer.cmd.
       const directBinDir = path.join(root, "bin");
-      const sameDirExe = path.join(directBinDir, "sunbringer.exe");
+      const sameDirExe = path.join(directBinDir, "sunbringer.EXE");
       yield* fs.writeFileString(sameDirExe, "");
       for (const candidateDir of [binJunction, directBinDir]) {
         const shadowedSameDir = yield* windowsOnPath(`${candidateDir};${otherWinBin}`);
         assert.isFalse(shadowedSameDir.onPath);
-        assertShadowedBy(shadowedSameDir.shadowedBy, path.join(candidateDir, "sunbringer.exe"));
+        assertShadowedBy(shadowedSameDir.shadowedBy, path.join(candidateDir, "sunbringer.EXE"));
         const cmdFirst = yield* provide(
           installCli().pipe(Effect.provideService(HostProcess.Platform, "win32")),
           { PATH: `${candidateDir};${otherWinBin}`, PATHEXT: ".CMD;.EXE" },

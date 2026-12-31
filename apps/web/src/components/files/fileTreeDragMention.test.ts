@@ -36,7 +36,7 @@ describe("createFileTreeDragMentionController", () => {
     expect(controller.isDragInProgress()).toBe(false);
   });
 
-  it("drags the whole selection when the dragged row is part of it", () => {
+  it("drags the whole selection when the dragged row is part of it, and keeps it selected", () => {
     const deselected: Array<string> = [];
     const controller = createFileTreeDragMentionController({});
     const deselect = (path: string) => void deselected.push(path);
@@ -49,7 +49,7 @@ describe("createFileTreeDragMentionController", () => {
     expect(transfer.getData(COMPOSER_MENTION_DRAG_TYPE)).toBe(
       "[index.md](docs/index.md) [api.md](docs/api.md) [app.ts](src/app.ts)",
     );
-    controller.handleDragEnd(deselect);
-    expect(deselected).toEqual(["docs/index.md", "docs/api.md", "src/app.ts"]);
+    controller.handleDragEnd(deselect, () => {});
+    expect(deselected).toEqual([]);
   });
 });

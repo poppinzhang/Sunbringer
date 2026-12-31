@@ -5,12 +5,19 @@ import "vite-plus/test/config";
 
 import { testWorkerLimit } from "../../packages/shared/src/testing/workerLimit.ts";
 
+const compilerCheck = "src/reactCompilerCoverage.test.ts";
+const unitSetup = [
+  "./src/i18n/testing.ts",
+  "../../packages/shared/src/testing/longTempDir.ts",
+  "../../packages/shared/src/testing/providerEnv.ts",
+  "../../packages/shared/src/testing/gitEnv.ts",
+];
+
 const reactTests = [
   "src/features/browser/LocalPreviewRouteScreen.test.tsx",
   "src/features/settings/ReadAloudSection.test.tsx",
   "src/features/threads/LinkedThreadSheet.test.tsx",
   "src/features/workflows/WorkflowStepCard.test.tsx",
-  "src/features/threads/ThreadGuestShareSheet.test.tsx",
   "src/features/threads/useSubmitAfterNativeImages.test.tsx",
   "src/features/threads/useHandoffProject.test.tsx",
   "src/features/threads/git/GitBranchesSheet.test.tsx",
@@ -47,9 +54,7 @@ const reactTests = [
   "src/features/files/WorkspaceFileWebPreview.test.tsx",
   "src/features/pull-requests/guide/useReviewGuide.test.tsx",
   "src/features/settings/SettingsServerControlsRouteScreen.test.tsx",
-  "src/features/settings/ProviderRegistrations.test.tsx",
   "src/features/settings/SettingsScheduledTasksRouteScreen.test.tsx",
-  "src/features/settings/components/BranchNamingSettings.test.tsx",
   "src/features/settings/components/SettingsDragHandle.test.tsx",
   "src/features/threads/ThreadMarkdownImage.test.tsx",
   "src/components/ui/FilePreviewSession.test.tsx",
@@ -79,7 +84,7 @@ const reactTests = [
   "src/features/connection/useRetryEnvironment.test.tsx",
   "src/features/connection/ConnectionsNewRouteScreen.test.tsx",
   "src/features/connection/useTailnetSetup.test.tsx",
-  "src/features/connection/LinkedEnvironmentsSection.test.tsx",
+  "src/features/connection/LinkedEnvironmentsList.test.tsx",
   "src/features/devices/device-stream.browser.test.ts",
   "src/features/keyboard/keyboardControllerState.test.tsx",
   "src/features/voice-input/useVoiceInputController.test.tsx",
@@ -92,7 +97,7 @@ const babel: {
   transformAsync: (
     code: string,
     options: Record<string, unknown>,
-  ) => Promise<{ code?: string | null; map?: object | null } | null>;
+  ) => Promise<{ code?: string | null; map?: { mappings: string } | null } | null>;
 } = require("@babel/core");
 const babelConfig = require("./babel.config.js")({ cache: () => {} });
 const testPlatform = process.env.SUNBRINGER_MOBILE_TEST_PLATFORM === "android" ? "android" : "ios";
@@ -107,18 +112,22 @@ export default defineConfig({
     hookTimeout: 60_000,
     testTimeout: 60_000,
     projects: [
+      // CI can reuse the source compilation results independently of runtime imports.
+      {
+        extends: true,
+        test: {
+          name: "compiler",
+          include: [compilerCheck],
+          setupFiles: unitSetup,
+        },
+      },
       {
         extends: true,
         test: {
           name: "unit",
           include: ["**/*.test.{ts,tsx,mjs}"],
-          exclude: ["**/node_modules/**", ...reactTests],
-          setupFiles: [
-            "./src/i18n/testing.ts",
-            "../../packages/shared/src/testing/longTempDir.ts",
-            "../../packages/shared/src/testing/providerEnv.ts",
-            "../../packages/shared/src/testing/gitEnv.ts",
-          ],
+          exclude: ["**/node_modules/**", compilerCheck, ...reactTests],
+          setupFiles: unitSetup,
         },
       },
       {

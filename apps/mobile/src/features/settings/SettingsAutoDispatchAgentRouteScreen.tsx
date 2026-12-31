@@ -64,9 +64,8 @@ export function SettingsAutoDispatchAgentRouteScreen({
     latestSave.current = turn;
     setDraft(nextAgents);
     appAtomRegistry.update(autoDispatchAgentSavesAtom, (count) => count + 1);
-    void writeSettings(
-      targets,
-      planMobileScopedSettingsPatch(targets, projectSelected, {
+    void writeSettings(targets, (current) =>
+      planMobileScopedSettingsPatch(current, projectSelected, {
         autoDispatch: { [group]: nextAgents },
       }),
     ).finally(() => {

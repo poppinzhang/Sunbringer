@@ -63,6 +63,7 @@ export function useFileChipShare(
           url,
           attachment: source,
           signal: request.signal,
+          background: libraryKind === "video",
         });
         if (!file) return;
         const saved = request.signal.aborted

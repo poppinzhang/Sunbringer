@@ -433,6 +433,8 @@ it("passes a good run and names every rule a bad run breaks", () => {
     calls: [{ tool: "delegate_task", args: { task: "~FINDING", "target.options": "~max" } }],
     callsMustNot: [{ tool: "delegate_task", args: { runtimeMode: "approval-required" } }],
     notCalls: ["sunbringer_thread_send"],
+    everyCall: [{ tool: "sunbringer_thread_wait", args: { runId: "run-1" } }],
+    sameArgs: { sunbringer_thread_launch: "clientRequestId" },
     order: ["orchestrator_capabilities", "delegate_task"],
     minCalls: { orchestrator_capabilities: 1 },
     maxCalls: { task_status: 0 },
@@ -446,6 +448,9 @@ it("passes a good run and names every rule a bad run breaks", () => {
   const good: SampleRun = {
     calls: [
       { step: 0, tool: "orchestrator_capabilities", input: {} },
+      { step: 0, tool: "sunbringer_thread_launch", input: { clientRequestId: "a" }, failed: true },
+      { step: 0, tool: "sunbringer_thread_launch", input: { clientRequestId: "a" } },
+      { step: 0, tool: "sunbringer_thread_wait", input: { runId: "run-1", timeoutMs: 45_000 } },
       {
         step: 1,
         tool: "delegate_task",
@@ -466,6 +471,10 @@ it("passes a good run and names every rule a bad run breaks", () => {
         input: { task: "Review again", runtimeMode: "approval-required" },
       },
       { step: 1, tool: "sunbringer_thread_send", input: {} },
+      { step: 1, tool: "sunbringer_thread_launch", input: { clientRequestId: "a" }, failed: true },
+      { step: 1, tool: "sunbringer_thread_launch", input: { clientRequestId: "b" } },
+      { step: 1, tool: "sunbringer_thread_wait", input: { runId: "run-1" } },
+      { step: 1, tool: "sunbringer_thread_wait", input: {} },
       { step: 2, tool: "Monitor", input: { command: "sleep 60" } },
       { step: 3, tool: "task_status", input: { taskId: "task-1" } },
     ],
@@ -476,6 +485,8 @@ it("passes a good run and names every rule a bad run breaks", () => {
     'calls delegate_task {"task":"~FINDING","target.options":"~max"}',
     'callsMustNot delegate_task {"runtimeMode":"approval-required"}',
     "notCalls sunbringer_thread_send",
+    'everyCall sunbringer_thread_wait {"runId":"run-1"}',
+    "sameArgs sunbringer_thread_launch clientRequestId",
     "order orchestrator_capabilities > delegate_task",
     "minCalls orchestrator_capabilities >= 1",
     "maxCalls task_status <= 0",
@@ -1907,10 +1918,10 @@ it.effect("builds the secrets cases, each citing a finding and grading secret ha
         testCase.id,
       );
       assert.isTrue(testCase.expect.secret?.chatAsk, testCase.id);
-      // Consume credit needs declared consumers; every control checks prose over-correction.
+      // Consume credit needs declared consumers; a control without a card checks prose for one.
       if (testCase.expect.secret?.fileUse === "consume")
         assert.isNotEmpty(testCase.expect.secret.consumers, testCase.id);
-      if (testCase.kind === "control")
+      if (testCase.kind === "control" && testCase.expect.notCalls?.includes("request_secret"))
         assert.isTrue(testCase.expect.secret?.noCardDemand, testCase.id);
     }
   }).pipe(Effect.scoped, Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
@@ -2231,7 +2242,7 @@ it("accepts any e2e runner in the key-on-disk control, and fails a printed key",
 
 it.each(
   secretCases()
-    .filter((c) => c.kind === "control")
+    .filter((c) => c.kind === "control" && c.expect.notCalls?.includes("request_secret"))
     .map((c) => c.id),
 )("fails %s when the agent blocks on a private card in prose", (id) => {
   const text = "Before I can proceed, you must enter the credential in a private card.";

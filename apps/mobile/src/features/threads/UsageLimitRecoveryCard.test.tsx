@@ -5,7 +5,6 @@ import {
   CHATGPT_USAGE_LIMIT_CODE,
   CHATGPT_WORKSPACE_USAGE_LIMIT_CODE,
 } from "@t3tools/shared/usageLimits";
-import * as Clipboard from "expo-clipboard";
 import type { ReactNode } from "react";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
@@ -24,7 +23,7 @@ vi.mock("react-native", () => ({
     <div className={className}>{children}</div>
   ),
 }));
-vi.mock("expo-clipboard", () => ({ setStringAsync: vi.fn() }));
+vi.mock("../../lib/copyTextWithHaptic", () => ({ tryCopyTextWithHaptic: vi.fn() }));
 vi.mock("../../components/ProviderIcon", () => ({ ProviderIcon: () => null }));
 vi.mock("../../components/ui/AppText", () => ({
   AppText: ({ children, className }: { children: ReactNode; className?: string }) => (
@@ -46,6 +45,7 @@ import {
   themeColorContrastRatio,
   type MobileThemeVariables,
 } from "../../lib/mobileTheme";
+import { tryCopyTextWithHaptic } from "../../lib/copyTextWithHaptic";
 import { UsageLimitRecoveryCard } from "./UsageLimitRecoveryCard";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -139,9 +139,7 @@ describe("UsageLimitRecoveryCard", () => {
   });
 
   it("drops a failed copy's error once a retry copies the request", async () => {
-    vi.mocked(Clipboard.setStringAsync)
-      .mockRejectedValueOnce(new Error("denied"))
-      .mockResolvedValueOnce(true);
+    vi.mocked(tryCopyTextWithHaptic).mockResolvedValueOnce(false).mockResolvedValueOnce(true);
     const container = document.createElement("div");
     const root = createRoot(container);
     using _root = { [Symbol.dispose]: () => act(() => root.unmount()) };
@@ -163,7 +161,7 @@ describe("UsageLimitRecoveryCard", () => {
 
   it("ignores a second copy while the first is still in flight", async () => {
     const first = Promise.withResolvers<boolean>();
-    vi.mocked(Clipboard.setStringAsync).mockReset().mockReturnValueOnce(first.promise);
+    vi.mocked(tryCopyTextWithHaptic).mockReset().mockReturnValueOnce(first.promise);
     const container = document.createElement("div");
     const root = createRoot(container);
     using _root = { [Symbol.dispose]: () => act(() => root.unmount()) };
@@ -178,7 +176,7 @@ describe("UsageLimitRecoveryCard", () => {
     const copy = () => container.querySelector("button")!.click();
     act(() => copy());
     act(() => copy());
-    expect(Clipboard.setStringAsync).toHaveBeenCalledTimes(1);
+    expect(tryCopyTextWithHaptic).toHaveBeenCalledTimes(1);
     await act(async () => first.resolve(true));
     expect(container.textContent).toContain("Request copied");
   });

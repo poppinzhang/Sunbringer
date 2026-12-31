@@ -27,6 +27,7 @@ import {
   prepareAntigravityProfile,
   antigravityUsageEnvironment,
   resolveAntigravityInstanceDirectories,
+  splitSessionEnvironment,
 } from "./antigravityAuthSupport.ts";
 import * as Sink from "effect/Sink";
 import * as Deferred from "effect/Deferred";
@@ -215,6 +216,34 @@ describe("Antigravity process environment", () => {
       expect(first.runtimeTemp.toLowerCase()).not.toBe(second.runtimeTemp.toLowerCase());
     }).pipe(Effect.provide(Layer.mergeAll(NodeCrypto.layer, NodePath.layerPosix))),
   );
+
+  it("keeps every Sunbringer variable of a thread out of a process its siblings share", () => {
+    const instance = { PATH: "/bin", SUNBRINGER_HOME: "/home/t3", SUNBRINGER_THREAD_ID: "outer" };
+    const split = (thread: string) =>
+      splitSessionEnvironment(
+        {
+          ...instance,
+          PROJECT_VARIABLE: "same for the project",
+          SUNBRINGER_THREAD_ID: thread,
+          SUNBRINGER_ADDED_LATER: `owner ${thread}`,
+          SUNBRINGER_ACP_MCP_AUTHORIZATION: `Bearer ${thread}`,
+        },
+        instance,
+      );
+    expect(split("one").process).toEqual(split("two").process);
+    expect(split("one")).toEqual({
+      session: {
+        SUNBRINGER_THREAD_ID: "one",
+        SUNBRINGER_ADDED_LATER: "owner one",
+        SUNBRINGER_ACP_MCP_AUTHORIZATION: "Bearer one",
+      },
+      process: {
+        PATH: "/bin",
+        SUNBRINGER_HOME: "/home/t3",
+        PROJECT_VARIABLE: "same for the project",
+      },
+    });
+  });
 });
 
 describe("Antigravity authorization URL", () => {

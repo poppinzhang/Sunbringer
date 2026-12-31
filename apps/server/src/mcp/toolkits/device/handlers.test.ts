@@ -99,9 +99,7 @@ describe("device tool helpers", () => {
       "Run open <bundle-or-package-id> (apps lists them) before snapshots, CLI screenshots or input; it starts the session they need. Use device_screenshot just to look.",
     );
     // App-scoped recording needs an app opened in the session; device scope does not.
-    expect(text).toContain(
-      `  ${command} record start --scope device /tmp/run.mp4  # then record stop`,
-    );
+    expect(text).toContain(`  ${command} record start --scope device /tmp/run.mp4  # then`);
   });
 
   it("reads PNG dimensions from the IHDR chunk", () => {

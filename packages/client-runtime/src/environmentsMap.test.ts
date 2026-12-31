@@ -758,9 +758,11 @@ describe("fleetNeighborhood", () => {
     expect(lit.edges.has(`route:${node("a")}:tailnet`)).toBe(true);
   });
 
-  it("matches names when the query leaves out accents", () => {
+  it("matches names typed without accents or with the other kind of apostrophe", () => {
     expect(fleetNameMatches("Büro-Mac", "buro")).toBe(true);
     expect(fleetNameMatches("Büro-Mac", "kitchen")).toBe(false);
+    expect(fleetNameMatches("Ada\u2019s MacBook Pro", "ada's")).toBe(true);
+    expect(fleetNameMatches("Ada's MacBook Pro", "ada\u2019s")).toBe(true);
   });
 });
 

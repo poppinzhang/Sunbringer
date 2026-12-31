@@ -488,6 +488,25 @@ export function isLearned(route: ConnectionRoute): boolean {
 }
 
 /**
+ * The route whose address the user typed, and can change. One found through another route borrows
+ * that route's sign-in.
+ */
+export const typedAddressRoute = (entry: ConnectionCatalogEntry): ConnectionRoute | undefined =>
+  connectionRoutes(entry).find(
+    (route) => route.target._tag === "BearerConnectionTarget" && !isLearned(route),
+  );
+
+/** The app's own Tailscale route has an internal id for an address, so it can't be edited. */
+export function canEditRouteAddress(entry: ConnectionCatalogEntry, routeId: string): boolean {
+  const typed = typedAddressRoute(entry);
+  return (
+    typed !== undefined &&
+    connectionRouteId(typed.target) === routeId &&
+    !isEmbeddedTailnetOrigin(routeHttpBaseUrl(typed))
+  );
+}
+
+/**
  * A learned route borrows the credential of the route it was learned over, so
  * it cannot outlive that route: removing a paired address removes routes that
  * borrow its token.

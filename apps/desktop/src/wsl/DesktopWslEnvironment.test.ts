@@ -238,6 +238,20 @@ describe.skipIf(posixShellRunner === null)("WSL runtime install script (executed
     expect(parseResolvedPath(probe.stdout)).toBe("/fixture/bin:/usr/bin:/bin");
   });
 
+  // regression: #67749
+  it("expands a home-relative SUNBRINGER_HOME from the login shell", () => {
+    const result = runShell(
+      [
+        "export HOME=/home/alice SUNBRINGER_HOME='~/t3-data'",
+        // The host's own login profile may set HOME again.
+        'bash() { (eval "$2"); }',
+        buildWslRuntimeProbeScript(),
+      ].join("\n"),
+    );
+    expect(result.status, result.stderr).toBe(0);
+    expect(readField(result.stdout, "t3Home")).toBe("/home/alice/t3-data");
+  });
+
   it("reuses a warm cache without touching the archive", () => {
     const fixture = createFixture();
     expect(fixture.install().status).toBe(0);

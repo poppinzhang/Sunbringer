@@ -63,7 +63,7 @@
   "apps/mobile/src/features/browser/LocalPreviewRouteScreen.test.tsx",
   "apps/mobile/src/features/browser/browser-preview-button.test.tsx",
   "apps/mobile/src/features/connection/ConnectionsNewRouteScreen.test.tsx",
-  "apps/mobile/src/features/connection/LinkedEnvironmentsSection.test.tsx",
+  "apps/mobile/src/features/connection/LinkedEnvironmentsList.test.tsx",
   "apps/mobile/src/features/connection/devAutoConnect.test.ts",
   "apps/mobile/src/features/connection/useRetryEnvironment.test.tsx",
   "apps/mobile/src/features/connection/useTailnetSetup.test.tsx",

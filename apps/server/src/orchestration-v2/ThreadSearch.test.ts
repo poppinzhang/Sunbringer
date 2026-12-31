@@ -629,6 +629,27 @@ it.layer(layerTest)("ThreadSearch", (it) => {
     }),
   );
 
+  it.effect("finds an exact phrase at the widest formatting the matcher accepts", () =>
+    Effect.gen(function* () {
+      const projections = yield* ProjectionStore.ProjectionStoreV2;
+      const search = yield* ThreadSearch.ThreadSearch;
+      const project = ProjectId.make("project:search-formatted-phrase");
+      const threadId = ThreadId.make("thread:search-formatted-phrase");
+      yield* createProject(project);
+      yield* projections.apply(thread(threadId, project));
+      const gap = "** ".padEnd(EXACT_PHRASE_GAP, "*");
+      yield* projections.apply(
+        message(threadId, "formatted-phrase", "assistant", `run${gap}the${gap}app`),
+      );
+
+      const result = yield* search.search({ query: '"run the app"' });
+      assert.deepEqual(
+        result.matches.map((match) => match.threadId),
+        [threadId],
+      );
+    }),
+  );
+
   it.effect("indexes a message when it finishes streaming and follows later edits", () =>
     Effect.gen(function* () {
       const projections = yield* ProjectionStore.ProjectionStoreV2;

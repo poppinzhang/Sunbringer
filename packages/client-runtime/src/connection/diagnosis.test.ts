@@ -130,7 +130,7 @@ describe("presentConnectionDiagnosis", () => {
       ["Attempts", "3"],
       ["Next retry", "2026-10-19T12:00:30.000Z"],
       ["App version", "1.2.3"],
-      ["Host version", "1.2.0"],
+      ["Last known host version", "1.2.0"],
       ["Error", "Failed to fetch"],
     ]);
     const text = connectionDiagnosisText("Mac mini", diagnosis);

@@ -20,11 +20,10 @@ describe("buildRuntimeInstructions", () => {
   it("links PRs the agent creates, takes over, or pushes to, and no others", () => {
     const instructions = buildRuntimeInstructions({ harness: "Codex" });
 
-    assert.include(instructions, "link each PR you create, take over, or push to");
+    assert.include(instructions, "link each PR you create, take over or push to");
     assert.include(instructions, "every stack layer");
-    assert.include(instructions, "link_issue");
-    assert.include(instructions, "Skip PRs you only read or review");
-    assert.include(instructions, "If linking fails, say so.");
+    assert.include(instructions, "Skip PRs only read, reviewed or mentioned");
+    assert.include(instructions, "Report failures.");
     assert.notInclude(instructions, "git log -1");
     assert.notInclude(instructions, "work on");
     // Listing linked PRs as an end-of-work check found nothing to add in audited threads.

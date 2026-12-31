@@ -14,6 +14,7 @@ import { pullRequestRoutingConnectionKey } from "./pullRequestRoutingPermissions
 import { resolveConnectionHttpBaseUrl, tailnetRouteOrigin } from "./embeddedTailnet.ts";
 import { BearerConnectionTarget } from "./model.ts";
 import {
+  canEditRouteAddress,
   connectionRouteId,
   connectionRouteKind,
   connectionRouteLabelText,
@@ -148,6 +149,15 @@ describe("connection routes", () => {
     expect(
       connectionRouteLabelText(direct("ts", "http://desk.tail1234.ts.net:3773/"), resolve),
     ).toBe("Tailscale");
+  });
+
+  it("lets only the typed address be edited, also when it is the first route", () => {
+    const entry = entryWithRoutes({ ...LAN, enabled: true } as ConnectionCatalogEntry, [
+      LAN,
+      learned("tailnet", "https://desk.tail1234.ts.net/"),
+    ]);
+    expect(canEditRouteAddress(entry, "lan")).toBe(true);
+    expect(canEditRouteAddress(entry, "tailnet")).toBe(false);
   });
 
   it("treats only loopback and LAN addresses as nearby", () => {

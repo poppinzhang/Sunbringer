@@ -29,6 +29,7 @@ import "~/index.css";
 import { act, render } from "../../test/render";
 import { makeThreadFixture } from "~/test-fixtures";
 import DiffPanel from "./DiffPanel";
+import { RightPanelSheet } from "./RightPanelSheet";
 import { useComposerDraftStore, DraftId } from "~/composerDraftStore";
 import { useDiffPanelSessionStore, useDiffPanelStore } from "~/diffPanelStore";
 import { selectThreadRightPanelState, useRightPanelStore } from "~/rightPanelStore";
@@ -399,11 +400,14 @@ it.each([
     AsyncResult.success({
       taskFolder: {
         root: cwd,
-        repositories: [{ repositoryPath: repository, name: "api", worktreePath: repository }],
+        repositories: [
+          { repositoryPath: "/project/web", name: "web", worktreePath: `${cwd}/web` },
+          { repositoryPath: "/project/api", name: "api", worktreePath: repository },
+        ],
       },
     }),
   );
-  useDiffPanelStore.getState().selectGitScope(context.threadRef, "unstaged");
+  useDiffPanelStore.getState().selectGitScope(context.threadRef, "unstaged", "/project/api");
   await using screen = await render(
     <RegistryContext.Provider value={context.registry}>
       <div style={{ height: 600, display: "flex", flexDirection: "column" }}>
@@ -416,6 +420,7 @@ it.each([
       </div>
     </RegistryContext.Provider>,
   );
+  await expect.element(screen.getByRole("button", { name: "Repository: api" })).toBeVisible();
   await userEvent.click(screen.getByText(path, { exact: true }));
   const { activeSurfaceId } = selectThreadRightPanelState(
     useRightPanelStore.getState().byThreadKey,
@@ -1090,6 +1095,116 @@ it("selects the first matching base ref on Enter after searching", async () => {
     expect(useDiffPanelStore.getState().branchBaseRefByThreadKey[key]).toBe("origin/orphan");
   });
 });
+
+it("does not call a declined edit's message an unsupported diff", async () => {
+  using context = setup("origin/orphan");
+  state.toolCallItem = {
+    type: "file_change",
+    status: "failed",
+    fileName: "greeting.txt",
+    oldStr: "hello world",
+    newStr: "hello there",
+    diffStr: "The user declined this request.",
+  };
+  useDiffPanelStore.getState().selectToolCall(context.threadRef, {
+    threadId: context.threadRef.threadId,
+    itemId: TurnItemId.make("declined-edit"),
+    revision: "1",
+  });
+  await using screen = await render(
+    <RegistryContext.Provider value={context.registry}>
+      <div className="flex h-[600px] flex-col">
+        <DiffPanel
+          threadRef={context.threadRef}
+          composerDraftTarget={context.threadRef}
+          workspaceMutationId={null}
+          visible
+        />
+      </div>
+    </RegistryContext.Provider>,
+  );
+  await expect.element(screen.getByText("The user declined this request.")).toBeVisible();
+  expect(screen.getByText(/Unsupported diff format/).query()).toBeNull();
+});
+
+const apiTaskFolder = {
+  taskFolder: {
+    root: cwd,
+    projectIsWorktree: false,
+    repositories: [{ repositoryPath: "/project/api", worktreePath: `${cwd}/api`, name: "api" }],
+  },
+};
+
+it("retries repository discovery when the task folder could not be loaded", async () => {
+  using context = setup("origin/orphan");
+  let failed = true;
+  state.taskFolder = Atom.make(() =>
+    failed
+      ? AsyncResult.fail(new Error("Cannot list worktrees"))
+      : AsyncResult.success(apiTaskFolder),
+  );
+  useDiffPanelStore.getState().selectGitScope(context.threadRef, "branch", "/project/api");
+  await using screen = await render(
+    <RegistryContext.Provider value={context.registry}>
+      <DiffPanel
+        threadRef={context.threadRef}
+        composerDraftTarget={context.threadRef}
+        workspaceMutationId={null}
+        visible
+      />
+    </RegistryContext.Provider>,
+  );
+  await expect.element(screen.getByText("Cannot list worktrees")).toBeVisible();
+  failed = false;
+  await userEvent.click(screen.getByRole("button", { name: "Refresh diff" }));
+  await expect.element(screen.getByRole("button", { name: "Repository: api" })).toBeVisible();
+});
+
+it("selects the first matching base ref on Enter after searching in the default checkout", async () => {
+  using context = setup("origin/orphan");
+  state.taskFolder = Atom.make(AsyncResult.success(apiTaskFolder));
+  const metadata = preview();
+  state.previews.set(
+    "main",
+    Atom.make(
+      AsyncResult.success({
+        ...metadata,
+        sources: [
+          {
+            ...metadata.sources[0]!,
+            files: [{ path: "api.test.ts", previousPath: null, additions: 2, deletions: 0 }],
+          },
+        ],
+      }),
+    ),
+  );
+  useDiffPanelStore.getState().selectBranchBaseRef(context.threadRef, "main");
+  await using screen = await render(
+    <RegistryContext.Provider value={context.registry}>
+      <DiffPanel
+        threadRef={context.threadRef}
+        composerDraftTarget={context.threadRef}
+        workspaceMutationId={null}
+        visible
+      />
+    </RegistryContext.Provider>,
+  );
+  await userEvent.click(screen.getByRole("combobox", { name: /Change comparison target/ }));
+  const searchInput = page.getByPlaceholder("Search refs...");
+  await userEvent.type(searchInput, "orphan");
+  await expect.element(page.getByRole("option", { name: /origin\/orphan/ })).toBeVisible();
+  await userEvent.keyboard("{Enter}");
+  await expect.element(searchInput).not.toBeInTheDocument();
+  const key = scopedThreadKey(context.threadRef);
+  await vi.waitFor(() => {
+    expect(useDiffPanelStore.getState().byThreadKey[key]).toEqual({
+      kind: "branch",
+      baseRef: "origin/orphan",
+    });
+    expect(useDiffPanelStore.getState().branchBaseRefByThreadKey[key]).toBe("origin/orphan");
+    expect(useDiffPanelStore.getState().gitRepositoryPathByThreadKey[key]).toBe("/project/api");
+  });
+});
 it("skips diff, patch, status, checkpoint, and ref queries while hidden and loads them on show", async () => {
   using context = setup("origin/orphan");
   const path = "changed.ts";
@@ -1504,12 +1619,14 @@ it("hides Latest turn in the diff scope menu until a turn completes", async () =
     .toBeVisible();
 });
 
-it("reopens at the line it was left on in a file past the first batch", async () => {
+it("reopens a sheet at the line it was left on in a file past the first batch", async () => {
   using context = setup("origin/orphan");
   const metadata = preview();
   const lines = Array.from(
     { length: 1000 },
-    (_, index) => `SELECT ${index + 1}${", wrapped".repeat((index % 6) * 6)};`,
+    // The last line is taller than the panel.
+    (_, index) =>
+      `SELECT ${index + 1}${", wrapped".repeat(index === 999 ? 650 : (index % 6) * 6)};`,
   );
   const files = Array.from({ length: 6 }, (_, index) => ({
     path: `file-${index}.sql`,
@@ -1535,14 +1652,16 @@ it("reopens at the line it was left on in a file past the first batch", async ()
   useDiffPanelStore.getState().selectBranchBaseRef(context.threadRef, "main");
   const panel = () => (
     <RegistryContext.Provider value={context.registry}>
-      <div style={{ height: 600, display: "flex", flexDirection: "column" }}>
-        <DiffPanel
-          threadRef={context.threadRef}
-          composerDraftTarget={context.threadRef}
-          workspaceMutationId={null}
-          visible
-        />
-      </div>
+      <RightPanelSheet open animationDurationMs={0} onClose={() => {}}>
+        <div style={{ height: 600, display: "flex", flexDirection: "column" }}>
+          <DiffPanel
+            threadRef={context.threadRef}
+            composerDraftTarget={context.threadRef}
+            workspaceMutationId={null}
+            visible
+          />
+        </div>
+      </RightPanelSheet>
     </RegistryContext.Provider>
   );
   const scroller = () => document.querySelector<HTMLElement>(".diff-render-surface")!;
@@ -1550,7 +1669,7 @@ it("reopens at the line it was left on in a file past the first batch", async ()
     const file = [...document.querySelectorAll("diffs-container")].find((item) =>
       item.shadowRoot?.querySelector("[data-title]")?.textContent?.includes("file-5.sql"),
     );
-    return file?.shadowRoot?.querySelector('[data-line="965"]') ?? null;
+    return file?.shadowRoot?.querySelector('[data-line="1000"]') ?? null;
   };
   // From the edge of the sticky file header, or null while the line is not drawn.
   const lineOffset = () => {
@@ -1564,18 +1683,20 @@ it("reopens at the line it was left on in a file past the first batch", async ()
     await vi.waitFor(() => {
       const offset = lineOffset();
       if (offset === null) scroller().scrollTop = scroller().scrollHeight;
-      else if (offset !== 0) scroller().scrollTop += offset;
-      expect(offset).toBe(0);
-    });
-    // The viewer ignores the pointer while it scrolls, and the panel finds its top line by hit test.
-    await vi.waitFor(() => {
-      const row = savedLine()!;
-      const { left, width, top } = row.getBoundingClientRect();
-      const hit = (row.getRootNode() as ShadowRoot).elementFromPoint(left + width / 2, top + 1);
-      expect(hit?.closest("[data-line]")).toBe(row);
+      else if (offset !== -40) scroller().scrollTop += offset + 40;
+      expect(offset).toBe(-40);
     });
   }
   await using _reopened = await render(panel());
+  await vi.waitFor(() => {
+    const offset = lineOffset();
+    expect(offset).not.toBeNull();
+    expect(Math.abs(offset!)).toBeLessThan(20);
+  });
+  // A scope change keeps the panel mounted and replaces only its viewer.
+  await act(() => useDiffPanelStore.getState().selectGitScope(context.threadRef, "unstaged"));
+  await vi.waitFor(() => expect(savedLine()).toBeNull());
+  await act(() => useDiffPanelStore.getState().selectGitScope(context.threadRef, "branch"));
   await vi.waitFor(() => {
     const offset = lineOffset();
     expect(offset).not.toBeNull();

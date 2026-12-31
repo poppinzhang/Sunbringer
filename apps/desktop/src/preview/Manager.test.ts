@@ -471,6 +471,8 @@ const TEST_FAVICON = "data:image/png;base64,cG5n";
 const makeSourcePng = (width = 1, height = 1): Buffer => {
   const buffer = Buffer.alloc(24);
   Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]).copy(buffer);
+  buffer.writeUInt32BE(13, 8);
+  buffer.write("IHDR", 12, "ascii");
   buffer.writeUInt32BE(width, 16);
   buffer.writeUInt32BE(height, 20);
   return buffer;
@@ -1084,6 +1086,13 @@ describe("PreviewManager", () => {
         beforeInput(
           { preventDefault: vi.fn() } as never,
           { ...key, key: "v", shift: false } as never,
+        );
+        expect(
+          (older.webContents as Electron.WebContents).setIgnoreMenuShortcuts,
+        ).toHaveBeenLastCalledWith(false);
+        beforeInput(
+          { preventDefault: vi.fn() } as never,
+          { ...key, key: "V", code: "KeyV", shift: true } as never,
         );
         expect(
           (older.webContents as Electron.WebContents).setIgnoreMenuShortcuts,

@@ -28,6 +28,7 @@ it("announces the account only while its name is revealed", async () => {
           accounts: [{ host: "github.com", account, active: true, authenticated: true }],
         }}
         onSaved={vi.fn()}
+        accountReveal={{ revealed: false, onRevealedChange: vi.fn() }}
       />
     </AppAtomRegistryProvider>,
   );

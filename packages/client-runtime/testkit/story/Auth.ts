@@ -5,6 +5,8 @@ import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
 import * as Option from "effect/Option";
+
+import type * as RemoteEnvironmentAuthorization from "../../src/authorization/service.ts";
 import { DpopConnectionCredential } from "../../src/connection/catalog.ts";
 import type {
   ConnectionAttemptError,
@@ -121,6 +123,9 @@ const COUNT_KEYS = [
   ["hostHttpRequests", "hostHttpRequestsDelta"],
   ["sockets", "socketsDelta"],
 ] as const;
+
+const firstSocket = (socket: RemoteEnvironmentAuthorization.AuthorizedSocket) =>
+  "withHeaders" in socket ? socket.withHeaders : Effect.succeed(socket);
 
 export const Auth = {
   setIdentity(
@@ -241,12 +246,15 @@ export const Auth = {
         case "direct-dpop": {
           const connectionId = options.connectionId ?? defaultConnectionId(ref);
           return runAuthCall(
-            state.auth().authorizeDirectDpop({
-              connectionId,
-              expectedEnvironmentId: ref.environmentId,
-              httpBaseUrl: host.httpBaseUrl,
-              wsBaseUrl: host.wsBaseUrl,
-            }),
+            state
+              .auth()
+              .authorizeDirectDpop({
+                connectionId,
+                expectedEnvironmentId: ref.environmentId,
+                httpBaseUrl: host.httpBaseUrl,
+                wsBaseUrl: host.wsBaseUrl,
+              })
+              .pipe(Effect.flatMap(firstSocket)),
             options.expectFailure,
             (prepared) => {
               if (options.expectHttpAuthTag !== undefined) {

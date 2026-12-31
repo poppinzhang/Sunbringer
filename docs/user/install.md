@@ -4,7 +4,7 @@ Sunbringer runs coding agents on your computer (or server) and lets you control 
 
 ## Requirements
 
-You need at least one installed, authenticated coding agent (provider) before starting a thread. You can launch Sunbringer first and set up providers from the [Welcome page](./welcome-page.md) or **Settings → Providers**.
+You need at least one installed, authenticated coding agent (provider) before starting a thread. You can launch Sunbringer first and set up providers from the Welcome page (**Settings → About → Welcome page → Open**) or **Settings → Providers**.
 
 ## Command line
 
@@ -118,6 +118,12 @@ SUNBRINGER_CODEX_PROBE_TIMEOUT_MS=60000 SUNBRINGER_CLAUDE_PROBE_TIMEOUT_MS=60000
 | Muse Code        | `SUNBRINGER_MUSE_PROBE_TIMEOUT_MS`             |
 | OpenCode         | `SUNBRINGER_OPENCODE_PROBE_TIMEOUT_MS`         |
 | ACP Registry     | `SUNBRINGER_ACP_REGISTRY_PROBE_TIMEOUT_MS`     |
+
+## Import projects and conversations
+
+Open **Settings → Projects → Import projects and their threads** on the right environment, or **Settings → About → Welcome page → Open**. Choose **Review all** for Claude Code, Codex and Pi sessions active in the last 30 days. Enable Pi under **Add more agents** first. For your home, Downloads or temp directory, add the folder as a project first.
+
+Repeat for more than 100 conversations or 4 GiB per project. Import skips duplicates and inactive sessions older than 30 days. It also skips sessions over 4 GiB, 100,000 records or 32 MiB of retained history. Imported threads keep the first prompt and recent messages (200 total), omitting attachments and tool activity. For an old Sunbringer database, see [V1 recovery](./updating.md#recover-v1-threads).
 
 ## Next steps
 

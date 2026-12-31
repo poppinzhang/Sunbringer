@@ -128,6 +128,14 @@ it("advertises instanceId as a required string wherever an agent picks a model",
   }
 });
 
+it("tells agents which attachment ids sunbringer_thread_launch accepts", () => {
+  expect(
+    advertisedOptions(ProjectToolkit.tools.sunbringer_thread_launch, ["attachments"]),
+  ).toMatchObject({
+    description: expect.stringContaining("sunbringer_attachment_prepare_upload"),
+  });
+});
+
 it("advertises null for sunbringer_queue beforeRunId, which moves a queued message to the end", () => {
   const schema = advertisedJsonSchema(ThreadToolkit.tools.sunbringer_queue) as {
     properties: Record<string, unknown>;

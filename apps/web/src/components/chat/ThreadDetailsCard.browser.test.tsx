@@ -282,6 +282,8 @@ it("keeps the repository list reachable after Show more expands it", async () =>
                 taskFolder={null}
                 reachesTracked
                 onTaskFolderChange={() => {}}
+                workspaceMutationId={null}
+                onOpenChanges={() => {}}
                 explainsEmpty={false}
                 showActions={false}
               />

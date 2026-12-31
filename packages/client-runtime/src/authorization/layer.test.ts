@@ -27,6 +27,8 @@ import { BearerConnectionTarget, ConnectionTransientError } from "../connection/
 import * as ConnectionResolver from "../connection/resolver.ts";
 
 const ENVIRONMENT_ID = EnvironmentId.make("environment-1");
+const withTicket = (socket: RemoteEnvironmentAuthorization.AuthorizedSocket) =>
+  "withTicket" in socket ? socket.withTicket : Effect.succeed(socket);
 const ENDPOINT = {
   httpBaseUrl: "https://environment.example.test",
   wsBaseUrl: "wss://environment.example.test",
@@ -244,7 +246,9 @@ describe("RemoteEnvironmentAuthorization", () => {
           : { socketUrl: expect.stringContaining("wsTicket=cold-ticket") },
       });
       if (directWebSocketHeaders && prepared?._tag === "Success") {
-        expect(prepared.success.socketUrl).not.toContain("wsTicket=");
+        expect((yield* ConnectionResolver.withTicket(prepared.success)).socketUrl).not.toContain(
+          "wsTicket=",
+        );
       }
       expect(harness.fetch.calls.map(([url]) => new URL(String(url)).pathname)).toEqual(
         directWebSocketHeaders
@@ -283,12 +287,14 @@ describe("RemoteEnvironmentAuthorization", () => {
       const [authorized, stored] = yield* Effect.gen(function* () {
         const remote = yield* RemoteEnvironmentAuthorization.RemoteEnvironmentAuthorization;
         const credentials = yield* ConnectionCredentialStore.ConnectionCredentialStore;
-        const authorized = yield* remote.authorizeDirectDpop({
-          expectedEnvironmentId: ENVIRONMENT_ID,
-          connectionId: "direct-1",
-          httpBaseUrl: ENDPOINT.httpBaseUrl,
-          wsBaseUrl: ENDPOINT.wsBaseUrl,
-        });
+        const authorized = yield* remote
+          .authorizeDirectDpop({
+            expectedEnvironmentId: ENVIRONMENT_ID,
+            connectionId: "direct-1",
+            httpBaseUrl: ENDPOINT.httpBaseUrl,
+            wsBaseUrl: ENDPOINT.wsBaseUrl,
+          })
+          .pipe(Effect.flatMap(withTicket));
         return [authorized, yield* credentials.get("direct-1")] as const;
       }).pipe(Effect.provide(harness.layer));
 
@@ -401,12 +407,14 @@ describe("RemoteEnvironmentAuthorization", () => {
 
         const error = yield* Effect.gen(function* () {
           const remote = yield* RemoteEnvironmentAuthorization.RemoteEnvironmentAuthorization;
-          return yield* remote.authorizeDirectDpop({
-            expectedEnvironmentId: ENVIRONMENT_ID,
-            connectionId: "direct-1",
-            httpBaseUrl: ENDPOINT.httpBaseUrl,
-            wsBaseUrl: ENDPOINT.wsBaseUrl,
-          });
+          return yield* remote
+            .authorizeDirectDpop({
+              expectedEnvironmentId: ENVIRONMENT_ID,
+              connectionId: "direct-1",
+              httpBaseUrl: ENDPOINT.httpBaseUrl,
+              wsBaseUrl: ENDPOINT.wsBaseUrl,
+            })
+            .pipe(Effect.flatMap(withTicket));
         }).pipe(Effect.provide(harness.layer), Effect.flip);
 
         expect(error).toMatchObject({
@@ -455,12 +463,14 @@ describe("RemoteEnvironmentAuthorization", () => {
 
         const authorized = yield* Effect.gen(function* () {
           const remote = yield* RemoteEnvironmentAuthorization.RemoteEnvironmentAuthorization;
-          return yield* remote.authorizeDirectDpop({
-            expectedEnvironmentId: ENVIRONMENT_ID,
-            connectionId: "direct-1",
-            httpBaseUrl: ENDPOINT.httpBaseUrl,
-            wsBaseUrl: ENDPOINT.wsBaseUrl,
-          });
+          return yield* remote
+            .authorizeDirectDpop({
+              expectedEnvironmentId: ENVIRONMENT_ID,
+              connectionId: "direct-1",
+              httpBaseUrl: ENDPOINT.httpBaseUrl,
+              wsBaseUrl: ENDPOINT.wsBaseUrl,
+            })
+            .pipe(Effect.flatMap(withTicket));
         }).pipe(Effect.provide(harness.layer));
 
         expect(authorized.socketUrl).toContain("wsTicket=renewed-ticket");

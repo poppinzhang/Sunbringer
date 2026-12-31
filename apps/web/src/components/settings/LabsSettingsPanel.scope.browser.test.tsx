@@ -111,10 +111,10 @@ const [group] = buildSidebarProjectSnapshots({
   resolveEnvironmentLabel: () => "Desk",
 });
 
-it("shows Boring sidebar device preferences read-only while a project is selected", async () => {
+it("shows device preferences read-only while a project is selected", async () => {
   await ensureClientSettingsHydrated();
   await persistClientSettingsPatch(
-    { labsWarningAccepted: true, boringSidebarEnabled: true, boringSidebarMultilineRows: false },
+    { labsWarningAccepted: true, hiddenSettingsUnlocked: true },
     async () => {},
   );
   await using screen = await render(
@@ -124,7 +124,7 @@ it("shows Boring sidebar device preferences read-only while a project is selecte
     { router: "/settings/labs" },
   );
 
-  for (const name of ["Boring sidebar (group by project)", "Two-line folder rows"]) {
+  for (const name of ["Broadcast mode", "Fold background updates"]) {
     expect(screen.getByRole("switch", { name }).element().closest("[inert]")).not.toBeNull();
   }
 });

@@ -170,8 +170,7 @@ it.layer(layerTest)("PiDriver workspace discovery", (it) => {
       assert.equal(first.accentColor, "#abcdef");
       assert.deepEqual(first.models, machine.models);
       const workspaceLaunch = launches.find((launch) => launch.options.cwd === "/first");
-      assert.isDefined(workspaceLaunch);
-      assert.equal(workspaceLaunch!.command, "custom-pi");
+      assert.equal(workspaceLaunch?.command, "custom-pi");
       assert.includeMembers(
         [...workspaceLaunch!.args],
         ["--approve", "--skill", "extra skill", "--no-session"],

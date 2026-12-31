@@ -9,6 +9,7 @@ import { createV5StackNavigator as createNativeStackNavigator } from "../../nati
 import { useSheetStackOptions } from "../layout/nested-stacks";
 import type { EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import type { ProviderOptionDescriptor, ProviderOptionSelection } from "@t3tools/contracts/model";
+import type { ServerProvider } from "@t3tools/contracts/server";
 import type { ModelSelection } from "@t3tools/contracts/modelSelection";
 import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import type { RuntimeMode } from "@t3tools/contracts/providerPolicy";
@@ -39,7 +40,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { Pressable, ScrollView, View } from "react-native";
+import { Platform, Pressable, ScrollView, View } from "react-native";
 import { READABLE_WIDTH_STYLE, ROW_MIN_HEIGHT } from "../../components/ui/listMetrics";
 import { RefreshControl } from "../../components/ui/RefreshControl";
 import Animated, {
@@ -54,6 +55,7 @@ import { SymbolView } from "../../components/ui/AppSymbol";
 import { AppText as Text } from "../../components/ui/AppText";
 import { AppBar } from "../../components/ui/AppBar";
 import { ProviderIcon, ProviderInstanceIcon } from "../../components/ProviderIcon";
+import { RadioIndicator } from "../../components/ui/RadioIndicator";
 import { SunbringerMark } from "../../components/SunbringerMark";
 import { ThemedSwitch } from "../../components/ui/ThemedSwitch";
 import { themeColorWithAlpha } from "../../lib/mobileTheme";
@@ -68,6 +70,7 @@ import {
   type ProviderGroup,
   withStoredThreadModelOptions,
 } from "../../lib/modelOptions";
+import { textGenerationConfig } from "@t3tools/client-runtime/settings-models";
 import { groupModelsBySubProvider } from "@t3tools/client-runtime/providerSubProviders";
 import { applyProviderOptionSelection } from "../../lib/providerOptions";
 import { resolveProviderOptionDescriptors } from "../../lib/providerOptions";
@@ -345,6 +348,8 @@ type ThreadSettingsSessionProps = {
   readonly cwd: string | null;
   readonly lockedProviderInstanceId?: ProviderInstanceId;
   readonly providerGroups: ReadonlyArray<ProviderGroup>;
+  /** Leaves out providers the model can't come from, as `providerGroups` already does. */
+  readonly offersProvider?: (provider: ServerProvider) => boolean;
   readonly selectedModel: ModelSelection | null;
   readonly prompt: string;
   readonly onPromptChange: (prompt: string) => void;
@@ -353,9 +358,19 @@ type ThreadSettingsSessionProps = {
   readonly onClose: () => void;
   readonly restoreSelection?: (selection: ModelSelection) => ModelSelection;
   readonly onUpdateOptionSelections: (selections: ReadonlyArray<ProviderOptionSelection>) => void;
-  /** Absent where only a model is being chosen, not a thread's settings. */
+  /** Left out where only a model is chosen. */
   readonly runtimeMode?: RuntimeMode;
   readonly onUpdateRuntimeMode?: (mode: RuntimeMode) => void;
+  /** Lists only models that can write text such as titles. */
+  readonly textGeneration?: boolean;
+  /** A first row for choosing no model. */
+  readonly noModel?: NoModelChoice;
+};
+
+type NoModelChoice = {
+  readonly label: string;
+  readonly selected: boolean;
+  readonly onSelect: () => void;
 };
 
 /** The composer draft the sheet edits: the thread's own, or a queued message being edited. */
@@ -383,6 +398,7 @@ type ThreadSettingsSessionValue = {
   readonly runtimeMode: RuntimeMode | undefined;
   readonly runtimeModeChoices: ReadonlyArray<RuntimeModeChoice>;
   readonly onUpdateRuntimeMode: ((mode: RuntimeMode) => void) | undefined;
+  readonly noModel: NoModelChoice | undefined;
   readonly displayedDescriptors: ReadonlyArray<ProviderOptionDescriptor>;
   readonly promptTraits: ReturnType<typeof getPromptControlledTraits>;
   readonly displayedModelSelection: ModelSelection | null;
@@ -412,7 +428,11 @@ function ThreadSettingsSessionProvider(
   const registry = use(RegistryContext);
   const preferences = useAtomValue(mobilePreferencesAtom);
   const configs = useAtomValue(environmentServerConfigsAtom);
-  const config = props.environmentId ? configs.get(props.environmentId) : undefined;
+  const environmentConfig = props.environmentId ? configs.get(props.environmentId) : undefined;
+  const config =
+    props.textGeneration && environmentConfig
+      ? textGenerationConfig(environmentConfig)
+      : environmentConfig;
   const settings = config?.settings;
   const connection = useEnvironmentQuery(
     props.environmentId ? environmentCatalog.stateAtom(props.environmentId) : null,
@@ -433,11 +453,17 @@ function ThreadSettingsSessionProvider(
     option.selection.model === props.selectedModel.model;
   const needsHiddenSelection =
     props.selectedModel && !props.providerGroups.some((group) => group.models.some(isApplied));
+  const { offersProvider } = props;
   const providerGroups =
     (manageHidden || needsHiddenSelection) && config
       ? groupByProvider(
           buildModelOptions(
-            serverConfigForCwd(config, props.cwd),
+            serverConfigForCwd(
+              offersProvider
+                ? { ...config, providers: config.providers.filter(offersProvider) }
+                : config,
+              props.cwd,
+            ),
             props.selectedModel,
             props.lockedProviderInstanceId,
             props.projectId,
@@ -714,6 +740,14 @@ function ThreadSettingsSessionProvider(
     runtimeMode: compatibleRuntimeMode,
     runtimeModeChoices,
     onUpdateRuntimeMode: props.onUpdateRuntimeMode,
+    noModel: props.noModel && {
+      ...props.noModel,
+      onSelect: () => {
+        void Haptics.selectionAsync();
+        props.noModel?.onSelect();
+        props.onClose();
+      },
+    },
     displayedDescriptors,
     promptTraits,
     displayedModelSelection: props.selectedModel,
@@ -797,6 +831,7 @@ type ThreadSettingsCatalogItem =
       readonly kind: "empty";
       readonly key: "empty";
     }
+  | { readonly kind: "noModel"; readonly key: "noModel"; readonly choice: NoModelChoice }
   | {
       readonly kind: "options";
       readonly key: "options";
@@ -828,6 +863,41 @@ function ThreadSettingsModelListRow(props: {
       showProvider={props.showProvider === true}
       selected={session.isApplied(props.option) && (!autoDispatch || session.autoDispatchActive)}
     />
+  );
+}
+
+function NoModelRow({ choice }: { readonly choice: NoModelChoice }) {
+  return (
+    <Pressable
+      accessibilityRole="radio"
+      accessibilityLabel={choice.label}
+      accessibilityState={{ checked: choice.selected }}
+      className={cn(
+        "mx-[8px] mb-[2px] min-h-[48px] flex-row items-center gap-[8px] rounded-xl px-[12px] active:opacity-70 android:min-h-[56px]",
+        choice.selected && "bg-grouped-card",
+      )}
+      onPress={choice.onSelect}
+    >
+      {Platform.OS === "android" ? <RadioIndicator selected={choice.selected} /> : null}
+      <Text
+        className={cn(
+          "min-w-0 flex-1 text-base text-foreground",
+          choice.selected ? "font-t3-semibold" : "font-t3-medium",
+        )}
+        numberOfLines={1}
+      >
+        {choice.label}
+      </Text>
+      {Platform.OS !== "android" && choice.selected ? (
+        <SymbolView
+          name="checkmark"
+          size={17}
+          tintColorClassName="accent-icon"
+          type="monochrome"
+          weight="semibold"
+        />
+      ) : null}
+    </Pressable>
   );
 }
 
@@ -913,6 +983,9 @@ function buildThreadSettingsCatalogItems(
   const searching = session.searchQuery.trim().length > 0;
   const groups = session.providerGroups;
   const items: ThreadSettingsCatalogItem[] = [];
+  if (!searching && session.noModel) {
+    items.push({ kind: "noModel", key: "noModel", choice: session.noModel });
+  }
   if (!searching && session.rail === AUTO_DISPATCH_SECTION_KEY) {
     items.push({ kind: "header", key: AUTO_DISPATCH_SECTION_KEY });
     items.push(
@@ -959,7 +1032,7 @@ function buildThreadSettingsCatalogItems(
       if (text) items.push({ kind: "notice", key: `notice:${group.providerKey}`, text });
     }
   }
-  if (!items.some((item) => item.kind !== "header"))
+  if (!items.some((item) => item.kind !== "header" && item.kind !== "noModel"))
     return [...items, { kind: "empty", key: "empty" }];
   return items;
 }
@@ -1283,8 +1356,11 @@ function ThreadSettingsMainContent(props: {
   const catalogItems = buildThreadSettingsCatalogItems(session, m, locale);
   const [height, setHeight] = useState(0);
   const searching = session.searchQuery.trim().length > 0;
+  const hasOptions = session.runtimeMode !== undefined || session.displayedDescriptors.length > 0;
   const pinsOptions =
-    !searching && height >= Math.max(400, 200 + session.displayedDescriptors.length * 50);
+    hasOptions &&
+    !searching &&
+    height >= Math.max(400, 200 + session.displayedDescriptors.length * 50);
   const showModel = !catalogItems.some(
     (item) =>
       item.kind === "model" &&
@@ -1292,7 +1368,7 @@ function ThreadSettingsMainContent(props: {
       (item.autoDispatch !== true || session.autoDispatchActive),
   );
   const listItems =
-    searching || pinsOptions
+    searching || pinsOptions || !hasOptions
       ? catalogItems
       : [...catalogItems, { kind: "options", key: "options" } as const];
   const options = (
@@ -1362,6 +1438,7 @@ function ThreadSettingsMainContent(props: {
         />
       );
     }
+    if (item.kind === "noModel") return <NoModelRow choice={item.choice} />;
     if (item.kind === "notice") {
       return <Text className="mx-8 mt-2 text-xs text-foreground-muted">{item.text}</Text>;
     }

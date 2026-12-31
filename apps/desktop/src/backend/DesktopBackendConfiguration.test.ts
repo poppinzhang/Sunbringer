@@ -55,6 +55,7 @@ const layerServerExposure = Layer.succeed(DesktopServerExposure.DesktopServerExp
   configureFromSettings: () => Effect.die("unexpected configureFromSettings"),
   setMode: () => Effect.die("unexpected setMode"),
   setTailscaleServeEnabled: () => Effect.die("unexpected setTailscaleServeEnabled"),
+  disableRetiredTailscaleServe: Effect.void,
   getAdvertisedEndpoints: Effect.succeed([]),
 } satisfies DesktopServerExposure.DesktopServerExposure["Service"]);
 
@@ -485,7 +486,7 @@ describe("DesktopBackendConfiguration", () => {
             "env",
             "-u",
             "SHELL",
-            `PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:${resolvedPath}`,
+            `PATH=${resolvedPath}:/usr/local/sbin:/usr/local/bin:/usr/sbin:/sbin`,
             `SUNBRINGER_HOME=${t3Home}`,
             `${linuxAppRoot}/sunbringer`,
             "--bootstrap-fd",
@@ -544,6 +545,9 @@ describe("DesktopBackendConfiguration", () => {
 
   it.effect("resolveWsl falls back to the mounted runtime when archive staging fails", () => {
     const observedNodePtyRoots: string[] = [];
+    const nodePath = "/home/test/.nvm/versions/node/v24.0.0/bin/node";
+    const resolvedPath =
+      "/home/test/.local/bin:/home/test/.nvm/versions/node/v24.0.0/bin:/usr/bin:/bin";
     return withPackagedWslHarness(
       {
         archiveHash: "b".repeat(64),
@@ -553,8 +557,8 @@ describe("DesktopBackendConfiguration", () => {
             observedNodePtyRoots.push(root);
             return {
               ok: true,
-              nodePath: "/usr/bin/node",
-              resolvedPath: "/usr/bin:/bin",
+              nodePath,
+              resolvedPath,
               t3Home: null,
             };
           },
@@ -567,7 +571,11 @@ describe("DesktopBackendConfiguration", () => {
 
           assert.deepEqual(observedNodePtyRoots, [mountedAppRoot]);
           assert.equal(config.entryPath, mountedEntryPath);
-          assert.include(config.args, "/usr/bin/node");
+          assert.include(
+            config.args,
+            `PATH=${resolvedPath}:/usr/local/sbin:/usr/local/bin:/usr/sbin:/sbin`,
+          );
+          assert.include(config.args, nodePath);
           assert.include(config.args, `${mountedAppRoot}/apps/server/dist/bin.mjs`);
           assert.isUndefined(config.wslRuntimeId);
           assert.isTrue(Option.isNone(config.preflightFailure));
@@ -706,7 +714,7 @@ describe("DesktopBackendConfiguration", () => {
           "env",
           "-u",
           "SHELL",
-          "PATH=/home/test user's/.nvm/versions/node/v22.0.0/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/home/test user/bin:/opt/test's tools/bin:/usr/bin:/bin",
+          "PATH=/home/test user/bin:/opt/test's tools/bin:/usr/bin:/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/sbin",
           nodePath,
           linuxEntryPath,
           "--bootstrap-fd",
@@ -1170,7 +1178,13 @@ describe("DesktopBackendConfiguration", () => {
     const runtime = ManagedRuntime.make(
       layerBackendConfiguration().pipe(
         Layer.provideMerge(layerServerExposure),
-        Layer.provideMerge(DesktopAppSettings.layerTest()),
+        Layer.provideMerge(
+          DesktopAppSettings.layerTest({
+            ...DesktopAppSettings.DEFAULT_DESKTOP_SETTINGS,
+            wslOnly: true,
+            wslBackendEnabled: true,
+          }),
+        ),
         Layer.provideMerge(DesktopWslServerTree.layerTest()),
         Layer.provideMerge(DesktopWslEnvironment.layer),
         Layer.provideMerge(DesktopManagedPolicy.layerTest()),
@@ -1200,7 +1214,7 @@ describe("DesktopBackendConfiguration", () => {
       );
       // oxlint-disable-next-line t3code/no-manual-effect-runtime-in-tests -- Same reason: this is the synchronous resolution the IPC handler performs.
       const label = Effect.runSync(configuration.resolvePrimaryLabel);
-      assert.equal(typeof label, "string");
+      assert.equal(label, "Windows");
     } finally {
       await runtime.dispose();
     }

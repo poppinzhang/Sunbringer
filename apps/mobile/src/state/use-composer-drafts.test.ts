@@ -214,7 +214,7 @@ vi.mock("expo-file-system", () => ({
   Directory: composerDraftFileMocks.Directory,
   File: composerDraftFileMocks.File,
   FileMode: {},
-  Paths: { document: { uri: "file:///documents" } },
+  Paths: { cache: { uri: "file:///cache" }, document: { uri: "file:///documents" } },
 }));
 
 vi.mock("../lib/composerImages", async (importOriginal) => ({

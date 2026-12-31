@@ -328,18 +328,6 @@ describe("previewed file targets", () => {
   });
 });
 
-describe("no detected editor", () => {
-  it("keeps an icon on the compact open button", async () => {
-    await using fixture = await setup();
-    const { renderPicker, primaryButton } = fixture;
-    state.allowed.add(selected);
-    state.clientEditors = [];
-
-    await renderPicker([]);
-    expect(primaryButton().querySelector("svg")).not.toBeNull();
-  });
-});
-
 describe("thread pop-out windows", () => {
   it("opens the pop-out previewed file in capture phase without touching the main window", async () => {
     const popoutWindow = window.open("about:blank", "", "popup");

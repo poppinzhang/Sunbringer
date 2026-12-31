@@ -15,6 +15,7 @@ import {
   secretRequestFailureMessage,
   secretRequestLink,
   secretRequestPrivacyNote,
+  secretRequestReasonLinks,
   secretRequestReasonParts,
   configuredSecretSources,
 } from "./secretRequest.ts";
@@ -134,6 +135,17 @@ describe("secretRequestLink", () => {
       secretRequestLink({ url: "https://auth.acme.dev/a", reason: "See https://docs.acme.dev" })
         ?.host,
     ).toBe("auth.acme.dev");
+  });
+});
+
+describe("secretRequestReasonLinks", () => {
+  it("lists each distinct link once, without the sentence around it", () => {
+    expect(
+      secretRequestReasonLinks(
+        "Open https://a.dev/x?s=1, or [help](https://b.dev/y). Then reload https://a.dev/x?s=1.",
+      ),
+    ).toEqual(["https://a.dev/x?s=1", "https://b.dev/y"]);
+    expect(secretRequestReasonLinks("Paste the code.")).toEqual([]);
   });
 });
 

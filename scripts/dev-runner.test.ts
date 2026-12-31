@@ -711,6 +711,7 @@ it.layer(NodeServices.layer)("dev-runner", (it) => {
         assert.equal(yield* homeFor("/tmp/t3-dev"), path.resolve("/tmp/t3-dev"));
         // An explicit ~/.sunbringer would put state in the live userdata; leaving it implicit selects ~/.sunbringer/dev.
         assert.equal(yield* homeFor("~/.sunbringer"), undefined);
+        assert.equal(yield* homeFor("~/.sunbringer/"), undefined);
         assert.equal(yield* homeFor("/home/dev/.sunbringer/"), undefined);
       }),
     );

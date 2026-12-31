@@ -57,8 +57,15 @@ describe("resolveTrackedFolderInput", () => {
       },
       { path: `/srv/${"n".repeat(127)} ${"x".repeat(40)}`, name: "n".repeat(127) },
     ],
+    [
+      "a relative path to a folder whose name ends in a space as an error, not its sibling",
+      { query: "../demo /./", listedDirectoryPath: "/srv/demo ", exactEntryPath: null },
+      "ends-in-whitespace",
+    ],
   ])("resolves %s", (_label, input, expected) => {
-    expect(resolveTrackedFolderInput({ platform: "linux", ...input })).toEqual(expected);
+    expect(
+      resolveTrackedFolderInput({ platform: "linux", workspaceRoot: "/srv/current", ...input }),
+    ).toEqual(expected);
   });
 
   it("resolves dot segments of a typed path so the folder is not named ..", () => {
@@ -68,6 +75,7 @@ describe("resolveTrackedFolderInput", () => {
         listedDirectoryPath: null,
         exactEntryPath: null,
         platform: "linux",
+        workspaceRoot: "/srv/current",
       }),
     ).toEqual({ path: "/srv/repos", name: "repos" });
   });
@@ -79,6 +87,7 @@ describe("resolveTrackedFolderInput", () => {
         listedDirectoryPath: null,
         exactEntryPath: null,
         platform: "linux",
+        workspaceRoot: "/srv/current",
       }),
     ).toBeNull();
   });

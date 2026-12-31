@@ -4,6 +4,7 @@ import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/provi
 import type { ServerProviderModel } from "@t3tools/contracts/server";
 import { type ComponentProps, useState } from "react";
 import { expect, it, vi } from "vite-plus/test";
+import { createStore } from "zustand";
 import { page, userEvent } from "vite-plus/test/browser";
 
 import "~/index.css";
@@ -62,7 +63,7 @@ const threadId = ThreadId.make("restored-auto-dispatch-thread");
 function RestoredThreadControls(props: {
   onProviderModelSelect: ComponentProps<typeof ComposerControlsBar>["onProviderModelSelect"];
 }) {
-  const [open, setOpen] = useState(false);
+  const [modelPickerOpen] = useState(() => createStore(() => false));
   return (
     <ComposerControlsBar
       environmentId={environmentId}
@@ -109,8 +110,7 @@ function RestoredThreadControls(props: {
         new Map([[instanceId, [{ slug: agent.model, name: "Gemini 4 Neon", isCustom: false }]]])
       }
       terminalOpen={false}
-      modelPickerOpen={open}
-      onModelPickerOpenChange={setOpen}
+      modelPickerOpen={modelPickerOpen}
       modelPickerIconClassName={undefined}
       getModelDisabledReason={() => null}
       // The orchestrator list is empty: only the thread's own agent is left to offer.

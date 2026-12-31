@@ -1,7 +1,5 @@
 # Maintenance, power, and diagnostics
 
-Control how aggressively Sunbringer runs background checks, keep your computer awake while agents work, inspect server health, and analyze local trace files.
-
 ## Background activity and power
 
 Configure under **Settings → Maintenance** (per environment):
@@ -34,3 +32,18 @@ sunbringer trace summary --since 2h --limit 50
 ```
 
 Pass `--base-dir <path>` (or set `SUNBRINGER_HOME`) for a non-default data directory.
+
+## Triage an issue
+
+Open the command palette (`Cmd/Ctrl+K`) → **Triage an issue**. Describe the problem in the new thread. The agent can inspect local logs and draft a bug report. Check for private details before sharing.
+
+If the app won't start or in-app triage fails, run:
+
+```sh
+npx sunbringer triage
+# Or choose a specific CLI agent and model:
+npx sunbringer triage --agent codex --model <model-id>
+npx sunbringer triage --agent antigravity
+```
+
+Supports Claude Code, Codex, and standalone Antigravity (`agy` on `PATH` with its own sign-in; Sunbringer's managed ACP runtime does not include the standalone terminal CLI).

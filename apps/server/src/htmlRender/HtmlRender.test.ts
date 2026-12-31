@@ -1,4 +1,5 @@
 // oxlint-disable effecttsgo/node-builtin-import -- plain local servers stand in for LAN services.
+import * as NodeFileSystem from "@effect/platform-node/NodeFileSystem";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { describe, expect, it, assert } from "@effect/vitest";
 import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
@@ -34,8 +35,10 @@ const layerHtmlRender = (
   installed: Effect.Effect<Option.Option<string>> = Effect.succeed(
     Option.fromUndefinedOr(executable),
   ),
+  layerFileSystem: Layer.Layer<FileSystem.FileSystem> = NodeFileSystem.layer,
 ) =>
   HtmlRender.layer.pipe(
+    Layer.provide(layerFileSystem),
     Layer.provideMerge(ThreadViewers.layer),
     Layer.provide(
       Layer.succeed(
@@ -701,8 +704,22 @@ fs.createReadStream(null, { fd: 3 }).on("end", quit).on("data", (chunk) => {
               .pipe(Effect.flip);
             return { error, baseDir };
           }).pipe(
-            Effect.provide(layerHtmlRender(executable)),
+            Effect.provide(
+              layerHtmlRender(
+                executable,
+                undefined,
+                Layer.succeed(FileSystem.FileSystem, {
+                  ...fileSystem,
+                  // A host whose AppArmor blocks the sandbox and has no profile for it.
+                  readFileString: (file, encoding) =>
+                    file.startsWith("/proc/sys/kernel/apparmor_")
+                      ? Effect.succeed("1\n")
+                      : fileSystem.readFileString(file, encoding),
+                }),
+              ),
+            ),
             Effect.provideService(HostProcess.UserId, 1000),
+            Effect.provideService(HostProcess.Platform, "linux"),
           );
           expect(error).toBeInstanceOf(PreviewBrowserHost.PreviewBrowserSandboxError);
           expect(error.message).toContain(`browser setup --base-dir ${baseDir}`);

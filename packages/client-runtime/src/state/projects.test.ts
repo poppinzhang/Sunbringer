@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vite-plus/test";
 
 import {
+  hasUnrepresentableProjectPathWhitespace,
   inferProjectTitleFromPath,
   isScratchProject,
   resolveProjectPathForDispatch,
@@ -75,5 +76,23 @@ describe("resolveProjectPathForDispatch", () => {
     expect(resolveProjectPathForDispatch("//server/share/../../other", null, "windows")).toBe(
       "//server/share/other",
     );
+  });
+});
+
+describe("hasUnrepresentableProjectPathWhitespace", () => {
+  it("rejects paths that would lose whitespace from the final folder name", () => {
+    for (const path of [
+      "/workspace/demo ",
+      "/workspace/demo /",
+      "/workspace/demo /child/..",
+      "demo /.",
+    ]) {
+      expect(hasUnrepresentableProjectPathWhitespace(path, "Linux"), path).toBe(true);
+    }
+    expect(hasUnrepresentableProjectPathWhitespace("./demo /.", "Linux", "/workspace")).toBe(true);
+  });
+
+  it("allows a normal folder with a trailing slash and whitespace in a parent folder", () => {
+    expect(hasUnrepresentableProjectPathWhitespace("/workspace/demo /child/", "Linux")).toBe(false);
   });
 });

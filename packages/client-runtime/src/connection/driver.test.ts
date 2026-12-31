@@ -5,12 +5,14 @@ import * as Exit from "effect/Exit";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Ref from "effect/Ref";
+import * as Stream from "effect/Stream";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as TestClock from "effect/testing/TestClock";
 
 import * as RemoteEnvironmentAuthorization from "../authorization/service.ts";
 import * as RpcSession from "../rpc/session.ts";
 import type { ConnectionCatalogEntry } from "./catalog.ts";
+import * as Connectivity from "./connectivity.ts";
 import * as ConnectionDriver from "./driver.ts";
 import {
   BearerConnectionTarget,
@@ -20,6 +22,7 @@ import {
   type PreparedConnection,
 } from "./model.ts";
 import * as ConnectionResolver from "./resolver.ts";
+import * as ConnectionWakeups from "./wakeups.ts";
 
 const sshTarget = (connectionId: string) =>
   new SshConnectionTarget({
@@ -60,6 +63,8 @@ describe("ConnectionDriver", () => {
                 ),
             }),
             Layer.mock(RemoteEnvironmentAuthorization.RemoteEnvironmentAuthorization)({}),
+            Layer.mock(Connectivity.Connectivity)({ changes: Stream.never }),
+            Layer.mock(ConnectionWakeups.ConnectionWakeups)({ changes: Stream.never }),
             // SSH routes have no HTTP check, so the driver never sends a request.
             FetchHttpClient.layer,
           ),

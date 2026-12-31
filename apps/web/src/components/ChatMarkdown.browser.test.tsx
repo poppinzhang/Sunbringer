@@ -1566,6 +1566,23 @@ describe("ChatMarkdown model mentions", () => {
     expect(cell.textContent).not.toContain("model:codex/gpt-6.1");
   });
 
+  it("renders a model in curly quotes or before ’s as a chip and keeps the punctuation", async () => {
+    setup();
+    await using screen = await renderText(
+      "Ask “model:codex/gpt-6.1” for model:codex/gpt-6.1’s view.",
+      {
+        environmentId: EnvironmentId.make("models"),
+      },
+    );
+
+    const paragraph = screen.container.querySelector("p")!;
+    await vi.waitFor(() =>
+      expect(buttonsLabelled(paragraph, "Model GPT-6.1. Show details")).toHaveLength(2),
+    );
+    expect(paragraph.textContent).toMatch(/^Ask “.*” for .*’s view\.$/);
+    expect(paragraph.textContent).not.toContain("model:");
+  });
+
   it("reclassifies chips only when the skills change, not on every renderer update", async () => {
     setup();
     const text = "Plain words.\n\n- Use $design here.\n  - Nested item.";
@@ -2236,8 +2253,8 @@ describe("ChatMarkdown copy", () => {
       source:
         "1. First\n2. [x] Outer\n   1. [ ] Setup\n   2. [ ] Configure\n   3. [x] Deploy\n\nAfter.",
       from: "Configure",
-      text: "2. [x] 2. [ ] Configure\n   3. [x] Deploy\n\nAfter.",
-      htmlText: "2. \\[x]\n   2. \\[ ] Configure\n   3. \\[x] Deploy\n\nAfter.",
+      text: "2. 2. [ ] Configure\n   3. [x] Deploy\n\nAfter.",
+      htmlText: "2. 2. \\[ ] Configure\n   3. \\[x] Deploy\n\nAfter.",
     },
   ])(
     "copies task items with the markers its list shows: $text",

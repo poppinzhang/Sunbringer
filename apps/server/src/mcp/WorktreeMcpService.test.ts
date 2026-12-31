@@ -557,7 +557,7 @@ describe("sunbringer_worktree_handoff", () => {
     });
   });
 
-  it.effect("rejects an existing branch with an actionable error naming its checkout", () => {
+  it.effect("names the checkout of a taken branch or the branch blocking a handoff", () => {
     const harness = makeHarness({ existingBranchWorktreePath: "/elsewhere/checkout" });
     return Effect.gen(function* () {
       const exit = yield* Effect.exit(runHandoff(harness, { branch: "feature/taken" }));
@@ -565,6 +565,18 @@ describe("sunbringer_worktree_handoff", () => {
         code: "invalid_request",
         message: expect.stringMatching(/feature\/taken.*already exists.*\/elsewhere\/checkout/s),
       });
+      for (const [branch, blocker] of [
+        ["dev/login", "dev"],
+        ["feature", "feature/taken"],
+      ] as const) {
+        const conflict = yield* Effect.exit(runHandoff(harness, { branch, startFromOrigin: true }));
+        expectTypedFailure(conflict, {
+          code: "invalid_request",
+          message: expect.stringContaining(
+            `'${branch}' conflicts with existing branch '${blocker}'`,
+          ),
+        });
+      }
       expect(harness.createWorktree).not.toHaveBeenCalled();
       expect(harness.fetchWorktreeBaseCommit).not.toHaveBeenCalled();
     });

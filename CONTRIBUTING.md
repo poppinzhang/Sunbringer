@@ -7,7 +7,7 @@ Contributions of every kind are welcome—bug fixes, features, documentation, tr
 Bugs, feature requests, and questions all go in [GitHub Issues](https://github.com/poppinzhang/Sunbringer/issues):
 
 - Search open [Issues](https://github.com/poppinzhang/Sunbringer/issues) and [Pull Requests](https://github.com/poppinzhang/Sunbringer/pulls) first, and redact tokens, credentials, and personal paths from logs or screenshots.
-- Use the bug report form for broken behavior (or run [`sunbringer triage`](docs/user/triage.md) to investigate and draft a report from your machine) and the feature request form for ideas and improvements.
+- Use the bug report form for broken behavior (or run [`sunbringer triage`](docs/user/diagnostics.md) to investigate and draft a report from your machine) and the feature request form for ideas and improvements.
 - If you are planning a large change, consider opening an issue first to talk through the direction so your effort is not wasted.
 
 ## Project direction and upstream

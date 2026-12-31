@@ -1,7 +1,5 @@
 # Running Sunbringer in the background
 
-Run Sunbringer as a background user service on Linux, macOS, or Windows so your host stays reachable without keeping a terminal open.
-
 ## Manage the service
 
 Install the `sunbringer` CLI first ([Command line](./install.md#command-line)), then run these commands on the host machine:
@@ -45,40 +43,12 @@ SUNBRINGER_HOST=127.0.0.1
 - `PATH`, `SUNBRINGER_HOME`, `SUNBRINGER_BOOT_SERVICE_UNIT`, and `SUNBRINGER_SERVICE_LAUNCHER_CONTEXT` cannot be overridden here.
 - Run `sunbringer service restart` after editing (and `chmod 600 ~/.sunbringer/service.env` if it holds secrets).
 
-## Platform support
+If an agent is missing, set **Settings → Providers → Command** to its absolute path on the host. After restarting, check `sunbringer service status` and refresh the provider.
 
-- **Linux**: Requires systemd user services with lingering enabled so Sunbringer starts at boot and survives logout.
-- **macOS**: Starts at login, stops at logout. Keep the Mac logged in and awake for unattended access. If agents can't read Desktop/Documents/Downloads, grant Full Disk Access to the `sunbringer` path in `~/Library/LaunchAgents/com.sunbringer.app.service.plist`. That path stays the same across updates, so the grant carries over; a service installed by an older version moves to it on its next update and needs the grant once more.
-- **Windows**: Runs windowless via Task Scheduler (`sunbringer-<domain>-<user>`) while signed in and auto-restarts on exit. Lock the screen instead of signing out for unattended access.
+## Keep running after logout
 
-## Keep the server responsive under memory pressure (Linux)
-
-On Linux, agents run at lower priority than the server, but heavy memory use can still trigger the OOM killer. Run as your normal user:
-
-```sh
-sunbringer service protect
-```
-
-It previews system changes, asks for confirmation and `sudo`, and optionally protects Tailscale and SSH too. Run `sunbringer service restart` for OOM-killer protection to take effect, or `sunbringer service protect --undo` to remove it.
-
-When the host is in trouble, the sidebar (or a pill at the bottom of the thread
-list on mobile) says so: **Low on memory** (this can happen before
-memory runs out), **Almost out of disk space** (where Sunbringer keeps its data and
-worktrees), **Machine overloaded** (work waiting for a CPU), or **Disk I/O waits**
-(some tasks are waiting for disk reads or writes).
-A machine that is merely busy shows nothing. With several machines in trouble,
-one notice covers them all. On Linux the warning names the agents using the most
-memory or CPU, and you can force stop one there to free the machine for the
-rest. Their threads also show a warning icon in the thread list.
-
-You can hide the notice until the problem clears, for an hour, or until tomorrow
-(on mobile, swipe the pill away to hide it until the problem clears). Hiding
-lasts only on that device, and a different problem always shows. A notice hidden
-until the problem clears also shows again if the problem comes back later, or if
-no device was connected to that machine for a while. The thread warning icons
-stay. A machine running an older Sunbringer
-Code can't tell when a problem clears, so there only the timed choices are
-offered and a swipe hides the pill for an hour.
+- Linux needs systemd user services and lingering. For memory pressure run `sunbringer service protect` as your user, review the changes before granting sudo, then restart the service. Reverse with `sunbringer service protect --undo`.
+- On macOS and Windows stay logged in and lock the screen. On macOS, if protected folders fail, grant Full Disk Access to the `sunbringer` path in `~/Library/LaunchAgents/com.sunbringer.app.service.plist`.
 
 ## Troubleshooting
 
@@ -92,21 +62,13 @@ Run `sunbringer service status` on the host to see the log path and health check
 | `service-disabled` / `service-stopped` | Check the log and `systemctl --user status sunbringer.service`, then run `sunbringer service install`.                                             |
 | `restart-pending`                      | Run `sunbringer service restart` to switch to the newly installed version.                                                                         |
 
-For connection issues, see [Remote access](./remote-access.md) and [Maintenance & diagnostics](./diagnostics.md).
+For connection issues, see [Remote access](./remote-access.md) and [Diagnostics](./diagnostics.md).
 
 ## Reclaim database space
 
-Sunbringer automatically prunes old internal history while keeping conversations. To keep large databases small, turn on **Settings → Labs → Delete old tool calls** on each machine. Once its database passes 1 GiB, Sunbringer then permanently deletes tool calls, their output and reasoning that nobody has needed for a while:
+**Settings → Labs → Delete old tool calls** permanently removes older tool details and reasoning above 1 GiB, including inactive subagent output after two days and ordinary thread output after 30. Compaction can shorten older calls after two days. Messages remain. Turn this off on each host to stop deletion. Lost details stay lost and long outputs can still be truncated.
 
-- **Subagents:** after 2 days without activity. The parent thread keeps the prompt and the answer.
-- **Other threads:** after 30 days without activity.
-- **Compacted threads:** 2 days after a compaction, long tool input and output from before it goes. The calls stay with the start and end of a long input, and commands keep the last 2,000 characters of their output.
-
-Messages, answers, plans, failed steps, checkpoints, rendered pages, side chats and anything a live fork still shows stay. Turning it off stops the deletion but does not bring anything back. The provider's own session files are separate and are not changed.
-
-With or without it, very long tool input and output is shortened when it is saved.
-
-Sunbringer returns freed space to the disk in the background while you keep working. With 1 GiB or more to return, that takes minutes to a few hours. To get it back at once, use **Reclaim** in **Settings → Maintenance** on any client. Sunbringer on that machine goes offline for a few minutes, and running agents stop. Databases from older versions never shrink on their own until you do this once.
+Space returns gradually. **Settings → Maintenance → Reclaim** forces compaction and **stops running agents**. Older databases need this once before they shrink automatically.
 
 For manually started servers (or CLI use), stop any hand-started server or desktop app and run:
 

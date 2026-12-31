@@ -36,6 +36,7 @@ import {
   type SupervisorConnectionState,
   ConnectionBlockedError,
 } from "../connection/model.ts";
+import type { ConnectionCatalogEntry } from "../connection/catalog.ts";
 import * as EnvironmentRegistry from "../connection/registry.ts";
 import * as EnvironmentSupervisor from "../connection/supervisor.ts";
 import { EnvironmentRpcUnavailableError } from "../rpc/client.ts";
@@ -141,6 +142,16 @@ const makeEnvironmentQueryHarness = Effect.fn("TestEnvironmentQuery.makeHarness"
     readonly rpcSession?: RpcSession.RpcSession;
   } = {},
 ) {
+  const environmentEntries = yield* SubscriptionRef.make<
+    ReadonlyMap<EnvironmentId, ConnectionCatalogEntry>
+  >(
+    new Map([
+      [
+        QUERY_ENVIRONMENT.environmentId,
+        { target: QUERY_ENVIRONMENT, profile: Option.none(), enabled: true },
+      ],
+    ]),
+  );
   const supervisorState = yield* SubscriptionRef.make(initialState ?? queryConnectionState());
   const supervisorSession = yield* SubscriptionRef.make(
     // A test session names no capability unless it brings its own config, as an older server does.
@@ -175,6 +186,7 @@ const makeEnvironmentQueryHarness = Effect.fn("TestEnvironmentQuery.makeHarness"
       ),
     );
   const environmentRegistry = EnvironmentRegistry.EnvironmentRegistry.of({
+    entries: environmentEntries,
     run,
     followStream,
     stateChanges: () => SubscriptionRef.changes(supervisorState),
@@ -1872,13 +1884,17 @@ describe("finite environment subscription lifecycle", () => {
         const releaseFinal = yield* Deferred.make<void>();
         const sawEarly = yield* Deferred.make<void>();
         const sawFinal = yield* Deferred.make<void>();
-        const closed = yield* Deferred.make<void>();
-        const stream = Stream.concat(
+        const scopeExit = yield* Deferred.make<Exit.Exit<unknown, unknown>>();
+        const values = Stream.concat(
           Stream.succeed({ complete: false, count: 1 }),
           Stream.fromEffect(
             Deferred.await(releaseFinal).pipe(Effect.as({ complete: true, count: 123 })),
           ),
-        ).pipe(Stream.ensuring(Deferred.succeed(closed, undefined)));
+        );
+        // RpcClient opens its span in this scope, so the scope's exit is the span's status.
+        const stream = Stream.unwrap(
+          Effect.addFinalizer((exit) => Deferred.succeed(scopeExit, exit)).pipe(Effect.as(values)),
+        );
         const environmentRegistry = EnvironmentRegistry.EnvironmentRegistry.of({
           followStream: (_environmentId: EnvironmentId, source: typeof stream) =>
             Stream.concat(source, Stream.never),
@@ -1921,7 +1937,7 @@ describe("finite environment subscription lifecycle", () => {
         expect(early.waiting).toBe(true);
         yield* Deferred.succeed(releaseFinal, undefined);
         yield* Deferred.await(sawFinal);
-        yield* Deferred.await(closed);
+        expect(Exit.isSuccess(yield* Deferred.await(scopeExit))).toBe(true);
         const final = registry.get(atom);
         expect(AsyncResult.isSuccess(final) && final.value.count).toBe(123);
         expect(final.waiting).toBe(false);
@@ -2473,7 +2489,10 @@ describe("environment query lifecycle", () => {
         stage: null,
         attempt: 0,
       }),
-      expectedFailure: null,
+      expected: new EnvironmentRpcUnavailableError({
+        environmentId: QUERY_ENVIRONMENT.environmentId,
+        message: "Environment Query environment is not connected.",
+      }),
     },
     {
       condition: "while the environment is offline",
@@ -2483,7 +2502,7 @@ describe("environment query lifecycle", () => {
         stage: null,
         lastFailure: OFFLINE_QUERY_FAILURE,
       }),
-      expectedFailure: OFFLINE_QUERY_FAILURE,
+      expected: OFFLINE_QUERY_FAILURE,
     },
     {
       condition: "when connection recovery is blocked",
@@ -2492,9 +2511,9 @@ describe("environment query lifecycle", () => {
         stage: null,
         lastFailure: BLOCKED_QUERY_FAILURE,
       }),
-      expectedFailure: BLOCKED_QUERY_FAILURE,
+      expected: BLOCKED_QUERY_FAILURE,
     },
-  ] as const)("settles as unavailable $condition", ({ state, expectedFailure }) =>
+  ] as const)("settles as unavailable $condition", ({ state, expected }) =>
     Effect.gen(function* () {
       const harness = yield* makeEnvironmentQueryHarness(Effect.succeed("connected"));
       const registry = yield* mountEnvironmentQuery(harness.atom);
@@ -2511,8 +2530,11 @@ describe("environment query lifecycle", () => {
       const result = registry.get(harness.atom);
       expect(AsyncResult.isFailure(result)).toBe(true);
       expect(result.waiting).toBe(false);
-      if (AsyncResult.isFailure(result) && expectedFailure !== null) {
-        expect(Cause.squash(result.cause)).toBe(expectedFailure);
+      if (AsyncResult.isFailure(result)) {
+        expect(Cause.squash(result.cause)).toMatchObject({
+          _tag: expected._tag,
+          message: expected.message,
+        });
       }
     }),
   );

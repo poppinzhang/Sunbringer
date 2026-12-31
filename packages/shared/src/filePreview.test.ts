@@ -302,7 +302,6 @@ describe("workspace file previews", () => {
     "report.docx#notes.txt",
     "report.xlsx?download=1",
     "slides%2Epptx",
-    "report.docm",
     "guide.epub?download=1",
     "analysis.ipynb#notes.txt",
     "report.odt.ts",

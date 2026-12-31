@@ -159,7 +159,7 @@ async function editorElement(selector: string) {
 
 describe("ThemeEditorPanel", () => {
   it.each(["light", "dark"] as const)(
-    "previews and saves matching light syntax when copying a %s-only theme",
+    "previews only matching light syntax and keeps it when copying a %s-only theme",
     async (seedAppearance) => {
       const copyName = "Draft preview copy";
       const active = installCustomTheme(
@@ -205,13 +205,14 @@ describe("ThemeEditorPanel", () => {
         if (seedAppearance === "dark") {
           await userEvent.click(screen.getByRole("button", { name: "Light", exact: true }));
         }
-        const expectedSyntax = seedAppearance === "light" ? syntax : undefined;
-        expect(getAppliedThemeSyntax("light")).toEqual(expectedSyntax);
+        expect(getAppliedThemeSyntax("light")).toEqual(
+          seedAppearance === "light" ? syntax : undefined,
+        );
 
         await userEvent.click(screen.getByRole("button", { name: "Create theme", exact: true }));
         const copy = getCustomThemes().find((theme) => theme.label === copyName);
         expect(copy?.appearance).toBe("light");
-        expect(copy?.syntax?.light).toEqual(expectedSyntax);
+        expect(copy?.syntax?.light).toEqual(syntax);
       }
 
       expect(getAppliedThemeSyntax("light")).toEqual(active.syntax?.light);

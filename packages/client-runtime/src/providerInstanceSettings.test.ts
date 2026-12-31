@@ -3,6 +3,7 @@ import { ProjectId } from "@t3tools/contracts/baseSchemas";
 import type { ManagedPolicySummary } from "@t3tools/contracts/managedPolicy";
 import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import type { ProviderInstanceConfig } from "@t3tools/contracts/providerInstance";
+import type { ServerProvider } from "@t3tools/contracts/server";
 import type { ServerSettings } from "@t3tools/contracts/settings";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { describe, expect, it } from "vite-plus/test";
@@ -11,6 +12,7 @@ import {
   buildProviderInstanceOverridePatch,
   managedInstanceLocks,
   canWriteProviderOverride,
+  planProviderInstanceUpdate,
   resolveProviderInstanceEnablement,
   resolveRemoteOperateAccess,
   settleProviderInstanceSave,
@@ -188,5 +190,45 @@ describe("settleProviderInstanceSave", () => {
     expect(
       settle({ driver, usageAccess: "allowed", config: { binaryPath: "claude" } }, saved),
     ).toEqual({ saved: true, instance: saved });
+  });
+});
+
+describe("planProviderInstanceUpdate", () => {
+  it("keeps a text generator selection when the first enabled provider is turned off", () => {
+    const instanceId = ProviderInstanceId.make("codex");
+    const providers = ["codex", "claudeAgent"].map((id) => ({
+      instanceId: ProviderInstanceId.make(id),
+      driver: ProviderDriverKind.make(id),
+      enabled: true,
+    })) as unknown as ServerProvider[];
+    const settings = {
+      textGenerators: {
+        [ProviderInstanceId.make("my-title-generator")]: {
+          kind: "openaiCompatible",
+          baseUrl: "http://127.0.0.1:8080/v1",
+          apiKey: "",
+          enabled: true,
+        },
+      },
+      textGenerationModelSelection: {
+        instanceId: ProviderInstanceId.make("my-title-generator"),
+        model: "my-title-model",
+      },
+      explicitProviderRegistration: false,
+    } satisfies Pick<
+      ServerSettings,
+      "textGenerators" | "textGenerationModelSelection" | "explicitProviderRegistration"
+    >;
+
+    const { patch } = planProviderInstanceUpdate({
+      settings,
+      providers,
+      instanceId,
+      previous: { driver: codex, enabled: true },
+      next: { driver: codex, enabled: false },
+      canWriteSettings: true,
+    });
+
+    expect(patch).toEqual({});
   });
 });

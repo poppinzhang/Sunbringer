@@ -1,5 +1,6 @@
 import { SourceControlProviderKind } from "@t3tools/contracts/sourceControl";
 import { assert, it } from "@effect/vitest";
+import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as TestClock from "effect/testing/TestClock";
 
@@ -103,5 +104,22 @@ it.effect("keeps a fresh provider reset from an older request", () =>
     yield* limits.recordRateLimit({ ...github, lease: staleLease, retryAt: 61_000 });
 
     assert.equal((yield* Effect.flip(limits.check(github))).retryAt, 61_000);
+  }).pipe(Effect.provide(SourceControlRateLimit.layer)),
+);
+
+it.effect("starts a fresh cooldown when a concurrent refusal arrives after the pause expires", () =>
+  Effect.gen(function* () {
+    const limits = yield* SourceControlRateLimit.SourceControlRateLimit;
+    const lease = yield* limits.check(github);
+    yield* limits.recordRateLimit({ ...github, lease, retryAt: 10_000 });
+    yield* TestClock.setTime(11_000);
+
+    const retryAt = yield* limits.recordRateLimit({
+      ...github,
+      lease,
+      initialCooldown: Duration.minutes(1),
+    });
+    assert.equal(retryAt, 71_000);
+    assert.equal((yield* Effect.flip(limits.check(github))).retryAt, retryAt);
   }).pipe(Effect.provide(SourceControlRateLimit.layer)),
 );

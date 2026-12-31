@@ -172,8 +172,9 @@ describe("ConnectionResolver", () => {
       platform.ssh.setPrepareHandler(({ target }) => prepareSsh(target, "paired-token"));
       const entry = catalogEntry(target, Option.some(profile));
 
-      const first = yield* broker.prepare(entry);
-      const second = yield* broker.prepare(entry);
+      const prepare = broker.prepare(entry).pipe(Effect.flatMap(ConnectionResolver.withTicket));
+      const first = yield* prepare;
+      const second = yield* prepare;
 
       expect(platform.ssh.prepareCalls.map((call) => call.bearerToken)).toEqual([
         "revoked-token",
@@ -219,7 +220,10 @@ describe("ConnectionResolver", () => {
           });
         const prepare = broker
           .prepare(entry)
-          .pipe(Effect.provideService(PullRequestRoutingPermissions, permissions));
+          .pipe(
+            Effect.flatMap(ConnectionResolver.withTicket),
+            Effect.provideService(PullRequestRoutingPermissions, permissions),
+          );
         if (scenario === "revocation-failed") {
           expect(yield* Effect.flip(prepare)).toBe(failure);
           expect(platform.storage.profiles.get(target.connectionId)).toBe(profile);

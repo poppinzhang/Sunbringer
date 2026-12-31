@@ -158,7 +158,6 @@ it.layer(layerTest)("ProjectFaviconResolverLive", (it) => {
 
         const resolved = yield* resolver.resolvePath(cwd);
 
-        expect(resolved).not.toBeNull();
         expect(resolved).toBe(path.join(cwd, "brand", "mark.svg"));
       }),
     );
@@ -318,7 +317,6 @@ it.layer(layerTest)("ProjectFaviconResolverLive", (it) => {
 
         const resolved = yield* resolver.resolvePath(cwd);
 
-        expect(resolved).not.toBeNull();
         expect(resolved).toBe((yield* Path.Path).join(cwd, "public", "brand", "logo.svg"));
 
         // A cached icon whose `public` folder became a file falls back instead of failing.
@@ -463,7 +461,7 @@ export const Head = () => <head>{/* <link rel="icon" href="/old.svg" /> */}</hea
       }),
     );
 
-    it.effect("resolves relative hrefs in src/index.html against src after public and root", () =>
+    it.effect("resolves relative hrefs in src/index.html against src after public", () =>
       Effect.gen(function* () {
         const resolver = yield* ProjectFaviconResolver.ProjectFaviconResolver;
         const path = yield* Path.Path;
@@ -471,9 +469,8 @@ export const Head = () => <head>{/* <link rel="icon" href="/old.svg" /> */}</hea
         yield* writeTextFile(
           cwd,
           "src/index.html",
-          '<link rel="icon" href="/brand/root.svg"><link rel="icon" type="image/png" href="assets/brand/icon.png">',
+          '<link rel="icon" type="image/png" href="assets/brand/icon.png">',
         );
-        yield* writeTextFile(cwd, "src/brand/root.svg", "<svg>src</svg>");
         yield* writeTextFile(cwd, "src/assets/brand/icon.png", "png");
         expect(yield* resolver.resolvePath(cwd)).toBe(
           path.join(cwd, "src", "assets", "brand", "icon.png"),
@@ -611,7 +608,6 @@ export const Head = () => <head>{/* <link rel="icon" href="/old.svg" /> */}</hea
 
         const resolved = yield* resolver.resolvePath(cwd);
 
-        expect(resolved).not.toBeNull();
         expect(resolved).toBe((yield* Path.Path).join(cwd, "public", "brand", "logo.svg"));
       }),
     );

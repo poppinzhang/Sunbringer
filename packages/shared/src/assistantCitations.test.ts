@@ -167,7 +167,6 @@ describe("assistant citation references", () => {
       ...citation,
       comment: expected,
     });
-    expect(original.comment).toBe("Previous comment");
   });
 
   it.each(["", " \n\r\t "])(

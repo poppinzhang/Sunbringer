@@ -142,6 +142,10 @@ describe("TanStack Source definition", () => {
         "https://source.tanstack.com/@TanStack/router",
       ],
       [
+        "https://source.tanstack.com/@TanStack/router#get-involved",
+        "https://source.tanstack.com/@TanStack/router",
+      ],
+      [
         "https://source.tanstack.com/TanStack/router/commits/main",
         "https://source.tanstack.com/TanStack/router",
       ],

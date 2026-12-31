@@ -444,6 +444,26 @@ describe("orchestrator MCP toolkit", () => {
           ),
         ).toBe(true);
 
+        const beforeSelfRead = threadRecordReads.length;
+        yield* invoke("sunbringer_thread_read", { threadId: parentThreadId, limit: 1 });
+        expect(
+          threadRecordReads
+            .slice(beforeSelfRead)
+            .some(({ fields }) => fields.includes("subagents")),
+        ).toBe(false);
+
+        const beforeProgress = threadRecordReads.length;
+        const progress = yield* invoke("sunbringer_thread_read", {
+          threadId: delegated.childThreadId,
+          limit: 1,
+        });
+        const progressPage = yield* decodeThreadRead(progress.structuredContent);
+        expect(progressPage.items.map((item) => item.runId)).toEqual([runningFollowup.runId]);
+        expect(
+          threadRecordReads
+            .slice(beforeProgress)
+            .some(({ fields }) => fields.includes("turnItems")),
+        ).toBe(false);
         const recordReadCountBefore = threadRecordReads.length;
         const pendingStatusCall = yield* invoke("task_status", {
           taskId: delegated.taskId,
@@ -753,6 +773,14 @@ describe("orchestrator MCP toolkit", () => {
         expect(new Set(projectionTableReads.slice(tableReadsBeforeCapabilities))).toEqual(
           new Set(["threads"]),
         );
+        // One-character pages never show the first result whole, and reading its status would then
+        // acknowledge it, which reads the parent's runs.
+        if (result === "😀") {
+          yield* invoke("sunbringer_thread_read", {
+            threadId: delegated.childThreadId,
+            limit: 100,
+          });
+        }
         const runReadsBeforeStatus = runReads.length;
         const transferReadsBeforeStatus = transferReads.length;
         const threadRecordReadsBeforeStatus = threadRecordReads.length;

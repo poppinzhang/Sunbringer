@@ -47,6 +47,7 @@ import {
   withLiveTextDeltas,
 } from "./ThreadStream.ts";
 import { projectDomainEventForWire } from "./WireProjection.ts";
+import { makeStreamingTextLinker } from "./streamingText.ts";
 import { makeLiveBodyDeduper } from "./WireProjection.ts";
 import { makeMessage, makeThread, makeTurnItem } from "../../testkit/PersistenceFixtures.ts";
 
@@ -880,10 +881,19 @@ describe("withLiveTextDeltas", () => {
           ],
         ];
 
+        const link = makeStreamingTextLinker();
         const [legacyItems, deltaItems] = yield* Effect.all([
           Stream.runCollect(chunkedStream(batches).pipe(Stream.map(makeLiveBodyDeduper()))),
           Stream.runCollect(
-            chunkedStream(batches).pipe(withLiveTextDeltas, Stream.map(makeLiveBodyDeduper())),
+            // Linked as the event sink does on publication.
+            chunkedStream(batches).pipe(
+              Stream.map((item) => {
+                if (item.kind === "event") link(item.event);
+                return item;
+              }),
+              withLiveTextDeltas,
+              Stream.map(makeLiveBodyDeduper()),
+            ),
           ),
         ]);
 

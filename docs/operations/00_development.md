@@ -27,11 +27,20 @@ Open the pairing URL printed by the dev runner (the bare origin does not authent
 ## Running dev servers
 
 - `vp run dev` (server + web), `vp run dev:desktop` (Electron), `vp run dev:server`, `vp run dev:web`. See [apps/mobile/README.md](../../apps/mobile/README.md) for mobile.
-- Pass flags directly after the task name (e.g. `vp run dev --home-dir /tmp/sunbringer-dev`, `--browser`).
-- **State and ports:** Linked worktrees default to `<worktree>/.sunbringer/userdata` (outranking `SUNBRINGER_HOME`) and seed on first start from a read-only snapshot of `~/.sunbringer/userdata/statev2.sqlite` when it is at most 500 MiB (`--no-seed` or `SUNBRINGER_DEV_SEED=0` skips; `vp run migrate-dev-db` refreshes manually). Plain clones and the main checkout default to `~/.sunbringer/dev`. Never point a dev server at `~/.sunbringer/userdata`. Read actual ports from `[dev-runner]` output (`SUNBRINGER_PORT_OFFSET` / `SUNBRINGER_DEV_INSTANCE` override).
+- Pass flags after the task name. Use `vp run dev --help` for options and `vp run dev --dry-run` to check the selected ports and base directory without starting a server. Read actual ports from the running server's `[dev-runner]` output (`SUNBRINGER_PORT_OFFSET` / `SUNBRINGER_DEV_INSTANCE` override).
 - **Resource monitor:** First start builds `native/resource-monitor` via Cargo when missing; without Rust, dev starts without process telemetry.
 - **Sharing:** `vp run dev --share` exposes the web port over Tailscale and prints a pairing URL. Add `--built` to serve `apps/web/dist` via `vp build --watch` (no HMR, faster over slow links). Never set `VITE_HTTP_URL` or `VITE_WS_URL` in dev—Vite proxies `/api` and `/ws` single-origin.
 - **Startup profiling:** `vp run profile:startup` captures the first 20 s of Node processes under `.sunbringer/startup-profiles/<timestamp>`.
+
+### Dev state
+
+Never serve from `~/.sunbringer/userdata`. The [dev runner](../../scripts/dev-runner.ts) selects the home.
+The [server](../../apps/server/src/config.ts) chooses the state directory inside it.
+An isolated `--home-dir <home>` overrides both defaults and uses `<home>/userdata`. Only the linked worktree’s own `.sunbringer` home seeds automatically.
+
+- **Linked worktree** — the default `<worktree>/.sunbringer/userdata` takes precedence over `SUNBRINGER_HOME`. First start seeds an empty worktree from a read-only snapshot of the live database if it is at most 500 MiB. Use `--no-seed` or `SUNBRINGER_DEV_SEED=0` to skip.
+- **Plain clone or main checkout** — the default is `~/.sunbringer/dev`. Passing `~/.sunbringer/dev` as the home would add an extra directory.
+- **Manual refresh** — follow [Dev servers and test data](../../AGENTS.md#dev-servers-and-test-data). The [migration](../../apps/server/scripts/migrate-dev-db.ts) replaces the destination and needs room for the full snapshot before pruning. Its `--base-dir` and the runner's `--home-dir` must name the same isolated home.
 
 ### Measure history reads locally
 

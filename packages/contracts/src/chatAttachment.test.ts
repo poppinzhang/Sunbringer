@@ -5,8 +5,10 @@ import * as Schema from "effect/Schema";
 
 import {
   ChatAttachment,
+  getProviderAttachmentLimitError,
   PROVIDER_SEND_TURN_MAX_DIRECT_FILE_BYTES,
   PROVIDER_SEND_TURN_MAX_FILE_BYTES,
+  PROVIDER_SEND_TURN_MAX_IMAGE_BYTES,
   SnapShotAccessibility,
 } from "./chatAttachment.ts";
 
@@ -94,3 +96,16 @@ it.effect("writes a file past the usual cap in a form older readers accept", () 
     assert.deepStrictEqual(yield* decodeAttachment(wire), file);
   }),
 );
+
+it("counts only inline images toward the 80 MiB image limit", () => {
+  const attachments = (type: "file" | "image", count: number, sizeBytes: number) =>
+    Array.from({ length: count }, () => ({ type, mimeType: "image/png", sizeBytes }));
+  const inlineImages = attachments("image", 8, PROVIDER_SEND_TURN_MAX_IMAGE_BYTES);
+
+  assert.isUndefined(
+    getProviderAttachmentLimitError([...inlineImages, ...attachments("file", 2, 45 * 1024 * 1024)]),
+  );
+  assert.isDefined(
+    getProviderAttachmentLimitError([...inlineImages, ...attachments("image", 1, 1)]),
+  );
+});

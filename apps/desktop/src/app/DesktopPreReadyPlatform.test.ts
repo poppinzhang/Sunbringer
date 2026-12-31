@@ -38,6 +38,7 @@ const {
 vi.mock("electron", () => ({
   app: {
     on: vi.fn(),
+    once: vi.fn(),
     setDesktopName: setDesktopNameMock,
     getVersion: () => "0.0.37",
     isPackaged: true,
@@ -167,11 +168,12 @@ describe("DesktopPreReadyPlatform", () => {
         yield* Layer.build(
           DesktopPreReadyPlatform.layer.pipe(
             Layer.provide(Layer.succeed(HostProcess.Platform, "linux")),
+            Layer.provide(Layer.succeed(HostProcess.HomeDirectory, "/home/alice")),
             Layer.provide(
               DesktopConfig.layerTest({
                 XDG_DATA_HOME: "/xdg",
                 APPIMAGE: "/Applications/current.AppImage",
-                SUNBRINGER_HOME: " /home/alice/.sunbringer-desktop ",
+                SUNBRINGER_HOME: " ~/.sunbringer-desktop ",
               }),
             ),
           ),
@@ -182,6 +184,7 @@ describe("DesktopPreReadyPlatform", () => {
         assert.include(identity.handler ?? "", "app='/Applications/current.AppImage'");
         assert.include(identity.handler ?? "", "SUNBRINGER_HOME='/home/alice/.sunbringer-desktop'");
         assert.include(identity.desktopEntry ?? "", "Name=Sunbringer");
+        assert.include(identity.desktopEntry ?? "", "StartupNotify=true");
         assert.include(identity.desktopEntry ?? "", "MimeType=x-scheme-handler/sunbringer;");
         assert.include(
           identity.desktopEntry ?? "",
@@ -306,13 +309,9 @@ describe("DesktopPreReadyPlatform", () => {
           preReady: DesktopPreReadyPlatform.DesktopPreReadyElectronOptions,
         }).pipe(Effect.provide(layerRuntime));
 
-        assert.deepEqual(result, {
-          launch: { ready: true },
-          preReady: {
-            linux: null,
-            linuxPasswordStoreCommandLine: null,
-          },
-        });
+        assert.deepEqual(result.launch, { ready: true });
+        assert.equal(result.preReady.linux, null);
+        assert.equal(result.preReady.linuxPasswordStoreCommandLine, null);
         assert.deepEqual(events, ["pre-ready", "launch"]);
         assert.equal(registerSchemesMock.mock.calls.length, 1);
         assert.deepEqual(

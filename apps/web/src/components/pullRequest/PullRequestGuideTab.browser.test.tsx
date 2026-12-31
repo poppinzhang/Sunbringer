@@ -2,11 +2,11 @@ import { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
 import type { PullRequestRef } from "@t3tools/contracts/pullRequest";
 import type { PullRequestReviewGuide } from "@t3tools/contracts/pullRequestReviewGuide";
 import type { FileDiffMetadata } from "@pierre/diffs";
+import type { ComponentProps } from "react";
 import { expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
 
 const guideDiffFiles = vi.hoisted(() => new Map<string, FileDiffMetadata>());
-vi.mock(import("./guide/useReviewGuideWriter"), () => ({ useReviewGuideWriter: vi.fn() }));
 vi.mock(import("./guide/useGuideDiffFiles"), () => ({
   useGuideDiffFiles: () => ({
     files: guideDiffFiles,
@@ -25,7 +25,6 @@ import { appAtomRegistry } from "../../rpc/atomRegistry";
 import { primaryServerKeybindingsAtom } from "../../state/server";
 import type { ChatComposerHandle } from "../chat/ChatComposer";
 import { useChatShortcuts } from "../chat/useChatShortcuts";
-import { useReviewGuideWriter } from "./guide/useReviewGuideWriter";
 import { GuideTour } from "./guide/GuideTour";
 import { PullRequestGuideTab } from "./PullRequestGuideTab";
 
@@ -43,8 +42,9 @@ const verboseFailure = [
 
 it("keeps Try again inside a short panel when a failed guide has long diagnostics", async () => {
   const write = vi.fn(async () => {});
-  vi.mocked(useReviewGuideWriter).mockReturnValue({
-    query: { isPending: false, error: null } as never,
+  const guideWriter: ComponentProps<typeof PullRequestGuideTab>["writer"] = {
+    isPending: false,
+    error: null,
     data: {
       guide: null,
       run: {
@@ -58,7 +58,7 @@ it("keeps Try again inside a short panel when a failed guide has long diagnostic
     running: false,
     canWrite: true,
     write,
-  });
+  };
   const panel = document.createElement("div");
   panel.style.cssText = "position: relative; width: 480px; height: 360px; overflow: hidden";
   const tab = document.createElement("div");
@@ -72,7 +72,7 @@ it("keeps Try again inside a short panel when a failed guide has long diagnostic
       getShortcutContext={getShortcutContext}
       environmentId={EnvironmentId.make("environment")}
       reference={reference}
-      title="Test pull request"
+      writer={guideWriter}
       workspaceRoot="/workspace"
       active
       canComment={false}
@@ -99,8 +99,9 @@ it("keeps Try again inside a short panel when a failed guide has long diagnostic
 
 it("shows a failed guide read instead of the last running status", async () => {
   const unavailable = "Pull request operation detail failed: GitLab CLI command failed.";
-  vi.mocked(useReviewGuideWriter).mockReturnValue({
-    query: { isPending: false, error: unavailable } as never,
+  const guideWriter: ComponentProps<typeof PullRequestGuideTab>["writer"] = {
+    isPending: false,
+    error: unavailable,
     data: {
       guide: null,
       run: { _tag: "Running", headSha: "head", startedAt: "2026-11-29T08:52:56.000Z" },
@@ -109,14 +110,14 @@ it("shows a failed guide read instead of the last running status", async () => {
     running: true,
     canWrite: true,
     write: async () => {},
-  });
+  };
 
   await using screen = await render(
     <PullRequestGuideTab
       getShortcutContext={getShortcutContext}
       environmentId={EnvironmentId.make("environment")}
       reference={reference}
-      title="Test pull request"
+      writer={guideWriter}
       workspaceRoot="/workspace"
       active
       canComment={false}
@@ -145,6 +146,15 @@ const threeStopGuide: PullRequestReviewGuide = {
     notes: [],
     questions: [],
   })),
+};
+
+const writer = {
+  isPending: false,
+  error: null,
+  data: { guide: threeStopGuide, run: null, currentHeadSha: "head" },
+  running: false,
+  canWrite: false,
+  write: async () => {},
 };
 
 const getShortcutContext = () => ({
@@ -187,13 +197,6 @@ function ChatBeside({
 }
 
 it("steps with J and K beside a chat, also after a stop button or while the chat is maximized away", async () => {
-  vi.mocked(useReviewGuideWriter).mockReturnValue({
-    query: { isPending: false, error: null } as never,
-    data: { guide: threeStopGuide, run: null, currentHeadSha: "head" },
-    running: false,
-    canWrite: false,
-    write: async () => {},
-  });
   const composerKeys: string[] = [];
 
   const tree = (maximizedAway: boolean) => (
@@ -202,7 +205,7 @@ it("steps with J and K beside a chat, also after a stop button or while the chat
       <PullRequestGuideTab
         environmentId={EnvironmentId.make("environment")}
         reference={reference}
-        title="Test pull request"
+        writer={writer}
         workspaceRoot="/workspace"
         active
         getShortcutContext={getShortcutContext}
@@ -356,13 +359,6 @@ it("counts a one-line excerpt as one diff line", async () => {
 });
 
 it("leaves a non-Latin key to a shortcut configured on it", async () => {
-  vi.mocked(useReviewGuideWriter).mockReturnValue({
-    query: { isPending: false, error: null } as never,
-    data: { guide: threeStopGuide, run: null, currentHeadSha: "head" },
-    running: false,
-    canWrite: false,
-    write: async () => {},
-  });
   const keybindings = compileResolvedKeybindingsConfig([
     { key: "j", command: "thread.jump.1", when: "rightPanelOpen" },
   ]);
@@ -375,7 +371,7 @@ it("leaves a non-Latin key to a shortcut configured on it", async () => {
     <PullRequestGuideTab
       environmentId={EnvironmentId.make("environment")}
       reference={{ ...reference, number: 4 }}
-      title="Test pull request"
+      writer={writer}
       workspaceRoot="/workspace"
       active
       getShortcutContext={() => ({ ...getShortcutContext(), rightPanelOpen: true })}

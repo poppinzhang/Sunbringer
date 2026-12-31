@@ -20,6 +20,8 @@ $repo = "poppinzhang/Sunbringer"
 $baseUrl = if ($env:SUNBRINGER_RELEASE_BASE_URL) { $env:SUNBRINGER_RELEASE_BASE_URL.TrimEnd("/") } else { "https://github.com/$repo/releases/download" }
 $sunbringerHome = if ($env:SUNBRINGER_HOME) { $env:SUNBRINGER_HOME } else { Join-Path $HOME ".sunbringer" }
 $binDir = if ($env:SUNBRINGER_INSTALL_BIN_DIR) { $env:SUNBRINGER_INSTALL_BIN_DIR } else { Join-Path $HOME ".local\bin" }
+# Expands `~` and makes the path absolute: .NET calls and sunbringer.cmd take it literally, cmdlets do not.
+$t3Home = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($t3Home)
 # Absolute, so PATH never gets a folder that changes with the working directory.
 $binDir = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($binDir)
 
