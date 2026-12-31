@@ -112,9 +112,11 @@ function CommandDialogPopup({
   className,
   children,
   finalFocus,
+  focusPopup = false,
   onBackdropPointerDown,
   ...props
 }: CommandDialogPrimitive.Popup.Props & {
+  focusPopup?: boolean;
   onBackdropPointerDown?: React.PointerEventHandler<HTMLDivElement>;
 }) {
   const popupRef = useRef<HTMLDivElement>(null);
@@ -149,11 +151,14 @@ function CommandDialogPopup({
         <CommandDialogPrimitive.Popup
           // The first tabbable can be an input addon, such as a submenu's Back button.
           // Skip disabled inputs and Autocomplete's hidden sync input so Base UI focuses the popup.
-          initialFocus={() =>
-            popupRef.current?.querySelector<HTMLInputElement>(
-              'input:not(:disabled):not([aria-hidden="true"])',
-            ) ?? true
-          }
+          initialFocus={() => {
+            if (focusPopup) return popupRef.current;
+            return (
+              popupRef.current?.querySelector<HTMLInputElement>(
+                'input:not(:disabled):not([aria-hidden="true"])',
+              ) ?? true
+            );
+          }}
           finalFocus={resolveFinalFocus}
           ref={popupRef}
           className={cn(

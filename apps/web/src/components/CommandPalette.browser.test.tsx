@@ -1,3 +1,5 @@
+import "~/index.css";
+
 import { EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
@@ -175,6 +177,33 @@ describe("CommandPalette open intents", () => {
     openCommandPalette({ open: "new-thread-in" });
 
     await expect.element(page.getByPlaceholder("Search...")).toHaveFocus();
+  });
+
+  it("leaves search unfocused for a sidebar touch open until the user selects it", async () => {
+    setup({ projects: [makeProject("server"), makeProject("lima")] });
+    await using _screen = await render(<CommandPalette>{null}</CommandPalette>);
+
+    openCommandPalette({ open: "new-thread-in", fromSidebarTouch: true });
+    const search = page.getByPlaceholder("Search...");
+    await expect.element(page.getByRole("option", { name: /server/ })).toBeInTheDocument();
+    await expect.element(page.getByRole("dialog")).toHaveFocus();
+    await search.click();
+    await userEvent.keyboard("lima");
+    await expect.element(search).toHaveFocus();
+    await expect.element(page.getByRole("option", { name: /server/ })).not.toBeInTheDocument();
+    await expect.element(page.getByRole("option", { name: /lima/ })).toBeInTheDocument();
+
+    await userEvent.keyboard("{Escape}");
+    await expect
+      .element(page.getByPlaceholder("Search commands, projects, and threads..."))
+      .toHaveFocus();
+    await page.getByRole("option", { name: /^New thread in\.\.\./ }).click();
+    await expect.element(search).toHaveFocus();
+
+    await act(() => dispatchCommandPalette({ _tag: "SetOpen", open: false }));
+    await expect.element(page.getByRole("dialog")).not.toBeInTheDocument();
+    openCommandPalette({ open: "new-thread-in" });
+    await expect.element(search).toHaveFocus();
   });
 
   it("highlights the first project when New thread in... opens from the root list", async () => {

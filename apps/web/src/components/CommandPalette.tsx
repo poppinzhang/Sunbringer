@@ -322,6 +322,8 @@ function openIntentView(
       };
     case "new-thread-in":
       return {
+        // Keep this on the initial view so Back followed by a keyboard open focuses search.
+        deferInputFocus: !!intent.fromSidebarTouch,
         addonIcon: <SquarePenIcon className={ADDON_ICON_CLASS} />,
         groups: [{ value: NEW_THREAD_IN_GROUP, label: resolve(msg("Projects")), items: [] }],
       };
@@ -371,6 +373,7 @@ export function CommandPaletteDialog(props: {
       data-command-palette="true"
       data-palette-mode={props.mode}
       data-testid="command-palette"
+      focusPopup={props.openIntent?.kind === "new-thread-in" && !!props.openIntent.fromSidebarTouch}
       finalFocus={() => {
         if (restoreWorkspaceFocusFromPalette()) return false;
         const returnFocus = getCommandPaletteReturnFocus();
@@ -3559,6 +3562,9 @@ function OpenCommandPaletteDialog(props: {
     <CommandPaletteContent
       key={`${viewStack.length}-${browseGeneration}-${isBrowsing}-${newProjectFlow ? "new-project" : (addProjectCloneFlow?.step ?? "none")}`}
       aria-label={gt`Command palette`}
+      // On iOS a focused search field can block the first pan even with the keyboard hidden.
+      // Leave focus on the dialog until the user taps search or leaves the initial project list.
+      deferInputFocus={!!currentView?.deferInputFocus}
       autoHighlight={autoHighlightsFirstRow ? "always" : false}
       footerActionLabel={footerActionLabel}
       footerTrailing={footerTrailing}
