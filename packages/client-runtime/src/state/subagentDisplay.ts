@@ -8,7 +8,10 @@ import type { ServerProvider } from "@t3tools/contracts/server";
 import { formatModelSlugName, resolveSelectableModel } from "@t3tools/shared/model";
 import { fileDisplayName } from "@t3tools/shared/path";
 import { graphemeCutIndex, trimCutPrefix } from "@t3tools/shared/String";
+import { resolveT3McpToolDefinition } from "@t3tools/shared/t3McpToolPresentation";
+import { resolveT3McpToolPresentation } from "@t3tools/shared/t3McpToolPresentationCopy";
 import { resolveModelShortName } from "../providerClients.ts";
+import { t3ToolSentence } from "../work-log/t3ToolSentences.ts";
 import { isTerminalSubagentStatus } from "./subagentRuntime.ts";
 import { mSource, msg, plural, part } from "gt-i18n";
 import type { M } from "gt-i18n";
@@ -158,7 +161,31 @@ export function resolveSubagentMetadata(
   return { modelLabel, modelSlug: slug ?? model ?? null, workspace };
 }
 
-export function subagentDetailPreview(input: {
+const MAX_TOOL_PROGRESS_LENGTH = 256;
+
+function resolveSubagentProgressToolLabel(value: string, resolve: M): string | null {
+  if (value.length > MAX_TOOL_PROGRESS_LENGTH) return null;
+  const trimmed = value.trim();
+  if (trimmed.length === 0 || /\s/.test(trimmed)) return null;
+  const definition = resolveT3McpToolDefinition(trimmed);
+  if (definition === null) return null;
+  const sentence = t3ToolSentence(definition.labels);
+  return sentence !== undefined
+    ? resolve(sentence.detail({ status: "inProgress" }))
+    : (resolveT3McpToolPresentation(trimmed, undefined, resolve)?.displayName ??
+        definition.displayName);
+}
+
+/** Resolves a raw built-in Sunbringer MCP tool ID in subagent progress to localized copy; leaves all other text intact. */
+export function formatSubagentProgress(
+  progress: string | null | undefined,
+  resolve: M = mSource,
+): string | null {
+  if (!progress) return null;
+  return resolveSubagentProgressToolLabel(progress, resolve) ?? (progress.trim() || null);
+}
+
+function formatDetailPreview(input: {
   readonly status: OrchestrationV2TurnItemStatus;
   readonly result?: string | null | undefined;
   readonly progress?: string | null | undefined;
@@ -197,6 +224,20 @@ export function subagentDetailPreview(input: {
     units += character.length;
   }
   return characters.join("") || null;
+}
+
+export function subagentDetailPreview(
+  input: {
+    readonly status: OrchestrationV2TurnItemStatus;
+    readonly result?: string | null | undefined;
+    readonly progress?: string | null | undefined;
+  },
+  resolve: M = mSource,
+): string | null {
+  const progress = input.progress
+    ? (resolveSubagentProgressToolLabel(input.progress, resolve) ?? input.progress)
+    : input.progress;
+  return formatDetailPreview({ ...input, progress });
 }
 
 const CHILD_TASK_ENDED = /^Child task ended with status\b/i;
@@ -240,15 +281,21 @@ export function subagentCardDetail(detail: string | null | undefined): string | 
 }
 
 /** The one-line preview of a subagent's progress or result, as plain text. */
-export function subagentCardPreview(input: {
-  readonly status: OrchestrationV2TurnItemStatus;
-  readonly result?: string | null | undefined;
-  readonly progress?: string | null | undefined;
-}): string | null {
-  const preview = subagentDetailPreview({
+export function subagentCardPreview(
+  input: {
+    readonly status: OrchestrationV2TurnItemStatus;
+    readonly result?: string | null | undefined;
+    readonly progress?: string | null | undefined;
+  },
+  resolve: M = mSource,
+): string | null {
+  const progress = input.progress
+    ? (resolveSubagentProgressToolLabel(input.progress, resolve) ?? markdownText(input.progress))
+    : input.progress;
+  const preview = formatDetailPreview({
     status: input.status,
     result: input.result && markdownText(input.result),
-    progress: input.progress && markdownText(input.progress),
+    progress,
   });
   return preview === null || CHILD_TASK_ENDED.test(preview) ? null : preview;
 }

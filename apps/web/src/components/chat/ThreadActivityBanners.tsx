@@ -10,6 +10,7 @@ import {
   sideThreadOpenIntentOf,
   type SideThreadOpenIntent,
 } from "@t3tools/client-runtime/side-thread";
+import { formatSubagentProgress } from "@t3tools/client-runtime/state/subagent-display";
 import {
   compactBackgroundWorkLabels,
   presentPendingBackgroundWork,
@@ -300,7 +301,7 @@ function backgroundWorkNowItem(
         ) : (
           task.label
         ),
-      activity: subagent?.progress?.replace(/\s+/gu, " ").trim() || null,
+      activity: formatSubagentProgress(subagent?.progress, resolve)?.replace(/\s+/gu, " ") || null,
       startedAtMs: item?.startedAt ? DateTime.toEpochMillis(item.startedAt) : null,
       updatedAtMs: subagent ? DateTime.toEpochMillis(subagent.updatedAt) : 0,
     };

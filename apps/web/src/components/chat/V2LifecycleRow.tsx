@@ -35,6 +35,7 @@ import {
 } from "@t3tools/client-runtime/handoff";
 import {
   formatSubagentDisplayTitle,
+  formatSubagentProgress,
   subagentCardDetail,
 } from "@t3tools/client-runtime/state/subagent-display";
 import type { ThreadId, EnvironmentId, NodeId } from "@t3tools/contracts/baseSchemas";
@@ -562,7 +563,7 @@ function SubagentTimelineLink(props: {
   const attention = request === "approval" ? gt`Needs approval` : request ? gt`Needs input` : null;
   const statusLabel = props.event?.label ?? attention ?? m(subagentStatusVisual(liveStatus).label);
   const result = (agent?.result ?? props.result)?.trim();
-  const progress = (agent?.progress ?? props.progress)?.trim();
+  const progress = formatSubagentProgress(agent?.progress ?? props.progress, m) ?? undefined;
   const settled = SETTLED_SUBAGENT_STATUSES.has(status ?? liveStatus);
   const rawDetail = settled ? result || progress : progress || result;
   const detail = subagentCardDetail(rawDetail || props.background?.prompt.slice(0, 500));

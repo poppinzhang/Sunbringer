@@ -1,6 +1,8 @@
+import { mSource, type M } from "gt-i18n";
 import { describe, expect, it } from "vite-plus/test";
 
 import {
+  formatSubagentProgress,
   subagentCardDetail,
   subagentCardPreview,
   subagentDetailPreview,
@@ -97,5 +99,83 @@ describe("subagentCardDetail", () => {
     ["[report](outputs/report\\(final.md)", "report"],
   ])("strips image and link markup from %s", (detail, expected) => {
     expect(subagentCardDetail(detail)).toBe(expected);
+  });
+});
+
+describe("built-in MCP tool progress formatting", () => {
+  it.each([
+    ["t3-code.preview_open", "Opening a page in the preview browser"],
+    ["t3-code.preview_evaluate", "Evaluating script in the preview browser"],
+    ["t3-code-direct.delegate_task", "Delegating a child task"],
+    ["mcp__t3-code__preview_open", "Opening a page in the preview browser"],
+    ["t3-code.pull_request_read", "Read a pull request"],
+    ["t3-code.sunbringer_submit_output", "Submit the result"],
+  ])("formats built-in tool progress %s as %s", (progress, expected) => {
+    expect(formatSubagentProgress(progress)).toBe(expected);
+    expect(formatSubagentProgress(`  ${progress}  `)).toBe(expected);
+    expect(subagentDetailPreview({ status: "running", progress })).toBe(expected);
+    expect(subagentCardPreview({ status: "running", progress })).toBe(expected);
+  });
+
+  it("returns null for empty progress", () => {
+    expect(formatSubagentProgress(null)).toBeNull();
+    expect(formatSubagentProgress(undefined)).toBeNull();
+    expect(formatSubagentProgress("   ")).toBeNull();
+  });
+
+  it("localizes built-in tool progress with the active message resolver", () => {
+    const translations: Readonly<Record<string, string>> = {
+      "Opening a page in the preview browser": "在预览浏览器中打开页面（进行中）",
+      "Read a pull request": "读取拉取请求",
+    };
+    const resolve: M = (encodedMsg, options) => {
+      const english = mSource(encodedMsg, options);
+      return (translations[String(english)] ?? english) as typeof english;
+    };
+
+    expect(formatSubagentProgress("t3-code.preview_open", resolve)).toBe(
+      "在预览浏览器中打开页面（进行中）",
+    );
+    expect(
+      subagentDetailPreview({ status: "running", progress: "t3-code.preview_open" }, resolve),
+    ).toBe("在预览浏览器中打开页面（进行中）");
+    expect(
+      subagentCardPreview({ status: "running", progress: "t3-code.pull_request_read" }, resolve),
+    ).toBe("读取拉取请求");
+    expect(
+      subagentCardPreview(
+        { status: "running", progress: "t3-code.sunbringer_submit_output" },
+        resolve,
+      ),
+    ).toBe("Submit the result");
+  });
+
+  it("leaves titles, commands, markdown, third-party tools, free-form sentences, and results untouched", () => {
+    for (const literal of [
+      "Opening a page in the preview browser",
+      "pnpm test preview_open",
+      "sunbringer-cli check foo_preview_open",
+      "Checking t3-code.preview_open output",
+      "preview_open completed",
+      "linear.list_issues",
+      "mcp__github__create_issue",
+      "t3-code.unknown_tool",
+    ]) {
+      expect(formatSubagentProgress(literal)).toBe(literal);
+      expect(subagentDetailPreview({ status: "running", progress: literal })).toBe(literal);
+      expect(subagentCardPreview({ status: "running", progress: literal })).toBe(literal);
+    }
+
+    expect(formatSubagentProgress("_Reading_ files")).toBe("_Reading_ files");
+
+    expect(subagentCardPreview({ status: "running", progress: "`t3-code.preview_open`" })).toBe(
+      "t3-code.preview_open",
+    );
+    expect(subagentDetailPreview({ status: "completed", result: "t3-code.preview_open" })).toBe(
+      "t3-code.preview_open",
+    );
+    expect(subagentCardPreview({ status: "completed", result: "t3-code.preview_open" })).toBe(
+      "t3-code.preview_open",
+    );
   });
 });

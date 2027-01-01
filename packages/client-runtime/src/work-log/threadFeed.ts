@@ -13,7 +13,11 @@ import {
   turnItemIsWithdrawnReply,
   turnItemIsWorkspacePreparation,
 } from "../state/turnItemPresentation.ts";
-import { formatSubagentDisplayTitle, subagentGroupSummary } from "../state/subagentDisplay.ts";
+import {
+  formatSubagentDisplayTitle,
+  formatSubagentProgress,
+  subagentGroupSummary,
+} from "../state/subagentDisplay.ts";
 import {
   isLiveSubagentTurnItem,
   countLiveSubagentTurnItems,
@@ -884,7 +888,7 @@ function itemPreview(item: OrchestrationV2TurnItem, resolve: M, locale?: string)
     case "handoff_request":
       return item.acceptedLabel ?? item.label ?? null;
     case "subagent":
-      return item.result ?? item.progress ?? item.prompt;
+      return item.result ?? formatSubagentProgress(item.progress, resolve) ?? item.prompt;
     case "dynamic_tool":
       return null;
     case "notification":

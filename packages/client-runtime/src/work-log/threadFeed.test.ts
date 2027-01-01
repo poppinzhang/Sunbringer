@@ -25,6 +25,7 @@ import { summarizeToolGroup } from "./presentation.ts";
 import { threadMessageJumpStep } from "../threadMessageJump.ts";
 import { getQuestionAnswerHistory } from "./userInput.ts";
 import * as DateTime from "effect/DateTime";
+import { mSource, type M } from "gt-i18n";
 import { describe, expect, it, vi } from "vite-plus/test";
 
 import {
@@ -4228,4 +4229,35 @@ it("holds back a run-less reply's footer only while run-less work is active", ()
     false,
   );
   expect(feedReplyIsInProgress(imported, { ...idle, runlessWorkActive: true })).toBe(true);
+});
+
+it("localizes built-in MCP tool IDs in subagent feed previews", () => {
+  const at = "2026-06-20T00:00:02.000Z";
+  const subagent: OrchestrationV2TurnItem = {
+    ...base("item-subagent-progress", at, 1),
+    status: "running",
+    completedAt: null,
+    type: "subagent",
+    subagentId: NodeId.make("child-agent"),
+    origin: "provider_native",
+    driver: ProviderDriverKind.make("codex"),
+    providerInstanceId: ProviderInstanceId.make("codex"),
+    childThreadId: sourceThreadId,
+    prompt: "Check example.com",
+    progress: "t3-code.preview_evaluate",
+    result: null,
+  };
+  const resolve: M = (encodedMsg, options) => {
+    const english = mSource(encodedMsg, options);
+    return (
+      english === "Evaluating script in the preview browser"
+        ? "在预览浏览器中执行脚本（进行中）"
+        : english
+    ) as typeof english;
+  };
+  const feed = buildThreadFeed([projected(subagent, 0)], { resolve });
+  const entry = feed.find((candidate) => candidate.type === "activity-group");
+  expect(entry?.type === "activity-group" ? entry.activities[0]?.workEntry.detail : null).toBe(
+    "在预览浏览器中执行脚本（进行中）",
+  );
 });

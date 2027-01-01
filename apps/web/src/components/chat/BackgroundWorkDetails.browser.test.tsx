@@ -7,7 +7,7 @@ import * as DateTime from "effect/DateTime";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
 import { expect, it, vi } from "vite-plus/test";
-import { page } from "vite-plus/test/browser";
+import { page, userEvent } from "vite-plus/test/browser";
 vi.mock(import("./CommandOutputPanel"), () => ({
   useCommandOutputStreaming: () => true,
   CommandOutputPanel: () => <div>Command output stream</div>,
@@ -34,6 +34,7 @@ vi.mock(import("../../state/orchestration"), async (importOriginal) => {
 import { render } from "../../../test/render";
 import { backgroundWorkNowItems } from "./ThreadActivityBanners";
 import { ThreadNow } from "./ThreadNow";
+import { V2LifecycleRow } from "./V2LifecycleRow";
 
 it("opens full command details for short labels and keeps pending tasks current", async () => {
   const command = "python3 audit.py -j 6\n> scratch/audit.log 2>&1";
@@ -361,4 +362,106 @@ it("keeps the ticking timer out of the alert that says a task waits on you", asy
   await expect.element(timer).toBeVisible();
   // Every tick inside an alert is announced again.
   expect(timer.element().closest("[aria-live], [role]")?.getAttribute("role")).not.toBe("alert");
+});
+
+it("formats built-in MCP tool IDs in subagent progress across timeline, banner, background details, and tooltip", async () => {
+  const itemId = TurnItemId.make("subagent-browser-1");
+  const subagentItem = {
+    id: itemId,
+    threadId: ThreadId.make("parent"),
+    runId: null,
+    nodeId: null,
+    providerThreadId: null,
+    providerTurnId: null,
+    nativeItemRef: null,
+    parentItemId: null,
+    ordinal: 1,
+    status: "running" as const,
+    title: "Check example.com",
+    startedAt: DateTime.makeUnsafe("2026-11-09T00:00:00Z"),
+    completedAt: null,
+    updatedAt: DateTime.makeUnsafe("2026-11-09T00:00:00Z"),
+    type: "subagent" as const,
+    subagentId: NodeId.make("subagent-browser"),
+    origin: "provider_native" as const,
+    driver: ProviderDriverKind.make("codex"),
+    providerInstanceId: ProviderInstanceId.make("codex"),
+    childThreadId: ThreadId.make("child-browser"),
+    prompt: "Open example.com",
+    progress: "t3-code.preview_open",
+    result: null,
+  };
+
+  await using screen = await render(
+    <div>
+      <V2LifecycleRow
+        environmentId={EnvironmentId.make("test")}
+        item={subagentItem}
+        runs={[]}
+        onOpenThread={() => undefined}
+      />
+      <ThreadNow
+        attention={null}
+        goal={null}
+        work={
+          backgroundWorkNowItems({
+            environmentId: EnvironmentId.make("test"),
+            threadId: ThreadId.make("parent"),
+            locale: "en",
+            tasks: [
+              {
+                taskId: "subagent-browser",
+                itemId,
+                kind: "subagent",
+                description: "Check example.com",
+                childThreadId: ThreadId.make("child-browser"),
+              },
+            ],
+            turnItems: [subagentItem],
+            stopDisabled: false,
+            stopping: false,
+            onStop: async () => undefined,
+            onOpenThread: () => undefined,
+          }).background
+        }
+      />
+    </div>,
+  );
+
+  const inlineRow = screen.container.querySelector<HTMLElement>('[data-v2-item-type="subagent"]')!;
+  expect(inlineRow.textContent).toContain("Opening a page in the preview browser");
+  expect(inlineRow.textContent).not.toContain("t3-code.preview_open");
+  expect(screen.container.textContent).toContain("Check example.com");
+  expect(screen.container.textContent).not.toContain("t3-code.preview_open");
+
+  await userEvent.hover(inlineRow);
+  await vi.waitFor(() => {
+    const popup = document.querySelector<HTMLElement>(
+      '[data-slot="tooltip-popup"]:not([data-ending-style])',
+    );
+    expect(popup?.textContent).toContain("Opening a page in the preview browser");
+    expect(popup?.textContent).not.toContain("t3-code.preview_open");
+  });
+
+  await screen.getByRole("button", { name: "Details", exact: true }).click();
+  const details = page.getByRole("region", { name: "Background work" });
+  await expect.element(details).toBeVisible();
+  expect(details.element().textContent).toContain("Opening a page in the preview browser");
+  expect(details.element().textContent).not.toContain("t3-code.preview_open");
+
+  await screen.unmount();
+
+  await using zhScreen = await render(
+    <V2LifecycleRow
+      environmentId={EnvironmentId.make("test")}
+      item={{ ...subagentItem, progress: "t3-code.preview_evaluate" }}
+      runs={[]}
+      onOpenThread={() => undefined}
+    />,
+    { locale: "zh" },
+  );
+  const zhRow = zhScreen.container.querySelector<HTMLElement>('[data-v2-item-type="subagent"]')!;
+  expect(zhRow.textContent).toContain("预览浏览器");
+  expect(zhRow.textContent).not.toContain("t3-code.preview_evaluate");
+  expect(zhRow.textContent).not.toContain("Evaluating script");
 });

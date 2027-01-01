@@ -9,6 +9,7 @@ import {
 import { threadKey } from "@t3tools/client-runtime/state/entities";
 import {
   formatSubagentDisplayTitle,
+  formatSubagentProgress,
   resolveSubagentMetadata,
   subagentCardDetail,
   subagentDetailPreview,
@@ -362,6 +363,7 @@ function RemoteSubagentRow(props: {
 }) {
   const ctx = use(PanelCtx)!;
   const gt = useGT();
+  const m = useMessages();
   const trigger = useSideThreadTrigger();
   const { row, subagent } = props;
   const { remoteChild } = subagent;
@@ -386,7 +388,7 @@ function RemoteSubagentRow(props: {
   const provider = ctx.providersByEnvironment
     .get(remoteChild.environmentId)
     ?.find((entry) => entry.instanceId === subagent.providerInstanceId);
-  const preview = formatCompactPreview(subagentDetailPreview(subagent));
+  const preview = formatCompactPreview(subagentDetailPreview(subagent, m));
 
   return (
     <div role="listitem">
@@ -513,7 +515,7 @@ function SubagentRowItem(props: {
         ? gt`Needs input`
         : null;
   const preview = formatCompactPreview(
-    (subagent ? subagentDetailPreview(subagent) : null) ??
+    (subagent ? subagentDetailPreview(subagent, m) : null) ??
       (childShell?.latestVisibleMessage?.role === "assistant"
         ? childShell.latestVisibleMessage.text
         : null),
@@ -546,10 +548,11 @@ function SubagentRowItem(props: {
       {members.map((member) => {
         const memberThreadId = member.childThreadId as ThreadId | null;
         const memberFailed = member.status === "failed";
+        const memberProgress = formatSubagentProgress(member.progress, m);
         const detail = subagentCardDetail(
           isTerminalSubagentStatus(member.status)
-            ? (member.error ?? member.result ?? member.progress)
-            : member.progress,
+            ? (member.error ?? member.result ?? memberProgress)
+            : memberProgress,
         );
         const descendants =
           memberThreadId !== null ? (ctx.workflowMemberDescendants.get(memberThreadId) ?? []) : [];

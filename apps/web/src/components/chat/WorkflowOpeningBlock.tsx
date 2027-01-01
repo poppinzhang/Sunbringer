@@ -2,6 +2,7 @@ import { T, useGT, useMessages } from "gt-react";
 import type { SideThreadOpenIntent } from "@t3tools/client-runtime/side-thread";
 import { useSideThreadTrigger } from "../../hooks/useSideThreadTrigger";
 import { useAtomValue } from "@effect/atom-react";
+import { formatSubagentProgress } from "@t3tools/client-runtime/state/subagent-display";
 import {
   isTerminalSubagentStatus,
   workflowMemberModelSelection,
@@ -119,14 +120,14 @@ function WorkflowMemberRow(props: {
   readonly onOpenThread: (threadId: string, intent?: SideThreadOpenIntent) => void;
 }) {
   const gt = useGT();
+  const m = useMessages();
   const trigger = useSideThreadTrigger();
   const { member } = props;
   const threadId = member.childThreadId;
   const failed = member.status === "failed";
+  const progress = formatSubagentProgress(member.progress, m);
   const detail = (
-    isTerminalSubagentStatus(member.status)
-      ? (member.error ?? member.result ?? member.progress)
-      : member.progress
+    isTerminalSubagentStatus(member.status) ? (member.error ?? member.result ?? progress) : progress
   )
     ?.replace(/`/g, "")
     .replace(/\s+/g, " ")

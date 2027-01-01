@@ -1,4 +1,6 @@
+import { mSource } from "gt-react-native";
 import { describe, expect, it } from "vite-plus/test";
+import type { MessageResolver } from "../../i18n/messages";
 import {
   deriveWorkflowGroups,
   projectedSubagentsToRuntime,
@@ -91,6 +93,25 @@ describe("resolveSubagentRowPresentation", () => {
     });
     expect(row.detail).toBe(`${"x".repeat(280)}…`);
     expect(row.statusLabel).toBe("Failed");
+  });
+
+  it("localizes built-in MCP tool IDs in subagent progress", () => {
+    const resolve: MessageResolver = (encodedMsg, options) => {
+      const english = mSource(encodedMsg, options);
+      return (
+        english === "Opening a page in the preview browser"
+          ? "在预览浏览器中打开页面（进行中）"
+          : english
+      ) as typeof english;
+    };
+
+    const row = resolveSubagentRowPresentation(
+      { ...base, progress: "t3-code.preview_open" },
+      false,
+      resolve,
+    );
+
+    expect(row.detail).toBe("在预览浏览器中打开页面（进行中）");
   });
 });
 

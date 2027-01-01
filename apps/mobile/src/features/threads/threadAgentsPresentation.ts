@@ -93,7 +93,7 @@ export function resolveSubagentRowPresentation(
   const live = isActiveSubagentStatus(subagent.status);
   return {
     title: rowTitle(subagent, resolve),
-    detail: subagentCardPreview(subagent),
+    detail: subagentCardPreview(subagent, resolve),
     statusLabel: rowStatusLabel(orchestrationV2SubagentDisplayStatus(subagent), resolve),
     tone: rowTone(subagent.status),
     live,
@@ -200,9 +200,10 @@ export function workflowMemberMetadata(
 
 export function workflowMemberDetail(
   member: Pick<RuntimeSubagent, "status" | "progress" | "result" | "error">,
+  resolve: MessageResolver = mSource,
 ) {
   return {
-    detail: subagentCardPreview(member),
+    detail: subagentCardPreview(member, resolve),
     error: member.status === "failed" ? subagentCardDetail(member.error) : null,
   };
 }
