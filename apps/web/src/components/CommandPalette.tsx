@@ -603,6 +603,9 @@ function OpenCommandPaletteDialog(props: {
     query: deferredQuery,
   });
   const currentView = viewStack.at(-1)?.view ?? null;
+  // Lives here because CommandPaletteContent remounts when folder browsing starts or ends.
+  const [searchFocused, setSearchFocused] = useState(false);
+  const deferInputFocus = !searchFocused && !!currentView?.deferInputFocus;
   const threadSearchQuery = currentView === null && !isActionsOnly ? deferredQuery : "";
   const [previousThreadSearchQuery, setPreviousThreadSearchQuery] = useState(threadSearchQuery);
   if (previousThreadSearchQuery !== threadSearchQuery) {
@@ -3563,8 +3566,8 @@ function OpenCommandPaletteDialog(props: {
       key={`${viewStack.length}-${browseGeneration}-${isBrowsing}-${newProjectFlow ? "new-project" : (addProjectCloneFlow?.step ?? "none")}`}
       aria-label={gt`Command palette`}
       // On iOS a focused search field can block the first pan even with the keyboard hidden.
-      // Leave focus on the dialog until the user taps search or leaves the initial project list.
-      deferInputFocus={!!currentView?.deferInputFocus}
+      // Leave focus on the dialog until the user focuses search or leaves the initial project list.
+      deferInputFocus={deferInputFocus}
       autoHighlight={autoHighlightsFirstRow ? "always" : false}
       footerActionLabel={footerActionLabel}
       footerTrailing={footerTrailing}
@@ -3601,6 +3604,7 @@ function OpenCommandPaletteDialog(props: {
           : isBrowsing
             ? { startAddon: workspaceFolder === null ? <FolderPlusIcon /> : <FolderIcon /> }
             : {}),
+        onFocus: deferInputFocus ? () => setSearchFocused(true) : undefined,
         onKeyDown: handleKeyDown,
       }}
       mode="none"

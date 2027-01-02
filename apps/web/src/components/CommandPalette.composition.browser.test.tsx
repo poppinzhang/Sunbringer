@@ -1,3 +1,5 @@
+import "~/index.css";
+
 import { expect, it, vi, describe } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
 import { DEFAULT_RESOLVED_KEYBINDINGS } from "@t3tools/shared/keybindings";
@@ -11,6 +13,7 @@ import { act, render, stubGlobal } from "../../test/render";
 import { CommandPalette } from "./CommandPaletteHost";
 import { toastManager } from "./ui/toast";
 import { openCommandPalette } from "../commandPaletteBus";
+import { dispatchCommandPalette } from "../commandPaletteStore";
 import { DraftId, useComposerDraftStore } from "../composerDraftStore";
 import { primaryServerKeybindingsAtom } from "../state/server";
 import { filesystemEnvironment } from "../state/filesystem";
@@ -366,6 +369,50 @@ it("keeps the caret in place when an edit briefly makes the folder path not a pa
   await userEvent.keyboard("w");
   await expect.element(input()).toHaveValue("/wworkspace/project");
 });
+
+it.each([
+  { how: "tap", focusSearch: () => page.getByRole("combobox").click() },
+  { how: "keyboard", focusSearch: () => userEvent.keyboard("{Tab}{Tab}") },
+])(
+  "keeps typing across folder browsing once a touch-opened picker's search is focused by $how",
+  async ({ focusSearch }) => {
+    setup();
+    await using screen = await render(<CommandPalette>{null}</CommandPalette>);
+    const input = page.getByRole("combobox");
+    const dialog = page.getByRole("dialog");
+    await act(() => openCommandPalette({ open: "new-thread-in", fromSidebarTouch: true }));
+    await expect.element(dialog).toHaveFocus();
+
+    scopes.projects = [project("server"), project("lima")];
+    await act(() =>
+      screen.router!.navigate({
+        to: "/$environmentId/$threadId",
+        params: { environmentId, threadId: "another-thread" },
+      }),
+    );
+    await expect.element(page.getByRole("option", { name: /lima/ })).toBeInTheDocument();
+    await expect.element(dialog).toHaveFocus();
+
+    await focusSearch();
+    await userEvent.keyboard("/work");
+    await expect.element(input).toHaveValue("/work");
+    await userEvent.keyboard("{Backspace>5/}lima");
+    await expect.element(input).toHaveValue("lima");
+    await expect.element(input).toHaveFocus();
+
+    // A new intent replaces the open palette in place, so its popup never remounts.
+    await act(() => openCommandPalette({ open: "new-thread-in", fromSidebarTouch: true }));
+    await expect.element(input).toHaveValue("");
+    await expect.element(dialog).toHaveFocus();
+
+    await act(() => dispatchCommandPalette({ _tag: "SetOpen", open: false }));
+    await expect.element(dialog).not.toBeInTheDocument();
+    await act(() => openCommandPalette({ open: "new-thread-in", fromSidebarTouch: true }));
+    await expect.element(dialog).toHaveFocus();
+    await act(() => openCommandPalette({ open: "new-thread-in" }));
+    await expect.element(input).toHaveFocus();
+  },
+);
 
 it.each([
   { flow: "Git URL", value: "https://github.com/pingdotgg/t3code.git", submit: "Continue (Enter)" },
