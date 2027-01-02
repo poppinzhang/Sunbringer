@@ -1413,9 +1413,8 @@ async function usePhoneViewport() {
 }
 
 describe("sidebar thread menu on a phone", () => {
-  it("closes the sheet when Add project opens the picker, as New thread does", async () => {
-    await using _viewport = await usePhoneViewport();
-    vi.mocked(useProjects).mockReturnValue([]);
+  function renderPhoneSidebar(projects: Project[]) {
+    vi.mocked(useProjects).mockReturnValue(projects);
     vi.mocked(useQuietThreadShells).mockReturnValue([]);
     vi.mocked(useThreadRouteTarget).mockReturnValue(null);
     vi.mocked(useHandleNewThread).mockReturnValue({
@@ -1428,12 +1427,33 @@ describe("sidebar thread menu on a phone", () => {
       routeThreadRef: null,
     });
     vi.mocked(openCommandPalette).mockClear();
-    await using screen = await render(
+    return render(
       <SidebarProvider>
         <MobileSheetProbe />
         <Sidebar routeReveal={{ observedKey: null, pendingKey: null }} />
       </SidebarProvider>,
     );
+  }
+
+  it.each(["touch", "mouse"])("opens the project picker with a %s pointer", async (pointerType) => {
+    await using _viewport = await usePhoneViewport();
+    await using screen = await renderPhoneSidebar([project("active"), project("idle")]);
+    await userEvent.click(screen.getByRole("button", { name: "Sheet closed" }));
+    const button = page.getByRole("button", { name: "New thread", exact: true }).element();
+    await act(() => {
+      for (const type of ["pointerdown", "pointerup", "click"]) {
+        button.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerType, detail: 1 }));
+      }
+    });
+    expect(openCommandPalette).toHaveBeenCalledExactlyOnceWith({
+      open: "new-thread-in",
+      ...(pointerType === "touch" ? { fromSidebarTouch: true } : {}),
+    });
+  });
+
+  it("closes the sheet when Add project opens the picker, as New thread does", async () => {
+    await using _viewport = await usePhoneViewport();
+    await using screen = await renderPhoneSidebar([]);
     await userEvent.click(screen.getByRole("button", { name: "Sheet closed" }));
     await userEvent.click(screen.getByRole("button", { name: "Add project" }));
     expect(openCommandPalette).toHaveBeenCalledExactlyOnceWith({ open: "add-project" });

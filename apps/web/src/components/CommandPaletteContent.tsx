@@ -39,6 +39,7 @@ function restorePendingSelection(
 
 type CommandPaletteContentProps = Omit<ComponentProps<typeof Command>, "children"> & {
   readonly children: ReactNode;
+  readonly deferInputFocus?: boolean;
   readonly escapeLabel?: ReactNode;
   readonly footerActionLabel?: ReactNode;
   readonly footerTrailing?: ReactNode;
@@ -52,6 +53,7 @@ type CommandPaletteContentProps = Omit<ComponentProps<typeof Command>, "children
 
 export function CommandPaletteContent({
   children,
+  deferInputFocus = false,
   escapeLabel,
   footerActionLabel,
   footerTrailing,
@@ -77,7 +79,9 @@ export function CommandPaletteContent({
               const isMount = mountedInputRef.current !== input;
               mountedInputRef.current = input;
               restorePendingSelection(input, pendingSelectionRef);
-              claimFocusInOpenDialog(input, inputDisabled || input.disabled, isMount);
+              if (!deferInputFocus) {
+                claimFocusInOpenDialog(input, inputDisabled || input.disabled, isMount);
+              }
             }}
           />
           {inputAccessory}

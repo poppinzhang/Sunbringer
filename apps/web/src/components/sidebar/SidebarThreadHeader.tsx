@@ -6,6 +6,7 @@ import {
   type MouseEvent as ReactMouseEvent,
   type ReactNode,
   type RefObject,
+  useRef,
 } from "react";
 import { useStore } from "zustand";
 
@@ -23,7 +24,7 @@ import {
 export interface SidebarThreadHeaderProps {
   hasProjects: boolean;
   projectScope: ReactNode;
-  onNewThread: (event: ReactMouseEvent) => void;
+  onNewThread: (event: ReactMouseEvent, fromTouch: boolean) => void;
   newThreadDisabled: boolean;
   newThreadShortcutLabel: string | null | undefined;
   newThreadInProjectShortcutLabel: string | null | undefined;
@@ -58,6 +59,7 @@ export function SidebarThreadHeader({
   onClearSearch,
 }: SidebarThreadHeaderProps) {
   const gt = useGT();
+  const touchPress = useRef(false);
   const newThreadLabel = newThreadShortcutLabel
     ? gt`New thread (${{ shortcut: newThreadShortcutLabel }})`
     : gt`New thread`;
@@ -111,7 +113,15 @@ export function SidebarThreadHeader({
             )
           }
           disabled={newThreadDisabled}
-          onClick={onNewThread}
+          onPointerDown={(event) => {
+            touchPress.current = event.pointerType === "touch";
+          }}
+          onClick={(event) => {
+            // A keyboard click has no preceding pointerdown and a click count of zero.
+            const fromTouch = event.detail > 0 && touchPress.current;
+            touchPress.current = false;
+            onNewThread(event, fromTouch);
+          }}
         >
           <SquarePenIcon />
         </SidebarHeaderIconButton>
