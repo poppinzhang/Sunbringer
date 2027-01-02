@@ -206,6 +206,33 @@ describe("CommandPalette open intents", () => {
     await expect.element(search).toHaveFocus();
   });
 
+  it("sends hardware keyboard typing to search after a sidebar touch open", async () => {
+    setup({ projects: [makeProject("server"), makeProject("lima")] });
+    await using _screen = await render(<CommandPalette>{null}</CommandPalette>);
+
+    await act(() => openCommandPalette({ open: "new-thread-in", fromSidebarTouch: true }));
+    const dialog = page.getByRole("dialog");
+    await expect.element(dialog).toHaveFocus();
+    await userEvent.keyboard("{Control>}l{/Control}");
+    await expect.element(dialog).toHaveFocus();
+
+    await userEvent.keyboard("lima");
+    await expect.element(page.getByPlaceholder("Search...")).toHaveValue("lima");
+    await expect.element(page.getByRole("option", { name: /server/ })).not.toBeInTheDocument();
+  });
+
+  it("focuses the root search on Escape from a touch-opened picker", async () => {
+    setup({ projects: [makeProject("server")] });
+    await using _screen = await render(<CommandPalette>{null}</CommandPalette>);
+
+    await act(() => openCommandPalette({ open: "new-thread-in", fromSidebarTouch: true }));
+    await expect.element(page.getByRole("dialog")).toHaveFocus();
+    await userEvent.keyboard("{Escape}");
+    await expect
+      .element(page.getByPlaceholder("Search commands, projects, and threads..."))
+      .toHaveFocus();
+  });
+
   it("highlights the first project when New thread in... opens from the root list", async () => {
     const environmentId = EnvironmentId.make("local");
     const project = (id: string, title: string): Project => ({

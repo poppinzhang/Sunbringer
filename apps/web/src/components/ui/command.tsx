@@ -116,12 +116,18 @@ function CommandDialogPopup({
   onBackdropPointerDown,
   ...props
 }: CommandDialogPrimitive.Popup.Props & {
+  /** Open with focus on the popup; the search input takes it on the first key. */
   focusPopup?: boolean;
   onBackdropPointerDown?: React.PointerEventHandler<HTMLDivElement>;
 }) {
   const popupRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLElement | null>(null);
   const ownerDocument = usePortalContainer()?.ownerDocument ?? document;
+  // Skip disabled inputs and Autocomplete's hidden sync input.
+  const findSearchInput = () =>
+    popupRef.current?.querySelector<HTMLInputElement>(
+      'input:not(:disabled):not([aria-hidden="true"])',
+    );
   // A popup open under the palette had focus, and that element is hidden once the popup closes,
   // so fall back to the popup's trigger.
   const resolveFinalFocus: CommandDialogPrimitive.Popup.Props["finalFocus"] = (closeType) => {
@@ -150,14 +156,14 @@ function CommandDialogPopup({
       <CommandDialogViewport>
         <CommandDialogPrimitive.Popup
           // The first tabbable can be an input addon, such as a submenu's Back button.
-          // Skip disabled inputs and Autocomplete's hidden sync input so Base UI focuses the popup.
-          initialFocus={() => {
-            if (focusPopup) return popupRef.current;
-            return (
-              popupRef.current?.querySelector<HTMLInputElement>(
-                'input:not(:disabled):not([aria-hidden="true"])',
-              ) ?? true
-            );
+          // Without an enabled input, Base UI focuses the popup.
+          initialFocus={() => (focusPopup ? popupRef.current : (findSearchInput() ?? true))}
+          onKeyDown={(event) => {
+            if (!focusPopup || event.target !== event.currentTarget) return;
+            if (event.key === "Tab" || event.key === "Escape") return;
+            if (event.ctrlKey || event.metaKey || event.altKey) return;
+            // Moving focus during keydown sends the typed character to the input.
+            findSearchInput()?.focus();
           }}
           finalFocus={resolveFinalFocus}
           ref={popupRef}
